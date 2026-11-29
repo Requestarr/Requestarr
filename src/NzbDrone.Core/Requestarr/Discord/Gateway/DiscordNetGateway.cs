@@ -19,6 +19,10 @@ namespace Requestarr.Core.Discord.Gateway
         // A profile banner wide enough for the web app's member header.
         private const ushort BannerSize = 1024;
 
+        // A group within this many channels of Discord's limit is counted by Discord, not the bot's copy: setup makes
+        // and moves a few channels in a row, each of which the copy may not show yet.
+        private const int NearLimit = 5;
+
         private readonly IDiscordClientHost _host;
         private readonly IDiscordSettingsStore _settings;
 
@@ -90,17 +94,32 @@ namespace Requestarr.Core.Discord.Gateway
         public Task<ulong?> FindTextChannelAsync(string name) =>
             Task.FromResult(RequireGuild().TextChannels.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))?.Id);
 
+        // Counted in the bot's own copy of the server: Discord limits how often one server's channels are listed, and
+        // setup counts often. The copy can trail a channel just made or moved by a moment, so a group near Discord's
+        // limit is counted by Discord itself.
         public async Task<int> GetChannelCountInCategoryAsync(ulong categoryId)
         {
-            var channels = await Client.Rest.GetGuildAsync(GuildId).ContinueWith(t => t.Result.GetChannelsAsync()).Unwrap();
+            var copied = RequireGuild().Channels.OfType<INestedChannel>().Count(c => c.CategoryId == categoryId);
+
+            if (copied < DiscordLimits.ChannelsPerCategory - NearLimit)
+            {
+                return copied;
+            }
+
+            var channels = await (await Client.Rest.GetGuildAsync(GuildId)).GetChannelsAsync();
 
             return channels.OfType<INestedChannel>().Count(c => c.CategoryId == categoryId);
         }
 
-        public async Task<IReadOnlyList<GuildTextChannel>> GetTextChannelsAsync()
+        // From the bot's own copy of the server, threads left out: they aren't channels setup places.
+        public Task<IReadOnlyList<GuildTextChannel>> GetTextChannelsAsync()
         {
-            var guild = await Client.Rest.GetGuildAsync(GuildId);
-            return (await guild.GetTextChannelsAsync()).Select(c => new GuildTextChannel(c.Id, c.Name, c.CategoryId)).ToList();
+            var channels = RequireGuild().TextChannels
+                .Where(c => c is not SocketThreadChannel)
+                .Select(c => new GuildTextChannel(c.Id, c.Name, c.CategoryId))
+                .ToList();
+
+            return Task.FromResult<IReadOnlyList<GuildTextChannel>>(channels);
         }
 
         public async Task<ulong?> GetChannelCategoryAsync(ulong channelId)
