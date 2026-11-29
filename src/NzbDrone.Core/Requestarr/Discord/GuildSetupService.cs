@@ -212,7 +212,7 @@ namespace Requestarr.Core.Discord
 
             var qaGroup = await ExistingOrNull(Parse(config.QaCategoryId)) ?? await _gateway.FindCategoryAsync(ChannelLayout.QaCategoryName);
 
-            if (qaGroup != null && await _gateway.GetChannelCountInCategoryAsync(qaGroup.Value) == 0)
+            if (qaGroup != null && await _gateway.IsCategoryEmptyAsync(qaGroup.Value))
             {
                 await _gateway.DeleteChannelAsync(qaGroup.Value);
                 _logger.Info("Removed the empty '{0}' group", ChannelLayout.QaCategoryName);
@@ -271,7 +271,7 @@ namespace Requestarr.Core.Discord
         private async Task RemoveOldRequestGroupAsync(DiscordGuildConfig config)
         {
             if (await _gateway.FindCategoryAsync(ChannelLayout.OldRequestCategoryName) is { } old && !config.RequestCategoryIds.Contains(old.ToString()) &&
-                await _gateway.GetChannelCountInCategoryAsync(old) == 0)
+                await _gateway.IsCategoryEmptyAsync(old))
             {
                 await _gateway.DeleteChannelAsync(old);
                 _logger.Info("Removed the empty '{0}' group", ChannelLayout.OldRequestCategoryName);

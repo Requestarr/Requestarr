@@ -11,7 +11,8 @@ using Requestarr.Core.Discord.Interactions;
 namespace Requestarr.Core.Discord.Gateway
 {
     // IDiscordGuildGateway over Discord.Net. Reads that matter for correctness (members,
-    // overwrites) go through REST so they reflect Discord's current state, not the cache.
+    // overwrites, a group's channels near the limit or before it's deleted) go through REST so they reflect Discord's
+    // current state, not the cache.
     public class DiscordNetGateway : IDiscordGuildGateway
     {
         private const ulong ThreadPermissions = (ulong)(ChannelPermission.CreatePublicThreads | ChannelPermission.CreatePrivateThreads | ChannelPermission.SendMessagesInThreads);
@@ -99,27 +100,34 @@ namespace Requestarr.Core.Discord.Gateway
         // limit is counted by Discord itself.
         public async Task<int> GetChannelCountInCategoryAsync(ulong categoryId)
         {
-            var copied = RequireGuild().Channels.OfType<INestedChannel>().Count(c => c.CategoryId == categoryId);
-
-            if (copied < DiscordLimits.ChannelsPerCategory - NearLimit)
+            if (CurrentCopy() is { } guild)
             {
-                return copied;
+                var copied = ChannelsIn(guild.Channels, categoryId);
+
+                if (copied < DiscordLimits.ChannelsPerCategory - NearLimit)
+                {
+                    return copied;
+                }
             }
 
-            var channels = await (await Client.Rest.GetGuildAsync(GuildId)).GetChannelsAsync();
+            return ChannelsIn(await (await Client.Rest.GetGuildAsync(GuildId)).GetChannelsAsync(), categoryId);
+        }
 
-            return channels.OfType<INestedChannel>().Count(c => c.CategoryId == categoryId);
+        // Asked of Discord: it's checked right after setup deletes or moves a group's last channel, which the bot's copy
+        // may still show.
+        public async Task<bool> IsCategoryEmptyAsync(ulong categoryId)
+        {
+            return ChannelsIn(await (await Client.Rest.GetGuildAsync(GuildId)).GetChannelsAsync(), categoryId) == 0;
         }
 
         // From the bot's own copy of the server, threads left out: they aren't channels setup places.
-        public Task<IReadOnlyList<GuildTextChannel>> GetTextChannelsAsync()
+        public async Task<IReadOnlyList<GuildTextChannel>> GetTextChannelsAsync()
         {
-            var channels = RequireGuild().TextChannels
-                .Where(c => c is not SocketThreadChannel)
-                .Select(c => new GuildTextChannel(c.Id, c.Name, c.CategoryId))
-                .ToList();
+            IEnumerable<ITextChannel> channels = CurrentCopy() is { } guild
+                ? guild.TextChannels.Where(c => c is not SocketThreadChannel)
+                : await (await Client.Rest.GetGuildAsync(GuildId)).GetTextChannelsAsync();
 
-            return Task.FromResult<IReadOnlyList<GuildTextChannel>>(channels);
+            return channels.Select(c => new GuildTextChannel(c.Id, c.Name, c.CategoryId)).ToList();
         }
 
         public async Task<ulong?> GetChannelCategoryAsync(ulong channelId)
@@ -493,6 +501,13 @@ namespace Requestarr.Core.Discord.Gateway
         }
 
         private SocketGuild RequireGuild() => Guild ?? throw new InvalidOperationException(DiscordText.NotConnected);
+
+        // The bot's copy of the server, or null while it's reconnecting or Discord has the server down: the copy then
+        // misses every change since.
+        private SocketGuild CurrentCopy() => IsConnected && Guild.IsConnected ? Guild : null;
+
+        private static int ChannelsIn(IEnumerable<IGuildChannel> channels, ulong categoryId) =>
+            channels.OfType<INestedChannel>().Count(c => c.CategoryId == categoryId);
 
         private async Task<RestGuildChannel> GetGuildChannel(ulong channelId)
         {

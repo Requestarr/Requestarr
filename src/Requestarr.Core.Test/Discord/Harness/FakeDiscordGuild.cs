@@ -116,6 +116,8 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         public Task<int> GetChannelCountInCategoryAsync(ulong categoryId) => Task.FromResult(ChannelsIn(categoryId).Count());
 
+        public Task<bool> IsCategoryEmptyAsync(ulong categoryId) => Task.FromResult(!ChannelsIn(categoryId).Any());
+
         public Task<IReadOnlyList<GuildTextChannel>> GetTextChannelsAsync() =>
             Task.FromResult<IReadOnlyList<GuildTextChannel>>(Channels.Values.Where(c => !c.IsCategory).Select(c => new GuildTextChannel(c.Id, c.Name, c.CategoryId)).ToList());
 
