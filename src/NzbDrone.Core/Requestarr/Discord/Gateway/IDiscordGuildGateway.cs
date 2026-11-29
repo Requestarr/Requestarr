@@ -73,7 +73,11 @@ namespace Requestarr.Core.Discord.Gateway
         Task<ulong?> FindTextChannelAsync(string name);
         Task<int> GetChannelCountInCategoryAsync(ulong categoryId);
 
-        // Every text channel in the server, from Discord (not the cache).
+        // Whether a group holds no channels, from Discord (not the bot's copy, which can trail a deletion).
+        Task<bool> IsCategoryEmptyAsync(ulong categoryId);
+
+        // Every text channel in the server, as the bot last heard from Discord. A channel's group may be one since
+        // deleted: check it exists.
         Task<IReadOnlyList<GuildTextChannel>> GetTextChannelsAsync();
 
         // The group (category) a channel sits in; null when it's in none or is gone.
