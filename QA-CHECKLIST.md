@@ -5,6 +5,31 @@ What the owner tests on the QA server, in Discord, before a build goes to stagin
 Every pull request adds its items under Unreleased, the way it adds its changelog lines. Each item is a bold name, numbered Steps (at most 5, one short action each), Expect bullets (at most 4, one thing to see each) and a line saying who checks it: the automated checks, naming the check that verifies it (run before every promotion to QA), or the owner, with the reason a person has to (it needs human eyes, the behavior wanted isn't settled, or the automated checks couldn't verify it). No sentence over 20 words and no item over 80; a longer item is two items. Unreleased is what to test since the last build the beta testers got: a change to something an Unreleased item already tests rewrites that item instead of adding another. The promotion to staging gives them the build's number. See docs/development.md#qa-checklist.
 
 ## Unreleased
+- **Replacing a bad episode**
+  - Steps:
+    1. In your request channel, type /bad-episode.
+    2. Pick a show, a season, an episode, and Picture problem.
+  - Expect:
+    - A message says the file was dropped and a search started.
+    - It says whether the release it came from was blocked.
+    - A feed card shows who flagged it, the episode, the reason and the outcome.
+  - Checked automatically: the live bad episode check.
+- **No other version found**
+  - Steps:
+    1. Flag an episode that has no other version to find.
+    2. Wait for the search to end.
+  - Expect:
+    - Your message comes back at the bottom: no other version found.
+    - The feed card says the same.
+  - Checked automatically: the live bad episode check.
+- **Following from a flag**
+  - Steps:
+    1. Flag an episode of a show someone else requested.
+    2. Press Unfollow on your message.
+  - Expect:
+    - The message first says you're now following the show.
+    - After Unfollow, the button is gone and you no longer follow it.
+  - Checked automatically: the live bad episode check.
 - **Default anime language setting**
   - Steps:
     1. In the web app, open Settings, then Connections.

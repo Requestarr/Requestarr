@@ -1,9 +1,10 @@
 # Requestarr command reference
 
-Requestarr registers exactly four Discord commands:
+Requestarr registers exactly five Discord commands:
 
 - **`/request`** for everyone.
 - **`/history`** for everyone.
+- **`/bad-episode`** for everyone; it works for members who can request TV.
 - **`/help`** for everyone.
 - **`/admin`** for admins only: `/admin user`, `/admin requests`, `/admin history` and `/admin help`. It's hidden from members without Manage Server.
 
@@ -113,6 +114,24 @@ One message, always the newest in your channel. It welcomes you and shows what y
 
 Posts your imported requests (what you asked for before Requestarr, when the admin imported it) in your own channel, oldest first, a card for each, without pinging anyone. It happens once; only you see the answer. It works only in your own channel.
 
+### `/bad-episode {show} {season} {episode} {reason} [note]`
+
+Replaces an episode that's the wrong version (a commentary track, a different cut) or has picture or sound problems. It works in your own channel, for anyone who can request TV, on any show in the library.
+
+| Option | What to enter |
+|---|---|
+| `show` | Start typing: every show in the library that has downloaded episodes. |
+| `season` | That show's seasons with downloaded episodes. |
+| `episode` | That season's downloaded episodes, by number and title. |
+| `reason` | Wrong version, picture problem, audio problem, or other. |
+| `note` | A few words on what's wrong; needed for other. |
+
+There's no admin step. The app that has the show drops the episode's file and marks the download it came from as failed, which blocks that release so it isn't picked again; then it searches for another version. When it has no record of which release the file came from, the file still goes and the search still runs, and the message says nothing was blocked.
+
+The answer is a message in your channel. It's replaced at the bottom of your channel, mentioning you, when the new version is downloading and when it's in, or when no other version was found, the search failed, or nothing came in within 7 days (the episode then stays missing). The admin feed gets a card with who flagged it, the episode, the reason and the outcome, and the audit log records it.
+
+If someone else requested the show and you don't follow it yet, flagging makes you a follower, as **Follow** does; the message says so and has **Unfollow**.
+
 ### `/help`
 
 Opens help that only you can see. It starts with a short overview, then you pick topics from a menu, with **Back** to return. Topics:
@@ -122,6 +141,7 @@ Opens help that only you can see. It starts with a short overview, then you pick
 - anime: sub or dub
 - following an existing request
 - downloads and availability
+- replacing a bad episode (when you can request TV)
 - my requests and cancelling
 - your requests from before (when you have imported ones)
 - limits

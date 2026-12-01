@@ -419,7 +419,7 @@ namespace Requestarr.Core.Test.Discord.Harness
 
             if (Episodes.TryGetValue(seriesId, out var episodes))
             {
-                Episodes[seriesId] = episodes.Select(e => seasons.Contains(e.SeasonNumber) ? e with { HasFile = false, Monitored = false } : e).ToList();
+                Episodes[seriesId] = episodes.Select(e => seasons.Contains(e.SeasonNumber) ? e with { HasFile = false, Monitored = false, EpisodeFileId = null } : e).ToList();
             }
 
             return true;
@@ -459,7 +459,98 @@ namespace Requestarr.Core.Test.Discord.Harness
             for (var i = 1; i <= aired + upcoming; i++)
             {
                 var airs = i <= aired ? now.AddDays(-30 + i) : now.AddDays(i);
-                list.Add(new EpisodeInfo(season, i, airs, i <= withFiles && i <= aired, true));
+                var hasFile = i <= withFiles && i <= aired;
+                var id = ++_lastEpisodeId;
+                list.Add(new EpisodeInfo(season, i, airs, hasFile, true) { Id = id, Title = $"Chapter {i}", EpisodeFileId = hasFile ? FileIdFor(id) : null });
+            }
+        }
+
+        // An episode's first file is numbered from its own ID; files Sonarr imports later count on from FirstNewFileId.
+        private const int FileIdOffset = 100000;
+        private const int FirstNewFileId = 900000;
+
+        private int _lastEpisodeId;
+        private int _lastFileId = FirstNewFileId;
+
+        public static int FileIdFor(int episodeId) => episodeId + FileIdOffset;
+
+        // Bad episodes: each season's history (newest first), grabs marked failed, files deleted, episode searches and
+        // how their commands stand.
+        public Dictionary<(int SeriesId, int Season), List<EpisodeHistoryEvent>> History { get; } = new();
+        public List<int> MarkedFailed { get; } = new();
+        public List<int> DeletedFiles { get; } = new();
+        public List<List<int>> EpisodeSearches { get; } = new();
+        public Dictionary<int, CommandState> Commands { get; } = new();
+        public bool FailSearches { get; set; }
+
+        public Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int seasonNumber) =>
+            Run(() => History.GetValueOrDefault((seriesId, seasonNumber))?.ToList() ?? new List<EpisodeHistoryEvent>());
+
+        public Task MarkFailedAsync(BackendSettings settings, int historyId) => Run(() =>
+        {
+            MarkedFailed.Add(historyId);
+            return true;
+        });
+
+        public Task DeleteEpisodeFileAsync(BackendSettings settings, int episodeFileId) => Run(() =>
+        {
+            if (FailDeletes)
+            {
+                throw new BackendException("500 InternalServerError: disk is read-only");
+            }
+
+            DeletedFiles.Add(episodeFileId);
+            ReplaceEpisode(e => e.EpisodeFileId == episodeFileId, e => e with { HasFile = false, EpisodeFileId = null });
+            return true;
+        });
+
+        public Task<int> SearchEpisodesAsync(BackendSettings settings, IReadOnlyCollection<int> episodeIds) => Run(() =>
+        {
+            if (FailSearches)
+            {
+                throw new BackendException("500 InternalServerError: no indexers available");
+            }
+
+            EpisodeSearches.Add(episodeIds.ToList());
+            var id = 700 + EpisodeSearches.Count;
+            Commands[id] = new CommandState(false, false);
+            return id;
+        });
+
+        public Task SetEpisodeMonitoredAsync(BackendSettings settings, int episodeId, bool monitored) => Run(() =>
+        {
+            ReplaceEpisode(e => e.Id == episodeId, e => e with { Monitored = monitored });
+            return true;
+        });
+
+        // Sonarr stopped monitoring an episode (its "unmonitor deleted episodes" setting).
+        public void Unmonitor(int episodeId) => ReplaceEpisode(e => e.Id == episodeId, e => e with { Monitored = false });
+
+        public Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId) => Run(() => Commands.GetValueOrDefault(commandId));
+
+        // Sonarr grabbed a release for the episode (a history event after everything before it).
+        public void Grab(int seriesId, int season, int episodeId, string release, string downloadId) =>
+            AddHistory(seriesId, season, episodeId, EpisodeHistoryEvents.Grabbed, downloadId, release, null);
+
+        // Sonarr imported that download as the episode's file it has now.
+        public void Import(int seriesId, int season, int episodeId, string release, string downloadId) =>
+            AddHistory(seriesId, season, episodeId, EpisodeHistoryEvents.Imported, downloadId, release, Episodes[seriesId].Single(e => e.Id == episodeId).EpisodeFileId);
+
+        // Newest first, as Sonarr sends it.
+        private void AddHistory(int seriesId, int season, int episodeId, string eventType, string downloadId, string release, int? fileId)
+        {
+            var events = History.TryGetValue((seriesId, season), out var existing) ? existing : History[(seriesId, season)] = new List<EpisodeHistoryEvent>();
+            events.Insert(0, new EpisodeHistoryEvent(events.Select(e => e.Id).DefaultIfEmpty(0).Max() + 1, episodeId, eventType, downloadId, release, fileId));
+        }
+
+        // A new file for the episode came in.
+        public void NewFile(int episodeId) => ReplaceEpisode(e => e.Id == episodeId, e => e with { HasFile = true, EpisodeFileId = ++_lastFileId });
+
+        private void ReplaceEpisode(Func<EpisodeInfo, bool> which, Func<EpisodeInfo, EpisodeInfo> change)
+        {
+            foreach (var (seriesId, episodes) in Episodes.ToList())
+            {
+                Episodes[seriesId] = episodes.Select(e => which(e) ? change(e) : e).ToList();
             }
         }
 

@@ -23,6 +23,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### New
 - **Your history comes with you:** requests you made with the old bot can show in your channel, once. Type /history there if they don't.
 - **Series fixes shown:** when a show is added with a fix for a known mix-up, its request message says so and why.
+- **Replacing a bad episode:** if an episode is the wrong version or its picture or sound is broken, type /bad-episode in your channel. The bad file goes at once, the release it came from is blocked, another version is searched for, and your channel says how it ends.
 - **Ask to switch an anime show's language:** its card offers Ask to switch to Dub or Sub. An admin decides, because a switch means a new download, and you're told either way.
 
 #### Fixed
@@ -46,6 +47,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Requests go by what's asked for:** each media manager says what it's for: all other shows (or movies), anime or nothing yet, and anime goes to the anime one. This replaces the Default tick box and members' own servers; any you set are dropped, their access and limits kept.
 - **Series fixes:** a ready list of fixes for shows Sonarr grabs the wrong releases for, under Media managers. A fix is set up in Sonarr only when its show is requested, and the request says so. It comes with one: Pokémon (1997) never grabs Pokémon Horizons.
 - **Filters for what needs attention:** the Requests page's Filter menu has Not available yet, Downloading, Stuck, Not in library and Removed, and custom filters can use them. A member's page has the same filters for their requests.
+- **Bad episodes in the admin feed:** when a member replaces a bad episode, the admin feed shows a card with who flagged it, the episode, the reason and how the replacement ended. It happens at once, with nothing for you to approve, and the audit log records it.
 - **Language switches wait for you:** a member's ask to switch a show's language waits in the admin queue and the web app's Queue. Approving changes it in the app that downloads it, even for a show added moments before, and tells everyone on it. One whose request ends first closes by itself.
 - **Switch a show's language yourself:** Switch to Dub or Sub is on a request's card in the admin feed and in its page's toolbar in the web app.
 

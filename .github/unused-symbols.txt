@@ -2,7 +2,6 @@
 # One symbol a line as Roslynator names it, then two spaces, "# " and the reason. Remove a line once the member is used
 # or removed; the check reports stale lines.
 Requestarr.Core.Backends.BackendSettings.DefaultAccessChoice  # a field of the media managers' provider form, read and set through Servarr's schema
-Requestarr.Core.Backends.EpisodeInfo.EpisodeNumber  # part of Sonarr's answer this record mirrors
 Requestarr.Core.Backends.QueueEntry.SeasonNumber  # part of Sonarr's and Radarr's download queue this record mirrors
 Requestarr.Core.Backends.QueueEntry.Size  # part of Sonarr's and Radarr's download queue this record mirrors
 Requestarr.Core.Backends.QueueEntry.Title  # part of Sonarr's and Radarr's download queue this record mirrors

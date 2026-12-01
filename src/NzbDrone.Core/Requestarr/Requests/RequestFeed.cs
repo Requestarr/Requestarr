@@ -29,6 +29,10 @@ namespace Requestarr.Core.Requests
         // A removal of a title with no request (never requested through Requestarr): its own card.
         Task PostRemovalAsync(Removals.RemovalProposal removal);
 
+        // Any other card (a flagged bad episode's): posted at the bottom in place of its old one. Its message ID, or null
+        // when there's no feed or it couldn't be posted.
+        Task<string> PostCardAsync(string oldMessageId, InteractionReply card);
+
         // The card as it stands, for refreshing a card in place after a late click.
         InteractionReply CardFor(Request request);
 
@@ -159,6 +163,26 @@ namespace Requestarr.Core.Requests
             catch (Exception ex)
             {
                 _logger.Debug(ex, "Removal {0}: its feed card could not be posted", removal.Id);
+            }
+        }
+
+        public async Task<string> PostCardAsync(string oldMessageId, InteractionReply card)
+        {
+            if (!ulong.TryParse(Config()?.FeedChannelId, out var channel))
+            {
+                return null;
+            }
+
+            try
+            {
+                return ulong.TryParse(oldMessageId, out var old)
+                    ? (await _gateway.RepostAsync(channel, old, card, _logger)).ToString()
+                    : (await _gateway.SendMessageAsync(channel, card)).ToString();
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug(ex, "A feed card could not be posted");
+                return null;
             }
         }
 

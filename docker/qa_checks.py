@@ -122,6 +122,7 @@ CHECKS = {
     "web app post history": Check("web", "post_history", "web-app"),
     "live request messages": Check("live", "LiveRequestMessageFixture", "requests", ("[all seasons]",)),
     "live imported history": Check("live", "LiveImportHistoryFixture", "requests", ("[import]", "[feed]", "[member]", "[history]", "[admin history]", "[others]")),
+    "live bad episode": Check("live", "LiveBadEpisodeFixture", "requests", ("[grab]", "[flag]", "[outcome]", "[follow]")),
     "live anime language": Check("live", "LiveBackendFixture", "requests", ("[default]", "[ask]", "[approve]", "[deny]", "[switch]")),
 }
 
@@ -159,8 +160,9 @@ LIVE_LANES = [
     ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture"],  # 265, 115, 20
     ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture"],  # about 100, 135, 145
     ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture"],  # about 90, 120, 80, 75
-    # None of these sets up a lane's layout in the dev server.
-    ["LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture"],  # 50, 30, 20, 55, 50
+    # Only the last sets up a lane's layout in the dev server.
+    ["LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
+     "LiveBadEpisodeFixture"],  # 50, 30, 20, 55, 50, 75
 ]
 LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # The checks that use no test Sonarr or Radarr (a lane of only these gets none), and those that add titles to them, so
@@ -168,7 +170,8 @@ LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFixture"}
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
-               "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture"}
+               "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
+               "LiveBadEpisodeFixture"}
 LANE_PREFIX = "lane%d-"
 LANE_PROJECT = "requestarr-dev-lane%d"
 # Lane N's test Radarr and Sonarr are on these ports plus N (the dev stack's are 37878 and 38989).

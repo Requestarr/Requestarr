@@ -18,6 +18,7 @@
 #   .\docker\dev.ps1 start-backend sonarr|radarr     start it again (Requestarr says it's back)
 #   .\docker\dev.ps1 fake-download movie "<title>"   make a title in the test Radarr look downloaded, like a real import
 #   .\docker\dev.ps1 fake-download tv "<title>" <season>   the same for a season in the test Sonarr
+#   .\docker\dev.ps1 fake-download blackhole on|off   folders in the test Sonarr for a Torrent Blackhole download client
 #   .\docker\dev.ps1 fast-votes on|off|status        test timings for removal votes (vote 5 min, answer 5, reminder at 3)
 #   .\docker\dev.ps1 qa-gate [--json]                 is the QA checklist complete (or without owner items), with no bug report from QA open? (exit 0: clear)
 #

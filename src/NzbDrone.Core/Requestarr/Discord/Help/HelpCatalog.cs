@@ -122,6 +122,17 @@ namespace Requestarr.Core.Discord.Help
             },
             new HelpTopic
             {
+                Key = "bad-episode",
+                Title = "Replacing a bad episode",
+                Summary = "Wrong version, picture or sound",
+                Visible = v => v.Types.Contains(ContentType.Tv),
+                Intro = _ => "If an episode is the wrong version (a commentary track, a different cut) or its picture or sound is broken, `/bad-episode` in your channel replaces it: pick the show, the season, the episode and what's wrong. " +
+                             "The bad file goes at once, the release it came from is blocked so it isn't picked again, and a search for another version starts. Your channel says when the new version is in, or that none was found.\n" +
+                             $"If someone requested the show and you don't follow it yet, you start following it; **{DiscordText.UnfollowLabel}** on that message undoes it.",
+                Commands = new[] { BadEpisodes.BadEpisodeRoutes.Command }
+            },
+            new HelpTopic
+            {
                 Key = "mine",
                 Title = "My requests and cancelling",
                 Summary = "See and cancel your requests",
