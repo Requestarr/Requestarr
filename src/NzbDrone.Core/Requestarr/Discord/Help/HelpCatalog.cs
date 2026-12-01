@@ -97,11 +97,11 @@ namespace Requestarr.Core.Discord.Help
             {
                 Key = "anime",
                 Title = "Anime: sub or dub",
-                Summary = "Pick dubbed or subtitled anime",
+                Summary = "Dubbed or subtitled anime",
                 Visible = v => v.Types.Contains(ContentType.Tv),
-                Intro = _ => $"For anime, the card asks **{DiscordText.Label(Requests.AnimeLanguage.Dub)}** (English audio) or **{DiscordText.Label(Requests.AnimeLanguage.Sub)}** (original audio with subtitles) before seasons.\n" +
-                             "A series is one language on the server. The card says which it's set to and the server's rule when two people want different versions: keep the English dub, keep the subtitled version, or whoever asked first. " +
-                             "Asking for the language that wins switches the series (episodes already downloaded stay; new and missing ones come in the new language). Asking for the other one makes you a follower."
+                Intro = _ => $"New anime requests get the server's default language: **{DiscordText.Label(Requests.AnimeLanguage.Dub)}** (English audio) or **{DiscordText.Label(Requests.AnimeLanguage.Sub)}** (original audio with subtitles). There's nothing to pick.\n" +
+                             $"A series is one language on the server, and its card says which. To change it, press **{DiscordText.AskSwitchLabel(Requests.AnimeLanguage.Dub)}** (or Sub): an admin decides, because it means a new download. " +
+                             "You're told either way. Once it's switched, episodes already downloaded stay; new and missing ones come in the new language."
             },
             new HelpTopic
             {
@@ -283,11 +283,12 @@ namespace Requestarr.Core.Discord.Help
             new HelpTopic
             {
                 Key = "anime",
-                Title = "Anime, sub/dub and priority",
+                Title = "Anime, sub/dub and the default language",
                 Summary = "How anime requests are set up in Sonarr",
                 Intro = _ => $"On each Sonarr, Requestarr creates two tags (`{Anime.AnimeDefaults.DubTag}`, `{Anime.AnimeDefaults.SubTag}`) and two release profiles (\"{Anime.AnimeDefaults.DubProfile}\", \"{Anime.AnimeDefaults.SubProfile}\"). It never touches anything else. " +
                              "Anime is always added as Sonarr's Anime series type; you can switch a series to Standard in Sonarr.\n" +
-                             "Each instance has a priority in provisioning (`anime.priority`: dub, sub or first) and adjustable release terms; `anime.enabled: false` turns sub/dub off there. " +
+                             "Each Sonarr has a Default language for new anime requests, Dub or Sub (`anime.language` in provisioning), and adjustable release terms; `anime.enabled: false` turns sub/dub off there. " +
+                             "Members ask to switch a show: the ask waits in /admin requests and the web app's Queue for you to approve or deny. You can also switch a show yourself from its card in the admin feed or its request's page in the web app.\n" +
                              "Separate sub and dub instances work through per-user instances, but need different root folders (and ideally separate media server libraries), or the show appears twice."
             },
             new HelpTopic

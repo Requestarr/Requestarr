@@ -220,10 +220,14 @@ namespace Requestarr.Core.Provisioning
 
     public class AnimeProvisioning
     {
-        // false: sub/dub is not offered on this instance (anime is still added as Anime type).
+        // false: sub/dub is not used on this instance (anime is still added as Anime type).
         public bool? Enabled { get; set; }
 
-        // dub (default) | sub | first
+        // The language new anime requests get: dub (default) | sub
+        public string Language { get; set; }
+
+        // From before the default language: dub | sub | first, read as the language (first as dub) when Language is left
+        // out, so a file written then still works.
         public string Priority { get; set; }
         public AnimeTermsProvisioning Dub { get; set; }
         public AnimeTermsProvisioning Sub { get; set; }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.Access;
 using Requestarr.Core.Admin;
+using Requestarr.Core.Anime;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
@@ -46,6 +47,7 @@ namespace Requestarr.Core.Portal
         private readonly IMediaServerAccountRepository _mediaAccounts;
         private readonly IMediaServerAccessRequestRepository _mediaRequests;
         private readonly IAccessRequestRepository _accessRequests;
+        private readonly ILanguageSwitchRepository _languageAsks;
         private readonly IAdminQueue _queue;
         private readonly IAuditSettings _auditSettings;
 
@@ -62,6 +64,7 @@ namespace Requestarr.Core.Portal
             IMediaServerAccountRepository mediaAccounts,
             IMediaServerAccessRequestRepository mediaRequests,
             IAccessRequestRepository accessRequests,
+            ILanguageSwitchRepository languageAsks,
             IAdminQueue queue,
             IAuditSettings auditSettings)
         {
@@ -77,13 +80,14 @@ namespace Requestarr.Core.Portal
             _mediaAccounts = mediaAccounts;
             _mediaRequests = mediaRequests;
             _accessRequests = accessRequests;
+            _languageAsks = languageAsks;
             _queue = queue;
             _auditSettings = auditSettings;
         }
 
         public IReadOnlyList<PortalRequest> Requests()
         {
-            var rows = new Rows(Names(), DiscordAccounts(), Backends(), _subscribers.All(), _proposals.All());
+            var rows = new Rows(Names(), DiscordAccounts(), Backends(), _subscribers.All(), _proposals.All(), PendingAsks());
 
             return _requests.All().OrderByDescending(r => r.Requested).Select(rows.Of).ToList();
         }
@@ -100,7 +104,8 @@ namespace Requestarr.Core.Portal
             var names = Names();
             var removals = _proposals.ForRequest(id);
             var latest = Latest(removals);
-            var rows = new Rows(names, DiscordAccounts(), Backends(), _subscribers.ForRequest(id), removals);
+            var asks = PendingAsks();
+            var rows = new Rows(names, DiscordAccounts(), Backends(), _subscribers.ForRequest(id), removals, asks);
             var removal = latest == null ? null : Removal(latest, names);
 
             return new PortalRequestDetail(
@@ -111,7 +116,7 @@ namespace Requestarr.Core.Portal
                 request.PosterUrl,
                 removal,
                 Timeline(request, names),
-                Actions(request, latest),
+                Actions(request, latest, asks.GetValueOrDefault(id)),
                 HistoryTrimmedAfter(request.Requested),
                 rows.FollowersOf(request),
                 request.AppliedFix);
@@ -144,7 +149,7 @@ namespace Requestarr.Core.Portal
 
             var names = Names();
             var accounts = DiscordAccounts();
-            var rows = new Rows(names, accounts, Backends(), _subscribers.All(), _proposals.All());
+            var rows = new Rows(names, accounts, Backends(), _subscribers.All(), _proposals.All(), PendingAsks());
             var all = _requests.All().ToDictionary(r => r.Id);
             var own = all.Values.Where(r => r.OwnerUserId == id).OrderByDescending(r => r.Requested).ToList();
             var follows = _subscribers.ForUser(id).Where(s => all.ContainsKey(s.RequestId)).ToList();
@@ -275,8 +280,9 @@ namespace Requestarr.Core.Portal
         private static RemovalProposal Latest(IEnumerable<RemovalProposal> removals) =>
             removals.Where(p => p.IsOpen).MaxBy(p => p.Id) ?? removals.MaxBy(p => p.Id);
 
-        // The feed card's rules (RequestCards, RequestService): one place decides each, Discord and the portal ask it.
-        private static List<string> Actions(Request request, RemovalProposal removal)
+        // The feed card's rules (RequestCards, RequestService): one place decides each, Discord and the portal ask it. A
+        // member's ask to switch the language is approved or denied; with none waiting, an admin can switch it.
+        private static List<string> Actions(Request request, RemovalProposal removal, LanguageSwitch ask)
         {
             var actions = new List<string>();
             var trouble = TroubleSource.InTrouble(request);
@@ -287,6 +293,8 @@ namespace Requestarr.Core.Portal
             Add(actions, trouble && request.Status == RequestStatus.Approved && request.ExternalItemId.HasValue, "searchAgain");
             Add(actions, request.Status == RequestStatus.Failed, "retry");
             Add(actions, request is { ContentType: ContentType.Tv, IsActive: true }, "addSeasons");
+            Add(actions, ask != null, "approveSwitch", "denySwitch");
+            Add(actions, ask == null && RequestCards.CanSwitchLanguage(request), request.Language == AnimeLanguage.Dub ? "switchToSub" : "switchToDub");
             Add(actions, removal?.IsOpen == true && removal.Status != RemovalStatus.DeleteByHand, "forceRemoval", "dropRemoval");
             Add(actions, removal?.Status == RemovalStatus.DeleteByHand, "deletedByHand", "dropRemoval");
             Add(actions, removal?.IsOpen != true && (RequestCards.Downloaded(request) || RemovalService.IsRecordOnly(request)), "remove");
@@ -326,6 +334,9 @@ namespace Requestarr.Core.Portal
             'a' => _accessRequests.Find(item.Id) is { } access
                 ? new PortalQueueItem(item.Key, "accessRequest", item.Since, access.Note ?? NoNote, access.DisplayName ?? access.Username, null, null)
                 : null,
+            'l' => _languageAsks.Find(item.Id) is { } ask
+                ? new PortalQueueItem(item.Key, "languageSwitch", item.Since, $"{ask.Label} · {DiscordText.SwitchLabel(ask.Language)}", names.GetValueOrDefault(ask.UserId), ask.RequestId, ask.UserId)
+                : null,
             _ => null
         };
 
@@ -357,6 +368,10 @@ namespace Requestarr.Core.Portal
 
         private Dictionary<int, string> Names() => _users.All().ToDictionary(u => u.Id, u => u.DisplayName);
 
+        // Asks to switch a show's language that wait for an admin, by the request they're about.
+        private Dictionary<int, LanguageSwitch> PendingAsks() =>
+            _languageAsks.Pending().Where(a => a.RequestId.HasValue).GroupBy(a => a.RequestId.Value).ToDictionary(g => g.Key, g => g.First());
+
         // Each member's Discord account, for their picture and @handle: one with a picture when they have several.
         private Dictionary<int, UserIdentity> DiscordAccounts() =>
             _identities.All().Where(i => i.Provider == UserIdentity.DiscordProvider).GroupBy(i => i.UserId)
@@ -375,9 +390,16 @@ namespace Requestarr.Core.Portal
             private readonly Dictionary<int, BackendInstance> _instances;
             private readonly ILookup<int, RequestSubscriber> _followers;
             private readonly ILookup<int, RemovalProposal> _removals;
+            private readonly Dictionary<int, LanguageSwitch> _asks;
 
-            public Rows(Dictionary<int, string> names, Dictionary<int, UserIdentity> accounts, Dictionary<int, BackendInstance> instances, IEnumerable<RequestSubscriber> followers, IEnumerable<RemovalProposal> removals)
+            public Rows(Dictionary<int, string> names,
+                        Dictionary<int, UserIdentity> accounts,
+                        Dictionary<int, BackendInstance> instances,
+                        IEnumerable<RequestSubscriber> followers,
+                        IEnumerable<RemovalProposal> removals,
+                        Dictionary<int, LanguageSwitch> asks)
             {
+                _asks = asks;
                 _names = names;
                 _accounts = accounts;
                 _instances = instances;
@@ -390,6 +412,7 @@ namespace Requestarr.Core.Portal
                 var followers = FollowersOf(request).Select(f => f.Person).ToList();
                 var instance = request.BackendId.HasValue ? _instances.GetValueOrDefault(request.BackendId.Value) : null;
                 var removal = Latest(_removals[request.Id]);
+                var ask = _asks.GetValueOrDefault(request.Id);
 
                 return new PortalRequest(
                     request.Id,
@@ -407,8 +430,8 @@ namespace Requestarr.Core.Portal
                     request.Decided,
                     request.Fulfilled,
                     Media(request, instance),
-                    Actions(request, removal),
-                    removal?.IsOpen == true ? removal.Id : null);
+                    Actions(request, removal, ask),
+                    removal?.IsOpen == true ? removal.Id : null) { LanguageAskId = ask?.Id };
             }
 
             public List<PortalFollower> FollowersOf(Request request) =>

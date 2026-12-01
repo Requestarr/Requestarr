@@ -330,7 +330,9 @@ The logo is TMDB's approved short logo, unaltered, as a PNG (Discord can't show 
 
 ### 4.7 Anime: sub or dub
 
-Anime is anything Sonarr lists with the genre **Anime**. For anime, the request card asks **Dub** (English audio) or **Sub** (original audio with subtitles) before seasons. Every other show is unchanged.
+Anime is anything Sonarr lists with the genre **Anime**. A new anime request gets its Sonarr's **Default language**: **Dub** (English audio) or **Sub** (original audio with subtitles). Members don't pick; the request card says which it gets. Every other show is unchanged.
+
+**The default language.** In the web app, each Sonarr's settings have **Default language** beside Series type, with Dub first and chosen for a new connection. In `provisioning.yml` it's `anime.language`. An instance saved before the default existed had a rule for two people wanting different versions instead; that rule became its default: "sub wins" became Sub, and "dub wins" and "first request wins" became Dub. Shows and requests that already have a language keep it: changing the default only affects new requests.
 
 **What Requestarr sets up in each Sonarr.** On every start (and when an instance is checked), Requestarr makes sure these exist, creating only what's missing:
 
@@ -360,23 +362,25 @@ Matching isn't case-sensitive in Sonarr. To change the terms for one instance, a
       url: http://sonarr:8989
       apiKey: ${SONARR_API_KEY}
       anime:
-        enabled: true          # false: no Sub/Dub question on this instance
-        priority: dub          # dub (default) | sub | first
+        enabled: true          # false: sub/dub isn't used on this instance
+        language: dub          # the default for new anime requests: dub (default) | sub
         dub:
           required: [Dual Audio, Dual-Audio, Dubbed, English Dub]
         sub:
           ignored: [Dubbed, English Dub]
 ```
 
-`anime` only works on Sonarr instances; on a Radarr it's a provisioning error, reported at start like any other. With `enabled: false` the card doesn't ask, no tag is added, and the tags and profiles aren't created on that instance.
+`anime` only works on Sonarr instances; on a Radarr it's a provisioning error, reported at start like any other. With `enabled: false` no tag is added and the tags and profiles aren't created on that instance. A file written before `language` existed may still have `priority: dub | sub | first`; it's read as the language, with `first` as dub.
 
-**One language per series, and who wins.** A series exists once on a Sonarr, so it can only be one language there. The card says what an existing series is set to, and the instance's rule:
+**One language per series, and switching it.** A series exists once on a Sonarr, so it can only be one language there. The card of a series that's requested or in the library says what it's set to, with **Ask to switch to Dub** (or Sub). A switch means a new download, so members only ask, and an admin decides:
 
-- **dub** (default): a dub request wins over sub.
-- **sub**: a sub request wins over dub.
-- **first**: the first request decides, and later requests can't change it.
+- The ask waits in the admin queue (**/admin requests** and the admin panel's queue), as a card in the admin channel with **Approve** and **Deny**, and in the web app's **Queue** and on the request's page. One ask waits per series; asking again adds nothing. Sonarr has no approvals of its own, so this is Requestarr's.
+- **Approve:** Requestarr swaps the Sonarr tag (keeping every other tag on it), finding the series by its TVDB ID so one added moments ago switches too. It updates the open request for it, reposts the owner's and followers' messages saying so, tells whoever asked, and records an `anime.switch` entry in the audit log.
+- **Deny:** nothing changes; whoever asked is told.
+- **Its request ends first** (cancelled, denied or removed): the ask closes by itself, leaves the queue, and whoever asked is told.
+- **Admins switch directly** with **Switch to Dub** (or Sub) on the request's card in the admin feed or in its page's toolbar in the web app. Everyone on it is told, and it's in the audit log.
 
-A request for the losing language doesn't create a second request; the user follows the existing one and is told it stays in that language. A request for the winning language switches the series: Requestarr swaps the Sonarr tag (keeping every other tag on it), updates any open request for it, reposts the owner's and followers' messages saying so, and records an `anime.switch` entry in the audit log. Series that Requestarr never tagged are left alone.
+Series that Requestarr never tagged are left alone. Buttons on messages posted before the default language still work: an old Dub or Sub choice on a new title shows the card with the default, and an old Switch button asks to switch.
 
 **What a switch re-downloads.** Sonarr only applies a release profile when it searches. Episodes already downloaded stay as they are; they aren't deleted or replaced. New episodes, and missing ones when Sonarr searches for them, come in the new language. To replace existing episodes too, search for them in Sonarr yourself (for example **Series → Search Monitored**), knowing that it downloads them all again. Users are told this when they switch a series.
 
@@ -540,6 +544,7 @@ Requestarr posts the panel on first start and re-posts it if it is deleted.
 | An approved request that failed or is stuck | the same, plus what went wrong in plain words and what you can do | **Try adding again** if it couldn't be added to Sonarr or Radarr, otherwise **Search again**; then **Already available** and **Cancel** |
 | An access request from the welcome channel (5.12) | who asked, what they'd like, and their note | **Approve…** (choose their access), **Deny** (asks for an optional reason) |
 | A Plex link someone asked for | who asked, their Plex username, and their access | **Approve Plex link**, **Deny Plex link** |
+| An ask to switch an anime show's language (4.7) | who asked, the show, the language and the Sonarr it's on | **Approve**, **Deny** |
 | A Sonarr or Radarr that can't be reached (5.7) | since when, and that requests for it are paused | **Check now** |
 
 Every card also has **Skip**, and **Back** after the first. Acting on an item moves straight to the next one and says what happened at the top. If an item was already handled somewhere else in the meantime (on its approval card, for example), it's skipped and you're told so; nothing is done twice. At the end it says "Nothing left waiting on you", or, if you skipped some, how many still wait, with **Start over**.

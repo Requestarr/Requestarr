@@ -491,79 +491,81 @@ namespace Requestarr.Core.Discord
 
         public static string LanguageHint(AnimeLanguage language) => language == AnimeLanguage.Dub ? "English audio" : "original audio with subtitles";
 
-        public const string AnimeIntro = "This is anime. Pick **Dub** (English audio) or **Sub** (original audio with subtitles).";
+        // A choice in a Sonarr's Default language list: "Dub (English audio)".
+        public static string LanguageChoice(AnimeLanguage language) => $"{Label(language)} ({LanguageHint(language)})";
 
+        // An admin's own switch, on the admin feed card.
         public static string SwitchLabel(AnimeLanguage language) => $"Switch to {Label(language)}";
+
+        // A member's ask, on the title's card.
+        public static string AskSwitchLabel(AnimeLanguage language) => $"Ask to switch to {Label(language)}";
 
         public static string LanguageLine(AnimeLanguage language) => $"Language: **{Label(language)}** ({LanguageHint(language)})";
 
+        // A new anime request: the language it gets, the instance's default.
+        public static string DefaultLanguageLine(AnimeLanguage language) => $"{LanguageLine(language)}, the default here.";
+
         public static string CurrentlySetTo(AnimeLanguage language) => $"Set to **{Label(language)}** here.";
 
-        // What happens when two people want different versions of the same show, as the Sonarr form offers it.
-        public static string AnimePriority(Anime.AnimePriority priority) => priority switch
+        public static string LanguageAskWaiting(AnimeLanguage language, string asker) => $"{asker} asked to switch it to **{Label(language)}**; an admin will decide.";
+
+        // Dub and Sub buttons on a card from before the default language: nothing is chosen any more.
+        public const string LanguageChoiceGone = "New anime requests now get the default language here, so there's no Dub or Sub to pick. To change a show's language later, ask to switch it.";
+
+        public const string AnimeOffHere = "Dub and sub aren't used for this show here.";
+
+        public static string LanguageNotSet(string label) => $"{label} has no language set here, so there's nothing to switch.";
+
+        public static string LanguageAlreadySet(string label, AnimeLanguage language) => $"{label} is already set to **{Label(language)}**.";
+
+        public static string LanguageAsked(string label, AnimeLanguage language) =>
+            $"Asked the admins to switch {label} to **{Label(language)}**. You'll hear here when they decide.";
+
+        public static string LanguageAskAlreadyWaiting(string label, AnimeLanguage language) =>
+            $"An admin is already deciding on switching {label} to **{Label(language)}**.";
+
+        public static string NothingToSwitch(string label, string instance) =>
+            $"{label} is no longer on {instance} or requested there, so there's nothing to switch.";
+
+        public const string LanguageAskNotFound = "That ask to switch a show's language is gone.";
+
+        public static string LanguageAskAlreadyDecided(Anime.LanguageSwitch ask) =>
+            $"The ask to switch {ask.Label} to **{Label(ask.Language)}** was already {ask.Status.ToString().ToLowerInvariant()}.";
+
+        // The ask's card in the admin channel, and the walk's line for it.
+        public static string LanguageAskCard(Anime.LanguageSwitch ask, string asker, string instance) =>
+            $"🔁 **Language switch** · {asker} asks to switch {ask.Label} on {instance} to **{Label(ask.Language)}** ({LanguageHint(ask.Language)}). " +
+            "It means a new download: new and missing episodes come in that language, and episodes already downloaded stay.";
+
+        public static string LanguageAskDecidedCard(Anime.LanguageSwitch ask, string asker, string by) => ask.Status switch
         {
-            Anime.AnimePriority.Dub => "Keep the English dub",
-            Anime.AnimePriority.Sub => "Keep the subtitled version",
-            _ => "Whoever asked first"
+            Anime.LanguageSwitchStatus.Approved => $"✅ **Switched** · {ask.Label} is now **{Label(ask.Language)}**, as {asker} asked · by {by}",
+            Anime.LanguageSwitchStatus.Denied => $"⛔ **Not switched** · {asker}'s ask to switch {ask.Label} to **{Label(ask.Language)}** was denied · by {by}",
+            _ => $"⏹️ **Closed** · {asker}'s ask to switch {ask.Label} to **{Label(ask.Language)}** ended with its request"
         };
 
-        public static string PriorityRule(Anime.AnimePriority priority) => priority switch
-        {
-            Anime.AnimePriority.Dub => "Here, the English dub is kept: a dub request switches a subtitled series to the dub, and a request for subtitles follows the dub.",
-            Anime.AnimePriority.Sub => "Here, the subtitled version is kept: a request for subtitles switches a dubbed series to subtitles, and a dub request follows the subtitles.",
-            _ => "Here, whoever asked first decides: a series stays in the version it was first requested in."
-        };
+        public static string LanguageAskWaitingSince(Anime.LanguageSwitch ask, string asker, string instance) =>
+            $"{asker} asks to switch {ask.Label} on {instance} to **{Label(ask.Language)}**, since <t:{Unix(ask.Asked)}:R>.";
 
-        private static string Keeps(Anime.AnimePriority priority) => priority switch
-        {
-            Anime.AnimePriority.Dub => "the English dub is kept here",
-            Anime.AnimePriority.Sub => "the subtitled version is kept here",
-            _ => "whoever asked first decides here"
-        };
+        // What the admin is told.
+        public static string LanguageSwitched(string label, AnimeLanguage language, string instance) =>
+            $"{label} on {instance} is now **{Label(language)}**. Everyone on it was told.";
 
-        public static string AnimeStays(string label, AnimeLanguage existing, Anime.AnimePriority priority, string owner, int id) =>
-            $"{label} stays **{Label(existing)}** ({Keeps(priority)}). You're following {owner}'s request #{id} and will be told when it's added.";
+        public static string LanguageAskDenied(Anime.LanguageSwitch ask, string asker) =>
+            $"{ask.Label} stays as it is. {asker} was told their ask to switch it to **{Label(ask.Language)}** was denied.";
 
-        public static string AnimeStaysYours(string label, AnimeLanguage existing, Anime.AnimePriority priority) =>
-            $"Your request for {label} stays **{Label(existing)}** ({Keeps(priority)}).";
-
-        public static string AnimeStaysInLibrary(string label, AnimeLanguage existing, Anime.AnimePriority priority, Requests.LibraryStanding standing) =>
-            $"{Standing(label, standing)}, set to **{Label(existing)}** ({Keeps(priority)}).";
-
-        // Where a series already in Sonarr stands, in the words the anime replies use.
-        public static string Standing(string label, Requests.LibraryStanding standing) => standing switch
-        {
-            Requests.LibraryStanding.Available => $"Good news: {label} is already in the library",
-            Requests.LibraryStanding.PartlyAvailable => $"{label} is partly in the library (more is on its way)",
-            Requests.LibraryStanding.Downloading => $"{label} is downloading",
-            _ => $"{label} was sent to Sonarr and nothing is downloaded yet"
-        };
-
-        public static string StandingHeader(Requests.LibraryStanding standing) => standing switch
-        {
-            Requests.LibraryStanding.Available => FinalAvailable,
-            Requests.LibraryStanding.PartlyAvailable => FinalPartlyAvailable,
-            Requests.LibraryStanding.Downloading => FinalDownloading,
-            _ => FinalSearching
-        };
-
-        public const string FinalSearching = "🔎 **Sent, nothing downloaded yet**";
-
-        // Honest about a switch: Sonarr changes what it looks for next; files already there stay.
+        // What members are told: everyone on the show, and whoever asked.
         public static string AnimeSwitchedNote(AnimeLanguage language) =>
-            $"🔁 Now set to **{Label(language)}** after a later request. Episodes already downloaded stay as they are; new and missing episodes will be looked for as {Label(language)}.";
+            $"🔁 An admin set it to **{Label(language)}**. Episodes already downloaded stay as they are; new and missing episodes will be looked for as {Label(language)}.";
 
-        public static string AnimeSwitchedNotice(string label, AnimeLanguage language) => $"🔁 {label} is now set to **{Label(language)}** after a later request. Episodes already downloaded stay as they are; new and missing episodes will be looked for as {Label(language)}.";
+        public static string AnimeSwitchedNotice(string label, AnimeLanguage language) =>
+            $"🔁 An admin set {label} to **{Label(language)}**. Episodes already downloaded stay as they are; new and missing episodes will be looked for as {Label(language)}.";
 
-        public static string AnimeSwitchedInLibrary(string label, AnimeLanguage language, Requests.LibraryStanding standing) =>
-            $"{Standing(label, standing)}, and is now set to **{Label(language)}**. " + (standing == Requests.LibraryStanding.Searching
-                ? $"It will be looked for as {Label(language)}."
-                : $"New and missing episodes will be looked for as {Label(language)}; episodes already downloaded stay as they are.");
+        public static string LanguageAskClosedNotice(string label, AnimeLanguage language) =>
+            $"Your ask to switch {label} to **{Label(language)}** is closed: its request ended before an admin decided.";
 
-        public static string AnimeSwitchedYours(string label, AnimeLanguage language) => $"Your request for {label} is now **{Label(language)}**.";
-
-        public static string AnimeSwitchedFollow(string label, AnimeLanguage language, string owner, int id) =>
-            $"{label} is now set to **{Label(language)}**. You're following {owner}'s request #{id} and will be told when it's added.";
+        public static string LanguageAskDeniedNotice(string label, AnimeLanguage language) =>
+            $"An admin decided {label} stays as it is, so it won't switch to **{Label(language)}**.";
 
         public static string FollowingOf(string owner) => $"You're following {owner}'s request.";
 

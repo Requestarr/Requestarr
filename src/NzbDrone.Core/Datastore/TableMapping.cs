@@ -80,6 +80,7 @@ namespace NzbDrone.Core.Datastore
             Mapper.Entity<Requestarr.Core.SeriesFixes.SeriesFix>("SeriesFixes").RegisterModel()
                 .Ignore(f => f.TagName)
                 .Ignore(f => f.ProfileName);
+            Mapper.Entity<Requestarr.Core.Anime.LanguageSwitch>("LanguageSwitches").RegisterModel();
         }
 
         private static void RegisterMappers()

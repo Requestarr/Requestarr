@@ -6,6 +6,7 @@ using FluentAssertions;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using NzbDrone.Common.Http;
+using Requestarr.Core.Anime;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
@@ -29,6 +30,7 @@ namespace Requestarr.Core.Test.Requests
     {
         private const int Matrix = 603;
         private const int Severance = 371980;
+        private const int OnePiece = 81797;
 
         private static string RadarrUrl => LiveDev.RadarrUrl;
         private static string SonarrUrl => LiveDev.SonarrUrl;
@@ -143,15 +145,8 @@ namespace Requestarr.Core.Test.Requests
             var card = (await Harness.SendAsync(Search(Alice, "tv", $"tvdb:{tvdbId}"))).LastReply.Embeds.Single();
             Log($"[card] {card.Title}: {string.Join(" · ", card.Fields.Where(f => f.Key is "Genres" or "Seasons" or "Episodes").Select(f => $"{f.Key} {f.Value}"))}");
 
+            // Anime goes straight to the seasons too: it gets the default language, with nothing to pick.
             var step = (await Click($"{RequestRoutes.TvChoose}:{tvdbId}")).LastReply;
-
-            if (step.SelectMenu == null)
-            {
-                // Anime asks dub or sub before the seasons, then offers all seasons or a choice.
-                Log($"[anime] {label} asks first: {step.Content.Split('\n')[0]}; picking dub, then Choose seasons");
-                await Click($"{RequestRoutes.TvLanguage}:{tvdbId}:d");
-                step = (await Click($"{RequestRoutes.TvChoose}:{tvdbId}:d")).LastReply;
-            }
 
             Log($"[pages] page 1: {step.SelectMenu.Options.Count} options ({step.SelectMenu.Options.First().Label} … {step.SelectMenu.Options.Last().Label}); buttons {string.Join(" ", step.Buttons.Select(b => $"[{b.Label}]"))}");
             step = (await Pick(step.SelectMenu.CustomId, "s1", "s2")).LastReply;
@@ -183,65 +178,160 @@ namespace Requestarr.Core.Test.Requests
             ((string)series["monitorNewItems"]).Should().Be("none");
         }
 
-        // Anime: the tags and release profiles Requestarr creates (twice, to show it's idempotent),
-        // then Alice requests One Piece as Sub and Bob as Dub (dub wins), read back from Sonarr.
+        // Anime: the tags and release profiles Requestarr creates (twice, to show it's idempotent). Then, with Sub as the
+        // default, Alice's request adds One Piece as Sub; Bob asks to switch it to Dub, which changes nothing until an
+        // admin approves; right after, with the show just added, the tag Sonarr holds is read back as Dub.
         [Test]
-        public async Task anime_tags_profiles_and_a_sub_then_dub_switch_read_back_from_sonarr()
+        public async Task anime_tags_profiles_and_an_approved_switch_ask_read_back_from_sonarr()
         {
-            const int onePiece = 81797;
-            var anime = Mocker.Resolve<Requestarr.Core.Anime.IAnimeService>();
-            var instance = Mocker.Resolve<IBackendService>().Default(ContentType.Tv);
-            await anime.EnsureAsync(instance);
-            await anime.EnsureAsync(instance);
+            var tags = await AnimeTagsAsync();
+            var profiles = (await Get(Http, SonarrUrl, SonarrKey, "releaseprofile")).Children<JObject>().ToList();
 
-            var http = Mocker.Resolve<IHttpClient>();
-            var tags = (await Get(http, SonarrUrl, SonarrKey, "tag")).Children<JObject>().ToDictionary(t => (int)t["id"], t => (string)t["label"]);
-            Log($"[sonarr] tags: {string.Join(", ", tags.Select(t => $"{t.Value}={t.Key}"))}");
-
-            foreach (var profile in (await Get(http, SonarrUrl, SonarrKey, "releaseprofile")).Children<JObject>())
+            foreach (var profile in profiles)
             {
                 Log($"[sonarr] release profile \"{profile["name"]}\" enabled={profile["enabled"]} tags=[{string.Join(", ", profile["tags"].Select(t => tags[(int)t]))}]");
                 Log($"[sonarr]   must contain: {string.Join(", ", profile["required"].Select(t => (string)t))}");
                 Log($"[sonarr]   must not contain: {string.Join(", ", profile["ignored"].Select(t => (string)t))}");
             }
 
-            tags.Values.Count(t => t == Requestarr.Core.Anime.AnimeDefaults.DubTag).Should().Be(1);
-            tags.Values.Count(t => t == Requestarr.Core.Anime.AnimeDefaults.SubTag).Should().Be(1);
-            var profiles = (await Get(http, SonarrUrl, SonarrKey, "releaseprofile")).Children<JObject>().ToList();
-            profiles.Count(p => (string)p["name"] == Requestarr.Core.Anime.AnimeDefaults.DubProfile).Should().Be(1);
-            profiles.Count(p => (string)p["name"] == Requestarr.Core.Anime.AnimeDefaults.SubProfile).Should().Be(1);
+            tags.Values.Count(t => t == AnimeDefaults.DubTag).Should().Be(1);
+            tags.Values.Count(t => t == AnimeDefaults.SubTag).Should().Be(1);
+            profiles.Count(p => (string)p["name"] == AnimeDefaults.DubProfile).Should().Be(1);
+            profiles.Count(p => (string)p["name"] == AnimeDefaults.SubProfile).Should().Be(1);
+
+            await RequestOnePieceAsync(AnimeDefaults.SubKey);
+            (await SeriesTagsAsync(tags)).Should().Equal(AnimeDefaults.SubTag);
+
+            var asked = await AskToSwitchAsync(Bob, "d");
+            Log($"[ask] bob: {asked}");
+            var ask = Mocker.Resolve<ILanguageSwitchRepository>().Pending().Single();
+            (await SeriesTagsAsync(tags)).Should().Equal(new[] { AnimeDefaults.SubTag }, "nothing switches before an admin approves");
+
+            var approved = await Harness.SendAsync(FakeInteraction.Button($"{RequestRoutes.ApproveLanguage}:{ask.Id}").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
+            Log($"[approve] admin: {approved.LastReply.Content}");
+            var after = await SeriesTagsAsync(tags);
+            Log($"[approve] sonarr tags after approval: [{string.Join(", ", after)}]; alice: {LastMessage(Alice)?.Replace("\n", " | ")}");
+
+            after.Should().Equal(AnimeDefaults.DubTag);
+            LastMessage(Alice).Should().Contain("An admin set", "everyone on the show is told");
+            OnePieceRequest().Language.Should().Be(AnimeLanguage.Dub);
+            LogAnimeAudit();
+        }
+
+        // A new anime request gets the instance's default language, with nothing to pick, read back from Sonarr.
+        [Test]
+        public async Task a_new_anime_request_uses_the_default_language_read_back_from_sonarr()
+        {
+            var tags = await AnimeTagsAsync();
+            var card = (await Harness.SendAsync(Search(Alice, "tv", $"tvdb:{OnePiece}"))).LastReply;
+            Log($"[default] card: {card.Content.Replace("\n", " | ")}; buttons {string.Join(" ", card.Buttons.Select(b => $"[{b.Label}]"))}");
+
+            var final = await RequestOnePieceAsync(AnimeDefaults.DubKey);
+            var series = await SeriesTagsAsync(tags);
+            Log($"[default] final: {final.Replace("\n", " | ")}");
+            Log($"[default] sonarr tags: [{string.Join(", ", series)}]; request language {OnePieceRequest().Language}");
+
+            card.Buttons.Select(b => b.Label).Should().NotContain(new[] { DiscordText.Label(AnimeLanguage.Dub), DiscordText.Label(AnimeLanguage.Sub) });
+            series.Should().Equal(AnimeDefaults.DubTag);
+            OnePieceRequest().Language.Should().Be(AnimeLanguage.Dub);
+        }
+
+        // An ask the admin denies changes nothing: Sonarr's tag and the request stay, and whoever asked is told.
+        [Test]
+        public async Task a_denied_switch_ask_changes_nothing_in_sonarr()
+        {
+            var tags = await AnimeTagsAsync();
+            await RequestOnePieceAsync(AnimeDefaults.DubKey);
+            Log($"[deny] bob asks: {await AskToSwitchAsync(Bob, "s")}");
+            var ask = Mocker.Resolve<ILanguageSwitchRepository>().Pending().Single();
+
+            var denied = await Harness.SendAsync(FakeInteraction.Button($"{RequestRoutes.DenyLanguage}:{ask.Id}").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
+            var series = await SeriesTagsAsync(tags);
+            Log($"[deny] admin: {denied.LastReply.Content}");
+            Log($"[deny] sonarr tags: [{string.Join(", ", series)}]; request language {OnePieceRequest().Language}; bob: {LastMessage(Bob)}");
+
+            series.Should().Equal(AnimeDefaults.DubTag);
+            OnePieceRequest().Language.Should().Be(AnimeLanguage.Dub);
+            LastMessage(Bob).Should().Contain("stays as it is");
+        }
+
+        // An admin switches the show from its card in the admin feed, with no ask, read back from Sonarr.
+        [Test]
+        public async Task an_admins_own_switch_read_back_from_sonarr()
+        {
+            var tags = await AnimeTagsAsync();
+            await RequestOnePieceAsync(AnimeDefaults.DubKey);
+            var request = OnePieceRequest();
+            var feed = ulong.Parse(Config.FeedChannelId);
+
+            var switched = await Harness.SendAsync(FakeInteraction.Button($"{RequestRoutes.SwitchLanguage}:{request.Id}:s").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(feed));
+            var series = await SeriesTagsAsync(tags);
+            Log($"[switch] admin: {switched.LastReply.Content}");
+            Log($"[switch] sonarr tags: [{string.Join(", ", series)}]; request language {OnePieceRequest().Language}; alice: {LastMessage(Alice)?.Replace("\n", " | ")}");
+
+            series.Should().Equal(AnimeDefaults.SubTag);
+            LastMessage(Alice).Should().Contain("An admin set", "everyone on the show is told");
+            OnePieceRequest().Language.Should().Be(AnimeLanguage.Sub);
+            LogAnimeAudit();
+        }
+
+        private IHttpClient Http => Mocker.Resolve<IHttpClient>();
+
+        // Requestarr's tags and release profiles set up on the test Sonarr, One Piece gone from it, and Alice and Bob
+        // members whose shows are sent at once. The test Sonarr's tags by ID.
+        private async Task<Dictionary<int, string>> AnimeTagsAsync()
+        {
+            var anime = Mocker.Resolve<IAnimeService>();
+            var instance = Mocker.Resolve<IBackendService>().Default(ContentType.Tv);
+            await anime.EnsureAsync(instance);
+            await anime.EnsureAsync(instance);
+            await RemoveFromSonarr(Http, OnePiece);
 
             await AddUser(Alice);
             await AddUser(Bob);
             await Harness.SendAsync(AdminCommand("user access", Alice).WithOption("type", "tv").WithOption("level", "auto"));
             await Harness.SendAsync(AdminCommand("user access", Bob).WithOption("type", "tv").WithOption("level", "auto"));
 
-            var card = (await Harness.SendAsync(Search(Alice, "tv", $"tvdb:{onePiece}"))).LastReply;
-            Log($"[alice] card: {card.Content.Replace("\n", " | ")}");
-            Log($"[alice] buttons: {string.Join(" ", card.Buttons.Select(b => $"[{b.Label}]"))}");
-            await Click($"{RequestRoutes.TvLanguage}:{onePiece}:s");
-            var final = (await Click($"{RequestRoutes.TvAll}:{onePiece}:s")).LastReply;
-            Log($"[alice] final: {final.Content.Replace("\n", " | ")}");
+            var tags = (await Get(Http, SonarrUrl, SonarrKey, "tag")).Children<JObject>().ToDictionary(t => (int)t["id"], t => (string)t["label"]);
+            Log($"[sonarr] tags: {string.Join(", ", tags.Select(t => $"{t.Value}={t.Key}"))}");
 
-            var series = await Series(http, onePiece);
-            Log($"[sonarr] after sub: {series["title"]} type={series["seriesType"]} tags=[{string.Join(", ", series["tags"].Select(t => tags[(int)t]))}]");
-            ((string)series["seriesType"]).Should().Be("anime");
-            series["tags"].Select(t => tags[(int)t]).Should().Equal(Requestarr.Core.Anime.AnimeDefaults.SubTag);
+            return tags;
+        }
 
-            var bobCard = (await Harness.SendAsync(Search(Bob, "tv", $"tvdb:{onePiece}"))).LastReply;
-            Log($"[bob] card: {bobCard.Content.Replace("\n", " | ")}");
-            Log($"[bob] buttons: {string.Join(" ", bobCard.Buttons.Select(b => $"[{b.Label}]"))}");
-            var switched = (await Harness.SendAsync(FakeInteraction.Button($"{RequestRoutes.TvLanguage}:{onePiece}:d").By(Bob).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Bob)))).LastReply;
-            Log($"[bob] final: {switched.Content.Replace("\n", " | ")}");
+        // Alice requests One Piece (All seasons) with the test Sonarr's default language set first; the final status.
+        private async Task<string> RequestOnePieceAsync(string defaultLanguage)
+        {
+            var instance = Mocker.Resolve<IBackendService>().Default(ContentType.Tv);
+            instance.Config.AnimeLanguage = defaultLanguage;
+            Mocker.Resolve<IBackendRepository>().Update(instance);
 
-            series = await Series(http, onePiece);
-            Log($"[sonarr] after dub: {series["title"]} type={series["seriesType"]} tags=[{string.Join(", ", series["tags"].Select(t => tags[(int)t]))}]");
-            ((string)series["seriesType"]).Should().Be("anime");
-            series["tags"].Select(t => tags[(int)t]).Should().Equal(Requestarr.Core.Anime.AnimeDefaults.DubTag);
+            await Harness.SendAsync(Search(Alice, "tv", $"tvdb:{OnePiece}"));
+            return (await Click($"{RequestRoutes.TvAll}:{OnePiece}")).LastReply.Content;
+        }
 
+        // A member opens One Piece's card and asks to switch its language; what they're told privately.
+        private async Task<string> AskToSwitchAsync(ulong member, string language)
+        {
+            await Harness.SendAsync(Search(member, "tv", $"tvdb:{OnePiece}"));
+            var run = await Harness.SendAsync(FakeInteraction.Button($"{RequestRoutes.TvLanguage}:{OnePiece}:{language}").By(member).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(member)));
+            return run.LastReply.Content;
+        }
+
+        // One Piece's tags as the test Sonarr holds them now, by label.
+        private async Task<List<string>> SeriesTagsAsync(Dictionary<int, string> tags)
+        {
+            var series = await Series(Http, OnePiece);
+            Log($"[sonarr] {series["title"]} type={series["seriesType"]} tags=[{string.Join(", ", series["tags"].Select(t => tags[(int)t]))}]");
+            return series["tags"].Select(t => tags[(int)t]).ToList();
+        }
+
+        private Request OnePieceRequest() => Mocker.Resolve<IRequestRepository>().All().Single(r => r.TvdbId == OnePiece);
+
+        private void LogAnimeAudit()
+        {
             foreach (var entry in Mocker.Resolve<Requestarr.Core.Audit.IAuditRepository>().All().Where(a => a.Action.StartsWith("anime")))
             {
-                Log($"[audit] {entry.Action} {entry.TargetType} {entry.TargetId}");
+                Log($"[audit] {entry.Action} {entry.TargetType} {entry.TargetId}: {entry.Detail}");
             }
         }
 

@@ -122,6 +122,7 @@ CHECKS = {
     "web app post history": Check("web", "post_history", "web-app"),
     "live request messages": Check("live", "LiveRequestMessageFixture", "requests", ("[all seasons]",)),
     "live imported history": Check("live", "LiveImportHistoryFixture", "requests", ("[import]", "[feed]", "[member]", "[history]", "[admin history]", "[others]")),
+    "live anime language": Check("live", "LiveBackendFixture", "requests", ("[default]", "[ask]", "[approve]", "[deny]", "[switch]")),
 }
 
 # An item (QA-CHECKLIST.md): "- **Name**", "  - Steps:" over "    1. ...", "  - Expect:" over "    - ...", then who checks it.
@@ -719,6 +720,11 @@ SEED_PEOPLE = (SEED_OWNER, SEED_FOLLOWER)
 FOLLOWED = "followed"
 FOLLOWERS_OWN = "asked by the follower"
 IN_SONARR = "open in Sonarr"
+# The request actions check's anime requests (after SEED_TITLE), each with the made-up follower's ask to switch it from
+# Dub to Sub waiting: one the check approves and one it denies, from the Queue. Anime on TheTVDB (One Piece, Naruto), so
+# the asks are about real shows; nothing is sent to a Sonarr for them.
+ANIME_ASKS = (("anime approve", 81797), ("anime deny", 78857))
+DUB, SUB = 1, 2
 
 # The series the request views check opens in the dev stack's test Sonarr (Severance on TheTVDB, which the live checks
 # request too), added through Sonarr's API for the web checks and deleted after them. The provisioning file names that
@@ -785,7 +791,8 @@ def seed_check_rows(con, series=None):
     import (so the bot never contacts them): one waiting to be approved (it goes to the test Radarr), one waiting for
     the live updates check to deny from outside the page, three history rows for select mode, one for a row's Delete
     record, and for the request views check a denied one the made-up follower follows, the follower's own (not in the
-    library) and, given SERIES (add_check_series), one in the test Sonarr. How many were added."""
+    library), given SERIES (add_check_series) one in the test Sonarr, and two anime requests with an ask to switch their
+    language waiting (seed_language_asks). How many were added."""
     now = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime())
     owner, follower = (con.execute("INSERT INTO RequestarrUsers (DisplayName, Status, Added, StatusChanged) VALUES (?, 3, ?, ?)",
                                    (name, now, now)).lastrowid for name in SEED_PEOPLE)
@@ -802,7 +809,23 @@ def seed_check_rows(con, series=None):
     known = known_servers(con)
     if known:
         set_known_servers(con, known + [dict(MADE_UP_SERVER, bot=known[0]["bot"])])
-    return len(rows) + seed_sonarr_request(con, owner, series, now)
+    return len(rows) + seed_sonarr_request(con, owner, series, now) + seed_language_asks(con, owner, follower, now)
+
+
+def seed_language_asks(con, owner, asker, now):
+    """ANIME_ASKS as the owner's approved Dub requests on the first Sonarr (the test one when it's there), each with the
+    asker's ask to switch it to Sub waiting for an admin. How many requests were added: none without a Sonarr."""
+    backend = con.execute("SELECT Id FROM Backends WHERE Implementation = 'Sonarr' ORDER BY Settings LIKE ? DESC, Id LIMIT 1",
+                          ("%" + TEST_SONARR_ADDRESS + "%",)).fetchone()
+    if not backend:
+        return 0
+    for name, tvdb in ANIME_ASKS:
+        request = con.execute("INSERT INTO Requests (OwnerUserId, ContentType, Title, Year, TvdbId, Status, BackendId, Language, Seasons, MonitorFutureSeasons, "
+                              "Requested, Progress) VALUES (?, 2, ?, 1999, ?, 1, ?, ?, '[1]', 0, ?, 0)",
+                              (owner, SEED_TITLE + name, tvdb, backend[0], DUB, now)).lastrowid
+        con.execute("INSERT INTO LanguageSwitches (BackendId, TvdbId, Title, Year, Language, UserId, RequestId, Status, Asked) VALUES (?, ?, ?, 1999, ?, ?, ?, 0, ?)",
+                    (backend[0], tvdb, SEED_TITLE + name, SUB, asker, request, now))
+    return len(ANIME_ASKS)
 
 
 def seed_sonarr_request(con, owner, series, now):
@@ -913,6 +936,7 @@ def remove_check_data(con):
         con.execute("DELETE FROM %s WHERE ProposalId IN (%s)" % (table, marks(removals)), removals)
     con.execute("DELETE FROM RemovalProposals WHERE Id IN (%s)" % marks(removals), removals)
     con.execute("DELETE FROM RequestSubscribers WHERE RequestId IN (%s) OR UserId IN (%s)" % (marks(requests), marks(people)), requests + people)
+    con.execute("DELETE FROM LanguageSwitches WHERE RequestId IN (%s) OR UserId IN (%s)" % (marks(requests), marks(people)), requests + people)
     con.execute("DELETE FROM Requests WHERE Id IN (%s)" % marks(requests), requests)
     for table in ("UserMediaAccess", "UserIdentities"):
         con.execute("DELETE FROM %s WHERE UserId IN (%s)" % (table, marks(people)), people)
@@ -1239,7 +1263,9 @@ CREATE TABLE RequestarrUsers (Id INTEGER PRIMARY KEY, DisplayName TEXT, Status I
 CREATE TABLE Backends (Id INTEGER PRIMARY KEY, Implementation TEXT, Settings TEXT);
 CREATE TABLE Requests (Id INTEGER PRIMARY KEY, OwnerUserId INTEGER, ContentType INTEGER, Title TEXT, Year INTEGER, TmdbId INTEGER,
                        TvdbId INTEGER, Status INTEGER, BackendId INTEGER, ExternalItemId INTEGER, Seasons TEXT, MonitorFutureSeasons INTEGER,
-                       Requested TEXT, Progress INTEGER, Media TEXT);
+                       Requested TEXT, Progress INTEGER, Media TEXT, Language INTEGER);
+CREATE TABLE LanguageSwitches (Id INTEGER PRIMARY KEY, BackendId INTEGER, TvdbId INTEGER, Title TEXT, Year INTEGER, Language INTEGER, UserId INTEGER,
+                               RequestId INTEGER, Status INTEGER, Asked TEXT);
 CREATE TABLE RemovalProposals (Id INTEGER PRIMARY KEY, RequestId INTEGER, InitiatedByName TEXT);
 CREATE TABLE RemovalFlags (Id INTEGER PRIMARY KEY, ProposalId INTEGER);
 CREATE TABLE RemovalPrompts (Id INTEGER PRIMARY KEY, ProposalId INTEGER);
@@ -1270,14 +1296,16 @@ def seeded_and_cleaned(series=None):
     read = {"follows": con.execute("SELECT f.DisplayName, r.Title, r.Status FROM RequestSubscribers s JOIN RequestarrUsers f ON f.Id = s.UserId "
                                    "JOIN Requests r ON r.Id = s.RequestId").fetchall(),
             "in sonarr": con.execute("SELECT BackendId, ExternalItemId, TvdbId, json_extract(Media, '$.titleSlug') FROM Requests WHERE Title = ?",
-                                     (SEED_TITLE + IN_SONARR,)).fetchall()}
+                                     (SEED_TITLE + IN_SONARR,)).fetchall(),
+            "asks": con.execute("SELECT r.Title, r.Language, s.Language, s.Status, f.DisplayName FROM LanguageSwitches s JOIN Requests r ON r.Id = s.RequestId "
+                                "JOIN RequestarrUsers f ON f.Id = s.UserId ORDER BY s.Id").fetchall()}
     con.execute("INSERT INTO RemovalProposals (RequestId, InitiatedByName) VALUES (2, 'qa-checks (web app)')")
     con.execute("INSERT INTO RemovalFlags (ProposalId) VALUES (2)")
     con.execute("INSERT INTO RequestSubscribers (RequestId, UserId) VALUES (3, 2)")
     con.execute("INSERT INTO AuditEntries (Actor, Detail) VALUES ('web:qa-checks', 'Automated check: history (2001) dropped')")
     removed = remove_check_data(con)
     left = {t: con.execute("SELECT COUNT(*) FROM %s" % t).fetchone()[0]
-            for t in ("RequestarrUsers", "Requests", "RemovalProposals", "RemovalFlags", "RequestSubscribers", "AuditEntries")}
+            for t in ("RequestarrUsers", "Requests", "RemovalProposals", "RemovalFlags", "RequestSubscribers", "LanguageSwitches", "AuditEntries")}
     return seeded, removed, left, (with_made_up, [k["id"] for k in known_servers(con)]), read
 
 
@@ -1330,14 +1358,17 @@ def self_test():
          and lane_compose_env(lanes[0])["STACK_REQUESTARR_PORT"] == "0"),
         ("each lane its own names, project and ports", lanes[2]["QA_CHECKS_LANE"] == "lane3-" and lanes[2]["LIVE_COMPOSE_PROJECT"] == "requestarr-dev-lane3"
          and len(lane_ports | {"37878", "38989"}) == 2 * len(LIVE_LANES) + 2),
-        ("the checks' requests seeded", seeded_and_cleaned()[0] == 8),
+        ("the checks' requests seeded", seeded_and_cleaned()[0] == 10),
+        ("two Dub requests with the follower's ask to switch to Sub waiting", seeded_and_cleaned()[4]["asks"] ==
+         [(SEED_TITLE + name, DUB, SUB, 0, SEED_FOLLOWER) for name, _ in ANIME_ASKS]),
         ("the made-up follower follows the denied one", seeded_and_cleaned()[4]["follows"] == [(SEED_FOLLOWER, SEED_TITLE + FOLLOWED, 2)]),
         ("no request in the test Sonarr without its series", seeded_and_cleaned()[4]["in sonarr"] == []),
         ("with it, one in that Sonarr's library with its page known",
-         with_series[0] == 9 and with_series[4]["in sonarr"] == [(2, 17, CHECK_SERIES_TVDB, "severance")]),
+         with_series[0] == 11 and with_series[4]["in sonarr"] == [(2, 17, CHECK_SERIES_TVDB, "severance")]),
         ("a made-up server remembered for the checks, then forgotten", seeded_and_cleaned()[3] == (["7", MADE_UP_SERVER["id"]], ["7"])),
         ("and everything the checks did removed, the owner's own kept",
-         with_series[1:3] == (1, {"RequestarrUsers": 1, "Requests": 1, "RemovalProposals": 1, "RemovalFlags": 0, "RequestSubscribers": 0, "AuditEntries": 1})),
+         with_series[1:3] == (1, {"RequestarrUsers": 1, "Requests": 1, "RemovalProposals": 1, "RemovalFlags": 0, "RequestSubscribers": 0, "LanguageSwitches": 0,
+                                 "AuditEntries": 1})),
         ("the summary for the pull request", "- **Full suite:** 683 passed" in summary_text(ready) and "  - Build number: Version shown" in summary_text(ready)),
     ]
     wrong = [name for name, ok in expected if not ok]

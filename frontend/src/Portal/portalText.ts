@@ -54,6 +54,7 @@ const QUEUE_KINDS: Record<string, string> = {
   removal: 'PortalQueueRemoval',
   deleteByHand: 'PortalQueueDeleteByHand',
   accessRequest: 'PortalQueueAccessRequest',
+  languageSwitch: 'PortalQueueLanguageSwitch',
 };
 
 function capitalised(code: string) {

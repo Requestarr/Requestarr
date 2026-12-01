@@ -24,8 +24,15 @@ namespace Requestarr.Core.Discord.Handlers
         private readonly IUserMediaAccessRepository _access;
         private readonly IBackendService _backends;
         private readonly IMetadataService _metadata;
+        private readonly ILanguageSwitchService _switches;
 
-        public RequestHandler(ICallerResolver callers, IRequestService requests, IUserManagementService users, IUserMediaAccessRepository access, IBackendService backends, IMetadataService metadata)
+        public RequestHandler(ICallerResolver callers,
+                              IRequestService requests,
+                              IUserManagementService users,
+                              IUserMediaAccessRepository access,
+                              IBackendService backends,
+                              IMetadataService metadata,
+                              ILanguageSwitchService switches)
         {
             _callers = callers;
             _requests = requests;
@@ -33,6 +40,7 @@ namespace Requestarr.Core.Discord.Handlers
             _access = access;
             _backends = backends;
             _metadata = metadata;
+            _switches = switches;
         }
 
         public IEnumerable<(InteractionKind Kind, string Route)> Routes => new[]
@@ -108,11 +116,11 @@ namespace Requestarr.Core.Discord.Handlers
 
                 // All seasons sends straight away; the final status says exactly what was requested.
                 case (InteractionKind.Button, RequestRoutes.TvAll):
-                    await RequestTv(interaction, responder, caller, SeasonChoice.Everything, LanguageAt(args, 1));
+                    await RequestTv(interaction, responder, caller, SeasonChoice.Everything);
                     break;
 
                 case (InteractionKind.Button, RequestRoutes.TvConfirm):
-                    await RequestTv(interaction, responder, caller, args.Count > 1 ? RequestCards.DecodeSeasons(args[1]) : null, LanguageAt(args, 2));
+                    await RequestTv(interaction, responder, caller, args.Count > 1 ? RequestCards.DecodeSeasons(args[1]) : null);
                     break;
 
                 case (InteractionKind.Button, RequestRoutes.TvLanguage):
@@ -198,14 +206,13 @@ namespace Requestarr.Core.Discord.Handlers
             await Finish(interaction, responder, type.Value, result, SeasonText(result), caller);
         }
 
-        private static AnimeLanguage? LanguageAt(IReadOnlyList<string> args, int index) => args.Count > index ? AnimeDefaults.ParseKey(args[index]) : null;
-
-        // Dub or Sub on an anime card. A series nobody has yet goes on to seasons with the language.
-        // One that exists (library or requested) is settled at once by the instance's priority rule.
+        // On a show that's in the library or requested, a member's ask to switch its language: the card shows the ask,
+        // and what happened comes privately. On a card from before the default language (nothing requested yet), Dub
+        // and Sub choose nothing any more: the card shows the title as it is now, and says why.
         private async Task HandleLanguage(DiscordInteraction interaction, IInteractionResponder responder, RequestCaller caller)
         {
             var args = interaction.CustomIdArgs;
-            var language = LanguageAt(args, 1);
+            var language = args.Count > 1 ? AnimeDefaults.ParseKey(args[1]) : null;
 
             if (!int.TryParse(First(args), out var tvdbId) || language == null)
             {
@@ -222,19 +229,22 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
-            if (detail.Value.Item.LibraryId.HasValue || detail.Value.Active != null)
+            if (!detail.Value.Item.LibraryId.HasValue && detail.Value.Active == null)
             {
-                var result = await _requests.RequestAsync(caller, ContentType.Tv, tvdbId, null, language);
-                await Finish(interaction, responder, ContentType.Tv, result, null, caller);
+                await responder.EditAsync(RequestCards.Detail(ContentType.Tv, detail.Value));
+                await responder.Ephemeral(DiscordText.LanguageChoiceGone);
                 return;
             }
 
-            await responder.EditAsync(RequestCards.LanguageChosen(detail.Value, language.Value));
+            var result = await _switches.AskAsync(caller, tvdbId, language.Value);
+            var now = await _requests.DetailAsync(caller, ContentType.Tv, tvdbId);
+            await responder.EditAsync(RequestCards.Detail(ContentType.Tv, now.Value ?? detail.Value));
+            await responder.Ephemeral(result.Message);
         }
 
         // Sends a TV request, unless the title was requested or added since the card was shown:
         // then nothing changes and the message shows the title as it is now.
-        private async Task RequestTv(DiscordInteraction interaction, IInteractionResponder responder, RequestCaller caller, SeasonChoice choice, AnimeLanguage? language = null)
+        private async Task RequestTv(DiscordInteraction interaction, IInteractionResponder responder, RequestCaller caller, SeasonChoice choice)
         {
             if (!int.TryParse(First(interaction.CustomIdArgs), out var tvdbId) || choice == null)
             {
@@ -252,7 +262,7 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
-            var result = await _requests.RequestAsync(caller, ContentType.Tv, tvdbId, choice, language);
+            var result = await _requests.RequestAsync(caller, ContentType.Tv, tvdbId, choice);
             await Finish(interaction, responder, ContentType.Tv, result, SeasonText(result), caller);
         }
 
@@ -384,23 +394,16 @@ namespace Requestarr.Core.Discord.Handlers
             var picksAt = review ? 1 : 2;
             var picks = args.Count > picksAt ? RequestCards.DecodeSeasons(args[picksAt]) : null;
 
-            // The chosen sub/dub rides along: choose {id}:{lang}, review {id}:{picks}:{lang}, page / menu {id}:{page}:{picks}:{lang}.
-            var language = interaction.Route switch
-            {
-                RequestRoutes.TvChoose => LanguageAt(args, 1),
-                RequestRoutes.TvReview => LanguageAt(args, 2),
-                _ => LanguageAt(args, 3)
-            };
-
+            // A sub/dub choice on custom IDs from before the default language (a last ":d" or ":s") is left unread.
             var reply = interaction.Route switch
             {
-                RequestRoutes.TvChoose => RequestCards.SeasonPicker(state, 0, null, language),
-                RequestRoutes.TvPage => RequestCards.SeasonPicker(state, page, picks, language),
-                RequestRoutes.TvReview when picks != null => RequestCards.Confirm(state, picks, language),
-                RequestRoutes.TvReview => RequestCards.SeasonPicker(state, 0, null, language),
+                RequestRoutes.TvChoose => RequestCards.SeasonPicker(state, 0, null),
+                RequestRoutes.TvPage => RequestCards.SeasonPicker(state, page, picks),
+                RequestRoutes.TvReview when picks != null => RequestCards.Confirm(state, picks),
+                RequestRoutes.TvReview => RequestCards.SeasonPicker(state, 0, null),
 
                 // The menu on a page: those picks replace that page's, the rest are kept.
-                _ when args.Count > 1 => RequestCards.SeasonPicker(state, page, RequestCards.WithPagePicks(picks, RequestCards.PageSeasons(state.Item, page), interaction.Values), language),
+                _ when args.Count > 1 => RequestCards.SeasonPicker(state, page, RequestCards.WithPagePicks(picks, RequestCards.PageSeasons(state.Item, page), interaction.Values)),
 
                 // The single-page menu from before pages: straight to the confirmation.
                 _ => RequestCards.Confirm(state, RequestCards.FromMenu(interaction.Values))

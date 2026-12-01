@@ -71,9 +71,11 @@ export interface PortalRequest {
   fulfilled: string | null;
   media?: PortalMedia;
 
-  // What an admin can do to it now, as its page offers; the removal those actions act on, while one is open.
+  // What an admin can do to it now, as its page offers; the removal those actions act on, while one is open, and a
+  // member's ask to switch its anime show's language, while one waits.
   actions: string[];
   removalId: number | null;
+  languageAskId: number | null;
 }
 
 export interface PortalEvent {

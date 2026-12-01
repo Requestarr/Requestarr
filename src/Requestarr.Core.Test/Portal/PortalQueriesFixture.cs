@@ -45,6 +45,7 @@ namespace Requestarr.Core.Test.Portal
             Mocker.SetConstant<IMediaServerAccountRepository>(Mocker.Resolve<MediaServerAccountRepository>());
             Mocker.SetConstant<IMediaServerAccessRequestRepository>(Mocker.Resolve<MediaServerAccessRequestRepository>());
             Mocker.SetConstant<IAccessRequestRepository>(Mocker.Resolve<AccessRequestRepository>());
+            Mocker.SetConstant<Requestarr.Core.Anime.ILanguageSwitchRepository>(Mocker.Resolve<Requestarr.Core.Anime.LanguageSwitchRepository>());
             Mocker.GetMock<IConfigService>().SetupAllProperties();
             Mocker.SetConstant<IAuditSettings>(Mocker.Resolve<AuditSettings>());
 
