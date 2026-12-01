@@ -53,6 +53,9 @@ namespace Requestarr.Core.Test.Discord.Harness
         // Fails the next channel creation, to exercise rollback.
         public bool FailNextChannelCreate { get; set; }
 
+        // Fails the next change to a channel's permissions.
+        public bool FailNextOverwrite { get; set; }
+
         // Discord refuses every message sent while it's set.
         public bool FailSends { get; set; }
 
@@ -76,19 +79,6 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         public void RemoveMember(ulong id) => Members.Remove(id);
 
-        public ulong AddExistingRoles(int count)
-        {
-            ulong last = 0;
-
-            for (var i = 0; i < count; i++)
-            {
-                last = NextId();
-                Roles[last] = $"existing-{i}";
-            }
-
-            return last;
-        }
-
         public FakeChannel ChannelNamed(string name) => Channels.Values.SingleOrDefault(c => c.Name == name);
 
         public IEnumerable<FakeChannel> ChannelsIn(ulong categoryId) => Channels.Values.Where(c => c.CategoryId == categoryId);
@@ -104,7 +94,10 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         public Task<IReadOnlyDictionary<ulong, string>> GetRoleNamesAsync() => Task.FromResult<IReadOnlyDictionary<ulong, string>>(new Dictionary<ulong, string>(Roles));
 
-        public Task<int> GetRoleCountAsync() => Task.FromResult(Roles.Count + 1); // + @everyone
+        public Task<int> GetChannelCountAsync() => Task.FromResult(Channels.Count);
+
+        public Task<IReadOnlyList<string>> GetCategoryNamesAsync() =>
+            Task.FromResult<IReadOnlyList<string>>(Channels.Values.Where(c => c.IsCategory).Select(c => c.Name).ToList());
 
         public Task<bool> ChannelExistsAsync(ulong channelId) => Task.FromResult(Channels.ContainsKey(channelId));
 
@@ -168,6 +161,12 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         public Task SetChannelOverwritesAsync(ulong channelId, IReadOnlyList<PermissionOverwrite> overwrites)
         {
+            if (FailNextOverwrite)
+            {
+                FailNextOverwrite = false;
+                throw new InvalidOperationException("Discord refused the permission change (test)");
+            }
+
             Channels[channelId].Overwrites = overwrites.ToList();
             return Task.CompletedTask;
         }
@@ -198,17 +197,6 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         public Task<ulong?> FindRoleAsync(string name) =>
             Task.FromResult<ulong?>(Roles.Where(r => string.Equals(r.Value, name, StringComparison.OrdinalIgnoreCase)).Select(r => (ulong?)r.Key).FirstOrDefault());
-
-        public Task<bool> RenameRoleAsync(ulong roleId, string name)
-        {
-            if (!Roles.TryGetValue(roleId, out var now) || now == name)
-            {
-                return Task.FromResult(false);
-            }
-
-            Roles[roleId] = name;
-            return Task.FromResult(true);
-        }
 
         public Task DeleteRoleAsync(ulong roleId)
         {

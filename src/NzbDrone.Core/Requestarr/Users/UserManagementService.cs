@@ -127,23 +127,21 @@ namespace Requestarr.Core.Users
                 return ServiceResult.Fail(DiscordText.AlreadyUser(member.DisplayName, user.Status));
             }
 
-            if (await _gateway.GetRoleCountAsync() >= DiscordLimits.RolesPerServer - DiscordLimits.RoleHeadroom)
+            if (await _guildSetup.MembersThatFitAsync() <= 0)
             {
-                return ServiceResult.Fail(DiscordText.RoleLimit);
+                return ServiceResult.Fail(DiscordText.ChannelLimit);
             }
 
-            if (await GiveRoleAndChannelAsync(discordUserId, member, user) is not { } discord)
+            if (await GiveChannelAsync(discordUserId, member, user) is not { } channelId)
             {
                 return ServiceResult.Fail(DiscordText.AddFailed);
             }
 
-            var (roleId, channelId) = discord;
             var now = DateTime.UtcNow;
             user ??= new RequestarrUser { Added = now };
             user.DisplayName = member.DisplayName;
             user.Status = UserStatus.Active;
             user.StatusChanged = now;
-            user.DiscordRoleId = roleId.ToString();
             user.PrivateChannelId = channelId.ToString();
             _users.Upsert(user);
 
@@ -160,39 +158,34 @@ namespace Requestarr.Core.Users
             await _panels.RefreshUserPanelAsync(user);
 
             var accessSummary = string.Join(", ", rows.Where(r => ContentTypes.IsOffered(r.ContentType)).Select(r => $"{r.ContentType}={r.State}"));
-            _audit.Record(actor, "user.add", "user", user.Id.ToString(), $"discord {discordUserId}, role {roleId}, channel {channelId}, access {accessSummary}");
+            _audit.Record(actor, "user.add", "user", user.Id.ToString(), $"discord {discordUserId}, channel {channelId}, access {accessSummary}");
             _events.PublishEvent(new Imports.MemberOnboardedEvent(user.Id, history));
 
-            return ServiceResult.Ok(DiscordText.UserAdded(member.DisplayName, channelId, rows));
+            return ServiceResult.Ok(await WithRoomLeftAsync(DiscordText.UserAdded(member.DisplayName, channelId, rows)));
         }
 
-        // The member's role and private channel in Discord, or null when a step failed (anything this created is then
-        // rolled back). Someone who was here before gets their role and their one channel back (kept, with its
-        // messages, when they were removed), found by ID or else by name, so nothing is ever duplicated (a restart
-        // with a new database, a reset).
-        private async Task<(ulong Role, ulong Channel)?> GiveRoleAndChannelAsync(ulong discordUserId, GuildMember member, RequestarrUser user)
+        // Near Discord's channel limit, the answer says how many more members fit.
+        private async Task<string> WithRoomLeftAsync(string message)
         {
-            ulong? roleId = null;
+            var left = await _guildSetup.MembersThatFitAsync();
+            return left <= DiscordLimits.FewMembersLeft ? $"{message}\n{DiscordText.MembersLeft(left)}" : message;
+        }
+
+        // The member's private channel in Discord, open to them by name (no role of their own), or null when a step failed
+        // (a channel this created is then deleted). Someone who was here before gets their one channel back (kept, with
+        // its messages, when they were removed), found by ID or else by name, so nothing is ever duplicated (a restart
+        // with a new database, a reset).
+        private async Task<ulong?> GiveChannelAsync(ulong discordUserId, GuildMember member, RequestarrUser user)
+        {
             ulong? channelId = null;
-            var createdRole = false;
             var createdChannel = false;
 
             try
             {
-                var roleName = ChannelLayout.UserRoleName(member.Username);
-                roleId = ulong.TryParse(user?.DiscordRoleId, out var storedRole) && await _gateway.RoleExistsAsync(storedRole) ? storedRole : await _gateway.FindRoleAsync(roleName);
-
-                if (roleId == null)
-                {
-                    roleId = await _gateway.CreateRoleAsync(roleName);
-                    createdRole = true;
-                }
-
-                await _gateway.AddRoleToMemberAsync(member.Id, roleId.Value);
                 await SetMembership(member.Id, true);
 
                 var name = ChannelLayout.UserChannelName(member.Username);
-                var overwrites = ChannelLayout.UserChannel(_gateway.GuildId, _gateway.BotUserId, _guildSetup.AdminRoleId, roleId.Value, locked: false);
+                var overwrites = ChannelLayout.UserChannel(_gateway.GuildId, _gateway.BotUserId, _guildSetup.AdminRoleId, member.Id, locked: false);
                 channelId = ulong.TryParse(user?.PrivateChannelId, out var storedChannel) && await _gateway.ChannelExistsAsync(storedChannel) ? storedChannel
                     : await _gateway.FindTextChannelAsync(name) ?? await _gateway.FindTextChannelAsync(ChannelLayout.ArchivedName(name));
 
@@ -206,12 +199,12 @@ namespace Requestarr.Core.Users
                     await ReopenChannelAsync(channelId.Value, name, overwrites);
                 }
 
-                return (roleId.Value, channelId.Value);
+                return channelId.Value;
             }
             catch (Exception ex)
             {
                 _logger.Error(ex, "Adding Discord member {0} failed, rolling back", discordUserId);
-                await RollBack(createdRole ? roleId : null, createdChannel ? channelId : null);
+                await RollBack(createdChannel ? channelId : null);
 
                 return null;
             }
@@ -232,7 +225,10 @@ namespace Requestarr.Core.Users
                 await _gateway.RenameChannelAsync(channelId, ChannelLayout.ArchivedName(ChannelLayout.UserChannelName(Identity(user)?.Username ?? user.DisplayName)));
             }
 
-            if (ulong.TryParse(user.DiscordRoleId, out var roleId))
+            // A role of their own from before members were named on their channel, if moving them off it hasn't yet.
+            var hadRole = ulong.TryParse(user.DiscordRoleId, out var roleId);
+
+            if (hadRole)
             {
                 await _gateway.DeleteRoleAsync(roleId);
             }
@@ -244,7 +240,7 @@ namespace Requestarr.Core.Users
             user.DiscordRoleId = null;
             _users.Update(user);
 
-            _audit.Record(actor, "user.remove", "user", user.Id.ToString(), $"channel {user.PrivateChannelId} archived, role {roleId} deleted");
+            _audit.Record(actor, "user.remove", "user", user.Id.ToString(), $"channel {user.PrivateChannelId} archived{(hadRole ? $", role {roleId} deleted" : string.Empty)}");
 
             return ServiceResult.Ok(DiscordText.UserRemovedDone(user.DisplayName));
         }
@@ -294,12 +290,6 @@ namespace Requestarr.Core.Users
             if (member == null)
             {
                 return ServiceResult.Fail(DiscordText.NotInServer);
-            }
-
-            // A member who left and rejoined lost their role; give it back.
-            if (ulong.TryParse(user.DiscordRoleId, out var roleId) && !member.RoleIds.Contains(roleId))
-            {
-                await _gateway.AddRoleToMemberAsync(member.Id, roleId);
             }
 
             await SetChannelLock(user, locked: false, DiscordText.ChannelRestoredNotice);
@@ -681,13 +671,13 @@ namespace Requestarr.Core.Users
 
         private async Task SetChannelLock(RequestarrUser user, bool locked, string notice)
         {
-            if (!ulong.TryParse(user.PrivateChannelId, out var channelId) || !ulong.TryParse(user.DiscordRoleId, out var roleId) ||
+            if (!ulong.TryParse(user.PrivateChannelId, out var channelId) || !ulong.TryParse(Identity(user)?.ExternalId, out var memberId) ||
                 !await _gateway.ChannelExistsAsync(channelId))
             {
                 return;
             }
 
-            await _gateway.SetChannelOverwritesAsync(channelId, ChannelLayout.UserChannel(_gateway.GuildId, _gateway.BotUserId, _guildSetup.AdminRoleId, roleId, locked));
+            await _gateway.SetChannelOverwritesAsync(channelId, ChannelLayout.UserChannel(_gateway.GuildId, _gateway.BotUserId, _guildSetup.AdminRoleId, memberId, locked));
             await _gateway.SendMessageAsync(channelId, new InteractionReply { Content = notice });
         }
 
@@ -736,18 +726,13 @@ namespace Requestarr.Core.Users
             _logger.Info("Reopened the existing channel {0} as #{1}", channelId, name);
         }
 
-        private async Task RollBack(ulong? roleId, ulong? channelId)
+        private async Task RollBack(ulong? channelId)
         {
             try
             {
                 if (channelId.HasValue)
                 {
                     await _gateway.DeleteChannelAsync(channelId.Value);
-                }
-
-                if (roleId.HasValue)
-                {
-                    await _gateway.DeleteRoleAsync(roleId.Value);
                 }
             }
             catch (Exception ex)

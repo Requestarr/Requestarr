@@ -13,6 +13,9 @@ namespace Requestarr.Core.Test.Qa.Web
         // The Onboard window once its fields have loaded: its Onboard button can be pressed.
         private const string OnboardReady = $"{ModalButton}.some(b => b.innerText.trim() === 'Onboard' && !b.disabled)";
 
+        // What Requestarr says with 12 members left (DiscordText.MembersLeft).
+        private static readonly string NearLimitWords = Requestarr.Core.Discord.DiscordText.MembersLeft(12);
+
         // The test member the run names (QA_CHECKS_TEST_MEMBER, their Discord username): they're onboarded from the Onboard
         // page, then suspended and unsuspended from the Members list's toolbar, and the run removes them afterwards.
         // Without one, the check changes nothing.
@@ -37,6 +40,7 @@ namespace Requestarr.Core.Test.Qa.Web
             {
                 await browser.SetThemeAsync(theme);
                 await AddMemberListAsync(browser, check, theme);
+                await RoomLeftAsync(browser, check, theme);
                 await MembersListAsync(browser, check, theme);
                 await ChangeAccessWindowAsync(browser, check, theme);
             }
@@ -104,6 +108,34 @@ namespace Requestarr.Core.Test.Qa.Web
             check.Saw($"Cancel in the Onboard window ({theme}): {first} still ticked: {ticked}");
             await check.ShotAsync(browser, $"cancelled-{theme}");
             ticked.Should().BeTrue("Cancel changes nothing, the pick included");
+        }
+
+        // The room the Discord server has for more members: the dev server's own answer (far from the limit, so no warning),
+        // then a server near Discord's channel limit, its answer set in the page (the dev server can't be filled with 480
+        // channels): the warning above the list says how many more fit.
+        private static async Task RoomLeftAsync(HeadlessBrowser browser, WebCheck check, string theme)
+        {
+            var real = await browser.EvalAsync<string>("fetch('/api/v1/portal/members/room', { credentials: 'include' }).then(r => r.text())");
+            var warned = await browser.EvalAsync<bool>("!!document.querySelector('[class*=\"Alert-warning\"]')");
+            check.Saw($"room left on the dev server ({theme}): {real}; a warning shown: {warned}");
+            warned.Should().BeFalse("the dev server is far from Discord's channel limit");
+
+            var nearLimit = JsonSerializer.Serialize(new { membersLeft = 12, nearLimit = NearLimitWords });
+            var answering = await browser.AnswerAsync("/portal/members/room", nearLimit);
+
+            try
+            {
+                await OpenAddMembersAsync(browser);
+                await browser.WaitForAsync("!!document.querySelector('[class*=\"Alert-warning\"]')");
+                var shown = await browser.EvalAsync<string>("document.querySelector('[class*=\"Alert-warning\"]').innerText.trim()");
+                check.Saw($"near the limit ({theme}): \"{shown}\"");
+                shown.Should().Be(NearLimitWords);
+                await check.ShotAsync(browser, $"add-member-room-left-{theme}");
+            }
+            finally
+            {
+                await browser.StopAnsweringAsync(answering);
+            }
         }
 
         private static async Task MembersListAsync(HeadlessBrowser browser, WebCheck check, string theme)

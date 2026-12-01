@@ -357,8 +357,6 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         protected ulong ChannelOf(ulong discordId) => ulong.Parse(UserFor(discordId).PrivateChannelId);
 
-        protected ulong RoleOf(ulong discordId) => ulong.Parse(UserFor(discordId).DiscordRoleId);
-
         protected FakeDiscordGuild.FakeChannel ChannelFor(ulong discordId) => Discord.Channels[ChannelOf(discordId)];
 
         // The panel Requestarr keeps in a channel, found by the ID it stored (panels aren't pinned).

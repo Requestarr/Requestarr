@@ -34,9 +34,12 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Language switches wait for you:** a member's ask to switch a show's language waits in the admin queue and the web app's Queue. Approving changes it in the app that downloads it, even for a show added moments before, and tells everyone on it. One whose request ends first closes by itself.
 - **Switch a show's language yourself:** Switch to Dub or Sub is on a request's card in the admin feed and in its page's toolbar in the web app.
 - **Shows followed from a flag:** a member who flags an episode of a show nobody requested follows it. The show joins your requests as not requested through Requestarr, and counts against nobody's limits.
+- **How many more fit:** near Discord's limit of 500 channels, onboarding in Discord and the web app's Onboard page say how many more members the server has room for.
 
 #### Changed
 - **Default anime language:** each Sonarr has a Default language, Dub or Sub, beside Series type, in place of the rule for two people wanting different versions. New connections start on Dub; a saved rule became Sub where sub won, otherwise Dub.
+- **Room for more members:** members no longer get a Discord role of their own; their request channel names them instead, so a server fits about 470 members, not about 245. Members you have move over on the next start, and their old roles are removed.
+- **Request group names:** when the users group fills up, the next one is named for a place from fantasy or science fiction, such as "Requestarr Users · Rivendell", instead of a number. Groups you have keep their names.
 
 ## 0.7.0027 (2026-12-01), with 0.7.0009 to 0.7.0027
 

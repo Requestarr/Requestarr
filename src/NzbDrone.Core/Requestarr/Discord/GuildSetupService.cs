@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -12,6 +13,9 @@ namespace Requestarr.Core.Discord
         Task<DiscordGuildConfig> EnsureAsync();
         DiscordGuildConfig GetConfig();
         Task<ulong> GetCategoryWithRoomAsync();
+
+        // How many more members' channels fit in the server (Discord's channel limit, less a little headroom).
+        Task<int> MembersThatFitAsync();
 
         // The resolved admin role (provisioned ID, existing role by name, or the one Requestarr created).
         ulong? AdminRoleId { get; }
@@ -50,6 +54,9 @@ namespace Requestarr.Core.Discord
             _audit = audit;
             _logger = logger;
         }
+
+        // Picks a new users group's name; tests set their own to know which.
+        public Random NameRandom { get; set; } = Random.Shared;
 
         public ulong? AdminRoleId => ulong.TryParse(GetConfig()?.AdminRoleId, out var id) ? id : _settings.Current.AdminRoleId;
 
@@ -302,18 +309,20 @@ namespace Requestarr.Core.Discord
                 groups.Add(found.ToString());
             }
 
-            for (var i = 0; i < groups.Count; i++)
+            // Only the first group's name is Requestarr's to keep: later ones keep the name they were made with (a numbered one
+            // from before, or one from CategoryNames). Discord allows only a couple of renames per channel every ten minutes:
+            // rename only when needed.
+            var first = ulong.Parse(groups[0]);
+
+            if (await _gateway.FindCategoryAsync(ChannelLayout.UsersCategoryName) != first)
             {
-                var id = ulong.Parse(groups[i]);
+                await _gateway.RenameChannelAsync(first, ChannelLayout.UsersCategoryName);
+                _logger.Info("Renamed group {0} to '{1}'", first, ChannelLayout.UsersCategoryName);
+            }
 
-                // Discord allows only a couple of renames per channel every ten minutes: rename only when needed.
-                if (await _gateway.FindCategoryAsync(ChannelLayout.CategoryName(i + 1)) != id)
-                {
-                    await _gateway.RenameChannelAsync(id, ChannelLayout.CategoryName(i + 1));
-                    _logger.Info("Renamed group {0} to '{1}'", id, ChannelLayout.CategoryName(i + 1));
-                }
-
-                await SyncOverwrites(id, ChannelLayout.Group(_gateway.GuildId, _gateway.BotUserId, adminRoleId));
+            foreach (var id in groups)
+            {
+                await SyncOverwrites(ulong.Parse(id), ChannelLayout.Group(_gateway.GuildId, _gateway.BotUserId, adminRoleId));
             }
 
             return groups;
@@ -406,15 +415,44 @@ namespace Requestarr.Core.Discord
             return created;
         }
 
+        public async Task<int> MembersThatFitAsync()
+        {
+            var config = GetConfig() ?? await EnsureAsync();
+            var room = 0;
+
+            foreach (var id in config.RequestCategoryIds.Select(ulong.Parse))
+            {
+                if (await _gateway.ChannelExistsAsync(id))
+                {
+                    room += DiscordLimits.ChannelsPerCategory - await _gateway.GetChannelCountInCategoryAsync(id);
+                }
+            }
+
+            var free = DiscordLimits.ChannelsPerServer - DiscordLimits.ChannelHeadroom - await _gateway.GetChannelCountAsync();
+            return DiscordLimits.MembersThatFit(free, room);
+        }
+
         private async Task<ulong> CreateCategoryAsync(int index)
         {
-            var name = ChannelLayout.CategoryName(index);
+            var name = index <= 1 ? ChannelLayout.UsersCategoryName : await NewGroupNameAsync(index);
             var id = await _gateway.CreateCategoryAsync(name, ChannelLayout.AdminOnly(_gateway.GuildId, _gateway.BotUserId, AdminRoleId));
 
             _logger.Info("Created Discord category '{0}' ({1})", name, id);
             _audit.Record(Actor.System, "discord.category.create", "channel", id.ToString(), name);
 
             return id;
+        }
+
+        // A name from CategoryNames the server doesn't have yet; numbered once every one is taken.
+        private async Task<string> NewGroupNameAsync(int index)
+        {
+            var prefix = ChannelLayout.NamedCategoryPrefix;
+            var taken = (await _gateway.GetCategoryNamesAsync())
+                .Where(n => n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .Select(n => n.Substring(prefix.Length))
+                .ToList();
+
+            return CategoryNames.Pick(taken, NameRandom) is { } picked ? ChannelLayout.NamedCategory(picked) : ChannelLayout.CategoryName(index);
         }
 
         // Provisioned role ID if it exists, else a role with the configured name, else create it.

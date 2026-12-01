@@ -80,13 +80,13 @@ namespace Requestarr.Core.Test.Welcome
         {
             await AddUser(Alice);
             var channel = ChannelOf(Alice);
-            var role = RoleOf(Alice);
+            var roles = Discord.Roles.Count;
 
             await StartWithANewDatabase();
             await AddUser(Alice);
 
             ChannelOf(Alice).Should().Be(channel);
-            RoleOf(Alice).Should().Be(role);
+            Discord.Roles.Count.Should().Be(roles, "no role of their own, then or now");
             ChannelsOf("alice").Should().Be(1);
             PanelsIn(ChannelFor(Alice), PanelRoutes.MyRequests).Should().Be(1);
         }
@@ -105,7 +105,7 @@ namespace Requestarr.Core.Test.Welcome
             ChannelOf(Alice).Should().Be(channel, "their one channel, messages kept");
             Discord.Channels[channel].Name.Should().Be("requests-alice");
             Discord.Channels[channel].CategoryId.Should().Be(ulong.Parse(Config.RequestCategoryIds[0]));
-            OverwriteFor(Discord.Channels[channel], RoleOf(Alice)).Allow.Should().HaveFlag(ChannelPermissions.SendMessages);
+            OverwriteFor(Discord.Channels[channel], Alice).Allow.Should().HaveFlag(ChannelPermissions.SendMessages);
             approved.LastReply.Content.Should().Contain($"<#{channel}>");
             ChannelsOf("alice").Should().Be(1);
         }

@@ -30,7 +30,7 @@ namespace Requestarr.Core.Test.Welcome
             feed.Topic.Should().Be(DiscordText.FeedChannelTopic);
             admin.CategoryId.Should().Be(group.Id);
             feed.CategoryId.Should().Be(group.Id);
-            OverwriteFor(feed, RoleOf(Alice)).Should().BeNull("members never see the feed");
+            OverwriteFor(feed, Alice).Should().BeNull("members never see the feed");
             OverwriteFor(group, FakeDiscordGuild.Guild).Deny.Should().HaveFlag(ChannelPermissions.ViewChannel, "only the admin role and the bot see it");
             OverwriteFor(group, AdminRole).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel);
             OverwriteFor(group, FakeDiscordGuild.Bot).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel);
@@ -52,7 +52,7 @@ namespace Requestarr.Core.Test.Welcome
             ChannelFor(Alice).CategoryId.Should().Be(group.Id);
             Config.RequestCategoryIds.Should().Equal(group.Id.ToString());
             OverwriteFor(group, FakeDiscordGuild.Guild).Deny.Should().HaveFlag(ChannelPermissions.ViewChannel, "new channels start hidden");
-            OverwriteFor(ChannelFor(Alice), RoleOf(Alice)).Allow.Should().HaveFlag(ChannelPermissions.SendMessages, "private channels keep their own permissions on top");
+            OverwriteFor(ChannelFor(Alice), Alice).Allow.Should().HaveFlag(ChannelPermissions.SendMessages, "private channels keep their own permissions on top");
         }
 
         [Test]
@@ -165,7 +165,7 @@ namespace Requestarr.Core.Test.Welcome
 
             await AddUser(Alice);
 
-            Discord.Channels[ChannelFor(Alice).CategoryId.Value].Name.Should().Be(ChannelLayout.CategoryName(2));
+            Discord.Channels[ChannelFor(Alice).CategoryId.Value].Name.Should().StartWith(ChannelLayout.NamedCategoryPrefix);
             Discord.Channels[ChannelFor(Alice).CategoryId.Value].Overwrites.Should().BeEquivalentTo(Discord.Channels[first].Overwrites, "the same group permissions");
         }
     }

@@ -63,6 +63,7 @@ namespace Requestarr.Core.Portal
             [Imports.ImportService.LinkedAction] = "Found in the library",
             ["user.admin-record"] = "First seen, as an admin",
             ["user.add"] = "Added",
+            [Users.MemberRoleMove.MoveAction] = "Members named on their channels instead of roles of their own",
             ["user.access"] = "Access changed",
             ["user.quota"] = "Limit changed",
             ["user.suspend"] = "Suspended",

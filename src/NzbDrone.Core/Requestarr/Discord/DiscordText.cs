@@ -24,7 +24,15 @@ namespace Requestarr.Core.Discord
         // /user add
         public const string MemberNotFound = "That person isn't a member of this server.";
         public const string CannotAddBot = "Bots can't be added as Requestarr users.";
-        public const string RoleLimit = "This server is close to Discord's 250-role limit, so no more users can be added. Remove unused roles or users first.";
+        public const string ChannelLimit = "This server is close to Discord's limit of 500 channels, and every member has a channel of their own, so no more members can be added. Remove members or channels you don't use first.";
+
+        // Near Discord's channel limit: how many more members fit.
+        public static string MembersLeft(int left) => left switch
+        {
+            0 => "This server has no room for another member: Discord allows 500 channels, and every member has one.",
+            1 => "This server has room for 1 more member: Discord allows 500 channels, and every member has one.",
+            _ => $"This server has room for {left} more members: Discord allows 500 channels, and every member has one."
+        };
         public const string AddFailed = "Adding the user failed part way. Nothing was kept; check the Requestarr logs and try again.";
 
         // Lookups

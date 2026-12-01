@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **How many more fit:** near Discord's limit of 500 channels, onboarding in Discord and the web app's Onboard page say how many more members the server has room for.

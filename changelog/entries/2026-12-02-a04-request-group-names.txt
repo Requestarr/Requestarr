@@ -1,0 +1,3 @@
+audience: admins
+kind: changed
+line: **Request group names:** when the users group fills up, the next one is named for a place from fantasy or science fiction, such as "Requestarr Users · Rivendell", instead of a number. Groups you have keep their names.

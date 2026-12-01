@@ -21,7 +21,10 @@ using ChannelPermissions = Requestarr.Core.Discord.Gateway.ChannelPermissions;
 
 namespace Requestarr.Core.Test.Discord
 {
-    // Live check against the dedicated Discord test server from docker/secrets.env.
+    // Live check against the dedicated Discord test server from docker/secrets.env. Onboarding the test member gives them no
+    // role of their own: their channel names them (read back). Then, as for a member onboarded before, a role of their own
+    // on their channel, and the start's move: named on the channel, the role gone (read back). Then a full users group,
+    // simulated: the next group is named from the owner's list (read back). Everything it made is removed.
     // Never runs in CI (ManualTest). Run with the DEV_DISCORD_* variables exported:
     //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LiveDiscordFixture" --logger "console;verbosity=detailed"
     [TestFixture]
@@ -227,6 +230,7 @@ namespace Requestarr.Core.Test.Discord
                     return;
                 }
 
+                var rolesBefore = (await host.Client.Rest.GetGuildAsync(guild.Id)).Roles.Count;
                 var addRun = await Send(dispatcher, FakeInteraction.Button($"adm-add:{target.Id}")
                     .By(guild.OwnerId, "owner").InGuild(guild.Id).InChannel(adminChannel));
                 Log($"[add] outcome={addRun.Outcome} reply: {addRun.Responder.LastReply?.Content?.Replace('\n', ' ')}");
@@ -235,13 +239,12 @@ namespace Requestarr.Core.Test.Discord
                 var user = users.FindByDiscordId(target.Id);
                 user.Should().NotBeNull();
                 var userChannel = ulong.Parse(user.PrivateChannelId);
-                var userRole = ulong.Parse(user.DiscordRoleId);
                 created.Add($"channel:{userChannel}");
-                created.Add($"role:{userRole}");
 
-                var memberRoles = (await host.Client.Rest.GetGuildUserAsync(guild.Id, target.Id)).RoleIds;
-                Log($"[add] role {userRole} assigned to member: {memberRoles.Contains(userRole)}");
-                memberRoles.Should().Contain(userRole);
+                var rolesAfterAdd = (await host.Client.Rest.GetGuildAsync(guild.Id)).Roles.Count;
+                Log($"[add] roles in the server before {rolesBefore}, after {rolesAfterAdd}; the member's own role on record: {user.DiscordRoleId ?? "none"}");
+                user.DiscordRoleId.Should().BeNull("members have no role of their own");
+                rolesAfterAdd.Should().Be(rolesBefore, "onboarding adds no role (the shared members role exists already)");
 
                 // Permission settings read back from Discord (REST, not cache)
                 var overwrites = await gateway.GetChannelOverwritesAsync(userChannel);
@@ -256,17 +259,18 @@ namespace Requestarr.Core.Test.Discord
                 }
 
                 overwrites.Single(o => o.TargetId == guild.Id).Deny.Should().HaveFlag(ChannelPermissions.ViewChannel);
-                overwrites.Single(o => o.TargetId == userRole).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel | ChannelPermissions.SendMessages);
+                overwrites.Single(o => o.TargetId == target.Id).TargetType.Should().Be(OverwriteTarget.Member);
+                overwrites.Single(o => o.TargetId == target.Id).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel | ChannelPermissions.SendMessages);
                 overwrites.Single(o => o.TargetId == host.Client.CurrentUser.Id).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel | ChannelPermissions.SendMessages);
 
-                var expected = new List<ulong> { guild.Id, userRole, host.Client.CurrentUser.Id };
+                var expected = new List<ulong> { guild.Id, target.Id, host.Client.CurrentUser.Id };
 
                 overwrites.Single(o => o.TargetId == adminRoleId).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel);
                 expected.Add(adminRoleId);
 
                 overwrites.Select(o => o.TargetId).Should().BeEquivalentTo(expected, "nobody else may see the channel (the owner sees all channels by Discord rule)");
                 overwrites.Where(o => o.TargetId != guild.Id).Should().OnlyContain(o => o.Allow.HasFlag(ChannelPermissions.ViewChannel));
-                Log("[permissions] verified: @everyone denied; only the user's role, the Requestarr Admin role, and the bot allowed");
+                Log("[permissions] verified: @everyone denied; only the member, the Requestarr Admin role, and the bot allowed");
 
                 // Panels read back from Discord: posted, the newest message, not pinned.
                 foreach (var (label, channelId) in new[] { ("user channel", userChannel), ("admin channel", adminChannel) })
@@ -293,15 +297,18 @@ namespace Requestarr.Core.Test.Discord
                     Log($"[panel]   {string.Join(" | ", lines.Skip(1))}");
                 }
 
+                await MoveFromOwnRoleAsync(host, gateway, users.FindByDiscordId(target.Id), target, userChannel, created);
+                await NamedGroupAsync(host, guildSetup, created);
+
                 // 4. /user remove
                 var removeRun = await Send(dispatcher, FakeInteraction.Button($"adm-remove-ok:{target.Id}")
                     .By(guild.OwnerId, "owner").InGuild(guild.Id).InChannel(adminChannel));
                 Log($"[remove] reply: {removeRun.Responder.LastReply?.Content}");
 
-                var rolesAfter = (await host.Client.Rest.GetGuildAsync(guild.Id)).Roles.Select(r => r.Id);
                 var archived = await host.Client.Rest.GetChannelAsync(userChannel);
-                Log($"[remove] role deleted: {!rolesAfter.Contains(userRole)}; channel now '{archived}' with overwrites for user role: {(await gateway.GetChannelOverwritesAsync(userChannel)).Any(o => o.TargetId == userRole)}");
-                rolesAfter.Should().NotContain(userRole);
+                var stillNamed = (await gateway.GetChannelOverwritesAsync(userChannel)).Any(o => o.TargetId == target.Id);
+                Log($"[remove] channel now '{archived}'; the member still named on it: {stillNamed}");
+                stillNamed.Should().BeFalse();
                 archived.ToString().Should().StartWith(ChannelLayout.ArchivedPrefix);
             }
             finally
@@ -357,6 +364,62 @@ namespace Requestarr.Core.Test.Discord
 
                 await host.StopAsync();
                 Log("[cleanup] bot disconnected");
+            }
+        }
+
+        // As a member onboarded before had it: a role of their own, which their channel named. The start's move names them
+        // on the channel and deletes the role, read back from Discord: their access never lapses.
+        private async Task MoveFromOwnRoleAsync(DiscordClientHost host, IDiscordGuildGateway gateway, RequestarrUser user, IGuildUser target, ulong channel, List<string> created)
+        {
+            var role = await gateway.CreateRoleAsync(ChannelLayout.CheckLane + "requestarr-" + ChannelLayout.Slug(target.Username));
+            created.Add($"role:{role}");
+            await gateway.AddRoleToMemberAsync(target.Id, role);
+            var mine = ChannelLayout.UserChannel(gateway.GuildId, gateway.BotUserId, Mocker.Resolve<IGuildSetupService>().AdminRoleId, target.Id, false);
+            await gateway.SetChannelOverwritesAsync(channel, mine.Where(o => o.TargetId != target.Id)
+                .Append(new PermissionOverwrite(role, OverwriteTarget.Role, ChannelPermissions.ViewChannel | ChannelPermissions.SendMessages | ChannelPermissions.ReadMessageHistory, ChannelPermissions.None)).ToList());
+            user.DiscordRoleId = role.ToString();
+            Mocker.Resolve<IRequestarrUserRepository>().Update(user);
+            Log($"[move] before: role {role} of their own, which their channel names");
+
+            var result = await Mocker.Resolve<MemberRoleMove>().MoveAsync();
+
+            var overwrites = await gateway.GetChannelOverwritesAsync(channel);
+            var roleLeft = (await host.Client.Rest.GetGuildAsync(gateway.GuildId)).GetRole(role) != null;
+            var named = overwrites.SingleOrDefault(o => o.TargetId == target.Id);
+            Log($"[move] {result}; read back: the member named on their channel ({named?.TargetType}, allow=[{named?.Allow}]); the role on the channel: {overwrites.Any(o => o.TargetId == role)}; the role still in the server: {roleLeft}");
+            result.Should().Be(new MemberRoleMoveResult(1, 0));
+            named.Should().NotBeNull();
+            named.TargetType.Should().Be(OverwriteTarget.Member);
+            named.Allow.Should().HaveFlag(ChannelPermissions.ViewChannel | ChannelPermissions.SendMessages);
+            overwrites.Should().NotContain(o => o.TargetId == role);
+            roleLeft.Should().BeFalse();
+            Mocker.Resolve<IRequestarrUserRepository>().Get(user.Id).DiscordRoleId.Should().BeNull();
+        }
+
+        // A full users group, simulated: the only group on record is one that's gone, so the next member's channel needs a
+        // new group, which takes a name from the owner's list. The group is removed and the record put back.
+        private async Task NamedGroupAsync(DiscordClientHost host, IGuildSetupService guildSetup, List<string> created)
+        {
+            var repository = Mocker.Resolve<IDiscordGuildConfigRepository>();
+            var config = guildSetup.GetConfig();
+            var groups = config.RequestCategoryIds.ToList();
+            config.RequestCategoryIds = new List<string> { "1" };
+            repository.Upsert(config);
+
+            try
+            {
+                var group = await guildSetup.GetCategoryWithRoomAsync();
+                created.Add($"channel:{group}");
+                var name = (await host.Client.Rest.GetChannelAsync(group)).ToString();
+                Log($"[group] the next group, read back from Discord: '{name}'");
+                name.Should().StartWith(ChannelLayout.NamedCategoryPrefix);
+                CategoryNames.Groups.SelectMany(g => g.Names).Should().Contain(name.Substring(ChannelLayout.NamedCategoryPrefix.Length));
+            }
+            finally
+            {
+                config = guildSetup.GetConfig();
+                config.RequestCategoryIds = groups;
+                repository.Upsert(config);
             }
         }
 

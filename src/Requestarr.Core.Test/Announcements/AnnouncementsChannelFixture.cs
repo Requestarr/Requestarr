@@ -83,7 +83,7 @@ namespace Requestarr.Core.Test.Announcements
 
             await Harness.SendAsync(AdminCommand("user suspend", Alice));
             HasRole(Alice).Should().BeFalse("suspended");
-            Discord.Members[Alice].RoleIds.Should().Contain(ulong.Parse(UserFor(Alice).DiscordRoleId), "their own role stays while suspended");
+            ChannelFor(Alice).Overwrites.Should().Contain(o => o.TargetId == Alice, "their channel still names them while suspended");
 
             await Harness.SendAsync(AdminCommand("user unsuspend", Alice));
             HasRole(Alice).Should().BeTrue("unsuspended");

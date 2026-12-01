@@ -82,7 +82,10 @@ namespace Requestarr.Core.Discord.Gateway
             return Task.FromResult<IReadOnlyDictionary<ulong, string>>(roles);
         }
 
-        public Task<int> GetRoleCountAsync() => Task.FromResult(RequireGuild().Roles.Count);
+        public Task<int> GetChannelCountAsync() => Task.FromResult(RequireGuild().Channels.Count);
+
+        public Task<IReadOnlyList<string>> GetCategoryNamesAsync() =>
+            Task.FromResult<IReadOnlyList<string>>(RequireGuild().CategoryChannels.Select(c => c.Name).ToList());
 
         public async Task<bool> ChannelExistsAsync(ulong channelId)
         {
@@ -215,21 +218,6 @@ namespace Requestarr.Core.Discord.Gateway
         {
             var guild = await Client.Rest.GetGuildAsync(GuildId);
             return guild.Roles.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase))?.Id;
-        }
-
-        public async Task<bool> RenameRoleAsync(ulong roleId, string name)
-        {
-            var guild = await Client.Rest.GetGuildAsync(GuildId);
-            var role = guild.GetRole(roleId);
-
-            if (role == null || role.Name == name)
-            {
-                return false;
-            }
-
-            await role.ModifyAsync(p => p.Name = name);
-
-            return true;
         }
 
         public async Task DeleteRoleAsync(ulong roleId)
