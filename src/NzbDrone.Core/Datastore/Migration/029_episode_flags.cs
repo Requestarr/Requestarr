@@ -5,7 +5,7 @@ namespace NzbDrone.Core.Datastore.Migration
 {
     // Requestarr: a member flags a bad episode (/bad-episode). Its file is dropped in Sonarr and another version searched
     // for at once; the flag is kept so the member and the admin feed hear how the replacement ends.
-    [Migration(28)]
+    [Migration(29)]
     public class episode_flags : NzbDroneMigrationBase
     {
         protected override void MainDbUpgrade()
