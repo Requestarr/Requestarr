@@ -1,0 +1,3 @@
+audience: users
+kind: new
+line: **Replacing a bad episode:** if an episode is the wrong version or its picture or sound is broken, type /bad-episode in your channel. The bad file goes at once, the release it came from is blocked, another version is searched for, and your channel says how it ends.

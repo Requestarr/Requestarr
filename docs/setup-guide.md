@@ -476,10 +476,11 @@ Requestarr checks admin status itself on every command and button click. What Di
 
 ### 5.3 Who sees which commands
 
-Requestarr registers exactly four commands:
+Requestarr registers exactly five commands:
 
 - **`/request`** is visible to everyone. Its type list is filled in for each person from their own access, so someone without TV access never sees TV. A type also stays hidden until a Sonarr, Radarr or Lidarr for it has connected at least once (5.7).
 - **`/history`** is visible to everyone. In a member's own channel it posts their imported requests there, once (5.15 says where they come from).
+- **`/bad-episode`** is visible to everyone and works for members who can request TV, in their own channel. It replaces a bad episode of any show in the library at once, with no step for you: the Sonarr that has it drops the file, marks the download it came from as failed (Sonarr's own blocklist) and searches again. The admin feed gets a card for each, with the outcome.
 - **`/help`** is visible to everyone. It opens user help, which only the asker can see, filtered to what they can use.
 - **`/admin`** has four parts: `/admin user` opens a member's card, `/admin requests` goes through everything waiting on you one item at a time, `/admin history` posts imported requests in a member's channel (or, without a member, everyone's and the feed's), and `/admin help` opens admin help. It is registered so that only members with **Manage Server** see it, which means ordinary users never do.
 

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Discord;
@@ -278,51 +277,12 @@ namespace Requestarr.Core.Test.DevHelpers
             }
         }
 
-        // Runs what dev.ps1 fake-download runs (docker/fake-download.py) on this run's test Sonarr and Radarr, with the
-        // variables dev.ps1 gives it, and logs its output. The automated run names its Python (LIVE_PYTHON).
-        private static void FakeDownload(params string[] arguments)
-        {
-            var script = System.IO.Path.Combine(RepoFiles.Path("docker"), "fake-download.py");
-            var python = Environment.GetEnvironmentVariable("LIVE_PYTHON") ?? "python";
-            var variables = new Dictionary<string, string>
-            {
-                ["REQUESTARR_COMPOSE_PROJECT"] = LiveDev.ComposeProject,
-                ["RADARR_TEST_PORT"] = new Uri(RadarrUrl).Port.ToString(),
-                ["SONARR_TEST_PORT"] = new Uri(SonarrUrl).Port.ToString()
-            };
-            var output = Run(variables, new[] { python, script }.Concat(arguments).ToArray());
-            Log($"[fake-download] fake-download {string.Join(" ", arguments.Select(a => a.Contains(' ') ? $"\"{a}\"" : a))} on {LiveDev.ComposeProject}");
-
-            foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-            {
-                Log($"[fake-download]   {line.TrimEnd('\r')}");
-            }
-        }
+        private static void FakeDownload(params string[] arguments) => LiveFakeDownload.Run(arguments);
 
         private static async Task<JToken> Get(IHttpClient http, string url, string key, string resource)
         {
             var request = new HttpRequestBuilder($"{url}/api/v3/{resource}").SetHeader("X-Api-Key", key).Build();
             return JToken.Parse((await http.GetAsync(request)).Content);
-        }
-
-        private static string Run(Dictionary<string, string> variables, params string[] args)
-        {
-            var start = new ProcessStartInfo(args[0]) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-            foreach (var arg in args.Skip(1))
-            {
-                start.ArgumentList.Add(arg);
-            }
-
-            foreach (var (name, value) in variables)
-            {
-                start.Environment[name] = value;
-            }
-
-            using var process = Process.Start(start);
-            var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
-            process.WaitForExit(300000);
-            process.ExitCode.Should().Be(0, output);
-            return output;
         }
 
         // Posts the request's message as the bot (as /request leaves it), then presses its button on it.
