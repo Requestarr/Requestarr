@@ -1,3 +1,4 @@
 audience: admins
 kind: changed
+build: 0.7.0027
 line: **One Save for access:** a member's Change access window saves every type's access and limit together, instead of a button for each.

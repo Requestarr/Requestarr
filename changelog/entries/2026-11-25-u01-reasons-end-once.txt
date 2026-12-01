@@ -1,3 +1,4 @@
 audience: users
 kind: fixed
+build: 0.7.0027
 line: **Reasons end once:** a message about a stuck or failed download no longer ends its reason with two periods.

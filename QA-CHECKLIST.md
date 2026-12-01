@@ -88,6 +88,8 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - The show is in the new language in Sonarr.
     - The requester is told.
   - Checked automatically: the live anime language check.
+
+## 0.7.0027 (2026-12-01)
 - **Letter bar on a short list**
   - Steps:
     1. In the web app, open Members, sorted by name.

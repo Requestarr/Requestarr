@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0027
 line: **Servers as cards:** each server the bot is or was in has a card. Open it to take the bot out, or to add it back where it was removed. The + card adds the bot to another server, for example only to import from Requestrr, and closes once the bot joins.
