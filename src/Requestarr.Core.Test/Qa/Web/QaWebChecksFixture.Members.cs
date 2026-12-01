@@ -115,7 +115,7 @@ namespace Requestarr.Core.Test.Qa.Web
         // channels): the warning above the list says how many more fit.
         private static async Task RoomLeftAsync(HeadlessBrowser browser, WebCheck check, string theme)
         {
-            var real = await browser.EvalAsync<string>("fetch('/api/v1/portal/members/room', { credentials: 'include' }).then(r => r.text())");
+            var real = await browser.EvalAsync<string>("fetch('/api/v1/portal/members/room', { headers: { 'X-Api-Key': window.Requestarr.apiKey } }).then(r => r.text())");
             var warned = await browser.EvalAsync<bool>("!!document.querySelector('[class*=\"Alert-warning\"]')");
             check.Saw($"room left on the dev server ({theme}): {real}; a warning shown: {warned}");
             warned.Should().BeFalse("the dev server is far from Discord's channel limit");
@@ -126,6 +126,8 @@ namespace Requestarr.Core.Test.Qa.Web
             try
             {
                 await OpenAddMembersAsync(browser);
+                var answered = await browser.EvalAsync<string>("JSON.stringify(window.answering ?? null)");
+                check.Saw($"the page's set answer ({theme}): {answered}");
                 await browser.WaitForAsync("!!document.querySelector('[class*=\"Alert-warning\"]')");
                 var shown = await browser.EvalAsync<string>("document.querySelector('[class*=\"Alert-warning\"]').innerText.trim()");
                 check.Saw($"near the limit ({theme}): \"{shown}\"");

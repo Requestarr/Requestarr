@@ -82,7 +82,8 @@ namespace Requestarr.Core.Discord.Gateway
             return Task.FromResult<IReadOnlyDictionary<ulong, string>>(roles);
         }
 
-        public Task<int> GetChannelCountAsync() => Task.FromResult(RequireGuild().Channels.Count);
+        // Threads are channels to Discord.Net but don't count toward the server's limit.
+        public Task<int> GetChannelCountAsync() => Task.FromResult(RequireGuild().Channels.Count(c => c is not SocketThreadChannel));
 
         public Task<IReadOnlyList<string>> GetCategoryNamesAsync() =>
             Task.FromResult<IReadOnlyList<string>>(RequireGuild().CategoryChannels.Select(c => c.Name).ToList());

@@ -78,7 +78,6 @@ namespace Requestarr.Core.Portal
                                    IHistoryPosting history,
                                    IGuildSetupService guildSetup)
         {
-            _guildSetup = guildSetup;
             _users = users;
             _accessRequests = accessRequests;
             _identities = identities;
@@ -86,6 +85,7 @@ namespace Requestarr.Core.Portal
             _requests = requests;
             _gateway = gateway;
             _history = history;
+            _guildSetup = guildSetup;
         }
 
         public async Task<PortalMemberRoom> RoomAsync()
@@ -96,7 +96,7 @@ namespace Requestarr.Core.Portal
             }
 
             var left = await _guildSetup.MembersThatFitAsync();
-            return new PortalMemberRoom(left, left <= DiscordLimits.FewMembersLeft ? DiscordText.MembersLeft(left) : null);
+            return new PortalMemberRoom(left, DiscordText.MembersLeftWhenFew(left));
         }
 
         public async Task<IReadOnlyList<PortalServerMember>> ServerMembersAsync()

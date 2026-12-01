@@ -43,6 +43,10 @@ namespace Requestarr.Core.Users
         ServiceResult SetQuota(ulong discordUserId, ContentType type, int limit, int days, Actor actor);
         ServiceResult Info(ulong discordUserId);
         Task HandleMemberLeftAsync(ulong discordUserId);
+
+        // Names the member on their own channel: read and post, or read only when locked. False when there's no channel
+        // (or no Discord account) to name them on.
+        Task<bool> SetChannelAccessAsync(RequestarrUser user, bool locked);
         ServiceResult LinkMediaServer(ulong discordUserId, MediaServerProvider provider, string username, Actor actor);
         Task<ServiceResult> RequestMediaServerAccessAsync(RequestarrUser user, ulong discordUserId, MediaServerProvider provider, string username);
         Task<ServiceResult> DecideAccessRequestAsync(int requestId, bool approve, Actor admin, string adminName);
@@ -127,7 +131,8 @@ namespace Requestarr.Core.Users
                 return ServiceResult.Fail(DiscordText.AlreadyUser(member.DisplayName, user.Status));
             }
 
-            if (await _guildSetup.MembersThatFitAsync() <= 0)
+            // Someone coming back to the channel they had needs no new one.
+            if (!await HasChannelAsync(user) && await _guildSetup.MembersThatFitAsync() <= 0)
             {
                 return ServiceResult.Fail(DiscordText.ChannelLimit);
             }
@@ -167,8 +172,8 @@ namespace Requestarr.Core.Users
         // Near Discord's channel limit, the answer says how many more members fit.
         private async Task<string> WithRoomLeftAsync(string message)
         {
-            var left = await _guildSetup.MembersThatFitAsync();
-            return left <= DiscordLimits.FewMembersLeft ? $"{message}\n{DiscordText.MembersLeft(left)}" : message;
+            var membersLeft = DiscordText.MembersLeftWhenFew(await _guildSetup.MembersThatFitAsync());
+            return membersLeft == null ? message : $"{message}\n{membersLeft}";
         }
 
         // The member's private channel in Discord, open to them by name (no role of their own), or null when a step failed
@@ -671,15 +676,37 @@ namespace Requestarr.Core.Users
 
         private async Task SetChannelLock(RequestarrUser user, bool locked, string notice)
         {
+            if (await SetChannelAccessAsync(user, locked))
+            {
+                await _gateway.SendMessageAsync(ulong.Parse(user.PrivateChannelId), new InteractionReply { Content = notice });
+            }
+        }
+
+        public async Task<bool> SetChannelAccessAsync(RequestarrUser user, bool locked)
+        {
             if (!ulong.TryParse(user.PrivateChannelId, out var channelId) || !ulong.TryParse(Identity(user)?.ExternalId, out var memberId) ||
                 !await _gateway.ChannelExistsAsync(channelId))
             {
-                return;
+                return false;
             }
 
-            await _gateway.SetChannelOverwritesAsync(channelId, ChannelLayout.UserChannel(_gateway.GuildId, _gateway.BotUserId, _guildSetup.AdminRoleId, memberId, locked));
-            await _gateway.SendMessageAsync(channelId, new InteractionReply { Content = notice });
+            try
+            {
+                await _gateway.SetChannelOverwritesAsync(channelId, ChannelLayout.UserChannel(_gateway.GuildId, _gateway.BotUserId, _guildSetup.AdminRoleId, memberId, locked));
+            }
+            catch (Exception ex) when (locked)
+            {
+                // Discord may refuse to name someone who has left the server. Locked, the channel is then the admins' alone
+                // until they're back and unsuspended, which names them again.
+                _logger.Warn(ex, "Discord refused to name member {0} on their channel; it's the admins' alone until they're back", user.Id);
+                await _gateway.SetChannelOverwritesAsync(channelId, ChannelLayout.AdminOnly(_gateway.GuildId, _gateway.BotUserId, _guildSetup.AdminRoleId));
+            }
+
+            return true;
         }
+
+        private async Task<bool> HasChannelAsync(RequestarrUser user) =>
+            ulong.TryParse(user?.PrivateChannelId, out var channelId) && await _gateway.ChannelExistsAsync(channelId);
 
         private List<UserMediaAccess> SaveAccess(int userId, IDictionary<ContentType, AccessState> requested)
         {

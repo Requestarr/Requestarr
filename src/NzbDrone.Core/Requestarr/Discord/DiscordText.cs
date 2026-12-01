@@ -33,6 +33,9 @@ namespace Requestarr.Core.Discord
             1 => "This server has room for 1 more member: Discord allows 500 channels, and every member has one.",
             _ => $"This server has room for {left} more members: Discord allows 500 channels, and every member has one."
         };
+
+        // The same, once few are left; null while there's plenty of room.
+        public static string MembersLeftWhenFew(int left) => left <= DiscordLimits.FewMembersLeft ? MembersLeft(left) : null;
         public const string AddFailed = "Adding the user failed part way. Nothing was kept; check the Requestarr logs and try again.";
 
         // Lookups

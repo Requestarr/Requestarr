@@ -67,6 +67,18 @@ namespace Requestarr.Core.Test.Discord
         }
 
         [Test]
+        public async Task a_removed_member_coming_back_to_their_channel_needs_no_room()
+        {
+            await AddUser(Alice);
+            await Harness.SendAsync(AdminCommand("user remove", Alice));
+            FillServerLeaving(0);
+
+            var run = await AddUser(Alice);
+
+            run.LastReply.Content.Should().StartWith("Added alice.");
+        }
+
+        [Test]
         public async Task near_the_channel_limit_onboarding_says_how_many_more_fit()
         {
             FillServerLeaving(3);

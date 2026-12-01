@@ -137,8 +137,8 @@ function OnboardList({ state, everyone, shown }: OnboardListProps) {
   const [, selectDispatch] = useSelect();
   const picked = usePicked(everyone);
   const [onboarding, setOnboarding] = useState<Who[]>([]);
-  const room = usePortal<MemberRoom>('members/room');
-  const reloadRoom = room.reload;
+  const { data: room, reload: reloadRoom } =
+    usePortal<MemberRoom>('members/room');
   const onOnboardPress = useCallback(() => setOnboarding(picked), [picked]);
   const onOnboardClose = useCallback(
     (hasRun: boolean) => {
@@ -170,8 +170,8 @@ function OnboardList({ state, everyone, shown }: OnboardListProps) {
       />
 
       <PageContentBody>
-        {room.data?.nearLimit ? (
-          <Alert kind={kinds.WARNING}>{room.data.nearLimit}</Alert>
+        {room?.nearLimit ? (
+          <Alert kind={kinds.WARNING}>{room.nearLimit}</Alert>
         ) : null}
         <List state={state} shown={shown} onSortPress={onSortPress} />
       </PageContentBody>

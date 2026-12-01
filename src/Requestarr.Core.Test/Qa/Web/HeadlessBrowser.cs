@@ -17,6 +17,7 @@ namespace Requestarr.Core.Test.Qa.Web
     {
         // The web app asks through jQuery's XMLHttpRequest: a matching request is answered as a finished 200 instead.
         private const string AnswerScript = @"(() => {
+  window.answering = { part: PART, answered: 0 };
   const open = XMLHttpRequest.prototype.open;
   const send = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function (method, url) {
@@ -28,6 +29,7 @@ namespace Requestarr.Core.Test.Qa.Web
       return send.apply(this, arguments);
     }
     const xhr = this;
+    window.answering.answered += 1;
     const values = { readyState: 4, status: 200, statusText: 'OK', responseText: xhr.answer, response: xhr.answer, responseType: '' };
     Object.keys(values).forEach((key) => Object.defineProperty(xhr, key, { value: values[key] }));
     xhr.getAllResponseHeaders = () => 'content-type: application/json
@@ -157,6 +159,7 @@ namespace Requestarr.Core.Test.Qa.Web
         public async Task<string> AnswerAsync(string urlPart, string json)
         {
             var script = AnswerScript.Replace("PART", JsonSerializer.Serialize(urlPart)).Replace("BODY", JsonSerializer.Serialize(json));
+            await SendAsync("Page.enable", new { });
             var added = await SendAsync("Page.addScriptToEvaluateOnNewDocument", new { source = script });
             return added.GetProperty("identifier").GetString();
         }

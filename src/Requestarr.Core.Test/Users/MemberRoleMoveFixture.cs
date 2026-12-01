@@ -84,6 +84,36 @@ namespace Requestarr.Core.Test.Users
         }
 
         [Test]
+        public async Task a_member_suspended_meanwhile_is_moved_as_they_are_now()
+        {
+            await OnboardedWithOwnRole(Alice);
+            var renamed = UserFor(Alice);
+            renamed.Status = UserStatus.Suspended;
+            renamed.DisplayName = "Alice Now";
+            Mocker.Resolve<IRequestarrUserRepository>().Update(renamed);
+
+            await Move.MoveAsync();
+
+            UserFor(Alice).Status.Should().Be(UserStatus.Suspended);
+            UserFor(Alice).DisplayName.Should().Be("Alice Now");
+            ChannelFor(Alice).Overwrites.Single(o => o.TargetId == Alice).Deny.Should().HaveFlag(ChannelPermissions.SendMessages);
+        }
+
+        [Test]
+        public async Task locking_a_member_discord_wont_name_leaves_their_channel_to_the_admins()
+        {
+            await AddUser(Alice);
+            Discord.FailNextOverwrite = true;
+
+            var locked = await Mocker.Resolve<IUserManagementService>().SetChannelAccessAsync(UserFor(Alice), locked: true);
+
+            locked.Should().BeTrue();
+            ChannelFor(Alice).Overwrites.Should().NotContain(o => o.TargetId == Alice);
+            ChannelFor(Alice).Overwrites.Should().Contain(o => o.TargetId == AdminRole);
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
         public async Task a_second_run_changes_nothing()
         {
             await OnboardedWithOwnRole(Alice);
