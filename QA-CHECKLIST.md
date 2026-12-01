@@ -11,6 +11,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     2. Open a Sonarr.
   - Expect:
     - A Default language setting.
+    - Dub is first in its list, and chosen on a new Sonarr.
     - Its help says shows already set keep theirs.
   - Checked automatically: the web app connection windows check.
 - **Anime requests get the default**
@@ -39,6 +40,18 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - The show keeps its language in Sonarr.
     - Whoever asked is told it stays.
   - Checked automatically: the live anime language check.
+- **Language switches in the web app**
+  - Steps:
+    1. Open a request with a language switch waiting.
+    2. Open Queue, then press Approve on one switch row.
+    3. Press Deny on another switch row.
+    4. Open the denied request's page.
+  - Expect:
+    - The request page offers Approve and Deny language switch.
+    - Each decided row leaves the Queue.
+    - The denied request's toolbar offers Switch to Sub.
+    - The live anime language check covers the change in Sonarr.
+  - Checked automatically: the web app request actions check.
 - **Switching a show yourself**
   - Steps:
     1. In the admin feed, find an anime request.

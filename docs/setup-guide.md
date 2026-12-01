@@ -377,6 +377,7 @@ Matching isn't case-sensitive in Sonarr. To change the terms for one instance, a
 - The ask waits in the admin queue (**/admin requests** and the admin panel's queue), as a card in the admin channel with **Approve** and **Deny**, and in the web app's **Queue** and on the request's page. One ask waits per series; asking again adds nothing. Sonarr has no approvals of its own, so this is Requestarr's.
 - **Approve:** Requestarr swaps the Sonarr tag (keeping every other tag on it), finding the series by its TVDB ID so one added moments ago switches too. It updates the open request for it, reposts the owner's and followers' messages saying so, tells whoever asked, and records an `anime.switch` entry in the audit log.
 - **Deny:** nothing changes; whoever asked is told.
+- **Its request ends first** (cancelled, denied or removed): the ask closes by itself, leaves the queue, and whoever asked is told.
 - **Admins switch directly** with **Switch to Dub** (or Sub) on the request's card in the admin feed or in its page's toolbar in the web app. Everyone on it is told, and it's in the audit log.
 
 Series that Requestarr never tagged are left alone. Buttons on messages posted before the default language still work: an old Dub or Sub choice on a new title shows the card with the default, and an old Switch button asks to switch.

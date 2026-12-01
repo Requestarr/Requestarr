@@ -15,6 +15,10 @@ namespace Requestarr.Core.Test.Qa.Web
 
         private const int Picks = 3;
 
+        // The seeded anime requests with an ask to switch their language waiting, as docker/qa_checks.py names them.
+        private const string AnimeApprove = "anime approve";
+        private const string AnimeDeny = "anime deny";
+
         // The owner's window, about this wide.
         private const int OwnersWidth = 1300;
 
@@ -54,6 +58,7 @@ namespace Requestarr.Core.Test.Qa.Web
 
             await OneRequestAsync(browser, check);
             await ApproveOneAsync(browser, check);
+            await LanguageSwitchesAsync(browser, check);
             await RemoveHistoryAsync(browser, check);
             await RemoveOneHistoryAsync(browser, check);
             await RemovalFromSearchAsync(browser, check);
@@ -222,6 +227,77 @@ namespace Requestarr.Core.Test.Qa.Web
             status.Should().NotBe("pending", "Approve acted on it");
             await ShotBothAsync(browser, check, "approved");
         }
+
+        // The run's two anime requests (docker/qa_checks.py, ANIME_ASKS), each with a member's ask to switch it from Dub to
+        // Sub waiting. Their pages offer Approve and Deny language switch; each ask is a Queue row with Approve and Deny.
+        // One is approved and the other denied from the Queue, and each ask's state is read back. Whether Sonarr's tag
+        // changes is the live anime language check's: these shows aren't in a Sonarr. Once denied, the page offers an
+        // admin's own Switch to Sub.
+        private static async Task LanguageSwitchesAsync(HeadlessBrowser browser, WebCheck check)
+        {
+            var ids = await PortalAsync<int[]>(browser, "requests", $"r => {JsonSerializer.Serialize(new[] { Marked + AnimeApprove, Marked + AnimeDeny })}.map(t => r.find(q => q.title === t && q.languageAskId !== null)?.id ?? 0)");
+            check.Saw($"language switches: the seeded anime requests with an ask waiting: {string.Join(", ", ids)}");
+            ids.Should().NotContain(0, "the run seeds two anime requests, each with an ask to switch it waiting");
+            var (approve, deny) = (ids[0], ids[1]);
+
+            await OpenRequestPageAsync(browser, approve);
+            var before = await RequestToolbarAsync(browser);
+            check.Saw($"request {approve}'s toolbar with an ask waiting: {string.Join(", ", before)}");
+            before.Should().Contain(new[] { "Approve language switch", "Deny language switch" }).And.NotContain("Switch to Sub", "the ask is decided instead");
+            await ShotBothAsync(browser, check, "language-ask-page");
+
+            await DecideFromQueueAsync(browser, check, Marked + AnimeApprove, "Approve");
+            await DecideFromQueueAsync(browser, check, Marked + AnimeDeny, "Deny");
+
+            var approved = await PortalAsync<string>(browser, $"requests/{approve}?sections=false", "d => JSON.stringify([d.request.languageAskId, d.request.actions])");
+            var denied = await PortalAsync<string>(browser, $"requests/{deny}?sections=false", "d => JSON.stringify([d.request.languageAskId, d.request.actions])");
+            check.Saw($"read back: approved request {approve} [ask, actions] {approved}; denied request {deny} {denied}");
+            approved.Should().StartWith("[null,").And.Contain("\"switchToDub\"", "approved: it's Sub now, so an admin's own switch goes back to Dub");
+            denied.Should().StartWith("[null,").And.Contain("\"switchToSub\"", "denied: it stays Dub");
+
+            await OpenRequestPageAsync(browser, deny);
+            var after = await RequestToolbarAsync(browser);
+            check.Saw($"request {deny}'s toolbar once denied: {string.Join(", ", after)}");
+            after.Should().Contain("Switch to Sub").And.NotContain("Approve language switch");
+            await ShotBothAsync(browser, check, "language-switch-page");
+        }
+
+        // An ask's Queue row: Approve and Deny on it, then one pressed, and the row gone once it's decided.
+        private static async Task DecideFromQueueAsync(HeadlessBrowser browser, WebCheck check, string title, string button)
+        {
+            var row = $"[...document.querySelectorAll('tr')].find(r => r.innerText.includes({JsonSerializer.Serialize(title)}))";
+            await browser.GoAsync($"{Url}/queue");
+            await browser.WaitForAsync($"!!{row}");
+            var shown = await browser.EvalAsync<string>($"{row}.innerText.replace(/\\s+/g, ' ').trim()");
+            var buttons = await browser.EvalAsync<string[]>($"[...{row}.querySelectorAll('button')].map(b => b.innerText.trim())");
+            check.Saw($"Queue row: \"{shown}\"; its buttons: {string.Join(", ", buttons)}");
+            buttons.Should().Equal("Approve", "Deny");
+            await ShotBothAsync(browser, check, $"language-ask-queue-{button.ToLowerInvariant()}");
+
+            await browser.RunAsync($"[...{row}.querySelectorAll('button')].find(b => b.innerText.trim() === '{button}').click()");
+
+            try
+            {
+                await browser.WaitForAsync($"!{row}");
+            }
+            catch (TimeoutException)
+            {
+                var said = await browser.EvalAsync<string>("[...document.querySelectorAll('[class*=\"Message-message\"]')].map(m => m.innerText.trim()).join(' | ')");
+                check.Saw($"{button} on \"{title}\" left its row; the sidebar says: {said}");
+                throw;
+            }
+
+            check.Saw($"{button} on \"{title}\": its row left the Queue");
+        }
+
+        private static async Task OpenRequestPageAsync(HeadlessBrowser browser, int id)
+        {
+            await browser.GoAsync($"{Url}/requests/{id}");
+            await browser.WaitForAsync("[...document.querySelectorAll('[class*=\"PageToolbar\"] button')].some(b => b.innerText.trim().length > 0)");
+        }
+
+        private static Task<string[]> RequestToolbarAsync(HeadlessBrowser browser) =>
+            browser.EvalAsync<string[]>("[...document.querySelectorAll('[class*=\"PageToolbar\"] button, [class*=\"PageToolbar\"] a')].map(b => b.innerText.trim()).filter(t => t)");
 
         // History rows (not in the library), the marked ones when a run seeded them, otherwise any.
         private static async Task<(int[] Ids, bool IsMarked)> HistoryRowsAsync(HeadlessBrowser browser, string name)

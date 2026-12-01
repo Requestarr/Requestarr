@@ -68,6 +68,7 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.GoAsync($"{ThrowawayUrl}/settings/connections");
             await browser.WaitForAsync("!!window.Requestarr?.apiKey");
             await AddConnectionsAsync(browser, check);
+            await DefaultLanguageAsync(browser, check);
 
             foreach (var theme in Themes)
             {
@@ -97,6 +98,29 @@ namespace Requestarr.Core.Test.Qa.Web
                 $"await add('Radarr', 'Radarr', 'http://radarr-test:7878', {radarrKey}, 0)]; }})()");
             check.Saw($"throwaway Requestarr: saved {string.Join(", ", added)}");
             added.Should().OnlyContain(a => a.EndsWith(": 201", StringComparison.Ordinal), "each connection saves against the test Sonarr and Radarr");
+        }
+
+        // A new Sonarr's Default language: the value the form starts on and its list's order, read from the web app's own
+        // API (the schema the form is built from and the list's provider action), then what the Sonarr window shows. The
+        // Sonarr saved above kept the schema's value, as a new one does.
+        private static async Task DefaultLanguageAsync(HeadlessBrowser browser, WebCheck check)
+        {
+            var read = await browser.EvalAsync<string[]>(
+                "(async () => { const h = { 'X-Api-Key': window.Requestarr.apiKey, 'Content-Type': 'application/json' }; " +
+                "const schema = (await (await fetch('/api/v1/mediamanager/schema', { headers: h })).json()).find(x => x.implementation === 'Sonarr'); " +
+                "const field = schema.fields.find(f => f.name === 'animeLanguage'); " +
+                "const list = await (await fetch('/api/v1/mediamanager/action/' + field.selectOptionsProviderAction, { method: 'POST', headers: h, body: JSON.stringify(schema) })).json(); " +
+                "return [field.label + ': ' + field.value, ...list.options.map(o => o.value + ' = ' + o.name)]; })()");
+            check.Saw($"a new Sonarr's Default language, then its list in order: {string.Join("; ", read)}");
+            read.Should().Equal("Default language: dub", "dub = Dub (English audio)", "sub = Sub (original audio with subtitles)");
+
+            await OpenConnectionsAsync(browser);
+            await OpenCardAsync(browser, "Sonarr");
+            const string Group = "[...document.querySelectorAll('[class*=\"ModalBody\"] [class*=\"FormGroup-group\"]')].find(g => g.innerText.trim().startsWith('Default language'))";
+            await browser.WaitForAsync($"{Group}?.innerText.includes('Dub (English audio)')");
+            check.Saw($"the Sonarr window's Default language: {await browser.EvalAsync<string>($"{Group}.innerText.replace(/\\s+/g, ' ').trim()")}");
+            await check.ShotAsync(browser, "sonarr-default-language");
+            await AnswerAsync(browser, "Cancel", true);
         }
 
         private static async Task OpenConnectionsAsync(HeadlessBrowser browser)

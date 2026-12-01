@@ -46,7 +46,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Requests go by what's asked for:** each media manager says what it's for: all other shows (or movies), anime or nothing yet, and anime goes to the anime one. This replaces the Default tick box and members' own servers; any you set are dropped, their access and limits kept.
 - **Series fixes:** a ready list of fixes for shows Sonarr grabs the wrong releases for, under Media managers. A fix is set up in Sonarr only when its show is requested, and the request says so. It comes with one: Pokémon (1997) never grabs Pokémon Horizons.
 - **Filters for what needs attention:** the Requests page's Filter menu has Not available yet, Downloading, Stuck, Not in library and Removed, and custom filters can use them. A member's page has the same filters for their requests.
-- **Language switches wait for you:** a member's ask to switch a show's language waits in the admin queue and the web app's Queue. Approving changes it in the app that downloads it, even for a show added moments before, and tells everyone on it.
+- **Language switches wait for you:** a member's ask to switch a show's language waits in the admin queue and the web app's Queue. Approving changes it in the app that downloads it, even for a show added moments before, and tells everyone on it. One whose request ends first closes by itself.
 - **Switch a show's language yourself:** Switch to Dub or Sub is on a request's card in the admin feed and in its page's toolbar in the web app.
 
 #### Fixed
