@@ -31,8 +31,7 @@ namespace Requestarr.Core.Test.Qa.Web
     const xhr = this;
     const values = { readyState: 4, status: 200, statusText: 'OK', responseText: xhr.answer, response: xhr.answer, responseType: '' };
     Object.keys(values).forEach((key) => Object.defineProperty(xhr, key, { value: values[key] }));
-    xhr.getAllResponseHeaders = () => 'content-type: application/json
-';
+    xhr.getAllResponseHeaders = () => 'content-type: application/json\r\n';
     xhr.getResponseHeader = (name) => (name.toLowerCase() === 'content-type' ? 'application/json' : null);
     setTimeout(() => {
       ['readystatechange', 'load', 'loadend'].forEach((type) => xhr.dispatchEvent(new Event(type)));
