@@ -39,7 +39,7 @@ namespace Requestarr.Core.Test.Users
 
             var result = await Move.MoveAsync();
 
-            result.Should().Be(new MemberRoleMoveResult(1, 0));
+            result.Should().Be((1, 0));
             Discord.Roles.Should().NotContainKey(role);
             UserFor(Alice).DiscordRoleId.Should().BeNull();
             ChannelFor(Alice).Overwrites.Should().ContainSingle(o => o.TargetType == OverwriteTarget.Member && o.TargetId == Alice)
@@ -74,11 +74,11 @@ namespace Requestarr.Core.Test.Users
             var role = await OnboardedWithOwnRole(Alice);
             Discord.FailNextOverwrite = true;
 
-            (await Move.MoveAsync()).Should().Be(new MemberRoleMoveResult(0, 1));
+            (await Move.MoveAsync()).Should().Be((0, 1));
             Discord.Roles.Should().ContainKey(role);
             UserFor(Alice).DiscordRoleId.Should().Be(role.ToString());
 
-            (await Move.MoveAsync()).Should().Be(new MemberRoleMoveResult(1, 0));
+            (await Move.MoveAsync()).Should().Be((1, 0));
             Discord.Roles.Should().NotContainKey(role);
             ExceptionVerification.ExpectedWarns(1);
         }
@@ -120,7 +120,7 @@ namespace Requestarr.Core.Test.Users
             await Move.MoveAsync();
             var overwrites = ChannelFor(Alice).Overwrites.ToList();
 
-            (await Move.MoveAsync()).Should().Be(new MemberRoleMoveResult(0, 0));
+            (await Move.MoveAsync()).Should().Be((0, 0));
             ChannelFor(Alice).Overwrites.Should().Equal(overwrites);
             Mocker.Resolve<IAuditRepository>().ForAction(MemberRoleMove.MoveAction).Should().ContainSingle("nothing to move writes nothing");
         }

@@ -9,11 +9,10 @@ using Requestarr.Core.Discord.Gateway;
 
 namespace Requestarr.Core.Users
 {
-    public record MemberRoleMoveResult(int Moved, int Failed);
-
     public interface IMemberRoleMove
     {
-        Task<MemberRoleMoveResult> MoveAsync();
+        // How many members moved, and how many kept their role until the next start.
+        Task<(int Moved, int Failed)> MoveAsync();
     }
 
     // Members onboarded before their channel named them directly each had a Discord role of their own, and Discord allows
@@ -43,13 +42,13 @@ namespace Requestarr.Core.Users
 
         public void HandleAsync(DiscordReadyEvent message) => MoveAsync().GetAwaiter().GetResult();
 
-        public async Task<MemberRoleMoveResult> MoveAsync()
+        public async Task<(int Moved, int Failed)> MoveAsync()
         {
             var holding = _users.All().Where(u => u.DiscordRoleId != null).Select(u => u.Id).ToList();
 
             if (holding.Count == 0)
             {
-                return new MemberRoleMoveResult(0, 0);
+                return (0, 0);
             }
 
             var moved = 0;
@@ -72,7 +71,7 @@ namespace Requestarr.Core.Users
                 _audit.Record(Actor.System, MoveAction, "discord", null, $"{moved} members named on their channels and their own roles deleted; {failed} kept their role until the next start");
             }
 
-            return new MemberRoleMoveResult(moved, failed);
+            return (moved, failed);
         }
 
         // Read again first: the move can take minutes on a big server, and an admin may suspend or remove the member meanwhile.

@@ -387,7 +387,7 @@ namespace Requestarr.Core.Test.Discord
             var roleLeft = (await host.Client.Rest.GetGuildAsync(gateway.GuildId)).GetRole(role) != null;
             var named = overwrites.SingleOrDefault(o => o.TargetId == target.Id);
             Log($"[move] {result}; read back: the member named on their channel ({named?.TargetType}, allow=[{named?.Allow}]); the role on the channel: {overwrites.Any(o => o.TargetId == role)}; the role still in the server: {roleLeft}");
-            result.Should().Be(new MemberRoleMoveResult(1, 0));
+            result.Should().Be((1, 0));
             named.Should().NotBeNull();
             named.TargetType.Should().Be(OverwriteTarget.Member);
             named.Allow.Should().HaveFlag(ChannelPermissions.ViewChannel | ChannelPermissions.SendMessages);
