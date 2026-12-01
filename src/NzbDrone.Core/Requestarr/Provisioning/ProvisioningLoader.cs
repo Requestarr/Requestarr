@@ -30,6 +30,9 @@ namespace Requestarr.Core.Provisioning
         private static readonly string[] AuthRequired = { "enabled", "disabledforlocaladdresses" };
         private static readonly string[] LogLevels = { "info", "debug", "trace" };
         private static readonly string[] SeriesTypes = { "standard", "anime", "daily" };
+        private static readonly string[] AnimeLanguages = { "dub", "sub" };
+
+        // The rule anime.language replaced, still read from files written before it.
         private static readonly string[] AnimePriorities = { "dub", "sub", "first" };
 
         private readonly IAppFolderInfo _appFolderInfo;
@@ -350,18 +353,30 @@ namespace Requestarr.Core.Provisioning
                 }
             }
 
-            if (instance.Anime != null)
+            if (instance.Anime != null && AnimeProblem(type, instance.Anime) is { } problem)
             {
-                if (type != "sonarr")
-                {
-                    yield return $"{label}: anime only applies to sonarr";
-                }
-                else if (instance.Anime.Priority.IsNotNullOrWhiteSpace() && !AnimePriorities.Contains(instance.Anime.Priority.Trim().ToLowerInvariant()))
-                {
-                    yield return $"{label}: anime.priority must be one of: {string.Join(", ", AnimePriorities)}";
-                }
+                yield return $"{label}: {problem}";
             }
         }
+
+        // What's wrong with an instance's anime block, or null.
+        private static string AnimeProblem(string type, AnimeProvisioning anime)
+        {
+            if (type != "sonarr")
+            {
+                return "anime only applies to sonarr";
+            }
+
+            if (!OneOf(anime.Language, AnimeLanguages))
+            {
+                return $"anime.language must be one of: {string.Join(", ", AnimeLanguages)}";
+            }
+
+            return OneOf(anime.Priority, AnimePriorities) ? null : $"anime.priority must be one of: {string.Join(", ", AnimePriorities)}";
+        }
+
+        // Left out, or one of the choices.
+        private static bool OneOf(string value, string[] choices) => value.IsNullOrWhiteSpace() || choices.Contains(value.Trim().ToLowerInvariant());
 
         private static IEnumerable<string> ValidateMediaServers(MediaServersProvisioning mediaServers)
         {

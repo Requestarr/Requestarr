@@ -15,7 +15,11 @@ namespace Requestarr.Core.Portal
     // admin can do to it now, the same list its own page has; RemovalId: its open removal, which the removal actions act on.
     public record PortalRequest(int Id, string Title, int? Year, ContentType ContentType, RequestStatus Status, DownloadProgress Progress, PortalPerson Requester,
                                 IReadOnlyList<PortalPerson> Followers, int? InstanceId, string Instance, IReadOnlyList<int> Seasons, DateTime Requested, DateTime? Decided, DateTime? Fulfilled,
-                                PortalMedia Media, IReadOnlyList<string> Actions, int? RemovalId);
+                                PortalMedia Media, IReadOnlyList<string> Actions, int? RemovalId)
+    {
+        // A member's ask to switch its anime show's language, waiting for an admin, which approveSwitch and denySwitch act on.
+        public int? LanguageAskId { get; init; }
+    }
 
     // A follower on a request's own page, with when they followed it.
     public record PortalFollower(PortalPerson Person, DateTime Followed);
@@ -38,7 +42,8 @@ namespace Requestarr.Core.Portal
     public record PortalTitleRemoval(string Title, PortalRemoval Removal);
 
     // Actions: what an admin can do to it now, as its feed card in Discord offers (approve, deny, available, cancel,
-    // searchAgain, retry, addSeasons, remove, forceRemoval or deletedByHand, dropRemoval). HistoryTrimmedAfter: how long the audit log keeps
+    // searchAgain, retry, addSeasons, switchToDub or switchToSub, approveSwitch and denySwitch, remove, forceRemoval or
+    // deletedByHand, dropRemoval). HistoryTrimmedAfter: how long the audit log keeps
     // an entry now ("1 year", or "forever" once trimmed before) when its first events were trimmed; otherwise null.
     // Followers: everyone following it with when they followed, earliest first; the list views show only a count.
     public record PortalRequestDetail(PortalRequest Request, string DecisionReason, string ProgressDetail, IReadOnlyList<int> AvailableSeasons, string PosterUrl,
@@ -64,7 +69,7 @@ namespace Requestarr.Core.Portal
                                      string ImportedFrom);
 
     // One thing waiting on an admin, as the admin channel's queue has it. Kind: request, trouble, mediaServerLink,
-    // instanceDown, removal or accessRequest; RequestId or MemberId says which page it opens.
+    // instanceDown, removal, accessRequest or languageSwitch; RequestId or MemberId says which page it opens.
     public record PortalQueueItem(string Key, string Kind, DateTime Since, string Title, string Who, int? RequestId, int? MemberId, string WhoAvatar = null,
                                   string WhoHandle = null)
     {

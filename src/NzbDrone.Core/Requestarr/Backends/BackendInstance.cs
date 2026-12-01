@@ -7,6 +7,7 @@ using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.ThingiProvider;
 using NzbDrone.Core.Validation;
+using Requestarr.Core.Anime;
 using Requestarr.Core.Backends.MediaManagers;
 using Requestarr.Core.Users;
 
@@ -79,7 +80,7 @@ namespace Requestarr.Core.Backends
 
     // A Sonarr or Radarr connection's settings, as Servarr provider settings: each field's label and help are its
     // translations (Backend and the field's name), shown by Servarr's provider forms from the schema. The choices of
-    // profile, root folder, series type and anime priority come from the media manager itself (its provider actions).
+    // profile, root folder, series type and default anime language come from the media manager itself (its provider actions).
     public class BackendSettings : IProviderConfig
     {
         [FieldDefinition(0, Label = "BackendUrl", HelpText = "BackendUrlHelpText", Type = FieldType.Url)]
@@ -148,8 +149,10 @@ namespace Requestarr.Core.Backends
         [FieldDefinition(9, Label = "BackendAnimeEnabled", HelpText = "BackendAnimeEnabledHelpText", Type = FieldType.Checkbox, Section = MediaManagerActions.AnimeSection)]
         public bool AnimeEnabled { get; set; } = true;
 
-        [FieldDefinition(10, Label = "BackendAnimePriority", HelpText = "BackendAnimePriorityHelpText", Type = FieldType.Select, SelectOptionsProviderAction = MediaManagerActions.AnimePriorities, Section = MediaManagerActions.AnimeSection)]
-        public string AnimePriority { get; set; } = "dub";
+        // The language a new anime request gets here (AnimeDefaults.DubKey or SubKey), beside Series type. Dub is first in
+        // the list and what a new instance starts on.
+        [FieldDefinition(10, Label = "BackendAnimeLanguage", HelpText = "BackendAnimeLanguageHelpText", Type = FieldType.Select, SelectOptionsProviderAction = MediaManagerActions.AnimeLanguages, Section = MediaManagerActions.SonarrSection)]
+        public string AnimeLanguage { get; set; } = AnimeDefaults.DubKey;
 
         [FieldDefinition(11, Label = "BackendDubRequired", HelpText = "BackendDubRequiredHelpText", Type = FieldType.Tag, Section = MediaManagerActions.AnimeSection, Advanced = true)]
         public IEnumerable<string> DubRequired { get; set; }

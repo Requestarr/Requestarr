@@ -232,6 +232,7 @@ namespace Requestarr.Core.Test.Users
             Mocker.SetConstant<IRemovalProposalRepository>(Mocker.Resolve<RemovalProposalRepository>());
             Mocker.SetConstant<IRemovalFlagRepository>(Mocker.Resolve<RemovalFlagRepository>());
             Mocker.SetConstant<IAccessRequestRepository>(Mocker.Resolve<AccessRequestRepository>());
+            Mocker.SetConstant<Requestarr.Core.Anime.ILanguageSwitchRepository>(Mocker.Resolve<Requestarr.Core.Anime.LanguageSwitchRepository>());
         }
 
         private static void Log(string line) => TestContext.Progress.WriteLine(line);

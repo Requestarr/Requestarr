@@ -11,6 +11,9 @@ namespace Requestarr.Core.Backends
 
     public record NamedItem(int Id, string Name);
 
+    // A library series' ID and its tags, as Sonarr holds them now.
+    public record SeriesTags(int Id, IReadOnlyList<int> Tags);
+
     // A Sonarr release profile (v4: required / ignored are lists of terms).
     public class ReleaseProfile
     {
@@ -176,6 +179,9 @@ namespace Requestarr.Core.Backends
         Task<NamedItem> CreateTagAsync(BackendSettings settings, string label);
         Task<List<ReleaseProfile>> GetReleaseProfilesAsync(BackendSettings settings);
         Task<ReleaseProfile> SaveReleaseProfileAsync(BackendSettings settings, ReleaseProfile profile);
+
+        // A library series by its TVDB ID, read from Sonarr now; null when Sonarr doesn't have it.
+        Task<SeriesTags> FindSeriesAsync(BackendSettings settings, int tvdbId);
 
         // Replaces a series' tags (the rest of the series is sent back unchanged).
         Task SetSeriesTagsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> tags);
@@ -851,6 +857,18 @@ namespace Requestarr.Core.Backends
 
             profile.Id = (int)saved["id"];
             return profile;
+        }
+
+        public async Task<SeriesTags> FindSeriesAsync(BackendSettings settings, int tvdbId)
+        {
+            var owned = (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "series", ("tvdbId", tvdbId)))?.FirstOrDefault(s => (int?)s["tvdbId"] == tvdbId);
+
+            if (owned == null || (int?)owned["id"] is not > 0)
+            {
+                return null;
+            }
+
+            return new SeriesTags((int)owned["id"], owned["tags"]?.Select(t => (int)t).ToList() ?? new List<int>());
         }
 
         public async Task SetSeriesTagsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> tags)

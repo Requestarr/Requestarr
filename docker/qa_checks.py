@@ -122,6 +122,7 @@ CHECKS = {
     "web app post history": Check("web", "post_history", "web-app"),
     "live request messages": Check("live", "LiveRequestMessageFixture", "requests", ("[all seasons]",)),
     "live imported history": Check("live", "LiveImportHistoryFixture", "requests", ("[import]", "[feed]", "[member]", "[history]", "[admin history]", "[others]")),
+    "live anime language": Check("live", "LiveBackendFixture", "requests", ("[default]", "[ask]", "[approve]", "[deny]", "[switch]")),
 }
 
 # An item (QA-CHECKLIST.md): "- **Name**", "  - Steps:" over "    1. ...", "  - Expect:" over "    - ...", then who checks it.

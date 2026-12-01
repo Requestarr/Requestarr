@@ -323,9 +323,18 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term) =>
             Run(() => Catalog.Where(c => c.Title.Contains(term, StringComparison.OrdinalIgnoreCase)).Select(c => CopyFor(settings, c)).ToList());
 
+        // Lookups that don't yet show a series added moments ago as in the library, as a switch right after the request
+        // that added it once met.
+        public bool LookupMissesLibrary { get; set; }
+
         public Task<MediaLookupResult> LookupTvdbAsync(BackendSettings settings, int tvdbId) => Run(() =>
         {
             var copy = CopyFor(settings, Catalog.FirstOrDefault(c => c.TvdbId == tvdbId));
+
+            if (copy != null && LookupMissesLibrary)
+            {
+                copy.LibraryId = null;
+            }
 
             if (copy?.LibraryId != null)
             {
@@ -372,6 +381,13 @@ namespace Requestarr.Core.Test.Discord.Harness
             Writes++;
             profile.Id = saved.Id;
             return profile;
+        });
+
+        public Task<SeriesTags> FindSeriesAsync(BackendSettings settings, int tvdbId) => Run(() =>
+        {
+            var id = CopyFor(settings, Catalog.FirstOrDefault(c => c.TvdbId == tvdbId))?.LibraryId;
+
+            return id.HasValue ? new SeriesTags(id.Value, SeriesTags.GetValueOrDefault(id.Value)?.ToList() ?? new List<int>()) : null;
         });
 
         public Task SetSeriesTagsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> tags) => Run(() =>

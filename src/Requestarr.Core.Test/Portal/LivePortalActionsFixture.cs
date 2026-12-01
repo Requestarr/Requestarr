@@ -217,6 +217,7 @@ namespace Requestarr.Core.Test.Portal
             Mocker.SetConstant<IRemovalPromptRepository>(Mocker.Resolve<RemovalPromptRepository>());
             Mocker.SetConstant<IOutageRepository>(Mocker.Resolve<OutageRepository>());
             Mocker.SetConstant<IAccessRequestRepository>(Mocker.Resolve<AccessRequestRepository>());
+            Mocker.SetConstant<Requestarr.Core.Anime.ILanguageSwitchRepository>(Mocker.Resolve<Requestarr.Core.Anime.LanguageSwitchRepository>());
             Mocker.SetConstant<IWelcomeGuardRepository>(Mocker.Resolve<WelcomeGuardRepository>());
         }
 

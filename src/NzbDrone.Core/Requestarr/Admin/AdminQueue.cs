@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.Access;
+using Requestarr.Core.Anime;
 using Requestarr.Core.Backends;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Removals;
@@ -11,7 +12,8 @@ namespace Requestarr.Core.Admin
 {
     // One thing waiting on an admin decision. Key: what it is ("r12" request 12, "t12" request 12
     // in trouble, "p3" Plex link request 3, "i2" instance 2 down, "x4" removal 4, "a5" access request 5
-    // from the welcome channel). Since: how long it has waited, which orders the walk (oldest first).
+    // from the welcome channel, "l6" ask 6 to switch an anime show's language). Since: how long it has waited, which
+    // orders the walk (oldest first).
     public record QueueItem(string Key, DateTime Since)
     {
         public char Kind => Key[0];
@@ -138,5 +140,18 @@ namespace Requestarr.Core.Admin
         }
 
         public IEnumerable<QueueItem> Items() => _requests.Pending().Select(r => new QueueItem($"a{r.Id}", r.Requested));
+    }
+
+    // Members asking for an anime show to switch language.
+    public class LanguageSwitchSource : IAdminQueueSource
+    {
+        private readonly ILanguageSwitchRepository _switches;
+
+        public LanguageSwitchSource(ILanguageSwitchRepository switches)
+        {
+            _switches = switches;
+        }
+
+        public IEnumerable<QueueItem> Items() => _switches.Pending().Select(s => new QueueItem($"l{s.Id}", s.Asked));
     }
 }

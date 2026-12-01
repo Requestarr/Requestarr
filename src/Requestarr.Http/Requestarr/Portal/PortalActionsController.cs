@@ -69,6 +69,18 @@ namespace Requestarr.Http.Portal
         public Task<IActionResult> AddSeasons(int id, [FromBody] SeasonsBody body) =>
             body == null ? Missing() : Act(admin => _actions.AddSeasonsAsync(id, new SeasonChoice(body.All, body.Seasons ?? new List<int>(), body.Future), admin));
 
+        [HttpPost("/api/v1/portal/requests/{id:int}/switch-to-dub")]
+        public Task<IActionResult> SwitchToDub(int id) => Act(admin => _actions.SwitchLanguageAsync(id, AnimeLanguage.Dub, admin));
+
+        [HttpPost("/api/v1/portal/requests/{id:int}/switch-to-sub")]
+        public Task<IActionResult> SwitchToSub(int id) => Act(admin => _actions.SwitchLanguageAsync(id, AnimeLanguage.Sub, admin));
+
+        [HttpPost("/api/v1/portal/language-asks/{id:int}/approve")]
+        public Task<IActionResult> ApproveLanguageAsk(int id) => Act(admin => _actions.ApproveLanguageAskAsync(id, admin));
+
+        [HttpPost("/api/v1/portal/language-asks/{id:int}/deny")]
+        public Task<IActionResult> DenyLanguageAsk(int id) => Act(admin => _actions.DenyLanguageAskAsync(id, admin));
+
         [HttpPost("/api/v1/portal/requests/{id:int}/removal")]
         public Task<IActionResult> StartRemoval(int id, [FromBody] RemovalBody body) =>
             body == null ? Missing() : Act(admin => _actions.StartRemovalAsync(id, body.Seasons, body.Force, admin));

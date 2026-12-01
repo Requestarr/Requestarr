@@ -23,7 +23,17 @@ namespace Requestarr.Core.Requests
         public const string TvPick = "req-tv-pick";
         public const string TvConfirm = "req-tv-ok";
         public const string TvBack = "req-tv-back";
+
+        // A member's ask to switch an anime show's language ({tvdbId}:{d|s}); on cards from before the default language,
+        // the Dub and Sub choice.
         public const string TvLanguage = "req-tv-lang";
+
+        // An admin's own switch from the admin feed card: {requestId}:{d|s}.
+        public const string SwitchLanguage = "req-lang-switch";
+
+        // An ask's card in the admin channel: {askId}.
+        public const string ApproveLanguage = "req-lang-approve";
+        public const string DenyLanguage = "req-lang-deny";
         public const string Cancel = "req-cancel";
         public const string Approve = "req-approve";
         public const string Available = "req-available";
@@ -160,7 +170,7 @@ namespace Requestarr.Core.Requests
         // Sonarr / Radarr already, but isn't there yet: others can follow it to hear when it is.
         public static bool InLibraryAndDone(TitleState state) => state.Item.LibraryId.HasValue && state.Active?.IsTracked != true;
 
-        // Anime already in the library or requested: the card shows its language, and a switch when that would win.
+        // Anime already in the library or requested: the card shows its language, and the ask to switch it.
         private static bool ShowsAnimeLanguage(TitleState state) =>
             state.Anime != null && state.Language.HasValue && (state.Item.LibraryId.HasValue || state.Active != null);
 
@@ -182,40 +192,14 @@ namespace Requestarr.Core.Requests
             }
             else
             {
-                if (state.LastDenied != null)
-                {
-                    lines.Add(DiscordText.StatePreviouslyDenied(state.LastDenied.DecisionReason));
-                }
-
-                if (type == ContentType.Tv && state.Anime != null)
-                {
-                    lines.Add(DiscordText.AnimeIntro);
-                    lines.Add(DiscordText.PriorityRule(state.Anime.Priority));
-                    buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvLanguage}:{externalId}:d", Label = DiscordText.Label(AnimeLanguage.Dub), Style = ButtonStyle.Primary });
-                    buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvLanguage}:{externalId}:s", Label = DiscordText.Label(AnimeLanguage.Sub), Style = ButtonStyle.Primary });
-                }
-                else if (type == ContentType.Tv)
-                {
-                    buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvAll}:{externalId}", Label = DiscordText.AllSeasons, Style = ButtonStyle.Success });
-                    buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvChoose}:{externalId}", Label = DiscordText.ChooseSeasonsLabel, Style = ButtonStyle.Primary });
-                }
-                else
-                {
-                    buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.Make}:{TypeKey(type)}:{externalId}", Label = DiscordText.RequestLabel, Style = ButtonStyle.Success });
-                }
+                lines.AddRange(NewRequestLines(type, state));
+                buttons.AddRange(NewRequestButtons(type, externalId));
             }
 
             if (ShowsAnimeLanguage(state))
             {
-                var language = state.Language.Value;
-                lines.Add(DiscordText.CurrentlySetTo(language));
-                lines.Add(DiscordText.PriorityRule(state.Anime.Priority));
-                var winner = AnimeDefaults.Winner(state.Anime.Priority, language);
-
-                if (winner != language)
-                {
-                    buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvLanguage}:{externalId}:{AnimeDefaults.Key(winner)}", Label = DiscordText.SwitchLabel(winner), Style = ButtonStyle.Primary });
-                }
+                lines.Add(DiscordText.CurrentlySetTo(state.Language.Value));
+                AddLanguageAsk(state, externalId, lines, buttons);
             }
 
             var back = ResultsButton(type, query);
@@ -233,6 +217,46 @@ namespace Requestarr.Core.Requests
             };
         }
 
+        // A title nobody has open: why it was turned down last time, and for anime the language it will get.
+        private static IEnumerable<string> NewRequestLines(ContentType type, TitleState state)
+        {
+            if (state.LastDenied != null)
+            {
+                yield return DiscordText.StatePreviouslyDenied(state.LastDenied.DecisionReason);
+            }
+
+            if (type == ContentType.Tv && state.Anime != null)
+            {
+                yield return DiscordText.DefaultLanguageLine(state.Anime.DefaultLanguage);
+            }
+        }
+
+        // A title nobody has open: All seasons and Choose seasons for a show, Request for a movie.
+        private static IEnumerable<InteractionButton> NewRequestButtons(ContentType type, int externalId)
+        {
+            if (type == ContentType.Tv)
+            {
+                yield return new InteractionButton { CustomId = $"{RequestRoutes.TvAll}:{externalId}", Label = DiscordText.AllSeasons, Style = ButtonStyle.Success };
+                yield return new InteractionButton { CustomId = $"{RequestRoutes.TvChoose}:{externalId}", Label = DiscordText.ChooseSeasonsLabel, Style = ButtonStyle.Primary };
+                yield break;
+            }
+
+            yield return new InteractionButton { CustomId = $"{RequestRoutes.Make}:{TypeKey(type)}:{externalId}", Label = DiscordText.RequestLabel, Style = ButtonStyle.Success };
+        }
+
+        // A member asks an admin to switch the language; while an ask waits, the card says so instead.
+        private static void AddLanguageAsk(TitleState state, int externalId, List<string> lines, List<InteractionButton> buttons)
+        {
+            if (state.LanguageAsk != null)
+            {
+                lines.Add(DiscordText.LanguageAskWaiting(state.LanguageAsk.Language, state.LanguageAskBy));
+                return;
+            }
+
+            var other = AnimeDefaults.Other(state.Language.Value);
+            buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvLanguage}:{externalId}:{AnimeDefaults.Key(other)}", Label = DiscordText.AskSwitchLabel(other), Style = ButtonStyle.Primary });
+        }
+
         // A title someone already requested: Cancel for its owner while it's pending, Follow for anyone else.
         private static IEnumerable<InteractionButton> RequestedButtons(ContentType type, TitleState state, int externalId)
         {
@@ -247,27 +271,6 @@ namespace Requestarr.Core.Requests
             }
         }
 
-        public static InteractionReply LanguageChosen(TitleState state, AnimeLanguage language)
-        {
-            var tvdbId = state.Item.TvdbId.Value;
-            var key = AnimeDefaults.Key(language);
-
-            return new InteractionReply
-            {
-                Content = DiscordText.BlockHeader(ContentType.Tv, DiscordText.StepSeasons) + "\n" + DiscordText.LanguageLine(language),
-                Embeds = new List<InteractionEmbed> { Card(ContentType.Tv, state.Item, DetailColor) },
-                Buttons = new List<InteractionButton>
-                {
-                    new() { CustomId = $"{RequestRoutes.TvAll}:{tvdbId}:{key}", Label = DiscordText.AllSeasons, Style = ButtonStyle.Success },
-                    new() { CustomId = $"{RequestRoutes.TvChoose}:{tvdbId}:{key}", Label = DiscordText.ChooseSeasonsLabel, Style = ButtonStyle.Primary },
-                    BackButton(tvdbId)
-                }
-            };
-        }
-
-        // ":d" / ":s" on the season steps' custom IDs when a language was chosen; nothing otherwise.
-        private static string Lang(AnimeLanguage? language) => language.HasValue ? $":{AnimeDefaults.Key(language.Value)}" : string.Empty;
-
         public static int PageCount(MediaLookupResult item) => Math.Max(1, (item.Seasons.Count + SeasonsPerPage - 1) / SeasonsPerPage);
 
         // The seasons on one page of "Choose seasons": specials first on page 1, then regular seasons.
@@ -279,7 +282,7 @@ namespace Requestarr.Core.Requests
 
         // "Choose seasons": every season of any show, a page at a time. Picks are kept in the
         // buttons and menu (Discord keeps no state), shown as already selected, and summed up.
-        public static InteractionReply SeasonPicker(TitleState state, int page, SeasonChoice picks, AnimeLanguage? language = null)
+        public static InteractionReply SeasonPicker(TitleState state, int page, SeasonChoice picks)
         {
             var item = state.Item;
             var tvdbId = item.TvdbId.Value;
@@ -291,9 +294,9 @@ namespace Requestarr.Core.Requests
 
             var lines = new List<string> { DiscordText.BlockHeader(ContentType.Tv, DiscordText.StepSeasons), DiscordText.ChooseSeasonsPrompt };
 
-            if (language.HasValue)
+            if (state.Anime != null)
             {
-                lines.Insert(1, DiscordText.LanguageLine(language.Value));
+                lines.Insert(1, DiscordText.DefaultLanguageLine(state.Anime.DefaultLanguage));
             }
 
             if (pages > 1)
@@ -307,22 +310,22 @@ namespace Requestarr.Core.Requests
 
             if (page > 0)
             {
-                buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvPage}:{tvdbId}:{page - 1}:{spec}{Lang(language)}", Label = DiscordText.PreviousSeasons(Range(item, page - 1)) });
+                buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvPage}:{tvdbId}:{page - 1}:{spec}", Label = DiscordText.PreviousSeasons(Range(item, page - 1)) });
             }
 
             if (page < pages - 1)
             {
-                buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvPage}:{tvdbId}:{page + 1}:{spec}{Lang(language)}", Label = DiscordText.NextSeasons(Range(item, page + 1)) });
+                buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvPage}:{tvdbId}:{page + 1}:{spec}", Label = DiscordText.NextSeasons(Range(item, page + 1)) });
             }
 
             var toggled = EncodeSeasons(picks with { Future = !picks.Future });
-            buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvPage}:{tvdbId}:{page}:{toggled}{Lang(language)}", Label = DiscordText.FutureToggle(picks.Future), Style = picks.Future ? ButtonStyle.Primary : ButtonStyle.Secondary });
-            buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvReview}:{tvdbId}:{spec}{Lang(language)}", Label = DiscordText.ContinueLabel, Style = ButtonStyle.Success, Disabled = !picks.Seasons.Any() && !picks.Future });
+            buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvPage}:{tvdbId}:{page}:{toggled}", Label = DiscordText.FutureToggle(picks.Future), Style = picks.Future ? ButtonStyle.Primary : ButtonStyle.Secondary });
+            buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvReview}:{tvdbId}:{spec}", Label = DiscordText.ContinueLabel, Style = ButtonStyle.Success, Disabled = !picks.Seasons.Any() && !picks.Future });
             buttons.Add(BackButton(tvdbId));
 
             var menu = new InteractionSelectMenu
             {
-                CustomId = $"{RequestRoutes.TvPick}:{tvdbId}:{page}:{spec}{Lang(language)}",
+                CustomId = $"{RequestRoutes.TvPick}:{tvdbId}:{page}:{spec}",
                 Placeholder = DiscordText.SeasonsPlaceholder,
                 MinValues = 0,
                 MaxValues = onPage.Count,
@@ -359,10 +362,10 @@ namespace Requestarr.Core.Requests
         }
 
         // The choice restated in plain words, with Request and Back.
-        public static InteractionReply Confirm(TitleState state, SeasonChoice choice, AnimeLanguage? language = null)
+        public static InteractionReply Confirm(TitleState state, SeasonChoice choice)
         {
             var tvdbId = state.Item.TvdbId.Value;
-            var languageLine = language.HasValue ? "\n" + DiscordText.LanguageLine(language.Value) : string.Empty;
+            var languageLine = state.Anime != null ? "\n" + DiscordText.DefaultLanguageLine(state.Anime.DefaultLanguage) : string.Empty;
 
             return new InteractionReply
             {
@@ -370,8 +373,8 @@ namespace Requestarr.Core.Requests
                 Embeds = new List<InteractionEmbed> { Card(ContentType.Tv, state.Item, DetailColor) },
                 Buttons = new List<InteractionButton>
                 {
-                    new() { CustomId = $"{RequestRoutes.TvConfirm}:{tvdbId}:{EncodeSeasons(choice)}{Lang(language)}", Label = DiscordText.RequestLabel, Style = ButtonStyle.Success },
-                    new() { CustomId = $"{RequestRoutes.TvPage}:{tvdbId}:0:{EncodeSeasons(choice)}{Lang(language)}", Label = DiscordText.BackLabel, Style = ButtonStyle.Secondary }
+                    new() { CustomId = $"{RequestRoutes.TvConfirm}:{tvdbId}:{EncodeSeasons(choice)}", Label = DiscordText.RequestLabel, Style = ButtonStyle.Success },
+                    new() { CustomId = $"{RequestRoutes.TvPage}:{tvdbId}:0:{EncodeSeasons(choice)}", Label = DiscordText.BackLabel, Style = ButtonStyle.Secondary }
                 }
             };
         }
@@ -441,15 +444,8 @@ namespace Requestarr.Core.Requests
 
         // The request block's first line: its status, and the request's number when it's about one request (a follow's
         // message names the request it follows already).
-        private static string FinalStatusLine(RequestResult result, string status)
-        {
-            if (result.Header != null)
-            {
-                return result.Header;
-            }
-
-            return result.Request != null && result.Outcome != RequestOutcome.Following ? DiscordText.RequestStatusLine(status, result.Request.Id) : status;
-        }
+        private static string FinalStatusLine(RequestResult result, string status) =>
+            result.Request != null && result.Outcome != RequestOutcome.Following ? DiscordText.RequestStatusLine(status, result.Request.Id) : status;
 
         // A request message showing the request's real state; Cancel only while it is pending.
         // mention: the person the message is for (a reposted message pings them); note: an extra line
@@ -643,6 +639,11 @@ namespace Requestarr.Core.Requests
                 reply.Buttons.Add(AddSeasonsButton(request.Id));
             }
 
+            if (CanSwitchLanguage(request))
+            {
+                reply.Buttons.Add(SwitchLanguageButton(request));
+            }
+
             // Removal: Force or drop one that's open; Delete starts one for a downloaded title, or one Sonarr and Radarr
             // don't have (Not in library), whose removal only leaves Requestarr's lists.
             if (removal?.IsOpen == true)
@@ -655,6 +656,16 @@ namespace Requestarr.Core.Requests
             }
 
             return reply;
+        }
+
+        // An open anime request with a language: an admin can switch the show to the other one.
+        public static bool CanSwitchLanguage(Request request) => request is { IsActive: true, Language: not null };
+
+        // The language to switch to rides along, so a second click after the switch changes nothing.
+        private static InteractionButton SwitchLanguageButton(Request request)
+        {
+            var other = AnimeDefaults.Other(request.Language.Value);
+            return new() { CustomId = $"{RequestRoutes.SwitchLanguage}:{request.Id}:{AnimeDefaults.Key(other)}", Label = DiscordText.SwitchLabel(other), Style = ButtonStyle.Secondary };
         }
 
         // Something of it is in the library (all of it, or some seasons).
