@@ -29,8 +29,9 @@
 #   ./release.sh next-version
 #         the number the next finished goal takes, and how dev and QA are labelled now
 #   ./release.sh qa-gate [--json]
-#         is QA's test checklist complete, with no item failing and no bug report from QA still open? Read from the QA
-#         stack on this machine (docker/qa-gate.py); exit 0 when clear. A staging hold (below) makes it blocked.
+#         is QA's test checklist complete (or without owner items), with no item failing and no bug report from QA
+#         still open? Read from the QA stack on this machine (docker/qa-gate.py); exit 0 when clear. A staging hold
+#         (below) makes it blocked.
 #   ./release.sh hold-staging "<the owner's words>"
 #         the owner holds staging: the QA gate stays blocked and promote-staging refuses without --owner-override (which
 #         lifts the hold once the promotion is done). Kept in .staging-hold on this machine, not in git.
@@ -387,8 +388,8 @@ security_fix_since() {
     done
 }
 
-# The QA gate's verdict for the promotion record, or a stop: only with QA's test checklist complete and no bug report
-# from QA open, or on the owner's explicit word.
+# The QA gate's verdict for the promotion record, or a stop: only with QA's test checklist complete (or without owner
+# items) and no bug report from QA open, or on the owner's explicit word.
 qa_gate_record() {
     local verdict
     if [ -n "$override" ]; then
@@ -397,7 +398,7 @@ qa_gate_record() {
     elif [ -f "$hold" ] && [ "$dry" != 1 ]; then
         die "staging is held by the owner: $(cat "$hold"). Only the owner's word moves it: promote-staging \"<who>\" --owner-override \"<the owner's words>\""
     elif verdict=$("$here/docker/dev.sh" qa-gate --json); then
-        printf '%s' "$verdict" | python -c 'import json,sys; v=json.load(sys.stdin); print("QA checklist: complete for %s (%d items), the last item passed by %s at %s; no bug report from QA open." % (", ".join(v["versions"]), v["total"], v["completedBy"], v["completedAt"]))'
+        printf '%s' "$verdict" | python -c 'import json,sys; v=json.load(sys.stdin); print("QA checklist: no owner items for %s; no bug report from QA open." % ", ".join(v["versions"]) if v.get("empty") else "QA checklist: complete for %s (%d items), the last item passed by %s at %s; no bug report from QA open." % (", ".join(v["versions"]), v["total"], v["completedBy"], v["completedAt"]))'
     elif [ "$dry" = 1 ]; then
         echo "QA gate: blocked (a real promotion stops here unless the owner overrides it)."
     else
