@@ -41,7 +41,6 @@ namespace Requestarr.Core.Discord
         // QA and dev only: the QA checklist's own admin-only group.
         public static string QaCategoryName => CheckLane + "Requestarr QA";
         public static string UserChannelPrefix => CheckLane + "requests-";
-        public static string UserRolePrefix => CheckLane + "requestarr-";
         public const string ArchivedPrefix = "archived-";
 
         private const ChannelPermissions ReadWrite = ChannelPermissions.ViewChannel | ChannelPermissions.SendMessages | ChannelPermissions.ReadMessageHistory;
@@ -115,28 +114,33 @@ namespace Requestarr.Core.Discord
             return overwrites;
         }
 
-        // Visible only to the user's role, the admin role (the server owner always sees everything), and the bot.
-        // A locked channel stays readable for the user but they cannot post.
-        public static IReadOnlyList<PermissionOverwrite> UserChannel(ulong guildId, ulong botUserId, ulong? adminRoleId, ulong userRoleId, bool locked)
+        // Visible only to the member (named directly, so no role of their own is needed: Discord allows only 250 roles), the
+        // admin role (the server owner always sees everything), and the bot. A locked channel stays readable for the member
+        // but they cannot post.
+        public static IReadOnlyList<PermissionOverwrite> UserChannel(ulong guildId, ulong botUserId, ulong? adminRoleId, ulong memberId, bool locked)
         {
             var overwrites = AdminOnly(guildId, botUserId, adminRoleId).ToList();
 
             overwrites.Add(locked
-                ? new PermissionOverwrite(userRoleId, OverwriteTarget.Role, ChannelPermissions.ViewChannel | ChannelPermissions.ReadMessageHistory, ChannelPermissions.SendMessages)
-                : new PermissionOverwrite(userRoleId, OverwriteTarget.Role, ReadWrite, ChannelPermissions.None));
+                ? new PermissionOverwrite(memberId, OverwriteTarget.Member, ChannelPermissions.ViewChannel | ChannelPermissions.ReadMessageHistory, ChannelPermissions.SendMessages)
+                : new PermissionOverwrite(memberId, OverwriteTarget.Member, ReadWrite, ChannelPermissions.None));
 
             return overwrites;
         }
 
         public static string UserChannelName(string username) => Truncate(UserChannelPrefix + Slug(username), DiscordLimits.ChannelNameLength);
 
-        public static string UserRoleName(string username) => Truncate(UserRolePrefix + Slug(username), DiscordLimits.RoleNameLength);
-
         public static string UserChannelTopic(string displayName) => $"Requestarr requests for {displayName}";
 
         public static string ArchivedName(string channelName) => Truncate(ArchivedPrefix + channelName, DiscordLimits.ChannelNameLength);
 
+        // The first users group's name, and the numbered names groups made before they took names from CategoryNames.
         public static string CategoryName(int index) => index <= 1 ? UsersCategoryName : $"{UsersCategoryName} {index}";
+
+        // A later users group: "Requestarr Users · Rivendell".
+        public static string NamedCategory(string name) => $"{NamedCategoryPrefix}{name}";
+
+        public static string NamedCategoryPrefix => UsersCategoryName + " · ";
 
         public static string Slug(string username)
         {

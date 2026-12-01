@@ -476,7 +476,7 @@ Other commands:
 - `check`: health and status checks: which branch and commit the stack runs, Requestarr, whether fast votes are on, its Discord bot (online, which server, registered commands, the latest what's new posts; read only), and the test backends.
 - `stacks`: both stacks side by side: branch and commit, version, address, and whether each bot is online.
 - `reset-test-backends`: wipes the stack's test Sonarr and Radarr back to empty and reconfigures them.
-- `reset-qa`: a clean slate for QA. It deletes Requestarr's channels, categories, the members role and per-user roles in the QA Discord server. It keeps the bot's role, the Requestarr Admin role and everything else. It also wipes the QA stack's Requestarr database and test backends, then starts Requestarr again from `qa`. The bot recreates `#requestarr-admin` and its pinned panel, so the server is ready for testing. Fast votes are always off after it. Add `--stopped` to leave Requestarr stopped. The old name, `reset-uat`, still works.
+- `reset-qa`: a clean slate for QA. It deletes Requestarr's channels, categories, the members role and any role of a member's own left from before members were named on their channels, in the QA Discord server. It keeps the bot's role, the Requestarr Admin role and everything else. It also wipes the QA stack's Requestarr database and test backends, then starts Requestarr again from `qa`. The bot recreates `#requestarr-admin` and its pinned panel, so the server is ready for testing. Fast votes are always off after it. Add `--stopped` to leave Requestarr stopped. The old name, `reset-uat`, still works.
 - `reset-dev`: the same for the dev stack and the dev server. Live tests run after `reset-dev --stopped`, and `reset-dev` afterwards brings the dev stack back.
 - `down`: stops the stack; data is kept. `up` starts it again.
 - `logs requestarr`: follows the Requestarr logs (Ctrl+C to stop).
@@ -552,6 +552,6 @@ For each change, test in this order, all on the dev stack:
 3. Merge into `dev`, then run `.\docker\dev.ps1 reset-dev` (or `docker/dev.sh reset-dev`). It runs `dev` on a clean dev server with the admin channel and panel.
 4. Run the read-back.
 
-- **Discord:** checks the admin role, the registered commands, onboarding, permission read-back and the pinned panels in the dev server. It then deletes what it created. It never onboards a member who already has a request channel.
+- **Discord:** checks the admin role, the registered commands, onboarding (no role of the member's own, their channel naming them), permission read-back, moving a member off an old role of their own, the next users group's name, and the pinned panels in the dev server. It then deletes what it created. It never onboards a member who already has a request channel.
 - **Read-back:** reads the running dev stack's registered commands and pinned panels over REST. It changes nothing.
 - **Backends:** requests a movie and a show into the dev stack's test Radarr and Sonarr only, and reads back what they stored. The titles are left there. Automating Discord user accounts is not allowed. End-to-end checks use the bot's real effects in the dev server, plus a short manual pass in the Discord app.

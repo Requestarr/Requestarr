@@ -9,6 +9,7 @@ using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
+using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Imports;
 using Requestarr.Core.Portal;
 using Requestarr.Core.Requests;
@@ -69,8 +70,8 @@ namespace Requestarr.Core.Test.Portal
             {
                 var user = Mocker.Resolve<IRequestarrUserRepository>().All().Single(u => Discord.Members[member].DisplayName == u.DisplayName);
                 user.Status.Should().Be(UserStatus.Active);
-                Discord.Members[member].RoleIds.Should().Contain(ulong.Parse(user.DiscordRoleId), "they got their role");
                 var channel = Discord.Channels[ulong.Parse(user.PrivateChannelId)];
+                channel.Overwrites.Should().Contain(o => o.TargetId == member && o.TargetType == OverwriteTarget.Member, "their channel names them");
                 channel.Messages.Should().NotBeEmpty("their panel is in their channel, as the newest message");
 
                 var access = Mocker.Resolve<IUserMediaAccessRepository>().GetForUser(user.Id).ToDictionary(a => a.ContentType);

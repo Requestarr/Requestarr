@@ -22,7 +22,7 @@ namespace Requestarr.Core.Test.Discord
             await Users.HandleMemberLeftAsync(Alice);
 
             UserFor(Alice).Status.Should().Be(UserStatus.Suspended);
-            OverwriteFor(ChannelFor(Alice), RoleOf(Alice)).Deny.Should().HaveFlag(ChannelPermissions.SendMessages);
+            OverwriteFor(ChannelFor(Alice), Alice).Deny.Should().HaveFlag(ChannelPermissions.SendMessages);
             ChannelFor(Alice).Messages.Last().Content.Should().Be(DiscordText.MemberLeftNotice);
             AuditTrail.Last().Action.Should().Be("user.departed");
             AuditTrail.Last().Actor.Should().Be("system");
@@ -41,10 +41,9 @@ namespace Requestarr.Core.Test.Discord
         }
 
         [Test]
-        public async Task unsuspend_should_fail_while_member_is_away_and_restore_role_after_rejoin()
+        public async Task unsuspend_should_fail_while_member_is_away_and_reopen_the_channel_after_rejoin()
         {
             await AddUser(Alice);
-            var role = RoleOf(Alice);
             Discord.RemoveMember(Alice);
             await Users.HandleMemberLeftAsync(Alice);
 
@@ -53,7 +52,8 @@ namespace Requestarr.Core.Test.Discord
             Discord.AddMember(Alice, "alice");
             (await Harness.SendAsync(AdminCommand("user unsuspend", Alice))).LastReply.Content.Should().Be(DiscordText.UserUnsuspendedDone("alice"));
 
-            Discord.Members[Alice].RoleIds.Should().Contain(role);
+            // Their channel names them, which a rejoin doesn't undo: nothing to give back.
+            OverwriteFor(ChannelFor(Alice), Alice).Allow.Should().HaveFlag(ChannelPermissions.SendMessages);
             UserFor(Alice).Status.Should().Be(UserStatus.Active);
         }
 

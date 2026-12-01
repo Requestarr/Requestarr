@@ -113,6 +113,11 @@ namespace Requestarr.Http.Portal
         public async Task<IActionResult> ServerMembers() =>
             await _members.ServerMembersAsync() is { } people ? Json(people) : Conflict(new { message = "The Discord bot isn't connected, so the server's people can't be listed." });
 
+        [HttpGet("/api/v1/portal/members/room")]
+        [Produces("application/json")]
+        public async Task<IActionResult> MemberRoom() =>
+            await _members.RoomAsync() is { } room ? Json(room) : Conflict(new { message = "The Discord bot isn't connected, so the server can't be counted." });
+
         // Starts onboarding everyone picked; the answer is the run, read again at its own address until it's done.
         [HttpPost("/api/v1/portal/members/onboard")]
         public async Task<IActionResult> Onboard([FromBody] OnboardBody body)

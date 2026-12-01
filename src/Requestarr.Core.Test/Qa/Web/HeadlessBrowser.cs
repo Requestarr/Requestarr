@@ -15,6 +15,30 @@ namespace Requestarr.Core.Test.Qa.Web
     // as JPEG; the theme is the system's light or dark setting the page sees, which the web app follows on Auto.
     public sealed class HeadlessBrowser : IAsyncDisposable
     {
+        // The web app asks through jQuery's XMLHttpRequest: a matching request is answered as a finished 200 instead
+        // (AnswerInPageAsync).
+        private const string AnswerScript = @"(() => {
+  const open = XMLHttpRequest.prototype.open;
+  const send = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    this.answer = String(url).includes(PART) ? BODY : null;
+    return open.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function () {
+    if (this.answer === null) {
+      return send.apply(this, arguments);
+    }
+    const xhr = this;
+    const values = { readyState: 4, status: 200, statusText: 'OK', responseText: xhr.answer, response: xhr.answer, responseType: '' };
+    Object.keys(values).forEach((key) => Object.defineProperty(xhr, key, { value: values[key] }));
+    xhr.getAllResponseHeaders = () => 'content-type: application/json\r\n';
+    xhr.getResponseHeader = (name) => (name.toLowerCase() === 'content-type' ? 'application/json' : null);
+    setTimeout(() => {
+      ['readystatechange', 'load', 'loadend'].forEach((type) => xhr.dispatchEvent(new Event(type)));
+    }, 0);
+  };
+})();";
+
         private static readonly TimeSpan Wait = TimeSpan.FromSeconds(20);
 
         private readonly Process _process;
@@ -126,6 +150,12 @@ namespace Requestarr.Core.Test.Qa.Web
         public Task HoldRequestsAsync(string urlPattern) => SendAsync("Fetch.enable", new { patterns = new[] { new { urlPattern } } });
 
         public Task ReleaseRequestsAsync() => SendAsync("Fetch.disable", new { });
+
+        // In the page now loaded (until the next full load), the web app's requests to an address containing urlPart are
+        // answered with json in the page itself, never reaching Requestarr: for a state the dev server can't be put in
+        // (Discord's channel limit nearly reached).
+        public Task AnswerInPageAsync(string urlPart, string json) =>
+            RunAsync(AnswerScript.Replace("PART", JsonSerializer.Serialize(urlPart)).Replace("BODY", JsonSerializer.Serialize(json)));
 
         public async ValueTask DisposeAsync()
         {

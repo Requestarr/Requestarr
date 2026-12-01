@@ -366,11 +366,6 @@ namespace Requestarr.Core.Users
                 await _gateway.SetChannelTopicAsync(channelId, ChannelLayout.UserChannelTopic(member.DisplayName));
             }
 
-            if (ulong.TryParse(user.DiscordRoleId, out var roleId) && await _gateway.RenameRoleAsync(roleId, ChannelLayout.UserRoleName(member.Username)))
-            {
-                renamed++;
-            }
-
             return renamed;
         }
 

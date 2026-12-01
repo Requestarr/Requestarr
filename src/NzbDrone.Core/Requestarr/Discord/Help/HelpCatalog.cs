@@ -308,7 +308,7 @@ namespace Requestarr.Core.Discord.Help
                 Title = "Channel groups and panels",
                 Summary = "Where Requestarr's channels live",
                 Intro = _ => $"Requestarr keeps two channel groups and recreates them if they're deleted. **{ChannelLayout.AdminCategoryName}**: this channel and #{ChannelLayout.FeedChannelName}; only admins and the bot see it, and both channels follow the group's permissions. " +
-                             $"**{ChannelLayout.UsersCategoryName}**: #{ChannelLayout.WelcomeChannelName}, #{ChannelLayout.AnnouncementsChannelName}, #{ChannelLayout.BlockedChannelName} and every member's private channel; when it's full, new channels go to \"{ChannelLayout.CategoryName(2)}\" and on.\n" +
+                             $"**{ChannelLayout.UsersCategoryName}**: #{ChannelLayout.WelcomeChannelName}, #{ChannelLayout.AnnouncementsChannelName}, #{ChannelLayout.BlockedChannelName} and every member's private channel; when it's full, new channels go to a new group named for a place from fantasy or science fiction, such as \"{ChannelLayout.NamedCategory("Rivendell")}\".\n" +
                              "Every panel (this one, each member's, the welcome and blocked messages) is always the newest message in its channel: when Requestarr posts something there, the panel moves below it. Panels aren't pinned, so there are no \"pinned a message\" notices."
             },
             new HelpTopic

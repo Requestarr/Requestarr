@@ -25,6 +25,7 @@ import createClientSideCollectionSelector from 'Store/Selectors/createClientSide
 import getErrorMessage from 'Utilities/Object/getErrorMessage';
 import translate from 'Utilities/String/translate';
 import { usePicked } from '../../Components/Select/selectActions';
+import usePortal from '../../usePortal';
 import AddMembersTable, { Candidate } from './AddMembersTable';
 import AddMembersToolbar from './AddMembersToolbar';
 import OnboardModal from './OnboardModal';
@@ -124,12 +125,20 @@ interface OnboardListProps extends Omit<ListProps, 'onSortPress'> {
   everyone: Candidate[];
 }
 
+// How many more members the Discord server has room for, in words once it's near the limit.
+interface MemberRoom {
+  membersLeft: number;
+  nearLimit: string | null;
+}
+
 function OnboardList({ state, everyone, shown }: OnboardListProps) {
   const { onSortPress, ...handlers } = useListDispatch();
   const { onRefreshPress } = handlers;
   const [, selectDispatch] = useSelect();
   const picked = usePicked(everyone);
   const [onboarding, setOnboarding] = useState<Who[]>([]);
+  const { data: room, reload: reloadRoom } =
+    usePortal<MemberRoom>('members/room');
   const onOnboardPress = useCallback(() => setOnboarding(picked), [picked]);
   const onOnboardClose = useCallback(
     (hasRun: boolean) => {
@@ -139,9 +148,10 @@ function OnboardList({ state, everyone, shown }: OnboardListProps) {
       if (hasRun) {
         selectDispatch({ type: 'unselectAll' });
         onRefreshPress();
+        reloadRoom();
       }
     },
-    [selectDispatch, onRefreshPress]
+    [selectDispatch, onRefreshPress, reloadRoom]
   );
 
   // Opening the page reads the list again.
@@ -160,6 +170,9 @@ function OnboardList({ state, everyone, shown }: OnboardListProps) {
       />
 
       <PageContentBody>
+        {room?.nearLimit ? (
+          <Alert kind={kinds.WARNING}>{room.nearLimit}</Alert>
+        ) : null}
         <List state={state} shown={shown} onSortPress={onSortPress} />
       </PageContentBody>
 

@@ -506,7 +506,7 @@ This is display only. Requestarr still refuses `/admin` from non-admins and outs
 On first start, Requestarr creates these, or reuses them if they already exist. They live in two channel groups that Requestarr keeps (and recreates if they're deleted):
 
 - **Requestarr Admin:** `#requestarr-admin` and `#requestarr-feed`. Only the Requestarr Admin role, the owner and the bot see the group, and both channels follow the group's permissions.
-- **Requestarr Users:** `#requestarr-welcome` (5.12), `#requestarr-announcements` (5.8), `#requestarr-access-blocked` (5.12) and every member's private request channel. When the group reaches Discord's limit of 50 channels, new private channels go into "Requestarr Users 2", "3" and so on, with the same group permissions. The private channels keep their own permissions on top.
+- **Requestarr Users:** `#requestarr-welcome` (5.12), `#requestarr-announcements` (5.8), `#requestarr-access-blocked` (5.12) and every member's private request channel. When the group reaches Discord's limit of 50 channels, new private channels go into a new group named for a place from fantasy or science fiction, such as "Requestarr Users · Rivendell" (a different one each time, never repeated in the server), with the same group permissions. Groups made before keep their names. The private channels keep their own permissions on top.
 
 A server set up before this version is moved over on the next start: the "Requestarr Requests" group becomes "Requestarr Users" (renamed in place, so the private channels don't move), the admin channel, feed and announcements move into their groups, and nothing loses its messages.
 
@@ -575,7 +575,7 @@ By default, a new user gets, for each type, the **Default access for new members
 
 The card then shows their access, ready to change (5.6).
 
-Discord allows 250 roles per server, and every user needs one. Requestarr also uses three shared roles: Requestarr Admin, Requestarr Members and Requestarr Blocked (one role each, not one per person). Adding stops a few roles short of that limit and says so.
+Members have no role of their own: their private channel names them directly. Requestarr uses only three shared roles: Requestarr Admin, Requestarr Members and Requestarr Blocked. What limits how many members fit is Discord's limit of 500 channels per server, groups included, since every member has a channel: about 470 on a server Requestarr has to itself. Adding stops a few channels short of that limit, and near it onboarding (and the web app's Onboard page) shows the channels in use, such as "Channels: 483 / 500". Members onboarded before this each had a role of their own: on its next start, Requestarr names each of them on their channel, then deletes the role. One whose move fails keeps their role until a later start manages it.
 
 ### 5.6 The member card: access, limits and more
 

@@ -109,14 +109,13 @@ namespace Requestarr.Core.Test.Users
         }
 
         [Test]
-        public async Task a_new_username_renames_their_channel_and_role()
+        public async Task a_new_username_renames_their_channel()
         {
             await AddUser(Alice);
 
             await Renamed(Alice, username: "alice2");
 
             ChannelFor(Alice).Name.Should().Be(ChannelLayout.UserChannelName("alice2"));
-            Discord.Roles[RoleOf(Alice)].Should().Be(ChannelLayout.UserRoleName("alice2"));
             LastEntry.Detail.Should().Be("Discord username from @alice to @alice2");
             MemberNameService.FormerNames(LastEntry.Detail).Should().Equal("alice");
         }
@@ -173,7 +172,6 @@ namespace Requestarr.Core.Test.Users
 
             UserFor(Alice).DisplayName.Should().Be("Al");
             ChannelFor(Alice).Name.Should().Be(ChannelLayout.UserChannelName("alice2"));
-            Discord.Roles[RoleOf(Alice)].Should().Be(ChannelLayout.UserRoleName("alice2"));
             ChannelFor(Bob).Name.Should().Be(ChannelLayout.UserChannelName("bob"), "a channel that doesn't match is put right");
             AuditTrail.Count(e => e.Action == MemberNameService.RenameAction).Should().Be(1, "only Alice was renamed");
         }

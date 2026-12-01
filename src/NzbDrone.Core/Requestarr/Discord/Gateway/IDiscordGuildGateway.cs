@@ -66,7 +66,12 @@ namespace Requestarr.Core.Discord.Gateway
 
         // The server's roles by ID, without @everyone.
         Task<IReadOnlyDictionary<ulong, string>> GetRoleNamesAsync();
-        Task<int> GetRoleCountAsync();
+
+        // Every channel in the server, categories and voice channels included, as Discord's 500-channel limit counts them.
+        Task<int> GetChannelCountAsync();
+
+        // The names of the server's categories.
+        Task<IReadOnlyList<string>> GetCategoryNamesAsync();
 
         Task<bool> ChannelExistsAsync(ulong channelId);
         Task<ulong?> FindCategoryAsync(string name);
@@ -98,9 +103,6 @@ namespace Requestarr.Core.Discord.Gateway
         Task<ulong> CreateRoleAsync(string name);
         Task<bool> RoleExistsAsync(ulong roleId);
         Task<ulong?> FindRoleAsync(string name);
-
-        // False when the role is gone or already has that name.
-        Task<bool> RenameRoleAsync(ulong roleId, string name);
 
         Task DeleteRoleAsync(ulong roleId);
         Task AddRoleToMemberAsync(ulong userId, ulong roleId);

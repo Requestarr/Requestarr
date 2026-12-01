@@ -102,6 +102,7 @@ CHECKS = {
     "web app requestrr import": Check("web", "import_preview", "web-app"),
     "live portal actions": Check("live", "LivePortalActionsFixture", "admin", ("[access]", "[request]", "[requests]", "[removal]")),
     "live member renames": Check("live", "LiveMemberRenamesFixture", "admin", ("[stored]", "[history]", "[search]", "[channel]", "[portal]")),
+    "live member channels": Check("live", "LiveDiscordFixture", "admin", ("[add]", "[permissions]", "[move]", "[group]")),
     "live shared library": Check("live", "LiveRemovalFixture", "admin", ("[shared]",)),
     "live deleting turned off": Check("live", "LiveRemovalFixture", "admin", ("[by-hand]",)),
     "live history removal": Check("live", "LiveRemovalFixture", "admin", ("[history]",)),

@@ -22,7 +22,7 @@ namespace Requestarr.Core.Test.Discord
     public class MemberOnboardingFixture : DiscordScenario
     {
         [Test]
-        public async Task add_should_create_user_identity_role_and_private_channel()
+        public async Task add_should_create_user_identity_and_private_channel()
         {
             var run = await AddUser(Alice);
 
@@ -32,8 +32,8 @@ namespace Requestarr.Core.Test.Discord
 
             var user = UserFor(Alice);
             user.Status.Should().Be(UserStatus.Active);
-            Discord.Roles[RoleOf(Alice)].Should().Be("requestarr-alice");
-            Discord.Members[Alice].RoleIds.Should().Contain(RoleOf(Alice));
+            user.DiscordRoleId.Should().BeNull("members have no role of their own: their channel names them");
+            Discord.Roles.Values.Should().NotContain("requestarr-alice");
 
             var channel = ChannelFor(Alice);
             channel.Name.Should().Be("requests-alice");
@@ -41,13 +41,14 @@ namespace Requestarr.Core.Test.Discord
         }
 
         [Test]
-        public async Task user_channel_should_be_visible_only_to_user_role_admin_role_and_bot()
+        public async Task user_channel_should_be_visible_only_to_the_member_admin_role_and_bot()
         {
             await AddUser(Alice);
             var channel = ChannelFor(Alice);
 
             OverwriteFor(channel, FakeDiscordGuild.Guild).Deny.Should().HaveFlag(ChannelPermissions.ViewChannel);
-            OverwriteFor(channel, RoleOf(Alice)).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel | ChannelPermissions.SendMessages);
+            OverwriteFor(channel, Alice).TargetType.Should().Be(OverwriteTarget.Member);
+            OverwriteFor(channel, Alice).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel | ChannelPermissions.SendMessages);
             OverwriteFor(channel, AdminRole).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel);
             OverwriteFor(channel, FakeDiscordGuild.Bot).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel | ChannelPermissions.SendMessages);
             channel.Overwrites.Should().HaveCount(4);
@@ -121,7 +122,7 @@ namespace Requestarr.Core.Test.Discord
             var run = await AddUser(Alice);
 
             run.LastReply.Content.Should().Be(DiscordText.AlreadyUser("alice", UserStatus.Active));
-            Discord.Roles.Values.Count(r => r == "requestarr-alice").Should().Be(1);
+            Discord.Channels.Values.Count(c => c.Name == "requests-alice").Should().Be(1);
         }
 
         [Test]
@@ -146,18 +147,16 @@ namespace Requestarr.Core.Test.Discord
         }
 
         [Test]
-        public async Task remove_should_archive_channel_delete_role_and_keep_history()
+        public async Task remove_should_archive_channel_and_keep_history()
         {
             await AddUser(Alice);
-            var roleId = RoleOf(Alice);
             var channelId = ChannelOf(Alice);
 
             var run = await Harness.SendAsync(AdminCommand("user remove", Alice));
 
             run.LastReply.Content.Should().Be(DiscordText.UserRemovedDone("alice"));
-            Discord.Roles.Should().NotContainKey(roleId);
             Discord.Channels[channelId].Name.Should().Be("archived-requests-alice");
-            Discord.Channels[channelId].Overwrites.Should().NotContain(o => o.TargetId == roleId);
+            Discord.Channels[channelId].Overwrites.Should().NotContain(o => o.TargetId == Alice);
             OverwriteFor(Discord.Channels[channelId], FakeDiscordGuild.Guild).Deny.Should().HaveFlag(ChannelPermissions.ViewChannel);
 
             var user = UserFor(Alice);
@@ -186,15 +185,15 @@ namespace Requestarr.Core.Test.Discord
 
             (await Harness.SendAsync(AdminCommand("user suspend", Alice))).LastReply.Content.Should().Be(DiscordText.UserSuspendedDone("alice"));
             UserFor(Alice).Status.Should().Be(UserStatus.Suspended);
-            var locked = OverwriteFor(ChannelFor(Alice), RoleOf(Alice));
+            var locked = OverwriteFor(ChannelFor(Alice), Alice);
             locked.Deny.Should().HaveFlag(ChannelPermissions.SendMessages);
             locked.Allow.Should().HaveFlag(ChannelPermissions.ViewChannel);
             ChannelFor(Alice).Messages.Last().Content.Should().Be(DiscordText.ChannelLockedNotice);
 
             (await Harness.SendAsync(AdminCommand("user unsuspend", Alice))).LastReply.Content.Should().Be(DiscordText.UserUnsuspendedDone("alice"));
             UserFor(Alice).Status.Should().Be(UserStatus.Active);
-            OverwriteFor(ChannelFor(Alice), RoleOf(Alice)).Allow.Should().HaveFlag(ChannelPermissions.SendMessages);
-            OverwriteFor(ChannelFor(Alice), RoleOf(Alice)).Deny.Should().Be(ChannelPermissions.None);
+            OverwriteFor(ChannelFor(Alice), Alice).Allow.Should().HaveFlag(ChannelPermissions.SendMessages);
+            OverwriteFor(ChannelFor(Alice), Alice).Deny.Should().Be(ChannelPermissions.None);
         }
 
         [Test]

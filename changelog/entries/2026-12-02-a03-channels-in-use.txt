@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Channels in use:** near Discord's limit of 500 channels, onboarding in Discord and the web app's Onboard page show how many of them the server uses, such as 483 / 500.

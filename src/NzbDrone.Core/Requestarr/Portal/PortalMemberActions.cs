@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Requestarr.Core.Access;
 using Requestarr.Core.Audit;
+using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Imports;
 using Requestarr.Core.MediaServers;
@@ -20,8 +21,14 @@ namespace Requestarr.Core.Portal
     // What changes of one type for a member: their access, and their limit with its days (0: no limit). Null leaves it.
     public record MemberAccessChange(ContentType ContentType, AccessState? State, int? Limit = null, int? Days = null);
 
+    // How many more members fit in the Discord server, and its channels in use once it's near the limit (null before).
+    public record PortalMemberRoom(int MembersLeft, string NearLimit);
+
     public interface IPortalMemberActions
     {
+        // Null while the bot isn't connected, since then the server can't be counted.
+        Task<PortalMemberRoom> RoomAsync();
+
         // Everyone in the server who isn't onboarded (bots left out), those with imported history first; null while the bot
         // isn't connected, since then nobody can be listed.
         Task<IReadOnlyList<PortalServerMember>> ServerMembersAsync();
@@ -60,6 +67,7 @@ namespace Requestarr.Core.Portal
         private readonly IRequestRepository _requests;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IHistoryPosting _history;
+        private readonly IGuildSetupService _guildSetup;
 
         public PortalMemberActions(IUserManagementService users,
                                    IAccessRequestService accessRequests,
@@ -67,7 +75,8 @@ namespace Requestarr.Core.Portal
                                    IRequestarrUserRepository members,
                                    IRequestRepository requests,
                                    IDiscordGuildGateway gateway,
-                                   IHistoryPosting history)
+                                   IHistoryPosting history,
+                                   IGuildSetupService guildSetup)
         {
             _users = users;
             _accessRequests = accessRequests;
@@ -76,6 +85,18 @@ namespace Requestarr.Core.Portal
             _requests = requests;
             _gateway = gateway;
             _history = history;
+            _guildSetup = guildSetup;
+        }
+
+        public async Task<PortalMemberRoom> RoomAsync()
+        {
+            if (!_gateway.IsConnected)
+            {
+                return null;
+            }
+
+            var left = await _guildSetup.MembersThatFitAsync();
+            return new PortalMemberRoom(left, DiscordText.ChannelsUsedWhenFew(left, await _gateway.GetChannelCountAsync()));
         }
 
         public async Task<IReadOnlyList<PortalServerMember>> ServerMembersAsync()

@@ -140,7 +140,7 @@ namespace Requestarr.Core.Test.Users
             return mayRename;
         }
 
-        // A username changed while the bot was offline: the start's catch-up renames their channel and role.
+        // A username changed while the bot was offline: the start's catch-up renames their channel.
         private async Task UsernameCaughtUp(DiscordClientHost host, RestGuildUser member, RequestarrUser user)
         {
             var gateway = Mocker.Resolve<IDiscordGuildGateway>();
@@ -148,23 +148,19 @@ namespace Requestarr.Core.Test.Users
             identity.Username = OldUsername;
             Mocker.Resolve<IUserIdentityRepository>().Update(identity);
             var channelId = ulong.Parse(user.PrivateChannelId);
-            var roleId = ulong.Parse(user.DiscordRoleId);
             await gateway.RenameChannelAsync(channelId, ChannelLayout.UserChannelName(OldUsername));
-            await gateway.RenameRoleAsync(roleId, ChannelLayout.UserRoleName(OldUsername));
-            Log($"[before] stored username @{OldUsername}, channel #{ChannelLayout.UserChannelName(OldUsername)}, role {ChannelLayout.UserRoleName(OldUsername)}");
+            Log($"[before] stored username @{OldUsername}, channel #{ChannelLayout.UserChannelName(OldUsername)}");
 
             await Mocker.Resolve<MemberNameService>().CatchUpAsync();
 
             var channel = ((RestTextChannel)await host.Client.Rest.GetChannelAsync(channelId)).Name;
-            var role = (await host.Client.Rest.GetGuildAsync(Mocker.Resolve<IDiscordSettingsStore>().Current.GuildId)).GetRole(roleId).Name;
             var renamed = Mocker.Resolve<PortalQueries>().Member(user.Id).History[^1];
             var found = Mocker.Resolve<PortalAuditLog>().Search(OldUsername).Members.Select(m => m.Name).ToList();
-            Log($"[after] channel, read back from Discord: #{channel}; role: {role}");
+            Log($"[after] channel, read back from Discord: #{channel}");
             Log($"[history] {renamed.What} · {renamed.Who} · {renamed.Detail}");
             Log($"[search] \"{OldUsername}\" finds: {string.Join(", ", found)}");
 
             channel.Should().Be(ChannelLayout.UserChannelName(member.Username));
-            role.Should().Be(ChannelLayout.UserRoleName(member.Username));
             renamed.Detail.Should().Be($"Discord username from @{OldUsername} to @{member.Username}");
             found.Should().Equal(Mocker.Resolve<IUserManagementService>().FindByDiscordId(member.Id).DisplayName);
         }
