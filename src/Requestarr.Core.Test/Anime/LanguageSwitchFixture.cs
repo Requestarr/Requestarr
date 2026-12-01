@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
+using NzbDrone.Core.Datastore.Events;
 using Requestarr.Core.Admin;
 using Requestarr.Core.Anime;
 using Requestarr.Core.Audit;
@@ -22,6 +23,8 @@ namespace Requestarr.Core.Test.Anime
         private ulong FeedChannel => ulong.Parse(Config.FeedChannelId);
 
         private IAuditRepository Audit => Mocker.Resolve<IAuditRepository>();
+
+        private LanguageSwitchService Switches => (LanguageSwitchService)Mocker.Resolve<ILanguageSwitchService>();
 
         [Test]
         public async Task an_ask_waits_for_an_admin_and_changes_nothing_yet()
@@ -178,6 +181,39 @@ namespace Requestarr.Core.Test.Anime
             approved.LastReply.Content.Should().Be(DiscordText.NothingToSwitch("One Piece (1999)", "Sonarr"));
             LanguageAsks.Get(ask.Id).Status.Should().Be(LanguageSwitchStatus.Pending);
             Audit.All().Should().NotContain(a => a.Action == LanguageSwitchService.SwitchAction);
+        }
+
+        // The event aggregator tells the service when a request changes; here it's told as the aggregator would.
+        [Test]
+        public async Task a_waiting_ask_closes_when_its_request_is_cancelled_and_whoever_asked_is_told()
+        {
+            await SetAccess(Alice, "tv", "approval");
+            await SetUp();
+            var alices = await RequestAnime(Alice);
+            await AskLanguage(Bob, "s");
+            var ask = PendingAsk();
+
+            await ClickOn(Alice, alices, $"{RequestRoutes.Cancel}:{RequestFor().Id}");
+            Switches.HandleAsync(new ModelEvent<Request>(RequestFor(), ModelAction.Updated));
+
+            LanguageAsks.Get(ask.Id).Status.Should().Be(LanguageSwitchStatus.Closed);
+            Mocker.Resolve<IAdminQueue>().Items().Should().NotContain(i => i.Key == $"l{ask.Id}");
+            Latest(Bob).Content.Should().Be($"<@{Bob}> {DiscordText.LanguageAskClosedNotice("One Piece (1999)", AnimeLanguage.Sub)}");
+            AdminCard(ask).Content.Should().StartWith("⏹️ **Closed**");
+            AdminCard(ask).Buttons.Should().BeEmpty();
+            Audit.All().Should().Contain(a => a.Action == LanguageSwitchService.CloseAction);
+        }
+
+        [Test]
+        public async Task a_change_to_a_request_still_open_leaves_its_ask_waiting()
+        {
+            await SetUp();
+            await RequestAnime(Alice);
+            await AskLanguage(Bob, "s");
+
+            Switches.HandleAsync(new ModelEvent<Request>(RequestFor(), ModelAction.Updated));
+
+            PendingAsk().Status.Should().Be(LanguageSwitchStatus.Pending);
         }
 
         [Test]

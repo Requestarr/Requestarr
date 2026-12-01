@@ -530,16 +530,19 @@ namespace Requestarr.Core.Discord
         public const string LanguageAskNotFound = "That ask to switch a show's language is gone.";
 
         public static string LanguageAskAlreadyDecided(Anime.LanguageSwitch ask) =>
-            $"The ask to switch {ask.Label} to **{Label(ask.Language)}** was already {(ask.Status == Anime.LanguageSwitchStatus.Approved ? "approved" : "denied")}.";
+            $"The ask to switch {ask.Label} to **{Label(ask.Language)}** was already {ask.Status.ToString().ToLowerInvariant()}.";
 
         // The ask's card in the admin channel, and the walk's line for it.
         public static string LanguageAskCard(Anime.LanguageSwitch ask, string asker, string instance) =>
             $"🔁 **Language switch** · {asker} asks to switch {ask.Label} on {instance} to **{Label(ask.Language)}** ({LanguageHint(ask.Language)}). " +
             "It means a new download: new and missing episodes come in that language, and episodes already downloaded stay.";
 
-        public static string LanguageAskDecidedCard(Anime.LanguageSwitch ask, string asker, string by) => ask.Status == Anime.LanguageSwitchStatus.Approved
-            ? $"✅ **Switched** · {ask.Label} is now **{Label(ask.Language)}**, as {asker} asked · by {by}"
-            : $"⛔ **Not switched** · {asker}'s ask to switch {ask.Label} to **{Label(ask.Language)}** was denied · by {by}";
+        public static string LanguageAskDecidedCard(Anime.LanguageSwitch ask, string asker, string by) => ask.Status switch
+        {
+            Anime.LanguageSwitchStatus.Approved => $"✅ **Switched** · {ask.Label} is now **{Label(ask.Language)}**, as {asker} asked · by {by}",
+            Anime.LanguageSwitchStatus.Denied => $"⛔ **Not switched** · {asker}'s ask to switch {ask.Label} to **{Label(ask.Language)}** was denied · by {by}",
+            _ => $"⏹️ **Closed** · {asker}'s ask to switch {ask.Label} to **{Label(ask.Language)}** ended with its request"
+        };
 
         public static string LanguageAskWaitingSince(Anime.LanguageSwitch ask, string asker, string instance) =>
             $"{asker} asks to switch {ask.Label} on {instance} to **{Label(ask.Language)}**, since <t:{Unix(ask.Asked)}:R>.";
@@ -557,6 +560,9 @@ namespace Requestarr.Core.Discord
 
         public static string AnimeSwitchedNotice(string label, AnimeLanguage language) =>
             $"🔁 An admin set {label} to **{Label(language)}**. Episodes already downloaded stay as they are; new and missing episodes will be looked for as {Label(language)}.";
+
+        public static string LanguageAskClosedNotice(string label, AnimeLanguage language) =>
+            $"Your ask to switch {label} to **{Label(language)}** is closed: its request ended before an admin decided.";
 
         public static string LanguageAskDeniedNotice(string label, AnimeLanguage language) =>
             $"An admin decided {label} stays as it is, so it won't switch to **{Label(language)}**.";

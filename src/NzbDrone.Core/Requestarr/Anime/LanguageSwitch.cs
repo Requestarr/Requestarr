@@ -11,7 +11,10 @@ namespace Requestarr.Core.Anime
     {
         Pending = 0,
         Approved = 1,
-        Denied = 2
+        Denied = 2,
+
+        // Its request ended (cancelled, denied, removed) before an admin decided: nothing is left to switch it for.
+        Closed = 3
     }
 
     // A member asking for an anime show to switch language on its Sonarr. A switch means a new download, so it waits for
@@ -53,6 +56,9 @@ namespace Requestarr.Core.Anime
 
         // The ask still waiting for a show on an instance, if any: there's only ever one.
         LanguageSwitch PendingFor(int backendId, int tvdbId);
+
+        // The ask still waiting that's about this request, if any.
+        LanguageSwitch PendingForRequest(int requestId);
     }
 
     public class LanguageSwitchRepository : BasicRepository<LanguageSwitch>, ILanguageSwitchRepository
@@ -69,5 +75,8 @@ namespace Requestarr.Core.Anime
 
         public LanguageSwitch PendingFor(int backendId, int tvdbId) =>
             Query(s => s.Status == LanguageSwitchStatus.Pending && s.BackendId == backendId && s.TvdbId == tvdbId).FirstOrDefault();
+
+        public LanguageSwitch PendingForRequest(int requestId) =>
+            Query(s => s.Status == LanguageSwitchStatus.Pending && s.RequestId == requestId).FirstOrDefault();
     }
 }

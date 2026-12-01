@@ -28,6 +28,7 @@ namespace Requestarr.Core.Portal
             [Anime.LanguageSwitchService.SwitchAction] = "Language switched",
             [Anime.LanguageSwitchService.AskAction] = "Asked to switch the language",
             [Anime.LanguageSwitchService.DenyAction] = "Language switch denied",
+            [Anime.LanguageSwitchService.CloseAction] = "Language switch closed with its request",
             ["access.request"] = "Asked to join",
             ["access.approve"] = "Access approved",
             ["access.deny"] = "Access denied",

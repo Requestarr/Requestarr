@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using NLog;
+using NzbDrone.Core.Datastore.Events;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
@@ -34,11 +35,12 @@ namespace Requestarr.Core.Anime
         string AskerName(LanguageSwitch ask);
     }
 
-    public class LanguageSwitchService : ILanguageSwitchService
+    public class LanguageSwitchService : ILanguageSwitchService, IHandleAsync<ModelEvent<Request>>
     {
         public const string AskAction = "anime.switch.ask";
         public const string SwitchAction = "anime.switch";
         public const string DenyAction = "anime.switch.deny";
+        public const string CloseAction = "anime.switch.closed";
 
         private readonly ILanguageSwitchRepository _asks;
         private readonly IRequestService _requests;
@@ -290,6 +292,33 @@ namespace Requestarr.Core.Anime
             ask.DecidedByUserId = null;
             ask.DecidedByName = null;
             _asks.Update(ask);
+        }
+
+        // A request that ended (cancelled, denied, removed, deleted) takes its waiting ask with it: nothing is left to switch
+        // it for, so it leaves the admin queue and whoever asked is told.
+        public void HandleAsync(ModelEvent<Request> message)
+        {
+            if (message.Model == null || (message.Action != ModelAction.Deleted && message.Model.IsActive))
+            {
+                return;
+            }
+
+            if (_asks.PendingForRequest(message.Model.Id) is { } ask)
+            {
+                CloseAsync(ask).GetAwaiter().GetResult();
+            }
+        }
+
+        private async Task CloseAsync(LanguageSwitch ask)
+        {
+            ask.Status = LanguageSwitchStatus.Closed;
+            ask.Decided = Clock();
+            _asks.Update(ask);
+
+            _audit.Record(Actor.System, CloseAction, "title", $"tv:{ask.TvdbId}", $"{ask.Label}: its request ended before an admin decided");
+            await _requests.NotifyAsync(ask.UserId, DiscordText.LanguageAskClosedNotice(ask.Label, ask.Language));
+            await EditCardAsync(ask);
+            _events.PublishEvent(new AdminQueueChangedEvent());
         }
 
         public string AskerName(LanguageSwitch ask) => _requests.DisplayName(ask.UserId) ?? $"user {ask.UserId}";
