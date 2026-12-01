@@ -1484,13 +1484,19 @@ namespace Requestarr.Core.Discord
             _ => "Other"
         };
 
-        public static string FlagReasonLine(BadEpisodes.FlagReason reason, string note) =>
-            string.IsNullOrWhiteSpace(note) ? $"**Reason:** {FlagReasonLabel(reason)}" : $"**Reason:** {FlagReasonLabel(reason)}: {note.Trim()}";
+        public static string FlagReasonLine(BadEpisodes.FlagReason reason, string note)
+        {
+            var line = $"**Reason:** {FlagReasonLabel(reason)}";
+            return string.IsNullOrWhiteSpace(note) ? line : $"{line}: {note.Trim()}";
+        }
 
         public static string FlagDropFailed(string instance) => $"{instance} couldn't drop the file, so nothing changed. Try again in a minute.";
 
-        public static string EpisodeLabel(int season, int episode, string title) =>
-            string.IsNullOrWhiteSpace(title) ? $"S{season:00}E{episode:00}" : $"S{season:00}E{episode:00} · {title}";
+        public static string EpisodeLabel(int season, int episode, string title)
+        {
+            var code = $"S{season:00}E{episode:00}";
+            return string.IsNullOrWhiteSpace(title) ? code : $"{code} · {title}";
+        }
 
         public static string EpisodeChoice(int episode, string title) => string.IsNullOrWhiteSpace(title) ? $"Episode {episode}" : $"Episode {episode}: {title}";
 

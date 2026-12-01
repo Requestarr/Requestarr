@@ -504,18 +504,18 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId) => Run(() => Commands.GetValueOrDefault(commandId));
 
         // Sonarr grabbed a release for the episode (a history event after everything before it).
-        public void Grab(int seriesId, int season, int episodeId, string release, string downloadId)
-        {
-            var events = History.TryGetValue((seriesId, season), out var existing) ? existing : History[(seriesId, season)] = new List<EpisodeHistoryEvent>();
-            events.Insert(0, new EpisodeHistoryEvent(events.Select(e => e.Id).DefaultIfEmpty(0).Max() + 1, episodeId, EpisodeHistoryEvents.Grabbed, downloadId, release, null));
-        }
+        public void Grab(int seriesId, int season, int episodeId, string release, string downloadId) =>
+            AddHistory(seriesId, season, episodeId, EpisodeHistoryEvents.Grabbed, downloadId, release, null);
 
         // Sonarr imported that download as the episode's file it has now.
-        public void Import(int seriesId, int season, int episodeId, string release, string downloadId)
+        public void Import(int seriesId, int season, int episodeId, string release, string downloadId) =>
+            AddHistory(seriesId, season, episodeId, EpisodeHistoryEvents.Imported, downloadId, release, Episodes[seriesId].Single(e => e.Id == episodeId).EpisodeFileId);
+
+        // Newest first, as Sonarr sends it.
+        private void AddHistory(int seriesId, int season, int episodeId, string eventType, string downloadId, string release, int? fileId)
         {
-            var file = Episodes[seriesId].Single(e => e.Id == episodeId).EpisodeFileId;
             var events = History.TryGetValue((seriesId, season), out var existing) ? existing : History[(seriesId, season)] = new List<EpisodeHistoryEvent>();
-            events.Insert(0, new EpisodeHistoryEvent(events.Select(e => e.Id).DefaultIfEmpty(0).Max() + 1, episodeId, EpisodeHistoryEvents.Imported, downloadId, release, file));
+            events.Insert(0, new EpisodeHistoryEvent(events.Select(e => e.Id).DefaultIfEmpty(0).Max() + 1, episodeId, eventType, downloadId, release, fileId));
         }
 
         // A new file for the episode came in.

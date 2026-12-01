@@ -422,7 +422,7 @@ namespace Requestarr.Core.BadEpisodes
                 DiscordText.FlagShowLine(flag.Show, EpisodeLabel(flag)),
                 DiscordText.FlagReasonLine(flag.Reason, flag.Note),
                 Status(flag, instance),
-                DiscordText.FlagBlockLine(flag.Block, instance?.Name ?? DiscordText.Downloader)
+                DiscordText.FlagBlockLine(flag.Block, InstanceName(instance))
             };
 
             if (mention != null)
@@ -442,7 +442,10 @@ namespace Requestarr.Core.BadEpisodes
         }
 
         private static string Status(EpisodeFlag flag, BackendInstance instance) =>
-            DiscordText.FlagStatus(flag.State, instance?.Name ?? DiscordText.Downloader, (int)GiveUpAfter.TotalDays);
+            DiscordText.FlagStatus(flag.State, InstanceName(instance), (int)GiveUpAfter.TotalDays);
+
+        // The flag's Sonarr may have been removed since.
+        private static string InstanceName(BackendInstance instance) => instance?.Name ?? DiscordText.Downloader;
 
         private static string EpisodeLabel(EpisodeFlag flag) => DiscordText.EpisodeLabel(flag.SeasonNumber, flag.EpisodeNumber, flag.EpisodeTitle);
 

@@ -764,7 +764,7 @@ namespace Requestarr.Core.Backends
                     {
                         Id = (int?)e["id"] ?? 0,
                         Title = Text(e["title"]),
-                        EpisodeFileId = (int?)e["episodeFileId"] is > 0 ? (int?)e["episodeFileId"] : null
+                        EpisodeFileId = (int?)e["episodeFileId"] is int fileId and > 0 ? fileId : null
                     })
                     .ToList();
             }
