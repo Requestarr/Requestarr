@@ -25,7 +25,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Ask to switch an anime show's language:** its card offers Ask to switch to Dub or Sub. An admin decides, because a switch means a new download, and you're told either way.
 
 #### Changed
-- **Anime language:** new anime requests get the server's default language, Dub or Sub, so there's nothing to pick and no version to keep when two people differ. The request message says which one it got.
+- **Anime language:** new anime requests get the server's default language, Dub or Sub, so there's nothing to pick. The request message says which one it got.
 
 ### For admins
 
