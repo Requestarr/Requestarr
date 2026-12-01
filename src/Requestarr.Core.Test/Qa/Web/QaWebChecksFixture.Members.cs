@@ -120,25 +120,22 @@ namespace Requestarr.Core.Test.Qa.Web
             check.Saw($"room left on the dev server ({theme}): {real}; a warning shown: {warned}");
             warned.Should().BeFalse("the dev server is far from Discord's channel limit");
 
+            // The answer is set in the page, then Members and back to Onboard inside the app: the page asks again.
             var nearLimit = JsonSerializer.Serialize(new { membersLeft = 12, nearLimit = NearLimitWords });
-            var answering = await browser.AnswerAsync("/portal/members/room", nearLimit);
-
-            try
-            {
-                await OpenAddMembersAsync(browser);
-                var answered = await browser.EvalAsync<string>("JSON.stringify(window.answering ?? null)");
-                check.Saw($"the page's set answer ({theme}): {answered}");
-                await browser.WaitForAsync("!!document.querySelector('[class*=\"Alert-warning\"]')");
-                var shown = await browser.EvalAsync<string>("document.querySelector('[class*=\"Alert-warning\"]').innerText.trim()");
-                check.Saw($"near the limit ({theme}): \"{shown}\"");
-                shown.Should().Be(NearLimitWords);
-                await check.ShotAsync(browser, $"add-member-room-left-{theme}");
-            }
-            finally
-            {
-                await browser.StopAnsweringAsync(answering);
-            }
+            await browser.AnswerInPageAsync("/portal/members/room", nearLimit);
+            await browser.RunAsync(InAppTo("/members"));
+            await browser.WaitForAsync("!location.pathname.endsWith('/add')");
+            await browser.RunAsync(InAppTo("/members/add"));
+            await browser.WaitForAsync("!!document.querySelector('[class*=\"Alert-warning\"]')");
+            var shown = await browser.EvalAsync<string>("document.querySelector('[class*=\"Alert-warning\"]').innerText.trim()");
+            check.Saw($"near the limit ({theme}): \"{shown}\"");
+            shown.Should().Be(NearLimitWords);
+            await check.ShotAsync(browser, $"add-member-room-left-{theme}");
         }
+
+        // Moves the web app to another of its pages without loading it again, as its own links do.
+        private static string InAppTo(string path) =>
+            $"history.pushState({{}}, '', {JsonSerializer.Serialize(path)}); dispatchEvent(new PopStateEvent('popstate'))";
 
         private static async Task MembersListAsync(HeadlessBrowser browser, WebCheck check, string theme)
         {
