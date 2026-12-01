@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0027
 line: **Filters for what needs attention:** the Requests page's Filter menu has Not available yet, Downloading, Stuck, Not in library and Removed, and custom filters can use them. A member's page has the same filters for their requests.

@@ -1,3 +1,4 @@
 audience: admins
 kind: fixed
+build: 0.7.0027
 line: **What's new:** each build shows its own day wherever you are, and older lines show bold instead of asterisks.

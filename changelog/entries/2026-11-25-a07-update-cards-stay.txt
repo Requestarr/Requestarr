@@ -1,3 +1,4 @@
 audience: admins
 kind: changed
+build: 0.7.0027
 line: **Update cards stay as posted:** a card already in the admin or announcements channel is never edited on your server, even when a build's words change later.

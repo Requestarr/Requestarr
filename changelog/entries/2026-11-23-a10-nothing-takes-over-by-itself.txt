@@ -1,3 +1,4 @@
 audience: admins
 kind: changed
+build: 0.7.0027
 line: **Nothing takes over by itself:** turning off or deleting the media manager for all other shows (or movies) warns first, then pauses those requests and lists them in your queue until another is set to take them. Anime keeps going.

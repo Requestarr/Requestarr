@@ -1,3 +1,4 @@
 audience: admins
 kind: changed
+build: 0.7.0027
 line: **Saved bot token:** a saved token shows only its last four characters.

@@ -1,3 +1,4 @@
 audience: users
 kind: changed
+build: 0.7.0027
 line: **Anime versions in plain words:** the bot now says "English dub" or "subtitled version", and when two people want different versions it says which one is kept.
