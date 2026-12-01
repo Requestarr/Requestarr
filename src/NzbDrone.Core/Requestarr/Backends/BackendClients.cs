@@ -26,8 +26,27 @@ namespace Requestarr.Core.Backends
     // One entry in Sonarr's / Radarr's download queue for a title. SeasonNumber is TV only.
     public record QueueEntry(int? SeasonNumber, string Title, string Status, string TrackedStatus, string TrackedState, long Size, long SizeLeft, string Message);
 
-    // One episode as Sonarr keeps it.
-    public record EpisodeInfo(int SeasonNumber, int EpisodeNumber, DateTime? AirDateUtc, bool HasFile, bool Monitored);
+    // One episode as Sonarr keeps it. Id, Title and EpisodeFileId name it for flagging a bad episode (BadEpisodes).
+    public record EpisodeInfo(int SeasonNumber, int EpisodeNumber, DateTime? AirDateUtc, bool HasFile, bool Monitored)
+    {
+        public int Id { get; init; }
+        public string Title { get; init; }
+        public int? EpisodeFileId { get; init; }
+    }
+
+    // One event in Sonarr's history of an episode: a grab, an import (FileId: the episode file it brought in), a failure.
+    // EventType is Sonarr's own name for it (EpisodeHistoryEvents).
+    public record EpisodeHistoryEvent(int Id, int EpisodeId, string EventType, string DownloadId, string SourceTitle, int? FileId);
+
+    public static class EpisodeHistoryEvents
+    {
+        public const string Grabbed = "grabbed";
+        public const string Imported = "downloadFolderImported";
+    }
+
+    // A command Sonarr runs (an episode search), as far as it has got: Done once it ended, Failed when it ended without
+    // working (failed, aborted, cancelled).
+    public record CommandState(bool Done, bool Failed);
 
     // A title in an instance's library, for removals (search it, and see what is on disk).
     // TV: Seasons are the show's seasons, SeasonsWithFiles those with at least one episode file.
@@ -189,6 +208,21 @@ namespace Requestarr.Core.Backends
 
         // Deletes those seasons' episode files and unmonitors the seasons; the show stays.
         Task DeleteSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons);
+
+        // A season's history, newest first: what Sonarr grabbed, imported and marked failed.
+        Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int seasonNumber);
+
+        // Sonarr's own Mark as failed on a grab: it blocklists that release, so it isn't picked again.
+        Task MarkFailedAsync(BackendSettings settings, int historyId);
+
+        // Deletes one episode file; the episode stays.
+        Task DeleteEpisodeFileAsync(BackendSettings settings, int episodeFileId);
+
+        // Asks Sonarr to search for one episode now: the search command's ID.
+        Task<int> SearchEpisodeAsync(BackendSettings settings, int episodeId);
+
+        // Where that command is; null when Sonarr no longer has it.
+        Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId);
     }
 
     // Shared v3 API plumbing (Sonarr 4 and Radarr 5 both use /api/v3).
@@ -726,13 +760,63 @@ namespace Requestarr.Core.Backends
                 var episodes = await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "episode", ("seriesId", seriesId));
 
                 return (episodes ?? new List<Newtonsoft.Json.Linq.JObject>())
-                    .Select(e => new EpisodeInfo((int)e["seasonNumber"], (int)e["episodeNumber"], Date(e["airDateUtc"]), (bool?)e["hasFile"] ?? false, (bool?)e["monitored"] ?? false))
+                    .Select(e => new EpisodeInfo((int)e["seasonNumber"], (int)e["episodeNumber"], Date(e["airDateUtc"]), (bool?)e["hasFile"] ?? false, (bool?)e["monitored"] ?? false)
+                    {
+                        Id = (int?)e["id"] ?? 0,
+                        Title = Text(e["title"]),
+                        EpisodeFileId = (int?)e["episodeFileId"] is > 0 ? (int?)e["episodeFileId"] : null
+                    })
                     .ToList();
             }
             catch (BackendException ex) when (ex.InnerException is HttpException { Response.StatusCode: System.Net.HttpStatusCode.NotFound })
             {
                 return null;
             }
+        }
+
+        public async Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int seasonNumber)
+        {
+            var events = await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "history/series", ("seriesId", seriesId), ("seasonNumber", seasonNumber));
+
+            return (events ?? new List<Newtonsoft.Json.Linq.JObject>())
+                .Select(e => new EpisodeHistoryEvent((int)e["id"], (int?)e["episodeId"] ?? 0, Text(e["eventType"]), Text(e["downloadId"]), Text(e["sourceTitle"]), FileIdOf(e)))
+                .ToList();
+        }
+
+        public Task MarkFailedAsync(BackendSettings settings, int historyId) => PostAsync(settings, $"history/failed/{historyId}", null);
+
+        public Task DeleteEpisodeFileAsync(BackendSettings settings, int episodeFileId) => DeleteAsync(settings, $"episodefile/{episodeFileId}");
+
+        public async Task<int> SearchEpisodeAsync(BackendSettings settings, int episodeId)
+        {
+            var command = Newtonsoft.Json.Linq.JObject.Parse(await PostAsync(settings, "command", new { name = "EpisodeSearch", episodeIds = new[] { episodeId } }));
+            return (int)command["id"];
+        }
+
+        public async Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId)
+        {
+            try
+            {
+                var status = Text((await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"command/{commandId}"))?["status"]);
+
+                return status switch
+                {
+                    null => null,
+                    "queued" or "started" => new CommandState(false, false),
+                    _ => new CommandState(true, status != "completed")
+                };
+            }
+            catch (BackendException ex) when (ex.InnerException is HttpException { Response.StatusCode: System.Net.HttpStatusCode.NotFound })
+            {
+                return null;
+            }
+        }
+
+        // An import's file ID, in its data: Sonarr writes the key as FileId, and its API may send it camel-cased.
+        private static int? FileIdOf(Newtonsoft.Json.Linq.JObject historyEvent)
+        {
+            var value = (historyEvent["data"] as Newtonsoft.Json.Linq.JObject)?.Properties().FirstOrDefault(p => string.Equals(p.Name, "fileId", StringComparison.OrdinalIgnoreCase))?.Value;
+            return int.TryParse(Text(value), out var id) ? id : null;
         }
 
         public async Task AddSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture)

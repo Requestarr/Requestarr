@@ -1,0 +1,96 @@
+using System;
+using System.Collections.Generic;
+using NzbDrone.Core.Datastore;
+using NzbDrone.Core.Messaging.Events;
+
+namespace Requestarr.Core.BadEpisodes
+{
+    // What the member says is wrong with the episode.
+    public enum FlagReason
+    {
+        WrongVersion = 1,
+        Picture = 2,
+        Audio = 3,
+        Other = 4
+    }
+
+    // Where the replacement stands. Searching and Downloading are watched every minute; the rest are the end.
+    public enum FlagState
+    {
+        Searching = 0,
+        Downloading = 1,
+        Replaced = 2,
+        NotFound = 3,
+        SearchFailed = 4,
+        NotArrived = 5
+    }
+
+    // What happened to the release the bad file came from.
+    public enum BlockOutcome
+    {
+        // Marked failed in Sonarr, which blocklists it.
+        Blocked = 0,
+
+        // Sonarr has no grab for the file (imported by hand, or its history is gone): nothing to block.
+        NoRecord = 1,
+
+        // There was a grab, but marking it failed didn't work.
+        Failed = 2
+    }
+
+    // A member's flag on a bad episode: its file was dropped in Sonarr and another version searched for, with no admin
+    // step. Kept so the member and the admin feed hear how the replacement ends.
+    public class EpisodeFlag : ModelBase
+    {
+        public int UserId { get; set; }
+        public int BackendId { get; set; }
+
+        // Sonarr's IDs: the series, the episode, and the file that was dropped.
+        public int SeriesId { get; set; }
+        public int EpisodeId { get; set; }
+        public int OldFileId { get; set; }
+        public int? TvdbId { get; set; }
+
+        // The show with its year, as the library has it.
+        public string Show { get; set; }
+        public int SeasonNumber { get; set; }
+        public int EpisodeNumber { get; set; }
+        public string EpisodeTitle { get; set; }
+        public FlagReason Reason { get; set; }
+        public string Note { get; set; }
+        public FlagState State { get; set; }
+        public BlockOutcome Block { get; set; }
+        public string BlockedRelease { get; set; }
+
+        // The newest history event of the season when it was flagged: a grab after it is the new version.
+        public int HistoryMark { get; set; }
+        public int? SearchCommandId { get; set; }
+
+        // The show's request the flag made the member follow; null when it made them follow nothing, or they unfollowed.
+        public int? FollowedRequestId { get; set; }
+
+        // The member's message about the flag, reposted as it changes, and its card in the admin feed.
+        public string ChannelId { get; set; }
+        public string MessageId { get; set; }
+        public string FeedMessageId { get; set; }
+        public DateTime Flagged { get; set; }
+        public DateTime? Finished { get; set; }
+
+        public bool IsOpen => State is FlagState.Searching or FlagState.Downloading;
+    }
+
+    public interface IEpisodeFlagRepository : IBasicRepository<EpisodeFlag>
+    {
+        List<EpisodeFlag> Open();
+    }
+
+    public class EpisodeFlagRepository : BasicRepository<EpisodeFlag>, IEpisodeFlagRepository
+    {
+        public EpisodeFlagRepository(IMainDatabase database, IEventAggregator eventAggregator)
+            : base(database, eventAggregator)
+        {
+        }
+
+        public List<EpisodeFlag> Open() => Query(f => f.State == FlagState.Searching || f.State == FlagState.Downloading);
+    }
+}

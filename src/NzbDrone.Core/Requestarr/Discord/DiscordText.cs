@@ -1462,6 +1462,80 @@ namespace Requestarr.Core.Discord
 
         private static long Unix(DateTime value) => new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc)).ToUnixTimeSeconds();
 
+        // /bad-episode: a member flags an episode; its file goes, the release it came from is blocked, another is searched for.
+        public const string ReasonWrongVersionChoice = "Wrong version (commentary, a different cut)";
+        public const string ReasonPictureChoice = "Picture problem (colors, artifacts)";
+        public const string ReasonAudioChoice = "Audio problem";
+        public const string ReasonOtherChoice = "Other (say what in the note)";
+        public const string FlagNoteNeeded = "Say what's wrong in the note, then try again.";
+        public const string FlagShowNotFound = "That show isn't in the library. Pick one from the list as you type.";
+        public const string FlagEpisodeNotFound = "That episode has no file to replace. Pick the season and episode from the lists as you type.";
+        public const string UnfollowLabel = "Unfollow";
+        public const string FlagNotYours = "That's someone else's flag.";
+
+        // When the Sonarr a flag was on is gone, its words name it this way.
+        public const string Downloader = "The app that downloads it";
+
+        public static string FlagReasonLabel(BadEpisodes.FlagReason reason) => reason switch
+        {
+            BadEpisodes.FlagReason.WrongVersion => "Wrong version",
+            BadEpisodes.FlagReason.Picture => "Picture problem",
+            BadEpisodes.FlagReason.Audio => "Audio problem",
+            _ => "Other"
+        };
+
+        public static string FlagReasonLine(BadEpisodes.FlagReason reason, string note) =>
+            string.IsNullOrWhiteSpace(note) ? $"**Reason:** {FlagReasonLabel(reason)}" : $"**Reason:** {FlagReasonLabel(reason)}: {note.Trim()}";
+
+        public static string FlagDropFailed(string instance) => $"{instance} couldn't drop the file, so nothing changed. Try again in a minute.";
+
+        public static string EpisodeLabel(int season, int episode, string title) =>
+            string.IsNullOrWhiteSpace(title) ? $"S{season:00}E{episode:00}" : $"S{season:00}E{episode:00} · {title}";
+
+        public static string EpisodeChoice(int episode, string title) => string.IsNullOrWhiteSpace(title) ? $"Episode {episode}" : $"Episode {episode}: {title}";
+
+        public static string FlagHeader(BadEpisodes.FlagState state) => state switch
+        {
+            BadEpisodes.FlagState.Searching => "🔁 **Replacing a bad episode**",
+            BadEpisodes.FlagState.Downloading => "⬇️ **Downloading a new version**",
+            BadEpisodes.FlagState.Replaced => "✅ **The new version is in**",
+            BadEpisodes.FlagState.NotFound => "⚠️ **No other version found**",
+            BadEpisodes.FlagState.SearchFailed => "⚠️ **The search failed**",
+            _ => "⚠️ **No new version came in**"
+        };
+
+        // What the member is told now. instance: the Sonarr's name; days: how long a download is waited for.
+        public static string FlagStatus(BadEpisodes.FlagState state, string instance, int days) => state switch
+        {
+            BadEpisodes.FlagState.Searching => $"{instance} dropped the file and is searching for another version. You'll hear here when it's in.",
+            BadEpisodes.FlagState.Downloading => $"{instance} found another version and is downloading it.",
+            BadEpisodes.FlagState.Replaced => "The new version is ready to watch.",
+            BadEpisodes.FlagState.NotFound => $"{instance} found no other version. The episode stays missing, and the admins have been told.",
+            BadEpisodes.FlagState.SearchFailed => $"{instance} couldn't search for another version. The episode stays missing, and the admins have been told.",
+            _ => $"Nothing came in within {days} days. The episode stays missing, and the admins have been told."
+        };
+
+        public static string FlagBlockLine(BadEpisodes.BlockOutcome block, string instance) => block switch
+        {
+            BadEpisodes.BlockOutcome.Blocked => "The release it came from is blocked, so it isn't picked again.",
+            BadEpisodes.BlockOutcome.NoRecord => $"{instance} had no record of which release the file came from, so nothing was blocked.",
+            _ => "Blocking the release it came from didn't work, so it may be picked again."
+        };
+
+        // The admin feed's card names the blocked release.
+        public static string FlagFeedBlockLine(BadEpisodes.BlockOutcome block, string release, string instance) =>
+            block == BadEpisodes.BlockOutcome.Blocked ? $"**Blocked:** {release}" : FlagBlockLine(block, instance);
+
+        public static string FlagFeedHeader(string member) => $"🚩 **Bad episode flagged** by {member}";
+
+        public static string FlagShowLine(string show, string episode) => $"**{show}** {episode}";
+
+        public static string FlagShowLineAt(string show, string episode, string instance) => $"**{show}** {episode} on {instance}";
+
+        public static string NowFollowing(string show) => $"You're now following **{show}**.";
+
+        public static string NoLongerFollowing(string show) => $"You're no longer following {show}.";
+
         public static class Commands
         {
             public const string Admin = "Requestarr admin commands";
@@ -1476,6 +1550,12 @@ namespace Requestarr.Core.Discord
             public const string OptionRequestType = "What to request (only types you have access to)";
             public const string OptionRequestQuery = "Title to search for, or tmdb:603 / tvdb:12345";
             public const string OptionMember = "The server member";
+            public const string BadEpisode = "Replace an episode that's the wrong version or has picture or sound problems";
+            public const string OptionShow = "The show, from the whole library";
+            public const string OptionSeason = "A season with downloaded episodes";
+            public const string OptionEpisode = "The episode to replace";
+            public const string OptionReason = "What's wrong with it";
+            public const string OptionNote = "A short note (needed for Other)";
         }
     }
 }

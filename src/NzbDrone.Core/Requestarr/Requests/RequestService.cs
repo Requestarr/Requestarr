@@ -126,6 +126,13 @@ namespace Requestarr.Core.Requests
         // Remembers a follower's own message about a request, reposted when the request changes.
         void AttachFollowerMessage(int requestId, int userId, ulong channelId, ulong messageId);
 
+        // A member who flags a bad episode follows the show's open request on that instance, as Follow does: the request
+        // they now follow, or null when there's none, it's theirs, or they follow it already.
+        Task<Request> FollowShowAsync(RequestarrUser user, Actor actor, int backendId, int tvdbId);
+
+        // They stop following it (its notices stop). False when they weren't following it.
+        Task<bool> UnfollowAsync(int requestId, RequestarrUser user, Actor actor);
+
         // The request's real state as a request message: status line, card, and a Cancel button
         // only while it can still be cancelled.
         Task<InteractionReply> StatusReplyAsync(Request request, MediaLookupResult item = null);
@@ -1039,6 +1046,41 @@ namespace Requestarr.Core.Requests
             }
         }
 
+        public async Task<Request> FollowShowAsync(RequestarrUser user, Actor actor, int backendId, int tvdbId)
+        {
+            var request = _requests.ForTitle(ContentType.Tv, tvdbId).Where(r => r.BackendId == backendId && r.IsActive).Newest().FirstOrDefault();
+
+            if (request == null || request.OwnerUserId == user.Id || _subscribers.ForRequest(request.Id).Any(s => s.UserId == user.Id))
+            {
+                return null;
+            }
+
+            await Subscribe(request, user.Id, null);
+            _audit.Record(actor, "request.subscribe", "request", request.Id.ToString(), "flagged a bad episode");
+
+            return request;
+        }
+
+        public async Task<bool> UnfollowAsync(int requestId, RequestarrUser user, Actor actor)
+        {
+            var follow = _subscribers.ForRequest(requestId).FirstOrDefault(s => s.UserId == user.Id);
+
+            if (follow == null)
+            {
+                return false;
+            }
+
+            _subscribers.Delete(follow);
+            _audit.Record(actor, "request.unsubscribe", "request", requestId.ToString());
+
+            if (_requests.Find(requestId) is { } request)
+            {
+                await _feed.PostAsync(request);
+            }
+
+            return true;
+        }
+
         public void AttachFollowerMessage(int requestId, int userId, ulong channelId, ulong messageId)
         {
             var subscriber = _subscribers.ForRequest(requestId).FirstOrDefault(s => s.UserId == userId);
@@ -1610,35 +1652,7 @@ namespace Requestarr.Core.Requests
             }
         }
 
-        // Deletes the old message and posts the new one at the bottom. If the old one can't be
-        // deleted, the new one is posted anyway and the old one loses its buttons.
-        private async Task<ulong> Repost(ulong channel, ulong old, InteractionReply reply)
-        {
-            var deleted = false;
-
-            try
-            {
-                deleted = await _gateway.DeleteMessageAsync(channel, old);
-            }
-            catch (Exception ex)
-            {
-                _logger.Debug(ex, "Could not delete message {0}", old);
-            }
-
-            if (!deleted)
-            {
-                try
-                {
-                    await _gateway.EditMessageAsync(channel, old, new InteractionReply { Content = reply.Content, KeepEmbeds = true });
-                }
-                catch (Exception ex)
-                {
-                    _logger.Debug(ex, "Could not strip the buttons from message {0}", old);
-                }
-            }
-
-            return await _gateway.SendMessageAsync(channel, reply);
-        }
+        private Task<ulong> Repost(ulong channel, ulong old, InteractionReply reply) => _gateway.RepostAsync(channel, old, reply, _logger);
 
         private string Mention(int userId)
         {

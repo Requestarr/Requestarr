@@ -108,6 +108,8 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<IRequestService>(Mocker.Resolve<RequestService>());
             Mocker.SetConstant<Requestarr.Core.Removals.IRemovalService>(Mocker.Resolve<Requestarr.Core.Removals.RemovalService>());
             Mocker.SetConstant<IAvailabilitySettingsStore>(new AvailabilitySettingsStore());
+            Mocker.SetConstant<Requestarr.Core.BadEpisodes.IEpisodeFlagRepository>(Mocker.Resolve<Requestarr.Core.BadEpisodes.EpisodeFlagRepository>());
+            Mocker.SetConstant<Requestarr.Core.BadEpisodes.IEpisodeFlagService>(Mocker.Resolve<Requestarr.Core.BadEpisodes.EpisodeFlagService>());
 
             Mocker.Resolve<IGuildSetupService>().EnsureAsync().GetAwaiter().GetResult();
 
@@ -119,6 +121,7 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<PanelHandler>(),
                 Mocker.Resolve<HelpHandler>(),
                 Mocker.Resolve<HistoryHandler>(),
+                Mocker.Resolve<BadEpisodeHandler>(),
                 Mocker.Resolve<SeasonsHandler>(),
                 Mocker.Resolve<AdminRequestsHandler>(),
                 Mocker.Resolve<OutageHandler>(),

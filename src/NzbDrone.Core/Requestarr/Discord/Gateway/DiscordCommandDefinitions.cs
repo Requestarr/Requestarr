@@ -4,10 +4,12 @@ using Discord;
 
 namespace Requestarr.Core.Discord.Gateway
 {
-    // Exactly four commands, registered on the one configured server (registering replaces
+    // Exactly five commands, registered on the one configured server (registering replaces
     // everything, so older commands disappear):
     //   /request {type} {query}  for everyone; type is autocompleted from the caller's access.
     //   /history                 a member's own imported requests in their channel, once.
+    //   /bad-episode {show} {season} {episode} {reason} [note]  a member replaces a bad episode; show, season and
+    //                            episode are autocompleted from the TV library.
     //   /help                    user help, for everyone.
     //   /admin user|requests|history|help Manage Server default permission, so non-admins never see it.
     // Visibility is cosmetic: Requestarr re-checks admin and channel on every use.
@@ -31,6 +33,17 @@ namespace Requestarr.Core.Discord.Gateway
                 .WithDescription(DiscordText.Commands.History)
                 .WithContextTypes(InteractionContextType.Guild);
 
+            var badEpisode = new SlashCommandBuilder()
+                .WithName(BadEpisodes.BadEpisodeRoutes.Command)
+                .WithDescription(DiscordText.Commands.BadEpisode)
+                .WithContextTypes(InteractionContextType.Guild)
+                .AddOption(Autocompleted(Handlers.BadEpisodeHandler.ShowOption, DiscordText.Commands.OptionShow))
+                .AddOption(Autocompleted(Handlers.BadEpisodeHandler.SeasonOption, DiscordText.Commands.OptionSeason))
+                .AddOption(Autocompleted(Handlers.BadEpisodeHandler.EpisodeOption, DiscordText.Commands.OptionEpisode))
+                .AddOption(Reason())
+                .AddOption(new SlashCommandOptionBuilder().WithName(Handlers.BadEpisodeHandler.NoteOption).WithDescription(DiscordText.Commands.OptionNote)
+                    .WithType(ApplicationCommandOptionType.String).WithRequired(false).WithMaxLength(Handlers.BadEpisodeHandler.NoteLength));
+
             var help = new SlashCommandBuilder()
                 .WithName("help")
                 .WithDescription(DiscordText.Commands.Help)
@@ -48,7 +61,7 @@ namespace Requestarr.Core.Discord.Gateway
                 .AddOption(Sub("history", DiscordText.Commands.AdminHistory).AddOption(Member().WithRequired(false).WithDescription(DiscordText.Commands.OptionHistoryMember)))
                 .AddOption(Sub("help", DiscordText.Commands.AdminHelp));
 
-            return new ApplicationCommandProperties[] { request.Build(), history.Build(), help.Build(), admin.Build() };
+            return new ApplicationCommandProperties[] { request.Build(), history.Build(), badEpisode.Build(), help.Build(), admin.Build() };
         }
 
         public record CommandLeaf(string Path, string Description, IReadOnlyList<(string Name, bool Required)> Options)
@@ -89,6 +102,22 @@ namespace Requestarr.Core.Discord.Gateway
 
         private static SlashCommandOptionBuilder Sub(string name, string description) =>
             new SlashCommandOptionBuilder().WithName(name).WithDescription(description).WithType(ApplicationCommandOptionType.SubCommand);
+
+        private static SlashCommandOptionBuilder Autocompleted(string name, string description) =>
+            new SlashCommandOptionBuilder().WithName(name).WithDescription(description).WithType(ApplicationCommandOptionType.String).WithRequired(true).WithAutocomplete(true);
+
+        private static SlashCommandOptionBuilder Reason()
+        {
+            var reason = new SlashCommandOptionBuilder().WithName(Handlers.BadEpisodeHandler.ReasonOption).WithDescription(DiscordText.Commands.OptionReason)
+                .WithType(ApplicationCommandOptionType.String).WithRequired(true);
+
+            foreach (var (value, label, _) in Handlers.BadEpisodeHandler.Reasons)
+            {
+                reason.AddChoice(label, value);
+            }
+
+            return reason;
+        }
 
         private static SlashCommandOptionBuilder Member() =>
             new SlashCommandOptionBuilder().WithName("member").WithDescription(DiscordText.Commands.OptionMember).WithType(ApplicationCommandOptionType.User).WithRequired(true);
