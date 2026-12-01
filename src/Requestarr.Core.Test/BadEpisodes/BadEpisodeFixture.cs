@@ -262,12 +262,44 @@ namespace Requestarr.Core.Test.BadEpisodes
         }
 
         [Test]
-        public async Task a_show_nobody_requested_has_nothing_to_follow()
+        public async Task a_show_nobody_requested_is_recorded_from_the_library_and_followed()
         {
             var run = await Harness.SendAsync(Flag(Alice));
 
-            run.LastReply.Content.Should().NotContain("following");
-            run.LastReply.Buttons.Should().BeEmpty();
+            var record = RequestStore.All().Should().ContainSingle().Subject;
+            record.HasRequester.Should().BeFalse();
+            record.Status.Should().Be(RequestStatus.Available);
+            record.BackendId.Should().Be(SonarrInstance.Id);
+            record.ExternalItemId.Should().Be(_series);
+            record.TvdbId.Should().Be(Severance);
+            record.Seasons.Should().Equal(1);
+            Mocker.Resolve<IRequestSubscriberRepository>().ForRequest(record.Id).Select(s => s.UserId).Should().Equal(UserFor(Alice).Id);
+
+            run.LastReply.Content.Should().EndWith(DiscordText.NowFollowing("Severance (2022)"));
+            run.LastReply.Buttons.Single().Label.Should().Be(DiscordText.UnfollowLabel);
+            Feed.Messages.Should().Contain(m => m.Embeds.Any(e => e.Description.Contains(DiscordText.NotRequested) && e.Description.Contains("Season 1 in the library")));
+        }
+
+        [Test]
+        public async Task a_recorded_show_is_nobodys_request_and_counts_against_no_limit()
+        {
+            var requests = Mocker.Resolve<IRequestService>();
+            var before = requests.QuotaSummary(UserFor(Alice));
+
+            await Harness.SendAsync(Flag(Alice));
+
+            RequestStore.OwnedBy(UserFor(Alice).Id).Should().BeEmpty();
+            requests.QuotaSummary(UserFor(Alice)).Should().Be(before);
+        }
+
+        [Test]
+        public async Task a_second_member_flagging_a_recorded_show_follows_the_same_record()
+        {
+            await Harness.SendAsync(Flag(Alice));
+            await Harness.SendAsync(Flag(Bob, episode: 3));
+
+            var record = RequestStore.All().Should().ContainSingle().Subject;
+            Mocker.Resolve<IRequestSubscriberRepository>().ForRequest(record.Id).Select(s => s.UserId).Should().BeEquivalentTo(new[] { UserFor(Alice).Id, UserFor(Bob).Id });
         }
 
         [Test]

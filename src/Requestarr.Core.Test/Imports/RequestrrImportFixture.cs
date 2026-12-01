@@ -384,6 +384,32 @@ namespace Requestarr.Core.Test.Imports
         }
 
         [Test]
+        public async Task a_show_recorded_from_a_flag_becomes_the_old_requesters_own_request_with_its_followers()
+        {
+            var flagger = Mocker.Resolve<IUserManagementService>().EnsureRecord(900000000000200010, "kim", "Kim");
+            var record = Mocker.Resolve<IRequestRepository>().Insert(new Request
+            {
+                OwnerUserId = Request.NoRequester, ContentType = ContentType.Tv, Title = "Breaking Bad", TvdbId = 81189, BackendId = Sonarr, ExternalItemId = 22,
+                Status = RequestStatus.Available, Requested = DateTime.UtcNow, FeedMessageId = "123"
+            });
+            Mocker.Resolve<IRequestSubscriberRepository>().Insert(new RequestSubscriber { RequestId = record.Id, UserId = flagger.Id, Added = DateTime.UtcNow });
+
+            var job = await PreviewBoth();
+
+            job.Plan.Requests.Should().Contain(r => r.Title == "Breaking Bad" && r.Requester.Name == "Riley");
+            job.Plan.Follows.Should().NotContain(f => f.RequestId == record.Id);
+
+            await Subject.ConfirmAsync(job.Id, Actor.Web("owner"));
+
+            var taken = Mocker.Resolve<IRequestRepository>().ForTitle(ContentType.Tv, 81189).Should().ContainSingle().Subject;
+            taken.Id.Should().Be(record.Id, "the same record, so the flag's follow and Unfollow stay with it");
+            taken.OwnerUserId.Should().Be(Mocker.Resolve<IUserManagementService>().FindByDiscordId(Riley).Id);
+            taken.Imported.Should().BeTrue();
+            taken.FeedMessageId.Should().Be("123");
+            Mocker.Resolve<IRequestSubscriberRepository>().ForRequest(record.Id).Select(f => f.UserId).Should().Contain(flagger.Id);
+        }
+
+        [Test]
         public async Task seasons_asked_for_later_join_the_request_and_a_repeat_adds_nothing()
         {
             GivenChannelA(

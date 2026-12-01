@@ -46,6 +46,10 @@ namespace Requestarr.Core.Requests
 
     public class Request : ModelBase
     {
+        // A library title nobody asked for through Requestarr, recorded so members can follow it (a flagged episode's
+        // show): it has no requester, counts against nobody's limits and is nobody's request.
+        public const int NoRequester = 0;
+
         public int OwnerUserId { get; set; }
         public ContentType ContentType { get; set; }
         public string Title { get; set; }
@@ -120,6 +124,8 @@ namespace Requestarr.Core.Requests
 
         // Sent and not finished: Sonarr / Radarr are searching, downloading, or partly there.
         public bool IsTracked => Status == RequestStatus.Approved && ExternalItemId.HasValue;
+
+        public bool HasRequester => OwnerUserId != NoRequester;
 
         public string Label => Titles.WithYear(Title, Year);
     }

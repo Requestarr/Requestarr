@@ -6,7 +6,12 @@ import Column from 'Components/Table/Column';
 import TableRow from 'Components/Table/TableRow';
 import FollowerStack from '../Components/FollowerStack';
 import MemberLink from '../Components/MemberLink';
-import { contentTypeText, seasonsText, titleText } from '../portalText';
+import {
+  contentTypeText,
+  requesterText,
+  seasonsText,
+  titleText,
+} from '../portalText';
 import { PortalRequest } from '../PortalTypes';
 import RequestPoster from './RequestPoster';
 import RequestStatusLabel from './RequestStatusLabel';
@@ -41,7 +46,11 @@ function contentOf(name: string, request: PortalRequest): ReactNode {
     case 'status':
       return <RequestStatusLabel request={request} />;
     case 'requester':
-      return <MemberLink person={request.requester} size="small" />;
+      return request.requester ? (
+        <MemberLink person={request.requester} size="small" />
+      ) : (
+        requesterText(null)
+      );
     case 'followers':
       return (
         <FollowerStack requestId={request.id} followers={request.followers} />

@@ -409,7 +409,7 @@ namespace Requestarr.Core.Imports
             foreach (var planned in plan.Requests)
             {
                 var owner = people.For(planned.Requester);
-                var request = _requests.Insert(NewRequest(planned, owner));
+                var request = TakeOverRecord(planned, owner) ?? _requests.Insert(NewRequest(planned, owner));
                 History(planned.Requester, owner, ImportedAction, request.Id, planned.Requested, $"From {_source.Name}, #{names.GetValueOrDefault(planned.ChannelId)}");
 
                 foreach (var follower in planned.Followers)
@@ -470,6 +470,34 @@ namespace Requestarr.Core.Imports
             }
 
             return channel.Server != null ? $"#{channel.Name} in {channel.Server}" : $"#{channel.Name}";
+        }
+
+        // A library show recorded with no requester (a member flagged one of its episodes) becomes the importer's request:
+        // the same record, so its followers and the flags that follow it stay with it.
+        private Request TakeOverRecord(PlannedRequest planned, RequestarrUser owner)
+        {
+            var id = planned.Type == ContentType.Tv ? planned.TvdbId : planned.TmdbId;
+
+            if (!planned.InLibrary || id is not { } externalId)
+            {
+                return null;
+            }
+
+            var record = _requests.ForTitle(planned.Type, externalId).FirstOrDefault(r => !r.HasRequester && r.IsActive && r.BackendId == planned.InstanceId);
+
+            if (record == null)
+            {
+                return null;
+            }
+
+            var request = NewRequest(planned, owner);
+            request.Id = record.Id;
+            request.FeedMessageId = record.FeedMessageId;
+            request.PosterUrl = record.PosterUrl;
+            request.Media = record.Media;
+            _requests.Update(request);
+
+            return request;
         }
 
         // A title no Sonarr or Radarr has is kept as history: Not in library, sent nowhere. One the library has is linked

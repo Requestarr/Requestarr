@@ -6,6 +6,7 @@ import {
   MemberStatus,
   PortalAccess,
   PortalMember,
+  PortalPerson,
   PortalRequest,
   RequestStatus,
 } from './PortalTypes';
@@ -128,6 +129,15 @@ export function titleText(request: { title: string; year: number | null }) {
   return request.year && !ENDS_IN_YEAR.test(request.title)
     ? `${request.title} (${request.year})`
     : request.title;
+}
+
+// A request's requester by name; a library show recorded with none is "Not requested".
+export function requesterText(requester: PortalPerson | null) {
+  if (!requester) {
+    return translate('PortalNotRequested');
+  }
+
+  return requester.name ?? translate('PortalUnknownMember');
 }
 
 export function seasonsText(seasons: number[]) {

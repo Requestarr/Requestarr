@@ -36,15 +36,18 @@ namespace Requestarr.Core.Test.BadEpisodes
     // Read back for S01E01: the file is gone, Sonarr's blocklist has the release (Mark as failed on the grab), the episode
     // search ran, the member's message and the admin feed's card say the release is blocked, and the audit log. For
     // S01E02: the file is gone, nothing more is blocked, and both say there was no record. Then each search's outcome
-    // told to both (no indexers, so no other version is found), and Unfollow. Removes the blocklist entries, the download
-    // client and its folders, the show and its files, and the posts. Only the test accounts in DISCORD_TEST_MEMBERS. Never
-    // runs in CI (ManualTest). Outside the automated run's lanes it needs the stack's Requestarr stopped: docker\dev.ps1
-    // reset-dev --stopped.
+    // told to both (no indexers, so no other version is found), and Unfollow. Then a show nobody requested, added straight
+    // to the test Sonarr: flagging its S01E01 records it with no requester, and the member follows it (read back: the
+    // record, the follow, the message's Unfollow, the feed card, nothing counted against the member), then Unfollow.
+    // Removes the blocklist entries, the download client and its folders, both shows and their files, and the posts. Only
+    // the test accounts in DISCORD_TEST_MEMBERS. Never runs in CI (ManualTest). Outside the automated run's lanes it needs
+    // the stack's Requestarr stopped: docker\dev.ps1 reset-dev --stopped.
     [TestFixture]
     [ManualTest]
     public class LiveBadEpisodeFixture : DbTest
     {
         private const int Severance = 371980;
+        private const int BreakingBad = 81189;
         private const int Season = 1;
         private const int Grabbed = 1;
         private const int NotGrabbed = 2;
@@ -78,7 +81,7 @@ namespace Requestarr.Core.Test.BadEpisodes
             var sonarr = Mocker.Resolve<IBackendService>().Default(ContentType.Tv);
             var http = Mocker.Resolve<IHttpClient>();
             LiveLeftovers leftovers = null;
-            int? seriesId = null;
+            var shows = new List<(int SeriesId, string Name)>();
             int? clientId = null;
 
             try
@@ -101,18 +104,19 @@ namespace Requestarr.Core.Test.BadEpisodes
                 Log($"[setup] {member.Username} added with TV auto-approve");
 
                 clientId = await AddBlackholeClientAsync(http, sonarr);
-                seriesId = await AddShowAsync(http, sonarr);
-                await GrabReleaseAsync(http, sonarr, seriesId.Value);
+                var seriesId = await AddShowAsync(http, sonarr, Severance);
+                shows.Add((seriesId, "Severance"));
+                await GrabReleaseAsync(http, sonarr, seriesId);
                 LiveFakeDownload.Run("tv", "Severance", Season.ToString());
-                var requested = MadeUpRequest(sonarr, seriesId.Value);
-                var episodes = (await Mocker.Resolve<ISonarrApi>().GetEpisodesAsync(sonarr.Config, seriesId.Value)).Where(e => e.SeasonNumber == Season).ToList();
+                var requested = MadeUpRequest(sonarr, seriesId);
+                var episodes = (await Mocker.Resolve<ISonarrApi>().GetEpisodesAsync(sonarr.Config, seriesId)).Where(e => e.SeasonNumber == Season).ToList();
                 var grabbed = episodes.Single(e => e.EpisodeNumber == Grabbed);
                 var notGrabbed = episodes.Single(e => e.EpisodeNumber == NotGrabbed);
                 Log($"[setup] Severance S01E01 file {grabbed.EpisodeFileId} (grabbed as {Release}), S01E02 file {notGrabbed.EpisodeFileId} (no grab); a made-up member's request #{requested.Id} for the show");
 
-                var blockedFlag = await FlagAsync(dispatcher, gateway, guild.Id, channel, member, Grabbed, "picture");
+                var blockedFlag = await FlagAsync(dispatcher, gateway, guild.Id, channel, member, "Severance", Grabbed, "picture");
                 await ReadBackBlockedAsync(http, sonarr, host, blockedFlag, grabbed, channel, feedChannel);
-                var unblockedFlag = await FlagAsync(dispatcher, gateway, guild.Id, channel, member, NotGrabbed, "audio");
+                var unblockedFlag = await FlagAsync(dispatcher, gateway, guild.Id, channel, member, "Severance", NotGrabbed, "audio");
                 await ReadBackNoRecordAsync(http, sonarr, host, unblockedFlag, notGrabbed, channel, feedChannel);
 
                 await WaitForSearchesAsync(http, sonarr, blockedFlag, unblockedFlag);
@@ -120,10 +124,17 @@ namespace Requestarr.Core.Test.BadEpisodes
                 await ReadBackOutcomeAsync(sonarr, host, blockedFlag, channel, feedChannel);
                 await ReadBackOutcomeAsync(sonarr, host, unblockedFlag, channel, feedChannel);
                 await UnfollowAsync(dispatcher, gateway, host, guild.Id, channel, member, blockedFlag, requested);
+
+                var unrequested = await AddShowAsync(http, sonarr, BreakingBad);
+                shows.Add((unrequested, "Breaking Bad"));
+                LiveFakeDownload.Run("tv", "Breaking Bad", Season.ToString());
+                var recordedFlag = await FlagAsync(dispatcher, gateway, guild.Id, channel, member, "Breaking Bad", Grabbed, "picture");
+                var record = await ReadBackRecordedAsync(host, recordedFlag, member, channel, feedChannel);
+                await UnfollowAsync(dispatcher, gateway, host, guild.Id, channel, member, recordedFlag, record);
             }
             finally
             {
-                await CleanUpAsync(http, sonarr, seriesId, clientId, leftovers);
+                await CleanUpAsync(http, sonarr, shows, clientId, leftovers);
                 await host.StopAsync();
                 Log("[cleanup] bot disconnected (run docker/dev.ps1 reset-dev to restore the dev stack)");
             }
@@ -156,22 +167,22 @@ namespace Requestarr.Core.Test.BadEpisodes
             return id;
         }
 
-        // The show added to the test Sonarr with season 1, its quality profile allowing the release's quality.
-        private async Task<int> AddShowAsync(IHttpClient http, BackendInstance sonarr)
+        // A show added to the test Sonarr with season 1, its quality profile allowing the release's quality.
+        private async Task<int> AddShowAsync(IHttpClient http, BackendInstance sonarr, int tvdbId)
         {
             var api = Mocker.Resolve<ISonarrApi>();
 
-            foreach (var left in (await api.GetLibraryAsync(sonarr.Config)).Where(t => t.TvdbId == Severance))
+            foreach (var left in (await api.GetLibraryAsync(sonarr.Config)).Where(t => t.TvdbId == tvdbId))
             {
                 await api.DeleteItemAsync(sonarr.Config, left.Id);
-                Log($"[setup] Severance left by an earlier run removed from {sonarr.Name}");
+                Log($"[setup] {left.Title} left by an earlier run removed from {sonarr.Name}");
             }
 
             var profile = BackendService.ResolveProfile(await api.GetQualityProfilesAsync(sonarr.Config), "HD-1080p");
-            var series = await api.AddSeriesAsync(sonarr.Config, await api.LookupTvdbAsync(sonarr.Config, Severance), profile.Id, "/data/tv", "standard", new[] { Season }, false);
+            var series = await api.AddSeriesAsync(sonarr.Config, await api.LookupTvdbAsync(sonarr.Config, tvdbId), profile.Id, "/data/tv", "standard", new[] { Season }, false);
 
             var allowed = Allowed(await Sonarr(http, sonarr, HttpMethod.Get, $"qualityprofile/{profile.Id}"));
-            Log($"[grab] Severance is series {series}; its profile {profile.Name} allows {string.Join(", ", allowed)}");
+            Log($"[setup] TVDB {tvdbId} is series {series} in {sonarr.Name}; its profile {profile.Name} allows {string.Join(", ", allowed)}");
             allowed.Should().Contain(ReleaseQuality);
             return series;
         }
@@ -231,9 +242,9 @@ namespace Requestarr.Core.Test.BadEpisodes
         }
 
         // /bad-episode as the member in their channel, its answer posted as the bot (as Discord shows the command's reply).
-        private async Task<EpisodeFlag> FlagAsync(InteractionDispatcher dispatcher, IDiscordGuildGateway gateway, ulong guild, ulong channel, IGuildUser member, int episode, string reason)
+        private async Task<EpisodeFlag> FlagAsync(InteractionDispatcher dispatcher, IDiscordGuildGateway gateway, ulong guild, ulong channel, IGuildUser member, string title, int episode, string reason)
         {
-            var show = (await Mocker.Resolve<IEpisodeFlagService>().FindShowsAsync("Severance")).Single();
+            var show = (await Mocker.Resolve<IEpisodeFlagService>().FindShowsAsync(title)).Single();
             var message = await gateway.SendMessageAsync(channel, new InteractionReply { Content = "/bad-episode" });
             var responder = new RecordingResponder(null, channel, message, false);
             var command = FakeInteraction.SlashCommand(BadEpisodeRoutes.Command)
@@ -305,6 +316,38 @@ namespace Requestarr.Core.Test.BadEpisodes
             card.Content.Should().Contain(noRecord);
         }
 
+        // A show nobody requested: the flag records it with no requester, Available and linked to the show, and the
+        // member follows it. The message says so with Unfollow, the feed card says it wasn't requested through Requestarr,
+        // and nothing counts against the member.
+        private async Task<Request> ReadBackRecordedAsync(DiscordClientHost host, EpisodeFlag flag, IGuildUser member, ulong channel, ulong feedChannel)
+        {
+            var requests = Mocker.Resolve<IRequestRepository>();
+            var user = Mocker.Resolve<IUserManagementService>().FindByDiscordId(member.Id);
+            var record = requests.ForTitle(ContentType.Tv, BreakingBad).Single();
+            var followers = Mocker.Resolve<IRequestSubscriberRepository>().ForRequest(record.Id).Select(s => s.UserId).ToList();
+            var owned = requests.OwnedBy(user.Id).Count;
+            Log($"[record] request #{record.Id}, read back: has a requester {record.HasRequester}, {record.Status}, series {record.ExternalItemId}, seasons {string.Join(",", record.Seasons)}; followers {string.Join(",", followers)}; requests owned by {member.Username}: {owned}");
+            record.HasRequester.Should().BeFalse();
+            record.Status.Should().Be(RequestStatus.Available);
+            record.ExternalItemId.Should().Be(flag.SeriesId);
+            followers.Should().Equal(user.Id);
+            owned.Should().Be(0);
+
+            var message = await Read(host, channel, flag.MessageId);
+            var card = (await Read(host, feedChannel, record.FeedMessageId)).Embeds.Single().Description;
+            Log($"[record] the member's message, read back: \"{Lines(message)}\" buttons {string.Join(", ", Labels(message))}");
+            Log($"[record] the record's feed card, read back: \"{card.Replace("\n", " | ")}\"");
+            message.Content.Should().EndWith(DiscordText.NowFollowing(flag.Show));
+            Labels(message).Should().Equal(DiscordText.UnfollowLabel);
+            card.Should().Contain(DiscordText.NotRequested);
+
+            var audit = Mocker.Resolve<IAuditRepository>().All().Where(a => a.Action == RequestService.RecordedAction).Select(a => a.Detail).ToList();
+            Log($"[record] audit log: {string.Join(" // ", audit)}");
+            audit.Should().ContainSingle();
+
+            return record;
+        }
+
         // The test Sonarr has no indexers: each search ends with nothing found.
         private static async Task WaitForSearchesAsync(IHttpClient http, BackendInstance sonarr, params EpisodeFlag[] flags)
         {
@@ -346,13 +389,13 @@ namespace Requestarr.Core.Test.BadEpisodes
             responder.LastReply.Content.Should().Be(DiscordText.NoLongerFollowing(flag.Show));
         }
 
-        // The blocklist entries, the download client and its folders (with the magnet files), the show and its files leave
+        // The blocklist entries, the download client and its folders (with the magnet files), each show and its files leave
         // the test Sonarr, and every post this check made goes.
-        private async Task CleanUpAsync(IHttpClient http, BackendInstance sonarr, int? seriesId, int? clientId, LiveLeftovers leftovers)
+        private async Task CleanUpAsync(IHttpClient http, BackendInstance sonarr, List<(int SeriesId, string Name)> shows, int? clientId, LiveLeftovers leftovers)
         {
             try
             {
-                if (seriesId is { } series)
+                foreach (var (series, name) in shows)
                 {
                     var blocked = await BlocklistAsync(http, sonarr, series);
 
@@ -362,7 +405,7 @@ namespace Requestarr.Core.Test.BadEpisodes
                     }
 
                     await Mocker.Resolve<ISonarrApi>().DeleteItemAsync(sonarr.Config, series);
-                    Log($"[cleanup] Severance and its files removed from {sonarr.Name}; blocklist entries removed: {blocked.Count}");
+                    Log($"[cleanup] {name} and its files removed from {sonarr.Name}; blocklist entries removed: {blocked.Count}");
                 }
 
                 if (clientId is { } client)

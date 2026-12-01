@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Shows followed from a flag:** a member who flags an episode of a show nobody requested follows it. The show joins your requests as not requested through Requestarr, and counts against nobody's limits.

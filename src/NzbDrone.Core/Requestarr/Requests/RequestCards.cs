@@ -163,7 +163,14 @@ namespace Requestarr.Core.Requests
                 return DiscordText.StateYours(state.Active.Status, state.Active.Id);
             }
 
-            return state.CallerFollows ? DiscordText.StateFollowing(state.Active.Id) : DiscordText.StateRequested(state.ActiveOwner, state.Active.Status, state.Active.Id);
+            if (state.CallerFollows)
+            {
+                return DiscordText.StateFollowing(state.Active.Id);
+            }
+
+            return state.Active.HasRequester
+                ? DiscordText.StateRequested(state.ActiveOwner, state.Active.Status, state.Active.Id)
+                : DiscordText.StateRecorded(state.Active.Status, state.Active.Id);
         }
 
         // In the library with nothing on its way. A sent request still downloading is listed by

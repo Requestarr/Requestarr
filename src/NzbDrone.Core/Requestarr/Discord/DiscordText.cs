@@ -264,6 +264,17 @@ namespace Requestarr.Core.Discord
 
         public static string SeasonList(IReadOnlyCollection<int> seasons, bool future)
         {
+            if (SeasonNames(seasons) is not { } list)
+            {
+                return future ? "only new seasons as they air (no existing seasons)" : "no seasons";
+            }
+
+            return future ? $"{list}, plus new seasons as they air" : $"{list} only; new seasons won't be added";
+        }
+
+        // "specials and Seasons 1–3"; null for none.
+        private static string SeasonNames(IReadOnlyCollection<int> seasons)
+        {
             var regular = seasons.Where(s => s > 0).Distinct().OrderBy(s => s).ToList();
             var parts = new List<string>();
 
@@ -277,14 +288,7 @@ namespace Requestarr.Core.Discord
                 parts.Add(SeasonRanges(regular));
             }
 
-            if (!parts.Any())
-            {
-                return future ? "only new seasons as they air (no existing seasons)" : "no seasons";
-            }
-
-            var list = string.Join(" and ", parts);
-
-            return future ? $"{list}, plus new seasons as they air" : $"{list} only; new seasons won't be added";
+            return parts.Any() ? string.Join(" and ", parts) : null;
         }
 
         // 1, 2, 3, 5 -> "1–3 and 5"
@@ -419,6 +423,11 @@ namespace Requestarr.Core.Discord
 
         public static string StateRequested(string owner, RequestStatus status, int id) => $"📌 Already requested by {owner} (#{id}, {Label(status)}). You can follow it to be notified.";
 
+        // A library show recorded with no requester (Request.NoRequester): there's no one to name.
+        public const string NotRequested = "not requested through Requestarr";
+
+        public static string StateRecorded(RequestStatus status, int id) => $"📌 Already in Requestarr, {NotRequested} (#{id}, {Label(status)}). You can follow it to be notified.";
+
         public static string StateYours(RequestStatus status, int id) => $"📌 You requested this (#{id}, {Label(status)}).";
 
         public static string StateFollowing(int id) => $"📌 You're following request #{id}.";
@@ -426,6 +435,8 @@ namespace Requestarr.Core.Discord
         public static string StatePreviouslyDenied(string reason) => $"⛔ Previously denied: {reason ?? NoReason}. You can request it again.";
 
         public static string Subscribed(string label, string owner, int id) => $"{owner} already requested {label} (#{id}). You'll be notified when it's available.";
+
+        public static string SubscribedToRecord(string label, int id) => $"{label} is already in Requestarr (#{id}), {NotRequested}. You'll be notified when it's available.";
 
         public static string QuotaReached(ContentType type, int limit, int days, DateTime nextSlot) =>
             $"You've reached your {Label(type).ToLowerInvariant()} limit ({limit} per {days} days). Your next request frees up {DiscordTimestamp(nextSlot)}.";
@@ -460,6 +471,12 @@ namespace Requestarr.Core.Discord
         // A request for all seasons says so, whatever seasons the series had then.
         public static string Seasons(Request request)
         {
+            // A recorded library show was never sent anywhere: its seasons are the library's, with nothing set about new ones.
+            if (!request.HasRequester)
+            {
+                return $"{SeasonNames(request.Seasons) ?? "no seasons"} in the library";
+            }
+
             if (!request.AllSeasons)
             {
                 return SeasonList(request.Seasons, request.MonitorFutureSeasons);
@@ -1034,7 +1051,7 @@ namespace Requestarr.Core.Discord
         };
 
         public static string RemovalFeedMeta(Removals.RemovalProposal proposal, string instance) =>
-            $"{(proposal.ContentType == ContentType.Tv ? "📺 TV" : "🎬 Movie")}{Dot}not requested through Requestarr{(instance != null ? Dot + instance : string.Empty)}";
+            $"{(proposal.ContentType == ContentType.Tv ? "📺 TV" : "🎬 Movie")}{Dot}{NotRequested}{(instance != null ? Dot + instance : string.Empty)}";
 
         public static string RemovalFeedFooter(Removals.RemovalProposal proposal) => $"Removal #{proposal.Id}";
 

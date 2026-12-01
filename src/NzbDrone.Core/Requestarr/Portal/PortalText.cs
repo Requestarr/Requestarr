@@ -19,6 +19,7 @@ namespace Requestarr.Core.Portal
             [Imports.ImportService.ImportAction] = "Imported from Requestrr",
             [Imports.HistoryPosting.PostedAction] = "Imported requests posted in Discord",
             ["request.subscribe"] = "Followed",
+            [Requests.RequestService.RecordedAction] = "Recorded from the library",
             ["request.approve"] = "Approved",
             ["request.deny"] = "Denied",
             ["request.cancel"] = "Cancelled",

@@ -207,7 +207,8 @@ namespace Requestarr.Core.Portal
 
             var imported = PortalText.Action(Imports.ImportService.ImportedAction);
 
-            if (!events.Any(e => e.What == requested || e.What == imported))
+            // A request from before the audit log: its own Requested line. A recorded library show has its own line.
+            if (request.HasRequester && !events.Any(e => e.What == requested || e.What == imported))
             {
                 events.Add(new PortalEvent(request.Requested, requested, names.GetValueOrDefault(request.OwnerUserId), null));
             }
@@ -357,10 +358,17 @@ namespace Requestarr.Core.Portal
             return new PortalQueueItem(item.Key, "removal", item.Since, removal.Label, who, removal.RequestId, memberId) { RecordOnly = removal.RecordOnly };
         }
 
-        private PortalQueueItem RequestItem(QueueItem item, string kind, Dictionary<int, string> names) =>
-            _requests.Find(item.Id) is { } request
-                ? new PortalQueueItem(item.Key, kind, item.Since, request.Label, names.GetValueOrDefault(request.OwnerUserId), request.Id, request.OwnerUserId)
-                : null;
+        private PortalQueueItem RequestItem(QueueItem item, string kind, Dictionary<int, string> names)
+        {
+            if (_requests.Find(item.Id) is not { } request)
+            {
+                return null;
+            }
+
+            // A recorded library show has no requester, so no member page to open.
+            int? member = request.HasRequester ? request.OwnerUserId : null;
+            return new PortalQueueItem(item.Key, kind, item.Since, request.Label, names.GetValueOrDefault(request.OwnerUserId), request.Id, member);
+        }
 
         // A member by their name now; the recorded name for an admin in the web app (who has no member record).
         private static string NameNow(int? userId, string recorded, Dictionary<int, string> names) =>
@@ -421,7 +429,7 @@ namespace Requestarr.Core.Portal
                     request.ContentType,
                     request.Status,
                     request.Progress,
-                    Person(request.OwnerUserId),
+                    request.HasRequester ? Person(request.OwnerUserId) : null,
                     followers,
                     request.BackendId,
                     instance?.Name,
