@@ -26,16 +26,11 @@ namespace Requestarr.Core.Discord
         public const string CannotAddBot = "Bots can't be added as Requestarr users.";
         public const string ChannelLimit = "This server is close to Discord's limit of 500 channels, and every member has a channel of their own, so no more members can be added. Remove members or channels you don't use first.";
 
-        // Near Discord's channel limit: how many more members fit.
-        public static string MembersLeft(int left) => left switch
-        {
-            0 => "This server has no room for another member: Discord allows 500 channels, and every member has one.",
-            1 => "This server has room for 1 more member: Discord allows 500 channels, and every member has one.",
-            _ => $"This server has room for {left} more members: Discord allows 500 channels, and every member has one."
-        };
+        // Near Discord's channel limit: the server's channels in use, of the most it allows.
+        public static string ChannelsUsed(int used) => $"Channels: {used} / {DiscordLimits.ChannelsPerServer}";
 
-        // The same, once few are left; null while there's plenty of room.
-        public static string MembersLeftWhenFew(int left) => left <= DiscordLimits.FewMembersLeft ? MembersLeft(left) : null;
+        // The same, once few more members fit; null while there's plenty of room.
+        public static string ChannelsUsedWhenFew(int membersLeft, int used) => membersLeft <= DiscordLimits.FewMembersLeft ? ChannelsUsed(used) : null;
         public const string AddFailed = "Adding the user failed part way. Nothing was kept; check the Requestarr logs and try again.";
 
         // Lookups

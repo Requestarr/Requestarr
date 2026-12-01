@@ -169,11 +169,11 @@ namespace Requestarr.Core.Users
             return ServiceResult.Ok(await WithRoomLeftAsync(DiscordText.UserAdded(member.DisplayName, channelId, rows)));
         }
 
-        // Near Discord's channel limit, the answer says how many more members fit.
+        // Near Discord's channel limit, the answer shows the server's channels in use.
         private async Task<string> WithRoomLeftAsync(string message)
         {
-            var membersLeft = DiscordText.MembersLeftWhenFew(await _guildSetup.MembersThatFitAsync());
-            return membersLeft == null ? message : $"{message}\n{membersLeft}";
+            var used = DiscordText.ChannelsUsedWhenFew(await _guildSetup.MembersThatFitAsync(), await _gateway.GetChannelCountAsync());
+            return used == null ? message : $"{message}\n{used}";
         }
 
         // The member's private channel in Discord, open to them by name (no role of their own), or null when a step failed

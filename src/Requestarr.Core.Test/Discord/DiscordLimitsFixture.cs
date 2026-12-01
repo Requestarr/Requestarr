@@ -85,7 +85,7 @@ namespace Requestarr.Core.Test.Discord
 
             var run = await AddUser(Alice);
 
-            run.LastReply.Content.Should().StartWith("Added alice.").And.EndWith(DiscordText.MembersLeft(2));
+            run.LastReply.Content.Should().StartWith("Added alice.").And.EndWith($"Channels: {Discord.Channels.Count} / 500");
         }
 
         [Test]

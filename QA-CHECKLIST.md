@@ -33,7 +33,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
   - Steps:
     1. On a server near Discord's 500-channel limit, open Members, then Onboard.
   - Expect:
-    - A warning says how many more members fit.
+    - A warning shows the channels in use, out of 500.
   - Checked automatically: the web app add member check.
 - **Replacing a bad episode**
   - Steps:

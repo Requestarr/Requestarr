@@ -21,7 +21,7 @@ namespace Requestarr.Core.Portal
     // What changes of one type for a member: their access, and their limit with its days (0: no limit). Null leaves it.
     public record MemberAccessChange(ContentType ContentType, AccessState? State, int? Limit = null, int? Days = null);
 
-    // How many more members fit in the Discord server, and the words saying so once it's near the limit (null before).
+    // How many more members fit in the Discord server, and its channels in use once it's near the limit (null before).
     public record PortalMemberRoom(int MembersLeft, string NearLimit);
 
     public interface IPortalMemberActions
@@ -96,7 +96,7 @@ namespace Requestarr.Core.Portal
             }
 
             var left = await _guildSetup.MembersThatFitAsync();
-            return new PortalMemberRoom(left, DiscordText.MembersLeftWhenFew(left));
+            return new PortalMemberRoom(left, DiscordText.ChannelsUsedWhenFew(left, await _gateway.GetChannelCountAsync()));
         }
 
         public async Task<IReadOnlyList<PortalServerMember>> ServerMembersAsync()

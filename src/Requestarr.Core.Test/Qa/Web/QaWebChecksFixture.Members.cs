@@ -13,8 +13,8 @@ namespace Requestarr.Core.Test.Qa.Web
         // The Onboard window once its fields have loaded: its Onboard button can be pressed.
         private const string OnboardReady = $"{ModalButton}.some(b => b.innerText.trim() === 'Onboard' && !b.disabled)";
 
-        // What Requestarr says with 12 members left (DiscordText.MembersLeft).
-        private static readonly string NearLimitWords = Requestarr.Core.Discord.DiscordText.MembersLeft(12);
+        // What Requestarr shows with 483 channels in use (DiscordText.ChannelsUsed).
+        private static readonly string NearLimitWords = Requestarr.Core.Discord.DiscordText.ChannelsUsed(483);
 
         // The test member the run names (QA_CHECKS_TEST_MEMBER, their Discord username): they're onboarded from the Onboard
         // page, then suspended and unsuspended from the Members list's toolbar, and the run removes them afterwards.
