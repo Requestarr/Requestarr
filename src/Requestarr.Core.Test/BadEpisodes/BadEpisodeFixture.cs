@@ -98,6 +98,33 @@ namespace Requestarr.Core.Test.BadEpisodes
         }
 
         [Test]
+        public async Task a_grab_with_no_download_ID_is_found_by_its_release_name()
+        {
+            // A blackhole download client records no download ID, so the import has none either.
+            Sonarr.Grab(_series, 1, EpisodeTwo.Id, "Severance.S01E02.1080p.WEB-DL-OTHER", null);
+            Sonarr.Grab(_series, 1, EpisodeTwo.Id, Release, null);
+            var grab = Sonarr.History[(_series, 1)][0].Id;
+            Sonarr.Import(_series, 1, EpisodeTwo.Id, Release, null);
+
+            await Harness.SendAsync(Flag(Alice));
+
+            Sonarr.MarkedFailed.Should().Equal(grab);
+            FlagStore.All().Single().BlockedRelease.Should().Be(Release);
+        }
+
+        [Test]
+        public async Task an_import_by_hand_under_another_name_has_no_grab_to_block()
+        {
+            Sonarr.Grab(_series, 1, EpisodeTwo.Id, Release, null);
+            Sonarr.Import(_series, 1, EpisodeTwo.Id, "Severance.S01E02.copied.by.hand", null);
+
+            await Harness.SendAsync(Flag(Alice));
+
+            Sonarr.MarkedFailed.Should().BeEmpty();
+            FlagStore.All().Single().Block.Should().Be(BlockOutcome.NoRecord);
+        }
+
+        [Test]
         public async Task a_search_that_finds_nothing_tells_the_member_and_the_admins()
         {
             await Harness.SendAsync(Flag(Alice));

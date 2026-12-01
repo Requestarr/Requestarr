@@ -2,12 +2,18 @@
 
     fake-download.py movie "<title>"
     fake-download.py tv "<title>" <season>
+    fake-download.py blackhole on|off
 
 A placeholder video file (sparse: it takes no disk space) is created in a staging folder inside the test
 container, as the container's app user (1000), and handed to Radarr or Sonarr through their own Manual
 Import. They move it into the title's folder and send their normal import webhook, so Requestarr sees it
 exactly as it sees a real download (and its backup poll would find it too). TV: every aired episode of
-the season that has no file yet.
+the season that has no file yet, each named Title.S01E02.1080p.WEB-DL.x264-FAKE, the release name Sonarr
+records for the import.
+
+blackhole on makes the folders a Torrent Blackhole download client in the test Sonarr writes to
+(BLACKHOLE_TORRENTS, BLACKHOLE_WATCH), owned by its app user; off removes them, with what was written there.
+A release pushed to such a client is recorded as grabbed, as a real one is.
 
 Only ever touches one local stack's test containers (compose project requestarr-qa or requestarr-dev, from
 REQUESTARR_COMPOSE_PROJECT; services radarr-test and sonarr-test) and their localhost ports. Reads the API
@@ -29,6 +35,10 @@ STACKS = ("requestarr-qa", "requestarr-dev")
 # The automated run's lanes of live checks, each with a test Sonarr and Radarr of its own (docker/qa_checks.py).
 LANES = re.compile(r"requestarr-dev-lane\d+")
 PROJECT = os.environ.get("REQUESTARR_COMPOSE_PROJECT", "requestarr-qa")
+# Inside the test media volume, where the test Sonarr can write; the live checks' Torrent Blackhole client names them.
+BLACKHOLE_ROOT = "/data/blackhole"
+BLACKHOLE_TORRENTS = BLACKHOLE_ROOT + "/torrents"
+BLACKHOLE_WATCH = BLACKHOLE_ROOT + "/watch"
 APPS = {
     "movie": {"service": "radarr-test", "app": "Radarr", "port": "RADARR_TEST_PORT", "default_port": "27878", "key": "RADARR_TEST_API_KEY"},
     "tv": {"service": "sonarr-test", "app": "Sonarr", "port": "SONARR_TEST_PORT", "default_port": "28989", "key": "SONARR_TEST_API_KEY"},
@@ -209,13 +219,25 @@ def tv(title, season):
     print("requested season is there, as Available. The feed card in #requestarr-feed follows, and shows Delete.")
 
 
+def blackhole(state):
+    name = container(APPS["tv"]["service"])
+    if state == "on":
+        docker_exec(name, "0", "sh", "-c", f"mkdir -p '{BLACKHOLE_TORRENTS}' '{BLACKHOLE_WATCH}' && chown -R 1000:1000 '{BLACKHOLE_ROOT}'")
+        print(f"Made {BLACKHOLE_TORRENTS} and {BLACKHOLE_WATCH} in the test Sonarr's container for a Torrent Blackhole download client.")
+    else:
+        docker_exec(name, "0", "rm", "-rf", BLACKHOLE_ROOT)
+        print(f"Removed {BLACKHOLE_ROOT} and what was written there from the test Sonarr's container.")
+
+
 def main(args):
     if len(args) == 2 and args[0] == "movie":
         movie(args[1])
     elif len(args) == 3 and args[0] == "tv" and args[2].isdigit():
         tv(args[1], int(args[2]))
+    elif len(args) == 2 and args[0] == "blackhole" and args[1] in ("on", "off"):
+        blackhole(args[1])
     else:
-        fail('usage: fake-download movie "<title>" | fake-download tv "<title>" <season>')
+        fail('usage: fake-download movie "<title>" | fake-download tv "<title>" <season> | fake-download blackhole on|off')
 
 
 if __name__ == "__main__":

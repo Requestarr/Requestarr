@@ -284,15 +284,23 @@ namespace Requestarr.Core.BadEpisodes
             Flagged = Clock()
         };
 
-        // The grab the file came from: the import that brought this very file in, then the grab of the same download.
-        // None for a file imported by hand, or when Sonarr's history no longer has it.
+        // The grab the file came from: the import that brought this very file in, then the grab of the same download. A
+        // download client that gives no download ID (a blackhole folder) leaves the import without one: then the newest
+        // grab of the same release name. None for a file imported by hand, or when Sonarr's history no longer has it.
         private static EpisodeHistoryEvent GrabOf(IReadOnlyList<EpisodeHistoryEvent> history, EpisodeInfo episode)
         {
             var import = history.FirstOrDefault(e => e.EpisodeId == episode.Id && Is(e, EpisodeHistoryEvents.Imported) && e.FileId == episode.EpisodeFileId);
 
-            return import?.DownloadId == null
-                ? null
-                : history.FirstOrDefault(e => e.EpisodeId == episode.Id && Is(e, EpisodeHistoryEvents.Grabbed) && e.DownloadId == import.DownloadId);
+            if (import == null)
+            {
+                return null;
+            }
+
+            var grabs = history.Where(e => e.EpisodeId == episode.Id && Is(e, EpisodeHistoryEvents.Grabbed));
+
+            return import.DownloadId != null
+                ? grabs.FirstOrDefault(e => e.DownloadId == import.DownloadId)
+                : grabs.FirstOrDefault(e => e.SourceTitle != null && string.Equals(e.SourceTitle, import.SourceTitle, StringComparison.OrdinalIgnoreCase));
         }
 
         private static bool Is(EpisodeHistoryEvent historyEvent, string type) => string.Equals(historyEvent.EventType, type, StringComparison.OrdinalIgnoreCase);
