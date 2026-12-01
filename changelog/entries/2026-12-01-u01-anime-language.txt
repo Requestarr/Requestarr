@@ -1,0 +1,3 @@
+audience: users
+kind: changed
+line: **Anime language:** new anime requests get the server's default language, Dub or Sub, so there's nothing to pick. The request message says which one it got.

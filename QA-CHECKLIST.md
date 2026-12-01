@@ -5,6 +5,48 @@ What the owner tests on the QA server, in Discord, before a build goes to stagin
 Every pull request adds its items under Unreleased, the way it adds its changelog lines. Each item is a bold name, numbered Steps (at most 5, one short action each), Expect bullets (at most 4, one thing to see each) and a line saying who checks it: the automated checks, naming the check that verifies it (run before every promotion to QA), or the owner, with the reason a person has to (it needs human eyes, the behavior wanted isn't settled, or the automated checks couldn't verify it). No sentence over 20 words and no item over 80; a longer item is two items. Unreleased is what to test since the last build the beta testers got: a change to something an Unreleased item already tests rewrites that item instead of adding another. The promotion to staging gives them the build's number. See docs/development.md#qa-checklist.
 
 ## Unreleased
+- **Default anime language setting**
+  - Steps:
+    1. In the web app, open Settings, then Connections.
+    2. Open a Sonarr.
+  - Expect:
+    - A Default language setting.
+    - Its help says shows already set keep theirs.
+  - Checked automatically: the web app connection windows check.
+- **Anime requests get the default**
+  - Steps:
+    1. In your channel, request an anime show.
+    2. Press All seasons.
+  - Expect:
+    - The card names the default language, with no Dub or Sub to pick.
+    - The show goes to Sonarr in that language.
+  - Checked automatically: the live anime language check.
+- **Asking to switch, approved**
+  - Steps:
+    1. Request an anime show as one member.
+    2. As another, open it and press Ask to switch.
+    3. In the admin channel, press Approve on its card.
+  - Expect:
+    - Nothing changes in Sonarr before the approval.
+    - After it, the show is in the other language in Sonarr.
+    - The requester is told.
+  - Checked automatically: the live anime language check.
+- **Asking to switch, denied**
+  - Steps:
+    1. Ask to switch an anime show's language.
+    2. In the admin channel, press Deny on its card.
+  - Expect:
+    - The show keeps its language in Sonarr.
+    - Whoever asked is told it stays.
+  - Checked automatically: the live anime language check.
+- **Switching a show yourself**
+  - Steps:
+    1. In the admin feed, find an anime request.
+    2. Press Switch to Sub, or Switch to Dub.
+  - Expect:
+    - The show is in the new language in Sonarr.
+    - The requester is told.
+  - Checked automatically: the live anime language check.
 - **Letter bar on a short list**
   - Steps:
     1. In the web app, open Members, sorted by name.

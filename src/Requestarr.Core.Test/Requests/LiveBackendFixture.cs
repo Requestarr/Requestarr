@@ -213,6 +213,7 @@ namespace Requestarr.Core.Test.Requests
             Log($"[approve] sonarr tags after approval: [{string.Join(", ", after)}]; alice: {LastMessage(Alice)?.Replace("\n", " | ")}");
 
             after.Should().Equal(AnimeDefaults.DubTag);
+            LastMessage(Alice).Should().Contain("An admin set", "everyone on the show is told");
             OnePieceRequest().Language.Should().Be(AnimeLanguage.Dub);
             LogAnimeAudit();
         }
@@ -254,20 +255,22 @@ namespace Requestarr.Core.Test.Requests
             LastMessage(Bob).Should().Contain("stays as it is");
         }
 
-        // An admin switches the show from its card, with no ask, read back from Sonarr.
+        // An admin switches the show from its card in the admin feed, with no ask, read back from Sonarr.
         [Test]
         public async Task an_admins_own_switch_read_back_from_sonarr()
         {
             var tags = await AnimeTagsAsync();
             await RequestOnePieceAsync(AnimeDefaults.DubKey);
             var request = OnePieceRequest();
+            var feed = ulong.Parse(Config.FeedChannelId);
 
-            var switched = await Harness.SendAsync(FakeInteraction.Button($"{RequestRoutes.SwitchLanguage}:{request.Id}:s").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
+            var switched = await Harness.SendAsync(FakeInteraction.Button($"{RequestRoutes.SwitchLanguage}:{request.Id}:s").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(feed));
             var series = await SeriesTagsAsync(tags);
             Log($"[switch] admin: {switched.LastReply.Content}");
             Log($"[switch] sonarr tags: [{string.Join(", ", series)}]; request language {OnePieceRequest().Language}; alice: {LastMessage(Alice)?.Replace("\n", " | ")}");
 
             series.Should().Equal(AnimeDefaults.SubTag);
+            LastMessage(Alice).Should().Contain("An admin set", "everyone on the show is told");
             OnePieceRequest().Language.Should().Be(AnimeLanguage.Sub);
             LogAnimeAudit();
         }

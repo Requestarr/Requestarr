@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Language switches wait for you:** a member's ask to switch a show's language waits in the admin queue and the web app's Queue. Approving changes it in the app that downloads it, even for a show added moments before, and tells everyone on it.
