@@ -1,3 +1,4 @@
 audience: admins
 kind: changed
+build: 0.7.0027
 line: **Default access in provisioning files:** a media manager whose file leaves out its default access now approves new members' requests automatically, like one added in the web app. Set it in the file to have them wait for you.

@@ -1,3 +1,4 @@
 audience: admins
 kind: fixed
+build: 0.7.0027
 line: **Missing links and posters:** a request already in a library gets its link and poster from there, even when a search for the title finds nothing.

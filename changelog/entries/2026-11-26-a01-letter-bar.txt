@@ -1,3 +1,4 @@
 audience: admins
 kind: fixed
+build: 0.7.0027
 line: **Letter bar on Members and Requests:** pressing a letter when the whole list fits on the screen no longer blanks out the rows above it.

@@ -21,10 +21,29 @@ promoted to them, and a beta heading names the goals' builds it includes.
 ### For users
 
 #### New
-- **Your history comes with you:** requests you made with the old bot can show in your channel, once. Type /history there if they don't.
-- **Series fixes shown:** when a show is added with a fix for a known mix-up, its request message says so and why.
 - **Replacing a bad episode:** if an episode is the wrong version or its picture or sound is broken, type /bad-episode in your channel. The bad file goes at once, the release it came from is blocked, another version is searched for, and your channel says how it ends.
 - **Ask to switch an anime show's language:** its card offers Ask to switch to Dub or Sub. An admin decides, because a switch means a new download, and you're told either way.
+
+#### Changed
+- **Anime language:** new anime requests get the server's default language, Dub or Sub, so there's nothing to pick. The request message says which one it got.
+
+### For admins
+
+#### New
+- **Bad episodes in the admin feed:** when a member replaces a bad episode, the admin feed shows a card with who flagged it, the episode, the reason and how the replacement ended. It happens at once, with nothing for you to approve, and the audit log records it.
+- **Language switches wait for you:** a member's ask to switch a show's language waits in the admin queue and the web app's Queue. Approving changes it in the app that downloads it, even for a show added moments before, and tells everyone on it. One whose request ends first closes by itself.
+- **Switch a show's language yourself:** Switch to Dub or Sub is on a request's card in the admin feed and in its page's toolbar in the web app.
+
+#### Changed
+- **Default anime language:** each Sonarr has a Default language, Dub or Sub, beside Series type, in place of the rule for two people wanting different versions. New connections start on Dub; a saved rule became Sub where sub won, otherwise Dub.
+
+## 0.7.0027 (2026-12-01), with 0.7.0009 to 0.7.0027
+
+### For users
+
+#### New
+- **Your history comes with you:** requests you made with the old bot can show in your channel, once. Type /history there if they don't.
+- **Series fixes shown:** when a show is added with a fix for a known mix-up, its request message says so and why.
 
 #### Fixed
 - **Reasons end once:** a message about a stuck or failed download no longer ends its reason with two periods.
@@ -32,10 +51,10 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **All seasons:** a request for all seasons now says All seasons, not the seasons the show had that day, and no longer shows an Add seasons button with nothing left to add.
 
 #### Changed
+- **Anime versions in plain words:** the bot now says "English dub" or "subtitled version", and when two people want different versions it says which one is kept.
 - **Wording that fits your server:** removal votes and help talk about the library, not apps your server may not use.
 - **Request messages don't name servers:** your request goes where it belongs by what you asked for, so the bot no longer says which server took it.
 - **Request messages:** the status and request number, what is happening, and the seasons each get their own line, so the message is easier to read.
-- **Anime language:** new anime requests get the server's default language, Dub or Sub, so there's nothing to pick. The request message says which one it got.
 
 ### For admins
 
@@ -47,9 +66,6 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Requests go by what's asked for:** each media manager says what it's for: all other shows (or movies), anime or nothing yet, and anime goes to the anime one. This replaces the Default tick box and members' own servers; any you set are dropped, their access and limits kept.
 - **Series fixes:** a ready list of fixes for shows Sonarr grabs the wrong releases for, under Media managers. A fix is set up in Sonarr only when its show is requested, and the request says so. It comes with one: Pokémon (1997) never grabs Pokémon Horizons.
 - **Filters for what needs attention:** the Requests page's Filter menu has Not available yet, Downloading, Stuck, Not in library and Removed, and custom filters can use them. A member's page has the same filters for their requests.
-- **Bad episodes in the admin feed:** when a member replaces a bad episode, the admin feed shows a card with who flagged it, the episode, the reason and how the replacement ended. It happens at once, with nothing for you to approve, and the audit log records it.
-- **Language switches wait for you:** a member's ask to switch a show's language waits in the admin queue and the web app's Queue. Approving changes it in the app that downloads it, even for a show added moments before, and tells everyone on it. One whose request ends first closes by itself.
-- **Switch a show's language yourself:** Switch to Dub or Sub is on a request's card in the admin feed and in its page's toolbar in the web app.
 
 #### Fixed
 - **Quiet imports:** importing old requests no longer raises alerts for what was already so, such as a download stuck before the import. One silent post in the admin feed lists what needs attention, if anything. Requests you imported earlier stop alerting too.
@@ -74,7 +90,6 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Toolbars on more pages:** the Queue, Access requests, Outages and audit log pages have Refresh and Options in a toolbar, and Changes under Settings has Refresh.
 - **Open in the app from the request's page:** its toolbar has the button, which says why when there's nothing to open. The lists and the search have one link a row, to the request's page.
 - **Update cards stay as posted:** a card already in the admin or announcements channel is never edited on your server, even when a build's words change later.
-- **Default anime language:** each Sonarr has a Default language, Dub or Sub, beside Series type, in place of the rule for two people wanting different versions. New connections start on Dub; a saved rule became Sub where sub won, otherwise Dub.
 
 ## 0.7.0010 (2026-11-22), with 0.7.0004 to 0.7.0010
 
