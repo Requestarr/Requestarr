@@ -1,3 +1,4 @@
 audience: users
 kind: new
+build: 0.7.0027
 line: **Your history comes with you:** requests you made with the old bot can show in your channel, once. Type /history there if they don't.

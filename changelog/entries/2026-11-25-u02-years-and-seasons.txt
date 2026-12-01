@@ -1,3 +1,4 @@
 audience: users
 kind: fixed
+build: 0.7.0027
 line: **Years and seasons:** a title that already names its year doesn't show it twice, and one season reads Season 1, not Seasons 1.

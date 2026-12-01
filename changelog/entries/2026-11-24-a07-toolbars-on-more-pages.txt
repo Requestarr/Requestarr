@@ -1,3 +1,4 @@
 audience: admins
 kind: changed
+build: 0.7.0027
 line: **Toolbars on more pages:** the Queue, Access requests, Outages and audit log pages have Refresh and Options in a toolbar, and Changes under Settings has Refresh.

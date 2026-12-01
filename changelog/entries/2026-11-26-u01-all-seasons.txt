@@ -1,3 +1,4 @@
 audience: users
 kind: fixed
+build: 0.7.0027
 line: **All seasons:** a request for all seasons now says All seasons, not the seasons the show had that day, and no longer shows an Add seasons button with nothing left to add.

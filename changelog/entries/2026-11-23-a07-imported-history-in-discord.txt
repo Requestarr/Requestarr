@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0027
 line: **Imported history in Discord:** post a member's old requests in their channel from their page, when you onboard them, or with /admin history, which also does the whole server. The server's window sets whether onboarding starts with it, off at first, and whether an import posts them in the admin feed.

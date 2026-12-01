@@ -1,3 +1,4 @@
 audience: users
 kind: changed
+build: 0.7.0027
 line: **Request messages don't name servers:** your request goes where it belongs by what you asked for, so the bot no longer says which server took it.

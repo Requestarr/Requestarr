@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0027
 line: **Imported history in System, then Tasks:** while history is posted, System, then Tasks lists it with how many are posted so far.
