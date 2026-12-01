@@ -61,6 +61,9 @@ namespace Requestarr.Core.BadEpisodes
         // How long a replacement is waited for before the member and the admins are told none came in.
         public static readonly TimeSpan GiveUpAfter = TimeSpan.FromDays(7);
 
+        // How long the command's own answer may take to be posted.
+        private static readonly TimeSpan AnswerTime = TimeSpan.FromMinutes(1);
+
         private readonly IEpisodeFlagRepository _flags;
         private readonly IBackendService _backends;
         private readonly ISonarrApi _sonarr;
@@ -148,18 +151,22 @@ namespace Requestarr.Core.BadEpisodes
 
             MediaLookupResult show;
             EpisodeInfo episode;
+            List<int> inFile;
             List<EpisodeHistoryEvent> history;
 
             try
             {
                 show = await _sonarr.GetItemAsync(instance.Config, pick.SeriesId);
-                episode = (await _sonarr.GetEpisodesAsync(instance.Config, pick.SeriesId))?
-                    .FirstOrDefault(e => e.SeasonNumber == pick.SeasonNumber && e.EpisodeNumber == pick.EpisodeNumber && e.EpisodeFileId.HasValue);
+                var episodes = await _sonarr.GetEpisodesAsync(instance.Config, pick.SeriesId) ?? new List<EpisodeInfo>();
+                episode = episodes.FirstOrDefault(e => e.SeasonNumber == pick.SeasonNumber && e.EpisodeNumber == pick.EpisodeNumber && e.EpisodeFileId.HasValue);
 
                 if (show == null || episode == null)
                 {
                     return FlagResult.Fail(show == null ? DiscordText.FlagShowNotFound : DiscordText.FlagEpisodeNotFound);
                 }
+
+                // One file can hold several episodes (S01E01E02): all of them go with it, so all are searched for.
+                inFile = episodes.Where(e => e.EpisodeFileId == episode.EpisodeFileId).Select(e => e.Id).ToList();
 
                 // Read before the file goes: the import that brought this file in names the grab it came from.
                 history = await _sonarr.GetSeasonHistoryAsync(instance.Config, pick.SeriesId, pick.SeasonNumber);
@@ -173,14 +180,20 @@ namespace Requestarr.Core.BadEpisodes
 
             var flag = NewFlag(user, pick, show, episode, history, reason, note);
 
-            // The file goes first: a search Sonarr starts on its own after Mark as failed then looks for a missing episode.
+            // The file goes first, then the grab is marked failed (so its release is blocked before any search), then the search.
             await BlockAsync(instance, flag, GrabOf(history, episode));
-            await SearchAsync(instance, flag);
-            flag.FollowedRequestId = show.TvdbId is { } tvdbId ? (await _requests.FollowShowAsync(user, actor, instance.Id, tvdbId))?.Id : null;
+            await SearchAsync(instance, flag, inFile);
             _flags.Insert(flag);
 
             var detail = $"{flag.Show} {EpisodeLabel(flag)} on {instance.Name}: {DiscordText.FlagReasonLabel(reason)}; {flag.Block}; {flag.State}";
             _audit.Record(actor, "episode.flag", "episode", flag.Id.ToString(), detail);
+
+            if (show.TvdbId is { } tvdbId && await _requests.FollowShowAsync(user, actor, instance.Id, tvdbId) is { } followed)
+            {
+                flag.FollowedRequestId = followed.Id;
+                _flags.SetFields(flag, f => f.FollowedRequestId);
+            }
+
             await PostFeedCardAsync(flag, instance);
 
             return new FlagResult(true, null, MemberMessage(flag, instance, null), flag);
@@ -197,7 +210,7 @@ namespace Requestarr.Core.BadEpisodes
 
             flag.ChannelId = channelId.ToString();
             flag.MessageId = messageId.ToString();
-            _flags.Update(flag);
+            _flags.SetFields(flag, f => f.ChannelId, f => f.MessageId);
         }
 
         public async Task<FlagResult> UnfollowAsync(int flagId, RequestarrUser user, Actor actor)
@@ -213,7 +226,7 @@ namespace Requestarr.Core.BadEpisodes
             {
                 await _requests.UnfollowAsync(requestId, user, actor);
                 flag.FollowedRequestId = null;
-                _flags.Update(flag);
+                _flags.SetFields(flag, f => f.FollowedRequestId);
             }
 
             return new FlagResult(true, DiscordText.NoLongerFollowing(flag.Show), MemberMessage(flag, _backends.Find(flag.BackendId), null), flag);
@@ -227,9 +240,10 @@ namespace Requestarr.Core.BadEpisodes
                 return;
             }
 
-            foreach (var flag in _flags.Open())
+            foreach (var flag in _flags.Watched(Clock() - GiveUpAfter))
             {
-                if (Sonarr(flag.BackendId) is not { } instance)
+                // A flag just made has its message attached once the command's answer is posted: news waits for it.
+                if (Sonarr(flag.BackendId) is not { } instance || (flag.MessageId == null && Clock() - flag.Flagged < AnswerTime))
                 {
                     continue;
                 }
@@ -258,6 +272,7 @@ namespace Requestarr.Core.BadEpisodes
             EpisodeId = episode.Id,
             OldFileId = episode.EpisodeFileId ?? 0,
             TvdbId = show.TvdbId,
+            EpisodeMonitored = episode.Monitored,
             Show = Titles.WithYear(show.Title, show.Year),
             SeasonNumber = episode.SeasonNumber,
             EpisodeNumber = episode.EpisodeNumber,
@@ -304,11 +319,11 @@ namespace Requestarr.Core.BadEpisodes
             }
         }
 
-        private async Task SearchAsync(BackendInstance instance, EpisodeFlag flag)
+        private async Task SearchAsync(BackendInstance instance, EpisodeFlag flag, IReadOnlyCollection<int> episodeIds)
         {
             try
             {
-                flag.SearchCommandId = await _sonarr.SearchEpisodeAsync(instance.Config, flag.EpisodeId);
+                flag.SearchCommandId = await _sonarr.SearchEpisodesAsync(instance.Config, episodeIds);
             }
             catch (BackendException ex)
             {
@@ -318,8 +333,8 @@ namespace Requestarr.Core.BadEpisodes
             }
         }
 
-        // A new file for the episode ends it, whatever came before. A grab after the flag means it's on its way; a search
-        // that ended without one found nothing.
+        // A new file for the episode ends it, whatever came before. A grab after the flag means it's on its way, even after
+        // a search found nothing (Sonarr may grab one later); a search that ended without one found nothing.
         private async Task<FlagState> NextStateAsync(EpisodeFlag flag, BackendInstance instance)
         {
             var episode = (await _sonarr.GetEpisodesAsync(instance.Config, flag.SeriesId))?.FirstOrDefault(e => e.Id == flag.EpisodeId);
@@ -329,17 +344,30 @@ namespace Requestarr.Core.BadEpisodes
                 return FlagState.Replaced;
             }
 
+            await KeepMonitoredAsync(flag, instance, episode);
+
+            if (!flag.IsOpen)
+            {
+                return await GrabbedSinceFlagAsync(flag, instance) ? FlagState.Downloading : flag.State;
+            }
+
             if (Clock() - flag.Flagged > GiveUpAfter)
             {
                 return FlagState.NotArrived;
             }
 
-            if (flag.State == FlagState.Downloading || await GrabbedSinceFlagAsync(flag, instance))
+            if (flag.State == FlagState.Downloading)
             {
                 return FlagState.Downloading;
             }
 
+            // The command before the history: a grab the search makes before it ends is then always seen.
             var search = flag.SearchCommandId is { } id ? await _sonarr.GetCommandAsync(instance.Config, id) : null;
+
+            if (await GrabbedSinceFlagAsync(flag, instance))
+            {
+                return FlagState.Downloading;
+            }
 
             return search switch
             {
@@ -353,17 +381,24 @@ namespace Requestarr.Core.BadEpisodes
             (await _sonarr.GetSeasonHistoryAsync(instance.Config, flag.SeriesId, flag.SeasonNumber))
             .Any(e => e.Id > flag.HistoryMark && e.EpisodeId == flag.EpisodeId && Is(e, EpisodeHistoryEvents.Grabbed));
 
-        private async Task MoveAsync(EpisodeFlag flag, BackendInstance instance, FlagState state)
+        // Sonarr may stop monitoring an episode when its file is deleted; a later grab needs it monitored, as it was.
+        private async Task KeepMonitoredAsync(EpisodeFlag flag, BackendInstance instance, EpisodeInfo episode)
         {
-            flag.State = state;
-
-            if (!flag.IsOpen)
+            if (flag.EpisodeMonitored && episode is { Monitored: false })
             {
-                flag.Finished = Clock();
-                _audit.Record(Actor.System, "episode.flag.result", "episode", flag.Id.ToString(), $"{flag.Show}: {state}");
+                await _sonarr.SetEpisodeMonitoredAsync(instance.Config, flag.EpisodeId, true);
             }
+        }
 
-            _flags.Update(flag);
+        // Read again first: an Unfollow or the answer's message may have changed the flag while Sonarr was asked.
+        private async Task MoveAsync(EpisodeFlag checkedFlag, BackendInstance instance, FlagState state)
+        {
+            var flag = _flags.Find(checkedFlag.Id);
+            flag.State = state;
+            flag.Finished = flag.IsOpen ? null : Clock();
+            _flags.SetFields(flag, f => f.State, f => f.Finished);
+
+            _audit.Record(Actor.System, "episode.flag.result", "episode", flag.Id.ToString(), $"{flag.Show}: {state}");
             await RepostMemberMessageAsync(flag, instance);
             await PostFeedCardAsync(flag, instance);
         }
@@ -385,7 +420,7 @@ namespace Requestarr.Core.BadEpisodes
                     flag.MessageId = (await _gateway.SendMessageAsync(own, reply)).ToString();
                 }
 
-                _flags.Update(flag);
+                _flags.SetFields(flag, f => f.ChannelId, f => f.MessageId);
             }
             catch (Exception ex)
             {
@@ -410,7 +445,7 @@ namespace Requestarr.Core.BadEpisodes
             if (await _feed.PostCardAsync(flag.FeedMessageId, card) is { } posted)
             {
                 flag.FeedMessageId = posted;
-                _flags.Update(flag);
+                _flags.SetFields(flag, f => f.FeedMessageId);
             }
         }
 

@@ -463,7 +463,7 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Dictionary<(int SeriesId, int Season), List<EpisodeHistoryEvent>> History { get; } = new();
         public List<int> MarkedFailed { get; } = new();
         public List<int> DeletedFiles { get; } = new();
-        public List<int> EpisodeSearches { get; } = new();
+        public List<List<int>> EpisodeSearches { get; } = new();
         public Dictionary<int, CommandState> Commands { get; } = new();
         public bool FailSearches { get; set; }
 
@@ -488,18 +488,27 @@ namespace Requestarr.Core.Test.Discord.Harness
             return true;
         });
 
-        public Task<int> SearchEpisodeAsync(BackendSettings settings, int episodeId) => Run(() =>
+        public Task<int> SearchEpisodesAsync(BackendSettings settings, IReadOnlyCollection<int> episodeIds) => Run(() =>
         {
             if (FailSearches)
             {
                 throw new BackendException("500 InternalServerError: no indexers available");
             }
 
-            EpisodeSearches.Add(episodeId);
+            EpisodeSearches.Add(episodeIds.ToList());
             var id = 700 + EpisodeSearches.Count;
             Commands[id] = new CommandState(false, false);
             return id;
         });
+
+        public Task SetEpisodeMonitoredAsync(BackendSettings settings, int episodeId, bool monitored) => Run(() =>
+        {
+            ReplaceEpisode(e => e.Id == episodeId, e => e with { Monitored = monitored });
+            return true;
+        });
+
+        // Sonarr stopped monitoring an episode (its "unmonitor deleted episodes" setting).
+        public void Unmonitor(int episodeId) => ReplaceEpisode(e => e.Id == episodeId, e => e with { Monitored = false });
 
         public Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId) => Run(() => Commands.GetValueOrDefault(commandId));
 

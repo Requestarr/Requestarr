@@ -51,6 +51,10 @@ namespace Requestarr.Core.BadEpisodes
         public int OldFileId { get; set; }
         public int? TvdbId { get; set; }
 
+        // Whether Sonarr monitored the episode when it was flagged: Sonarr can stop when its file is deleted, and a new
+        // version is only grabbed later for a monitored episode, so it's monitored again.
+        public bool EpisodeMonitored { get; set; }
+
         // The show with its year, as the library has it.
         public string Show { get; set; }
         public int SeasonNumber { get; set; }
@@ -81,7 +85,9 @@ namespace Requestarr.Core.BadEpisodes
 
     public interface IEpisodeFlagRepository : IBasicRepository<EpisodeFlag>
     {
-        List<EpisodeFlag> Open();
+        // The flags still watched: open ones, and those that found nothing or failed to search since flaggedSince (a
+        // version can still come in later, and the member hears of it).
+        List<EpisodeFlag> Watched(DateTime flaggedSince);
     }
 
     public class EpisodeFlagRepository : BasicRepository<EpisodeFlag>, IEpisodeFlagRepository
@@ -91,6 +97,8 @@ namespace Requestarr.Core.BadEpisodes
         {
         }
 
-        public List<EpisodeFlag> Open() => Query(f => f.State == FlagState.Searching || f.State == FlagState.Downloading);
+        public List<EpisodeFlag> Watched(DateTime flaggedSince) =>
+            Query(f => f.State == FlagState.Searching || f.State == FlagState.Downloading ||
+                       ((f.State == FlagState.NotFound || f.State == FlagState.SearchFailed) && f.Flagged > flaggedSince));
     }
 }

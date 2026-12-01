@@ -17,6 +17,7 @@ namespace NzbDrone.Core.Datastore.Migration
                 .WithColumn("EpisodeId").AsInt32()
                 .WithColumn("OldFileId").AsInt32()
                 .WithColumn("TvdbId").AsInt32().Nullable()
+                .WithColumn("EpisodeMonitored").AsBoolean()
                 .WithColumn("Show").AsString()
                 .WithColumn("SeasonNumber").AsInt32()
                 .WithColumn("EpisodeNumber").AsInt32()

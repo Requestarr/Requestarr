@@ -107,6 +107,14 @@ namespace Requestarr.Core.Test.BadEpisodes
         private async Task<int> AddFakeDownloadedShowAsync(BackendInstance sonarr)
         {
             var api = Mocker.Resolve<ISonarrApi>();
+
+            // An earlier run that stopped halfway may have left it there (outside the automated run's lanes, which start empty).
+            foreach (var left in (await api.GetLibraryAsync(sonarr.Config)).Where(t => t.TvdbId == Severance))
+            {
+                await api.DeleteItemAsync(sonarr.Config, left.Id);
+                Log($"[setup] Severance left by an earlier run removed from {sonarr.Name}");
+            }
+
             var profile = BackendService.ResolveProfile(await api.GetQualityProfilesAsync(sonarr.Config), "HD-1080p");
             var series = await api.AddSeriesAsync(sonarr.Config, await api.LookupTvdbAsync(sonarr.Config, Severance), profile.Id, "/data/tv", "standard", new[] { Season }, false);
 

@@ -69,7 +69,7 @@ namespace Requestarr.Core.Test.BadEpisodes
 
             Sonarr.DeletedFiles.Should().Equal(file);
             Sonarr.MarkedFailed.Should().Equal(grab);
-            Sonarr.EpisodeSearches.Should().Equal(EpisodeTwo.Id);
+            Sonarr.EpisodeSearches.Single().Should().Equal(EpisodeTwo.Id);
             run.Responder.Responses[0].Ephemeral.Should().BeFalse("the flag is a message in the member's own channel");
             run.LastReply.Content.Should().StartWith(DiscordText.FlagHeader(FlagState.Searching))
                 .And.Contain("**Severance (2022)** S01E02 · Chapter 2")
@@ -91,7 +91,7 @@ namespace Requestarr.Core.Test.BadEpisodes
 
             Sonarr.DeletedFiles.Should().Equal(file);
             Sonarr.MarkedFailed.Should().BeEmpty();
-            Sonarr.EpisodeSearches.Should().Equal(EpisodeTwo.Id);
+            Sonarr.EpisodeSearches.Single().Should().Equal(EpisodeTwo.Id);
             FlagStore.All().Single().Block.Should().Be(BlockOutcome.NoRecord);
             run.LastReply.Content.Should().Contain("Sonarr had no record of which release the file came from, so nothing was blocked.");
             Feed.Messages[^1].Content.Should().Contain("Sonarr had no record of which release the file came from, so nothing was blocked.");
@@ -111,6 +111,44 @@ namespace Requestarr.Core.Test.BadEpisodes
             Feed.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.NotFound));
             ChannelFor(Alice).Messages.Count(m => m.Content?.Contains("Severance (2022)") == true).Should().Be(1, "the flag's message is reposted, not added to");
             AuditTrail.Should().Contain(a => a.Action == "episode.flag.result" && a.Detail.EndsWith("NotFound"));
+        }
+
+        [Test]
+        public async Task a_version_that_comes_in_after_nothing_was_found_is_still_told()
+        {
+            await Harness.SendAsync(Flag(Alice));
+            Sonarr.Commands[Sonarr.Commands.Keys.Single()] = new CommandState(true, false);
+            await Flags.CheckAsync();
+
+            Sonarr.NewFile(EpisodeTwo.Id);
+            await Flags.CheckAsync();
+
+            FlagStore.All().Single().State.Should().Be(FlagState.Replaced);
+            Latest(Alice).Content.Should().Contain(DiscordText.FlagHeader(FlagState.Replaced));
+        }
+
+        [Test]
+        public async Task an_episode_Sonarr_stopped_monitoring_when_its_file_went_is_monitored_again()
+        {
+            await Harness.SendAsync(Flag(Alice));
+            Sonarr.Unmonitor(EpisodeTwo.Id);
+
+            await Flags.CheckAsync();
+
+            EpisodeTwo.Monitored.Should().BeTrue();
+        }
+
+        [Test]
+        public async Task every_episode_in_a_shared_file_is_searched_for()
+        {
+            var file = EpisodeTwo.EpisodeFileId;
+            Sonarr.Episodes[_series] = Sonarr.Episodes[_series].Select(e => e.EpisodeNumber == 3 ? e with { EpisodeFileId = file } : e).ToList();
+            var three = Sonarr.Episodes[_series].Single(e => e.EpisodeNumber == 3).Id;
+
+            await Harness.SendAsync(Flag(Alice));
+
+            Sonarr.DeletedFiles.Should().Equal(file.Value);
+            Sonarr.EpisodeSearches.Single().Should().Equal(EpisodeTwo.Id, three);
         }
 
         [Test]

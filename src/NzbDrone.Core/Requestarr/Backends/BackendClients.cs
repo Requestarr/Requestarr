@@ -218,8 +218,10 @@ namespace Requestarr.Core.Backends
         // Deletes one episode file; the episode stays.
         Task DeleteEpisodeFileAsync(BackendSettings settings, int episodeFileId);
 
-        // Asks Sonarr to search for one episode now: the search command's ID.
-        Task<int> SearchEpisodeAsync(BackendSettings settings, int episodeId);
+        Task SetEpisodeMonitoredAsync(BackendSettings settings, int episodeId, bool monitored);
+
+        // Asks Sonarr to search for these episodes now: the search command's ID.
+        Task<int> SearchEpisodesAsync(BackendSettings settings, IReadOnlyCollection<int> episodeIds);
 
         // Where that command is; null when Sonarr no longer has it.
         Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId);
@@ -787,10 +789,21 @@ namespace Requestarr.Core.Backends
 
         public Task DeleteEpisodeFileAsync(BackendSettings settings, int episodeFileId) => DeleteAsync(settings, $"episodefile/{episodeFileId}");
 
-        public async Task<int> SearchEpisodeAsync(BackendSettings settings, int episodeId)
+        public Task SetEpisodeMonitoredAsync(BackendSettings settings, int episodeId, bool monitored) =>
+            PutAsync(settings, "episode/monitor", new { episodeIds = new[] { episodeId }, monitored });
+
+        public async Task<int> SearchEpisodesAsync(BackendSettings settings, IReadOnlyCollection<int> episodeIds)
         {
-            var command = Newtonsoft.Json.Linq.JObject.Parse(await PostAsync(settings, "command", new { name = "EpisodeSearch", episodeIds = new[] { episodeId } }));
-            return (int)command["id"];
+            var answer = await PostAsync(settings, "command", new { name = "EpisodeSearch", episodeIds });
+
+            try
+            {
+                return (int)Newtonsoft.Json.Linq.JObject.Parse(answer)["id"];
+            }
+            catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or ArgumentException or InvalidCastException)
+            {
+                throw new BackendException($"{settings.Url}: the episode search started with no command ID", ex);
+            }
         }
 
         public async Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId)
