@@ -4,6 +4,7 @@ using NzbDrone.Core.Datastore.Events;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.SignalR;
 using Requestarr.Core.Access;
+using Requestarr.Core.Anime;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
@@ -22,6 +23,7 @@ namespace Requestarr.Http.Portal
                                      IHandle<ModelEvent<UserMediaAccess>>,
                                      IHandle<ModelEvent<AccessRequest>>,
                                      IHandle<ModelEvent<Outage>>,
+                                     IHandle<ModelEvent<LanguageSwitch>>,
                                      IHandle<AdminQueueChangedEvent>
     {
         // How long the portal must be quiet before the pages are told.
@@ -53,6 +55,9 @@ namespace Requestarr.Http.Portal
         public void Handle(ModelEvent<AccessRequest> message) => _queue.Execute();
 
         public void Handle(ModelEvent<Outage> message) => _queue.Execute();
+
+        // An ask to switch a show's language shows in the queue and on its request's page.
+        public void Handle(ModelEvent<LanguageSwitch> message) => RequestsChanged();
 
         public void Handle(AdminQueueChangedEvent message) => _queue.Execute();
 

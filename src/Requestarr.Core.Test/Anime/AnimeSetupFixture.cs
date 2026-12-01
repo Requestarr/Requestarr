@@ -92,7 +92,7 @@ namespace Requestarr.Core.Test.Anime
         [Test]
         public async Task an_instance_that_opts_out_gets_nothing_created()
         {
-            Priority("dub", enabled: false);
+            DefaultLanguage("dub", enabled: false);
 
             var result = await Anime.EnsureAsync(SonarrInstance);
 
@@ -114,21 +114,24 @@ namespace Requestarr.Core.Test.Anime
         [Test]
         public void provisioning_defaults_and_validation()
         {
-            AnimeDefaults.ParsePriority(null).Should().Be(AnimePriority.Dub);
-            AnimeDefaults.ParsePriority("SUB").Should().Be(AnimePriority.Sub);
-            AnimeDefaults.ParsePriority("first").Should().Be(AnimePriority.First);
             new BackendSettings().AnimeEnabled.Should().BeTrue();
+            new BackendSettings().AnimeLanguage.Should().Be(AnimeDefaults.DubKey, "Dub is the first choice and what a new instance starts on");
 
             var errors = ProvisioningLoader.Validate(new ProvisioningDocument
             {
                 Backends = new()
                 {
-                    Sonarr = { new() { Name = "S", Url = "http://s:8989", ApiKey = "x", Anime = new() { Priority = "loudest" } } },
+                    Sonarr =
+                    {
+                        new() { Name = "S", Url = "http://s:8989", ApiKey = "x", Anime = new() { Priority = "loudest" } },
+                        new() { Name = "T", Url = "http://t:8989", ApiKey = "x", Anime = new() { Language = "first" } }
+                    },
                     Radarr = { new() { Name = "R", Url = "http://r:7878", ApiKey = "x", Anime = new() { Priority = "dub" } } }
                 }
             }).ToList();
 
             errors.Should().Contain(e => e.Contains("anime.priority must be one of: dub, sub, first"));
+            errors.Should().Contain(e => e.Contains("'T': anime.language must be one of: dub, sub"));
             errors.Should().Contain(e => e.Contains("anime only applies to sonarr"));
         }
     }

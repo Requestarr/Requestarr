@@ -18,6 +18,7 @@ Every entry is covered. Discord stays the place members act; the portal never re
 | Access request card (**Approve…**, **Deny**) | Someone in the welcome channel asking to join | Access requests: Approve (choosing each type's access), Deny (with a reason) | 5c |
 | Paused access requests notice (**Unblock**) | Someone who clicked too often; they aren't a member yet | Access requests, Paused: Unblock | 5c |
 | Media server link request (**Approve Plex link**, **Deny Plex link**) | A member asking to link their Plex account | Queue: Approve and Deny on the item; the member's page shows the account once linked | 5c |
+| Language switch card (**Approve**, **Deny**) | A member asking to switch an anime show to Dub or Sub | Queue: Approve and Deny on the item; the request's page: Approve language switch, Deny language switch | 5c |
 | Download in trouble (**Search again**, **Try adding again**, **Cancel request**) | A sent request that failed, stalled or couldn't be added | The request's page: Search again, Try adding again, Cancel request | 5c |
 | Instance down (**Check now**; the alert's **Announce to users**) | A Sonarr or Radarr that can't be reached | Outages, Can't be reached now: Check now, Announce to users | 5c |
 | Removal waiting on the admin (**Force removal**, **Drop removal**) | A requester's No, a vote kept by Keep it, a failed deletion, a removal waiting on its requester | The request's page: Force removal, Drop removal; a title nobody requested: on its Queue item | 5c |
@@ -39,7 +40,7 @@ Every entry is covered. Discord stays the place members act; the portal never re
 | In Discord | What it is | In the portal | Task |
 |---|---|---|---|
 | One card per request, moved to the bottom on every change: who asked, which instance, the state, the seasons | Every request's current state | Requests (a row per request) and the request's page | 5a |
-| Feed card buttons (**Approve**, **Deny**, **Already available**, **Cancel**, **Add seasons**, **Delete**) | The actions valid for the request's state | The request's page, and its row in every Requests view (a menu and a trash button): the same actions, for the same states (Delete is Start removal) | 5c |
+| Feed card buttons (**Approve**, **Deny**, **Already available**, **Cancel**, **Add seasons**, **Switch to Dub** or **Switch to Sub**, **Delete**) | The actions valid for the request's state | The request's page, and its row in every Requests view (a menu and a trash button): the same actions, for the same states (Delete is Start removal) | 5c |
 | Download progress (grabbed, downloading, stalled, imported, available, failed) | Where the download is | Requests (status) and the request's page, Timeline | 5a |
 | Removal cards (asked, voting, kept, forced, deleted) | A removal's state | The request's page, Removal (with who pressed Keep it) and Timeline | 5a, 5c |
 

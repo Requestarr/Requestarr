@@ -30,7 +30,8 @@ export {
   useMediaManagerSettings,
 } from './mediaManagerSettings';
 
-// The schema's sections (MediaManagerActions on the server): Sonarr's own fields and the anime ones.
+// The schema's sections (MediaManagerActions on the server): Sonarr's own fields (series type and the default anime
+// language) and the anime ones.
 const SONARR_SECTION = 'sonarr';
 const ANIME_SECTION = 'anime';
 const SONARR = 'Sonarr';
@@ -96,8 +97,8 @@ function fieldWords(field: Field, app: string): Record<string, unknown> {
       };
     case 'apiKey':
       return { helpText: translate('InstanceApiKeyHelpText', { app }) };
-    case 'animePriority':
-      return { helpText: translate('InstanceAnimePriorityHelpText', { app }) };
+    case 'animeLanguage':
+      return { helpText: translate('InstanceAnimeLanguageHelpText', { app }) };
     default:
       return {};
   }

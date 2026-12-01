@@ -59,11 +59,11 @@ The card also says if the title is:
   - **All seasons:** requests every season now, and new seasons as they air, straight away. Specials aren't included.
   - **Choose seasons:** tick seasons in the list, including **Specials** if you want them. Shows with more than 24 seasons have pages: use **◀ / ▶** to move between them, and your ticks are kept. The message shows everything picked so far. **Also new seasons** turns monitoring of future seasons on or off. Press **Continue**, and Requestarr says what you chose in plain words, for example "seasons 1–2 and 36 only; new seasons won't be added". Press **Request** to send it, or **Back** to change your picks.
 
-**Anime: Dub or Sub.** For anime (Sonarr's genre **Anime**), the card first asks **Dub** (English audio) or **Sub** (original audio with subtitles), then the usual season choice. Every step after that shows the language, and so does the final status.
+**Anime: Dub or Sub.** For anime (Sonarr's genre **Anime**), a new request gets the server's default language, **Dub** (English audio) or **Sub** (original audio with subtitles); there's nothing to pick. Every step shows the language, and so does the final status.
 
-- A series is one language on the server. The card says what an existing series is set to, and the server's rule: dub wins, sub wins, or the first request decides.
-- If the series is already set to the other language and yours wins, the card shows **Switch to Dub** (or **Switch to Sub**). Switching tells everyone on the request. Episodes already downloaded stay as they are; new and missing ones come in the new language.
-- If yours loses, you follow the existing request, and the status says which language it stays.
+- A series is one language on the server. The card says what an existing series is set to.
+- To change it, press **Ask to switch to Dub** (or **Ask to switch to Sub**). An admin approves or denies it, because a switch means a new download, and you're told either way. While an ask waits, the card says so.
+- When it's switched, everyone on the request is told. Episodes already downloaded stay as they are; new and missing ones come in the new language.
 
 **The final status** is always one of:
 
@@ -176,6 +176,7 @@ Goes through everything waiting on you, one private card at a time, oldest first
 | Approved request that failed or is stuck | **Try adding again** (it couldn't be added) or **Search again** (it failed or stalled downloading), **Already available**, **Cancel** |
 | Access request from the welcome channel | **Approve…** (choose their access, then **Add with this access**), **Deny** (asks for an optional reason) |
 | Plex link request | **Approve Plex link**, **Deny Plex link** |
+| Ask to switch an anime show's language | **Approve**, **Deny** |
 | Sonarr or Radarr that can't be reached | **Check now** |
 
 Every card has **Skip**, and **Back** after the first. Request cards show the full card, and for the requester and each follower their access for that type, their limit used and how many requests they have waiting. Problem items say in plain words what went wrong and what you can do. Acting moves straight to the next item. Items handled elsewhere meanwhile are skipped. It ends with "Nothing left waiting on you", or with **Start over** if you skipped some. **Cancel** on a request that was already sent unmonitors the title in Sonarr or Radarr, so nothing more is searched for; it's never deleted.
@@ -206,7 +207,7 @@ Admin help, only you can see it, in `#requestarr-admin` only. Topics:
 - announcements and outages
 - downloads, webhooks and polling
 - limits
-- anime, sub/dub and priority: the Sonarr tags and release profiles, `anime.priority`, and separate sub and dub instances
+- anime, sub/dub and the default language: the Sonarr tags and release profiles, `anime.language`, asks to switch a show, and separate sub and dub instances
 - media server requests
 - channel groups and panels
 - the admin role and command visibility

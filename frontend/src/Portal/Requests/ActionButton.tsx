@@ -7,6 +7,7 @@ import translate from 'Utilities/String/translate';
 // Destructive actions look it, as Discord's red buttons do.
 const DANGER = [
   'deny',
+  'denySwitch',
   'cancel',
   'remove',
   'forceRemoval',

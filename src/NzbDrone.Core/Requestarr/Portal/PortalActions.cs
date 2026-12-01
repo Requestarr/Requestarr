@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Requestarr.Core.Anime;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
@@ -23,6 +24,11 @@ namespace Requestarr.Core.Portal
         Task<ServiceResult> SearchAgainAsync(int requestId, Actor admin);
         Task<ServiceResult> RetryAsync(int requestId, Actor admin);
         Task<ServiceResult> AddSeasonsAsync(int requestId, SeasonChoice seasons, Actor admin);
+
+        // An anime show's language: an admin's own switch from its request, and a member's ask approved or denied.
+        Task<ServiceResult> SwitchLanguageAsync(int requestId, AnimeLanguage language, Actor admin);
+        Task<ServiceResult> ApproveLanguageAskAsync(int askId, Actor admin);
+        Task<ServiceResult> DenyLanguageAskAsync(int askId, Actor admin);
 
         // Seasons empty: the whole title. Force deletes now instead of asking the requester or holding a vote. A request
         // Sonarr and Radarr don't have (history) runs the same removal on its record: passing drops it from the lists.
@@ -49,13 +55,15 @@ namespace Requestarr.Core.Portal
         private readonly IRemovalService _removals;
         private readonly IBackendService _backends;
         private readonly IConnectionMonitor _monitor;
+        private readonly ILanguageSwitchService _languageSwitches;
 
-        public PortalActions(IRequestService requests, IRemovalService removals, IBackendService backends, IConnectionMonitor monitor)
+        public PortalActions(IRequestService requests, IRemovalService removals, IBackendService backends, IConnectionMonitor monitor, ILanguageSwitchService languageSwitches)
         {
             _requests = requests;
             _removals = removals;
             _backends = backends;
             _monitor = monitor;
+            _languageSwitches = languageSwitches;
         }
 
         public Task<ServiceResult> ApproveAsync(int requestId, Actor admin) => _requests.ApproveAsync(requestId, admin, NameOf(admin));
@@ -95,6 +103,12 @@ namespace Requestarr.Core.Portal
 
             return await _requests.AddSeasonsAsync(requestId, null, true, admin, seasons);
         }
+
+        public Task<ServiceResult> SwitchLanguageAsync(int requestId, AnimeLanguage language, Actor admin) => _languageSwitches.SwitchAsync(requestId, language, admin, NameOf(admin));
+
+        public Task<ServiceResult> ApproveLanguageAskAsync(int askId, Actor admin) => _languageSwitches.ApproveAsync(askId, admin, NameOf(admin));
+
+        public Task<ServiceResult> DenyLanguageAskAsync(int askId, Actor admin) => _languageSwitches.DenyAsync(askId, admin, NameOf(admin));
 
         public async Task<ServiceResult> StartRemovalAsync(int requestId, IReadOnlyCollection<int> seasons, bool force, Actor admin)
         {

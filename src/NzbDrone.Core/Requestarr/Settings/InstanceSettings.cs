@@ -16,7 +16,7 @@ namespace Requestarr.Core.Settings
     // it, for links to its pages. Purpose: what it's for (InstancePurpose). DefaultAccess: what a new member gets for its
     // type (Needs approval when left out, as before the setting existed).
     public record InstanceInput(string Implementation, string Name, string Url, string ApiKey, string QualityProfile, string RootFolder, string SeriesType,
-                                InstancePurpose Purpose, bool Enabled, bool PollingOnly, bool AnimeEnabled, string AnimePriority,
+                                InstancePurpose Purpose, bool Enabled, bool PollingOnly, bool AnimeEnabled, string AnimeLanguage,
                                 string DubRequired, string DubIgnored, string SubRequired, string SubIgnored, string BrowserUrl = null,
                                 AccessState DefaultAccess = AccessState.NeedsApproval);
 
@@ -252,7 +252,7 @@ namespace Requestarr.Core.Settings
                 ("polling only", OnOff(settings.PollingOnly)),
                 ("default access for new members", DiscordText.Label(settings.DefaultAccess)),
                 ("anime sub or dub", OnOff(settings.AnimeEnabled)),
-                ("anime priority", settings.AnimePriority),
+                ("default anime language", settings.AnimeLanguage),
                 ("dub terms", $"{InstanceInputs.Terms(settings.DubRequired)} / {InstanceInputs.Terms(settings.DubIgnored)}"),
                 ("sub terms", $"{InstanceInputs.Terms(settings.SubRequired)} / {InstanceInputs.Terms(settings.SubIgnored)}")
             };
@@ -274,7 +274,7 @@ namespace Requestarr.Core.Settings
                 PollingOnly = input.PollingOnly,
                 DefaultAccess = input.DefaultAccess,
                 AnimeEnabled = !sonarr || input.AnimeEnabled,
-                AnimePriority = AnimeDefaults.PriorityKey(AnimeDefaults.ParsePriority(input.AnimePriority)),
+                AnimeLanguage = AnimeDefaults.LanguageKey(AnimeDefaults.ParseLanguage(input.AnimeLanguage)),
                 DubRequired = TermList(input.DubRequired),
                 DubIgnored = TermList(input.DubIgnored),
                 SubRequired = TermList(input.SubRequired),
@@ -317,7 +317,7 @@ namespace Requestarr.Core.Settings
                 instance.Enable,
                 settings.PollingOnly,
                 settings.AnimeEnabled,
-                settings.AnimePriority,
+                settings.AnimeLanguage,
                 Terms(settings.DubRequired),
                 Terms(settings.DubIgnored),
                 Terms(settings.SubRequired),

@@ -65,18 +65,26 @@ interface ItemActionsProps {
   action: PortalAction;
 }
 
-// The actions an item has right here, as its card in the admin channel does: a media server link request is decided,
-// and a removal of a title nobody requested (it has no request page) is forced or dropped.
+// Items decided right here, by the path their Approve and Deny go to.
+const DECIDED_AT: Record<string, string> = {
+  mediaServerLink: 'media-links',
+  languageSwitch: 'language-asks',
+};
+
+// The actions an item has right here, as its card in the admin channel does: a media server link request and an ask to
+// switch a show's language are decided, and a removal of a title nobody requested (it has no request page) is forced
+// or dropped.
 function ItemActions({ item, action }: ItemActionsProps) {
   const id = item.key.slice(1);
+  const decidedAt = DECIDED_AT[item.kind];
   const onPress = useCallback(
-    (name: string) => action.act(`media-links/${id}/${name}`),
-    [action, id]
+    (name: string) => action.act(`${decidedAt}/${id}/${name}`),
+    [action, decidedAt, id]
   );
 
   return (
     <TableRowCell className={styles.actions}>
-      {item.kind === 'mediaServerLink' &&
+      {decidedAt &&
         ['approve', 'deny'].map((name) => (
           <ActionButton
             key={name}

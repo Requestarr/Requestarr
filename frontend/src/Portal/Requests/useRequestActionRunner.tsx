@@ -10,12 +10,20 @@ const AT_ONCE: Record<string, string> = {
   available: 'available',
   searchAgain: 'search-again',
   retry: 'retry',
+  switchToDub: 'switch-to-dub',
+  switchToSub: 'switch-to-sub',
 };
 
 // An open removal's actions done at once, by the path after the removal's own.
 const REMOVAL_AT_ONCE: Record<string, string> = {
   dropRemoval: 'drop',
   deletedByHand: 'deleted-by-hand',
+};
+
+// A member's ask to switch the language, decided at once, as its card in Discord is: by the path after the ask's own.
+const LANGUAGE_ASK_AT_ONCE: Record<string, string> = {
+  approveSwitch: 'approve',
+  denySwitch: 'deny',
 };
 
 // Actions that ask something first, and the dialog that asks.
@@ -65,6 +73,10 @@ function useRequestActionRunner(
         setAsking({ request, dialog: ASKING[name] });
       } else if (REMOVAL_AT_ONCE[name]) {
         act(`removals/${request.removalId}/${REMOVAL_AT_ONCE[name]}`);
+      } else if (LANGUAGE_ASK_AT_ONCE[name]) {
+        act(
+          `language-asks/${request.languageAskId}/${LANGUAGE_ASK_AT_ONCE[name]}`
+        );
       } else {
         act(`requests/${request.id}/${AT_ONCE[name]}`);
       }

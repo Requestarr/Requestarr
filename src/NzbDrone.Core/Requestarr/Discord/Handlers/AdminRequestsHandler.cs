@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Requestarr.Core.Access;
 using Requestarr.Core.Admin;
+using Requestarr.Core.Anime;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord.Interactions;
@@ -40,6 +41,8 @@ namespace Requestarr.Core.Discord.Handlers
         private readonly IConnectionMonitor _monitor;
         private readonly IRemovalService _removals;
         private readonly IAccessRequestRepository _welcomeRequests;
+        private readonly ILanguageSwitchRepository _languageAsks;
+        private readonly ILanguageSwitchService _languageSwitches;
 
         public AdminRequestsHandler(ICallerResolver callers,
                                     IAdminQueue queue,
@@ -52,8 +55,12 @@ namespace Requestarr.Core.Discord.Handlers
                                     IBackendService backends,
                                     IConnectionMonitor monitor,
                                     IRemovalService removals,
-                                    IAccessRequestRepository welcomeRequests)
+                                    IAccessRequestRepository welcomeRequests,
+                                    ILanguageSwitchRepository languageAsks,
+                                    ILanguageSwitchService languageSwitches)
         {
+            _languageAsks = languageAsks;
+            _languageSwitches = languageSwitches;
             _removals = removals;
             _welcomeRequests = welcomeRequests;
             _callers = callers;
@@ -192,6 +199,10 @@ namespace Requestarr.Core.Discord.Handlers
                     return await _removals.DropAsync(id, actor, adminName, actor.UserId);
                 case "rm-hand":
                     return await _removals.DeletedByHandAsync(id, actor, adminName, actor.UserId);
+                case "lang-a":
+                    return await _languageSwitches.ApproveAsync(id, actor, adminName);
+                case "lang-d":
+                    return await _languageSwitches.DenyAsync(id, actor, adminName);
                 case "check":
                 {
                     var instance = _backends.Find(id);
@@ -299,6 +310,10 @@ namespace Requestarr.Core.Discord.Handlers
                     DescribeRemoval(item.Id, at, lines, reply);
                     break;
 
+                case 'l':
+                    DescribeLanguageSwitch(item.Id, at, lines, reply);
+                    break;
+
                 // Approve… and Deny are the card's own buttons (AccessRequestHandler): the chooser opens privately.
                 case 'a':
                 {
@@ -400,6 +415,17 @@ namespace Requestarr.Core.Discord.Handlers
                 ? ActionButton("rm-hand", at, DiscordText.DeletedByHandLabel, ButtonStyle.Primary)
                 : ActionButton("rm-force", at, DiscordText.ForceRemovalLabel, ButtonStyle.Danger));
             reply.Buttons.Add(ActionButton("rm-drop", at, DiscordText.DropRemovalLabel, ButtonStyle.Secondary));
+        }
+
+        // An ask to switch an anime show's language: who asks for what, the show, Approve and Deny.
+        private void DescribeLanguageSwitch(int id, string at, List<string> lines, InteractionReply reply)
+        {
+            var ask = _languageAsks.Find(id);
+
+            lines.Add(DiscordText.LanguageAskWaitingSince(ask, _languageSwitches.AskerName(ask), _backends.Find(ask.BackendId)?.Name));
+            reply.Embeds.Add(new InteractionEmbed { Title = ask.Label, ThumbnailUrl = ask.PosterUrl, Color = RequestCards.PendingColor });
+            reply.Buttons.Add(ActionButton("lang-a", at, DiscordText.ApproveLabel, ButtonStyle.Success));
+            reply.Buttons.Add(ActionButton("lang-d", at, DiscordText.DenyLabel, ButtonStyle.Danger));
         }
 
         private static InteractionButton ActionButton(string action, string at, string label, ButtonStyle style) =>

@@ -10,7 +10,7 @@ using Requestarr.Core.Requests;
 
 namespace Requestarr.Core.Anime
 {
-    public record AnimeConfig(bool Enabled, AnimePriority Priority, IReadOnlyList<string> DubRequired, IReadOnlyList<string> DubIgnored, IReadOnlyList<string> SubRequired, IReadOnlyList<string> SubIgnored);
+    public record AnimeConfig(bool Enabled, AnimeLanguage DefaultLanguage, IReadOnlyList<string> DubRequired, IReadOnlyList<string> DubIgnored, IReadOnlyList<string> SubRequired, IReadOnlyList<string> SubIgnored);
 
     public record AnimeTags(int Dub, int Sub)
     {
@@ -37,8 +37,9 @@ namespace Requestarr.Core.Anime
         // The language a library series is steered to, from its tags; null when it has neither tag.
         AnimeLanguage? LanguageOf(IEnumerable<int> seriesTags, AnimeTags tags);
 
-        // Steers a library series to a language: swaps Requestarr's tag, keeps every other tag.
-        Task SetLanguageAsync(BackendInstance instance, int seriesId, IReadOnlyCollection<int> currentTags, AnimeLanguage language);
+        // Steers a series to a language: swaps Requestarr's tag on it, keeps every other tag. The series is looked up in
+        // Sonarr by its TVDB ID, so one added moments ago is found too; false when Sonarr doesn't have it.
+        Task<bool> SetLanguageAsync(BackendInstance instance, int tvdbId, AnimeLanguage language);
     }
 
     public class AnimeService : IAnimeService, IHandleAsync<BackendsCheckedEvent>
@@ -62,7 +63,7 @@ namespace Requestarr.Core.Anime
 
             return new AnimeConfig(
                 enabled,
-                AnimeDefaults.ParsePriority(settings?.AnimePriority),
+                AnimeDefaults.ParseLanguage(settings?.AnimeLanguage),
                 AnimeDefaults.Clean(settings?.DubRequired, AnimeDefaults.DubRequired),
                 AnimeDefaults.Clean(settings?.DubIgnored, AnimeDefaults.DubIgnored),
                 AnimeDefaults.Clean(settings?.SubRequired, AnimeDefaults.SubRequired),
@@ -170,12 +171,19 @@ namespace Requestarr.Core.Anime
             return list.Contains(tags.Sub) ? AnimeLanguage.Sub : null;
         }
 
-        public async Task SetLanguageAsync(BackendInstance instance, int seriesId, IReadOnlyCollection<int> currentTags, AnimeLanguage language)
+        public async Task<bool> SetLanguageAsync(BackendInstance instance, int tvdbId, AnimeLanguage language)
         {
             var tags = await TagsAsync(instance) ?? throw new BackendException($"sub/dub is off on {instance.Name}");
-            var next = currentTags.Where(t => t != tags.Dub && t != tags.Sub).Append(tags.For(language)).ToList();
 
-            await _sonarr.SetSeriesTagsAsync(instance.Config, seriesId, next);
+            if (await _sonarr.FindSeriesAsync(instance.Config, tvdbId) is not { } series)
+            {
+                return false;
+            }
+
+            var next = series.Tags.Where(t => t != tags.Dub && t != tags.Sub).Append(tags.For(language)).ToList();
+            await _sonarr.SetSeriesTagsAsync(instance.Config, series.Id, next);
+
+            return true;
         }
 
         // After each backend check, set up anime on every Sonarr that passed.

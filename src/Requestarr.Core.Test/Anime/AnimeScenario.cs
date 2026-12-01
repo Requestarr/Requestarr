@@ -16,6 +16,8 @@ namespace Requestarr.Core.Test.Anime
 
         protected BackendInstance SonarrInstance => Mocker.Resolve<IBackendService>().Default(ContentType.Tv);
 
+        protected ILanguageSwitchRepository LanguageAsks => Mocker.Resolve<ILanguageSwitchRepository>();
+
         [SetUp]
         public async Task AutoApproveTvForEveryone()
         {
@@ -23,32 +25,38 @@ namespace Requestarr.Core.Test.Anime
             await SetAccess(Bob, "tv", "auto");
         }
 
-        protected void Priority(string priority, bool enabled = true)
+        // The Sonarr's Default language ("dub" or "sub"), and whether sub/dub is used there at all.
+        protected void DefaultLanguage(string language, bool enabled = true)
         {
             var repo = Mocker.Resolve<IBackendRepository>();
             var instance = SonarrInstance;
-            instance.Config.AnimePriority = priority;
+            instance.Config.AnimeLanguage = language;
             instance.Config.AnimeEnabled = enabled;
             repo.Update(instance);
         }
 
         protected async Task<AnimeTags> SetUp() => (await Anime.EnsureAsync(SonarrInstance)).Tags;
 
-        // Picks a language on the anime card, then All seasons; returns the request message.
-        protected async Task<ulong> RequestAnime(ulong user, string language, int tvdbId = OnePiece)
+        // All seasons on the anime card: the request gets the instance's default language. Returns the request message.
+        protected async Task<ulong> RequestAnime(ulong user, int tvdbId = OnePiece)
         {
             var message = await Ask(user, "tv", $"tvdb:{tvdbId}");
-            await ClickOn(user, message, $"req-tv-lang:{tvdbId}:{language}");
-            await ClickOn(user, message, $"req-tv-all:{tvdbId}:{language}");
+            await ClickOn(user, message, $"req-tv-all:{tvdbId}");
             return message;
         }
 
-        // A language button on an existing series (library or requested): settled at once.
+        // "Ask to switch to Dub" ("d") or Sub ("s") on the card of a series that's requested or in the library.
         protected async Task<InteractionRun> AskLanguage(ulong user, string language, int tvdbId = OnePiece)
         {
             var message = await Ask(user, "tv", $"tvdb:{tvdbId}");
             return await ClickOn(user, message, $"req-tv-lang:{tvdbId}:{language}");
         }
+
+        // The ask's card in the admin channel: Approve or Deny, as the server owner.
+        protected Task<InteractionRun> DecideAsk(string route, int askId) =>
+            Harness.SendAsync(FakeInteraction.Button($"{route}:{askId}").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
+
+        protected LanguageSwitch PendingAsk() => LanguageAsks.Pending().Single();
 
         protected Request RequestFor(int tvdbId = OnePiece) => RequestStore.All().Single(r => r.TvdbId == tvdbId);
     }

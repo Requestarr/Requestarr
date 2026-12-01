@@ -174,7 +174,7 @@ namespace Requestarr.Core.Backends
                     PollingOnly = entry.PollingOnly,
                     DefaultAccess = Discord.Handlers.HandlerSupport.ParseLevel(entry.DefaultAccess?.Trim()) ?? AccessState.AutoApprove,
                     AnimeEnabled = entry.Anime?.Enabled ?? true,
-                    AnimePriority = Anime.AnimeDefaults.PriorityKey(Anime.AnimeDefaults.ParsePriority(entry.Anime?.Priority)),
+                    AnimeLanguage = Anime.AnimeDefaults.LanguageKey(Anime.AnimeDefaults.ParseLanguage(entry.Anime?.Language ?? entry.Anime?.Priority)),
                     DubRequired = entry.Anime?.Dub?.Required,
                     DubIgnored = entry.Anime?.Dub?.Ignored,
                     SubRequired = entry.Anime?.Sub?.Required,

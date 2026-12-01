@@ -34,6 +34,10 @@ namespace Requestarr.Core.Requests
         public AnimeConfig Anime { get; init; }
         public AnimeLanguage? Language { get; init; }
 
+        // A member's ask to switch its language, waiting for an admin, and who asked.
+        public LanguageSwitch LanguageAsk { get; init; }
+        public string LanguageAskBy { get; init; }
+
         // A library series' fix applied while this request was made: its reason, for the new request's card.
         public string AppliedFix { get; set; }
     }
@@ -63,20 +67,8 @@ namespace Requestarr.Core.Requests
     }
 
     // A request outcome with the request it created or joined (for Cancel and the final status line).
-    // Where a series already in Sonarr really stands (anime replies say this, never "available" early).
-    public enum LibraryStanding
-    {
-        Searching,
-        Downloading,
-        PartlyAvailable,
-        Available
-    }
-
     public record RequestResult(bool Success, string Message, Request Request, RequestOutcome Outcome) : ServiceResult(Success, Message)
     {
-        // Replaces the outcome's header on the final card (a series' real state in the library).
-        public string Header { get; init; }
-
         public static RequestResult Refused(string message) => new(false, message, null, RequestOutcome.Refused);
 
         // The title as looked up, for the card on the final status (null when the lookup failed).
@@ -87,7 +79,9 @@ namespace Requestarr.Core.Requests
     {
         Task<LookupOutcome<List<MediaLookupResult>>> SearchAsync(RequestCaller caller, ContentType type, string query);
         Task<LookupOutcome<TitleState>> DetailAsync(RequestCaller caller, ContentType type, int externalId);
-        Task<RequestResult> RequestAsync(RequestCaller caller, ContentType type, int externalId, SeasonChoice seasons = null, AnimeLanguage? language = null);
+
+        // Anime gets its instance's default language: members don't choose.
+        Task<RequestResult> RequestAsync(RequestCaller caller, ContentType type, int externalId, SeasonChoice seasons = null);
         Task<ServiceResult> ApproveAsync(int requestId, Actor admin, string adminName);
         Task<ServiceResult> DenyAsync(int requestId, string reason, Actor admin, string adminName);
         Task<ServiceResult> CancelAsync(RequestCaller caller, int requestId);
@@ -152,6 +146,13 @@ namespace Requestarr.Core.Requests
 
         // The owner's message edited in place (a removal opened or closed: its Remove button follows).
         Task RefreshOwnerMessageAsync(Request request);
+
+        // An admin switched an anime show's language: every open request for it on the instance takes the language, and
+        // its people are told (their messages reposted with the note). Returns everyone told.
+        Task<IReadOnlyCollection<int>> ApplyLanguageAsync(BackendInstance instance, int tvdbId, AnimeLanguage language);
+
+        // A notice for a member in their own channel, mentioning them; nothing for someone without one.
+        Task NotifyAsync(int userId, string message);
         List<Request> List(RequestarrUser user, bool all, RequestStatus? status, ContentType? type);
         string OwnerName(Request request);
         string DisplayName(int? userId);
@@ -181,6 +182,7 @@ namespace Requestarr.Core.Requests
         private readonly IAuditService _audit;
         private readonly IMetadataService _metadata;
         private readonly IAnimeService _anime;
+        private readonly ILanguageSwitchRepository _languageAsks;
         private readonly ISeriesFixService _fixes;
         private readonly IUserIdentityRepository _identities;
         private readonly IRequestFeed _feed;
@@ -200,6 +202,7 @@ namespace Requestarr.Core.Requests
                               IAuditService audit,
                               IMetadataService metadata,
                               IAnimeService anime,
+                              ILanguageSwitchRepository languageAsks,
                               ISeriesFixService fixes,
                               IUserIdentityRepository identities,
                               IRequestFeed feed,
@@ -220,6 +223,7 @@ namespace Requestarr.Core.Requests
             _audit = audit;
             _metadata = metadata;
             _anime = anime;
+            _languageAsks = languageAsks;
             _fixes = fixes;
             _identities = identities;
             _feed = feed;
@@ -286,10 +290,12 @@ namespace Requestarr.Core.Requests
             var active = forTitle.FirstOrDefault(r => r.IsActive);
             var anime = type == ContentType.Tv && item.IsAnime ? _anime.ConfigFor(instance) : null;
             AnimeLanguage? language = null;
+            LanguageSwitch ask = null;
 
             if (anime is { Enabled: true })
             {
                 language = active?.Language ?? (item.LibraryId.HasValue ? _anime.LanguageOf(item.TagIds, await _anime.TagsAsync(instance)) : null);
+                ask = _languageAsks.PendingFor(instance.Id, externalId);
             }
 
             return LookupOutcome<TitleState>.Ok(new TitleState
@@ -302,7 +308,9 @@ namespace Requestarr.Core.Requests
                 CallerFollows = active != null && caller.User != null && _subscribers.ForRequest(active.Id).Any(s => s.UserId == caller.User.Id),
                 LastDenied = active == null ? forTitle.FirstOrDefault(r => r.Status == RequestStatus.Denied) : null,
                 Anime = anime is { Enabled: true } ? anime : null,
-                Language = language
+                Language = language,
+                LanguageAsk = ask,
+                LanguageAskBy = ask == null ? null : DisplayName(ask.UserId)
             });
         }
 
@@ -345,15 +353,15 @@ namespace Requestarr.Core.Requests
                 .FirstOrDefault(b => b is { IsDeleted: false, Enable: true })
             ?? _backends.ForRequest(type, isAnime);
 
-        public async Task<RequestResult> RequestAsync(RequestCaller caller, ContentType type, int externalId, SeasonChoice seasons = null, AnimeLanguage? language = null)
+        public async Task<RequestResult> RequestAsync(RequestCaller caller, ContentType type, int externalId, SeasonChoice seasons = null)
         {
             var seen = new System.Runtime.CompilerServices.StrongBox<MediaLookupResult>();
-            var result = await RequestCoreAsync(caller, type, externalId, seasons, language, seen);
+            var result = await RequestCoreAsync(caller, type, externalId, seasons, seen);
 
             return result with { Item = seen.Value };
         }
 
-        private async Task<RequestResult> RequestCoreAsync(RequestCaller caller, ContentType type, int externalId, SeasonChoice seasons, AnimeLanguage? language, System.Runtime.CompilerServices.StrongBox<MediaLookupResult> seen)
+        private async Task<RequestResult> RequestCoreAsync(RequestCaller caller, ContentType type, int externalId, SeasonChoice seasons, System.Runtime.CompilerServices.StrongBox<MediaLookupResult> seen)
         {
             if (type == ContentType.Music)
             {
@@ -380,24 +388,6 @@ namespace Requestarr.Core.Requests
             seen.Value = state.Item;
             await ApplyFixInLibraryAsync(state);
 
-            // Anime: one language per series per instance, settled by the instance's priority rule.
-            if (state.Anime == null)
-            {
-                language = null;
-            }
-            else
-            {
-                var existing = await SeriesLanguageAsync(state);
-                language ??= AnimeDefaults.Default(state.Anime.Priority, existing);
-
-                if (existing.HasValue && existing != language)
-                {
-                    return AnimeDefaults.Winner(state.Anime.Priority, existing.Value) == existing.Value
-                        ? await StaysAs(caller, state, existing.Value, state.Anime.Priority)
-                        : await SwitchTo(caller, state, language.Value);
-                }
-            }
-
             if (RequestCards.InLibraryAndDone(state))
             {
                 return new RequestResult(true, DiscordText.AlreadyInLibrary, null, RequestOutcome.AlreadyAvailable);
@@ -408,7 +398,8 @@ namespace Requestarr.Core.Requests
                 return await JoinActiveAsync(caller, state);
             }
 
-            return await NewRequestAsync(caller, access, type, externalId, state, seasons, language);
+            // Anime: the instance's default language, whoever asks (a show already there keeps its own).
+            return await NewRequestAsync(caller, access, type, externalId, state, seasons, state.Anime?.DefaultLanguage);
         }
 
         // A listed series already in Sonarr gets its fix too, so it still applies; a request made now shows it.
@@ -445,15 +436,6 @@ namespace Requestarr.Core.Requests
                 _logger.Warn(ex, "Applying the series fix for {0} on {1} failed", item.Title, instance.Name);
                 return null;
             }
-        }
-
-        // An anime series' language now. In the library, Sonarr's tag is the truth (like any title
-        // there, it's good news). Otherwise it's the open request's language.
-        private async Task<AnimeLanguage?> SeriesLanguageAsync(TitleState state)
-        {
-            var tags = await _anime.TagsAsync(state.Instance);
-
-            return state.Item.LibraryId.HasValue ? _anime.LanguageOf(state.Item.TagIds, tags) : state.Active?.Language;
         }
 
         // Duplicate: attach as subscriber instead of a second request. No quota cost.
@@ -1036,14 +1018,10 @@ namespace Requestarr.Core.Requests
         }
 
         // A follower joins: no quota cost; the admin feed shows who follows.
-        private async Task Subscribe(Request request, int userId, MediaLookupResult item, bool postFeed = true)
+        private async Task Subscribe(Request request, int userId, MediaLookupResult item)
         {
             _subscribers.Insert(new RequestSubscriber { RequestId = request.Id, UserId = userId, Added = Clock() });
-
-            if (postFeed)
-            {
-                await _feed.PostAsync(request, item);
-            }
+            await _feed.PostAsync(request, item);
         }
 
         public async Task<Request> FollowShowAsync(RequestarrUser user, Actor actor, int backendId, int tvdbId)
@@ -1093,165 +1071,6 @@ namespace Requestarr.Core.Requests
             subscriber.MessageChannelId = channelId.ToString();
             subscriber.MessageId = messageId.ToString();
             _subscribers.Update(subscriber);
-        }
-
-        // The requested language loses to the series' current one: follow it (or, in the library,
-        // the good news that it is there).
-        private async Task<RequestResult> StaysAs(RequestCaller caller, TitleState state, AnimeLanguage existing, AnimePriority priority)
-        {
-            var label = Titles.WithYear(state.Item.Title, state.Item.Year);
-
-            if (state.Item.LibraryId.HasValue)
-            {
-                var standing = await StandingAsync(state);
-                var result = await InLibraryResult(caller, state, standing, $"stays {DiscordText.Label(existing)}");
-
-                return result with { Message = DiscordText.AnimeStaysInLibrary(label, existing, priority, standing) };
-            }
-
-            if (state.Active == null)
-            {
-                return new RequestResult(true, DiscordText.AnimeStaysInLibrary(label, existing, priority, LibraryStanding.Available), null, RequestOutcome.AlreadyAvailable);
-            }
-
-            if (state.CallerOwnsActive)
-            {
-                return new RequestResult(false, DiscordText.AnimeStaysYours(label, existing, priority), state.Active, RequestOutcome.Refused);
-            }
-
-            if (!state.CallerFollows)
-            {
-                await Subscribe(state.Active, caller.User.Id, state.Item);
-                _audit.Record(caller.Actor, "request.subscribe", "request", state.Active.Id.ToString(), $"asked for {DiscordText.Label(existing == AnimeLanguage.Dub ? AnimeLanguage.Sub : AnimeLanguage.Dub)}, stays {DiscordText.Label(existing)}");
-            }
-
-            return new RequestResult(true, DiscordText.AnimeStays(label, existing, priority, state.ActiveOwner, state.Active.Id), state.Active, RequestOutcome.Following);
-        }
-
-        // The requested language wins: the series switches. In the library its Sonarr tag changes,
-        // and a pending request changes language. Everyone on the request is told; nothing is deleted.
-        private async Task<RequestResult> SwitchTo(RequestCaller caller, TitleState state, AnimeLanguage language)
-        {
-            var item = state.Item;
-            var label = Titles.WithYear(item.Title, item.Year);
-
-            try
-            {
-                if (item.LibraryId.HasValue)
-                {
-                    await _anime.SetLanguageAsync(state.Instance, item.LibraryId.Value, item.TagIds, language);
-                }
-            }
-            catch (BackendException ex)
-            {
-                _logger.Warn(ex, "Switching {0} to {1} on {2} failed", label, language, state.Instance.Name);
-                return RequestResult.Refused(DiscordText.BackendUnavailable);
-            }
-
-            _audit.Record(caller.Actor, "anime.switch", "title", $"tv:{item.TvdbId}", $"{label} on {state.Instance.Name} now {DiscordText.Label(language)}");
-
-            // Someone else's open request: the switcher follows it (joined before the reposts below,
-            // so the feed card is posted once, already showing them).
-            if (!item.LibraryId.HasValue && state.Active != null && !state.CallerOwnsActive && !state.CallerFollows)
-            {
-                await Subscribe(state.Active, caller.User.Id, item, postFeed: false);
-                _audit.Record(caller.Actor, "request.subscribe", "request", state.Active.Id.ToString(), $"switched it to {DiscordText.Label(language)}");
-            }
-
-            // Every request for this title on the instance: its language changes and its people are told.
-            foreach (var request in _requests.ForTitle(ContentType.Tv, item.TvdbId.Value).Where(r => r.BackendId == state.Instance.Id && r.IsActive))
-            {
-                request.Language = language;
-                _requests.Update(request);
-                await RefreshOrNotify(request, item, DiscordText.AnimeSwitchedNotice(request.Label, language), DiscordText.AnimeSwitchedNote(language), skipUserId: caller.User?.Id);
-            }
-
-            if (item.LibraryId.HasValue)
-            {
-                var standing = await StandingAsync(state);
-                var result = await InLibraryResult(caller, state, standing, $"switched it to {DiscordText.Label(language)}");
-
-                return result with { Message = DiscordText.AnimeSwitchedInLibrary(label, language, standing) };
-            }
-
-            if (state.Active == null)
-            {
-                return new RequestResult(true, DiscordText.AnimeSwitchedInLibrary(label, language, LibraryStanding.Available), null, RequestOutcome.AlreadyAvailable);
-            }
-
-            // Re-read: the loop above changed its language.
-            var active = _requests.Find(state.Active.Id);
-
-            if (state.CallerOwnsActive)
-            {
-                return new RequestResult(true, DiscordText.AnimeSwitchedYours(label, language), active, RequestOutcome.Pending);
-            }
-
-            return new RequestResult(true, DiscordText.AnimeSwitchedFollow(label, language, state.ActiveOwner, active.Id), active, RequestOutcome.Following);
-        }
-
-        // A series in Sonarr: its open request's state when there is one, otherwise the episodes on disk.
-        private async Task<LibraryStanding> StandingAsync(TitleState state)
-        {
-            var active = state.Active == null ? null : _requests.Find(state.Active.Id);
-
-            switch (active?.Status)
-            {
-                case RequestStatus.Available:
-                    return LibraryStanding.Available;
-
-                case RequestStatus.Approved when active.Progress is DownloadProgress.Downloading or DownloadProgress.Stalled:
-                    return LibraryStanding.Downloading;
-
-                case RequestStatus.Approved:
-                    return active.AvailableSeasons?.Any() == true ? LibraryStanding.PartlyAvailable : LibraryStanding.Searching;
-            }
-
-            try
-            {
-                var episodes = await _sonarr.GetEpisodesAsync(state.Instance.Config, state.Item.LibraryId.Value);
-                var aired = episodes?.Where(e => e.SeasonNumber > 0 && e.AirDateUtc <= Clock()).ToList();
-
-                if (aired == null)
-                {
-                    return LibraryStanding.Available;
-                }
-
-                // Nothing aired yet counts as searching, like aired episodes without files.
-                var withFiles = aired.Count(e => e.HasFile);
-
-                if (withFiles == 0)
-                {
-                    return LibraryStanding.Searching;
-                }
-
-                return withFiles < aired.Count ? LibraryStanding.PartlyAvailable : LibraryStanding.Available;
-            }
-            catch (BackendException ex)
-            {
-                _logger.Debug(ex, "Episodes of {0} could not be read", state.Item.Title);
-                return LibraryStanding.Available;
-            }
-        }
-
-        // The reply for a series already in Sonarr: "available" only when it is; while it is still on
-        // its way, the switcher follows the open request (or it's theirs).
-        private async Task<RequestResult> InLibraryResult(RequestCaller caller, TitleState state, LibraryStanding standing, string why)
-        {
-            var header = DiscordText.StandingHeader(standing);
-
-            if (standing == LibraryStanding.Available || state.Active == null)
-            {
-                return new RequestResult(true, null, null, standing == LibraryStanding.Available ? RequestOutcome.AlreadyAvailable : RequestOutcome.Sent) { Header = header };
-            }
-
-            if (!state.CallerOwnsActive && !state.CallerFollows && caller.User != null)
-            {
-                await Subscribe(state.Active, caller.User.Id, state.Item);
-                _audit.Record(caller.Actor, "request.subscribe", "request", state.Active.Id.ToString(), why);
-            }
-
-            return new RequestResult(true, null, _requests.Find(state.Active.Id), state.CallerOwnsActive ? RequestOutcome.Sent : RequestOutcome.Following) { Header = header };
         }
 
         public void AttachMessage(int requestId, ulong channelId, ulong messageId)
@@ -1332,6 +1151,23 @@ namespace Requestarr.Core.Requests
             {
                 _logger.Debug(ex, "Request {0}: its message could not be edited", request.Id);
             }
+        }
+
+        public async Task<IReadOnlyCollection<int>> ApplyLanguageAsync(BackendInstance instance, int tvdbId, AnimeLanguage language)
+        {
+            var told = new HashSet<int>();
+
+            foreach (var request in _requests.ForTitle(ContentType.Tv, tvdbId).Where(r => r.BackendId == instance.Id && r.IsActive && r.Language.HasValue))
+            {
+                request.Language = language;
+                _requests.Update(request);
+                await RefreshOrNotify(request, null, DiscordText.AnimeSwitchedNotice(request.Label, language), DiscordText.AnimeSwitchedNote(language));
+
+                told.Add(request.OwnerUserId);
+                told.UnionWith(_subscribers.ForRequest(request.Id).Select(s => s.UserId));
+            }
+
+            return told;
         }
 
         // The owner's request message: Remove… on a downloaded title with no removal open; a line
@@ -1647,7 +1483,7 @@ namespace Requestarr.Core.Requests
 
                 if (notice != null)
                 {
-                    await NotifyUser(follower.UserId, notice);
+                    await NotifyAsync(follower.UserId, notice);
                 }
             }
         }
@@ -1670,7 +1506,7 @@ namespace Requestarr.Core.Requests
             }
         }
 
-        private Task NotifyUser(int userId, string message) => SendToMemberAsync(userId, $"{Mention(userId)} {message}".Trim());
+        public Task NotifyAsync(int userId, string message) => SendToMemberAsync(userId, $"{Mention(userId)} {message}".Trim());
 
         // Only ever in their own channel: a notice for someone without one goes nowhere else.
         private async Task SendToMemberAsync(int userId, string message)

@@ -5,18 +5,6 @@ using Requestarr.Core.Requests;
 
 namespace Requestarr.Core.Anime
 {
-    public enum AnimePriority
-    {
-        // A dub request switches a sub series to dub; a sub request for a dub series follows it.
-        Dub,
-
-        // The reverse.
-        Sub,
-
-        // Whatever the series was first requested as stays; later requests follow.
-        First
-    }
-
     // What Requestarr creates in Sonarr for anime, and the release terms it starts from. Every name
     // starts with "requestarr" so it is clearly Requestarr's and never mistaken for the owner's.
     public static class AnimeDefaults
@@ -25,6 +13,10 @@ namespace Requestarr.Core.Anime
         public const string SubTag = "requestarr-sub";
         public const string DubProfile = "Requestarr: anime dub";
         public const string SubProfile = "Requestarr: anime sub";
+
+        // The default language as an instance's settings and the provisioning file write it.
+        public const string DubKey = "dub";
+        public const string SubKey = "sub";
 
         // Dub releases say so in the name: English-dubbed ("Dubbed", "English Dub", "[Dub]") or carrying
         // both tracks ("Dual Audio" / "Dual-Audio", "Multi-Audio", which include English). A dub series
@@ -46,26 +38,15 @@ namespace Requestarr.Core.Anime
             "Dubbed", "English Dub", "Eng Dub", "Eng-Dub", "EN Dub", "[Dub]", "(Dub)"
         };
 
-        public static AnimePriority ParsePriority(string value) => value?.Trim().ToLowerInvariant() switch
-        {
-            "sub" => AnimePriority.Sub,
-            "first" => AnimePriority.First,
-            _ => AnimePriority.Dub
-        };
+        // An instance's default language as its settings store it. Settings saved before the default existed hold the
+        // old rule for two people wanting different versions: "sub" (sub won) reads as Sub, and "dub" and "first" (whoever
+        // asked first) read as Dub, the list's first choice.
+        public static AnimeLanguage ParseLanguage(string value) =>
+            string.Equals(value?.Trim(), SubKey, StringComparison.OrdinalIgnoreCase) ? AnimeLanguage.Sub : AnimeLanguage.Dub;
 
-        public static string PriorityKey(AnimePriority priority) => priority.ToString().ToLowerInvariant();
+        public static string LanguageKey(AnimeLanguage language) => language == AnimeLanguage.Sub ? SubKey : DubKey;
 
-        // Which language a series ends up in when it is one language and a request asks for the other.
-        public static AnimeLanguage Winner(AnimePriority priority, AnimeLanguage existing) => priority switch
-        {
-            AnimePriority.Dub => AnimeLanguage.Dub,
-            AnimePriority.Sub => AnimeLanguage.Sub,
-            _ => existing
-        };
-
-        // The language a request gets when nothing asked (buttons from before sub/dub existed).
-        public static AnimeLanguage Default(AnimePriority priority, AnimeLanguage? existing) =>
-            existing ?? (priority == AnimePriority.Sub ? AnimeLanguage.Sub : AnimeLanguage.Dub);
+        public static AnimeLanguage Other(AnimeLanguage language) => language == AnimeLanguage.Dub ? AnimeLanguage.Sub : AnimeLanguage.Dub;
 
         public static string Key(AnimeLanguage language) => language == AnimeLanguage.Dub ? "d" : "s";
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The gate before staging: is QA's test checklist complete, with no item failing and no bug report from QA still open?
+"""The gate before staging: is QA's test checklist complete (or without owner items), with no item failing and no bug
+report from QA still open?
 
 Run through the stack scripts, which pass the stack's address and API key (never printed):
     .\\docker\\dev.ps1 qa-gate          docker/dev.sh qa-gate          ./release.sh qa-gate
@@ -58,15 +59,18 @@ def covers(versions, labels):
 
 
 def decide(data, issues):
-    """The verdict from the server's answer and the open issues: clear only when every item passed, none is failing,
-    no issue from this server is open and every report from it is on GitHub."""
+    """The verdict from the server's answer and the open issues: clear only when every item passed (or there are none),
+    none is failing, no issue from this server is open and every report from it is on GitHub."""
     state = data["checklist"]
     # Older servers sent only the reports for the checklist's versions.
     unfiled = data["unfiledReports"] if "unfiledReports" in data else [r for r in data.get("bugReports", []) if r.get("filing") != "Filed"]
     complete = state["complete"]
-    clear = complete and state["failing"] == 0 and not issues and not unfiled
+    # No owner items for QA's build (every item was checked automatically before the promotion): none is left to pass.
+    # Without versions, QA has nothing staging doesn't have yet, so there's nothing to promote.
+    empty = state["total"] == 0 and bool(state["versions"])
+    clear = (complete or empty) and state["failing"] == 0 and not issues and not unfiled
     verdict = {
-        "clear": clear, "environment": state["environment"], "versions": state["versions"], "total": state["total"], "passed": state["passed"],
+        "clear": clear, "empty": empty, "environment": state["environment"], "versions": state["versions"], "total": state["total"], "passed": state["passed"],
         "failing": state["failing"], "complete": complete, "completedBy": state.get("completedBy"), "completedAt": state.get("completedAt"),
         "openIssues": [{"number": i["number"], "title": i["title"], "url": i["url"]} for i in issues],
         "unfiledReports": [{"id": r["id"], "filing": r.get("filing"), "problem": r.get("filingProblem")} for r in unfiled],
@@ -76,6 +80,7 @@ def decide(data, issues):
 
 def self_test():
     state = {"environment": "qa", "versions": ["0.4.16"], "total": 2, "passed": 2, "failing": 0, "complete": True, "items": []}
+    empty = dict(state, total=0, passed=0, complete=False)
     issue = {"number": 9, "title": "t", "url": "u"}
     kept = {"id": 3, "filing": "NoToken", "filingProblem": None}
     cases = [
@@ -85,6 +90,11 @@ def self_test():
         ("an older server's unfiled report", {"checklist": state, "bugReports": [dict(kept, filing="Off")]}, [], False),
         ("an older server's filed report", {"checklist": state, "bugReports": [dict(kept, filing="Filed")]}, [], True),
         ("a failing item", {"checklist": dict(state, failing=1, passed=1), "unfiledReports": []}, [], False),
+        ("no owner items, nothing open", {"checklist": empty, "unfiledReports": []}, [], True),
+        ("no owner items, an open issue", {"checklist": empty, "unfiledReports": []}, [issue], False),
+        ("no owner items, a report not on GitHub", {"checklist": empty, "unfiledReports": [kept]}, [], False),
+        ("nothing on QA that staging doesn't have", {"checklist": dict(empty, versions=[]), "unfiledReports": []}, [], False),
+        ("items still to pass", {"checklist": dict(state, passed=1, complete=False), "unfiledReports": []}, [], False),
     ]
     wrong = [name for name, data, issues, clear in cases if decide(data, issues)[0]["clear"] != clear]
     labels = [
@@ -142,9 +152,13 @@ def main(argv):
     print("Bug reports from %s not on GitHub: %d" % (state["environment"], len(unfiled)))
     for report in unfiled:
         print("  #%d %s: %s" % (report["id"], report.get("filing"), report.get("filingProblem") or WHY.get(report.get("filing"), "not filed")))
-    print("CLEAR: staging may have %s." % ", ".join(versions) if clear else
-          "BLOCKED: promotion to staging waits until every item has passed and every bug report from QA is on GitHub and closed "
-          "(or the owner overrides).")
+    if not clear:
+        print("BLOCKED: promotion to staging waits until every item has passed and every bug report from QA is on GitHub and closed "
+              "(or the owner overrides).")
+    elif verdict["empty"]:
+        print("CLEAR: no owner items for %s; staging may have %s." % (", ".join(versions), ", ".join(versions)))
+    else:
+        print("CLEAR: staging may have %s." % ", ".join(versions))
     return 0 if clear else 1
 
 

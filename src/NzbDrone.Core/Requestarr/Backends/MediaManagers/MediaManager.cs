@@ -15,7 +15,7 @@ namespace Requestarr.Core.Backends.MediaManagers
         public const string QualityProfiles = "getQualityProfiles";
         public const string RootFolders = "getRootFolders";
         public const string SeriesTypes = "getSeriesTypes";
-        public const string AnimePriorities = "getAnimePriorities";
+        public const string AnimeLanguages = "getAnimeLanguages";
         public const string SonarrSection = "sonarr";
         public const string AnimeSection = "anime";
     }
@@ -33,12 +33,11 @@ namespace Requestarr.Core.Backends.MediaManagers
     {
         private static readonly string[] SeriesTypeChoices = { "standard", "anime", "daily" };
 
-        // The same words as the bot's own (DiscordText.AnimePriority).
-        private static readonly (string Value, string Name)[] AnimePriorityChoices =
+        // Dub first, as the owner asked, in the bot's own words (DiscordText.LanguageChoice).
+        private static readonly (string Value, string Name)[] AnimeLanguageChoices =
         {
-            ("dub", Discord.DiscordText.AnimePriority(Anime.AnimePriority.Dub)),
-            ("sub", Discord.DiscordText.AnimePriority(Anime.AnimePriority.Sub)),
-            ("first", Discord.DiscordText.AnimePriority(Anime.AnimePriority.First))
+            (Anime.AnimeDefaults.DubKey, Discord.DiscordText.LanguageChoice(Requests.AnimeLanguage.Dub)),
+            (Anime.AnimeDefaults.SubKey, Discord.DiscordText.LanguageChoice(Requests.AnimeLanguage.Sub))
         };
 
         private readonly IInstanceSettingsService _instances;
@@ -89,7 +88,7 @@ namespace Requestarr.Core.Backends.MediaManagers
             MediaManagerActions.QualityProfiles => Options(Reached().QualityProfiles.Select(p => (p, p))),
             MediaManagerActions.RootFolders => Options(Reached().RootFolders.Select(f => (f, f))),
             MediaManagerActions.SeriesTypes => Options(SeriesTypeChoices.Select(t => (t, char.ToUpperInvariant(t[0]) + t[1..]))),
-            MediaManagerActions.AnimePriorities => Options(AnimePriorityChoices),
+            MediaManagerActions.AnimeLanguages => Options(AnimeLanguageChoices),
             _ => null
         };
 

@@ -30,6 +30,61 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - The message first says you're now following the show.
     - After Unfollow, the button is gone and you no longer follow it.
   - Checked automatically: the live bad episode check.
+- **Default anime language setting**
+  - Steps:
+    1. In the web app, open Settings, then Connections.
+    2. Open a Sonarr.
+  - Expect:
+    - A Default language setting.
+    - Dub is first in its list, and chosen on a new Sonarr.
+    - Its help says shows already set keep theirs.
+  - Checked automatically: the web app connection windows check.
+- **Anime requests get the default**
+  - Steps:
+    1. In your channel, request an anime show.
+    2. Press All seasons.
+  - Expect:
+    - The card names the default language, with no Dub or Sub to pick.
+    - The show goes to Sonarr in that language.
+  - Checked automatically: the live anime language check.
+- **Asking to switch, approved**
+  - Steps:
+    1. Request an anime show as one member.
+    2. As another, open it and press Ask to switch.
+    3. In the admin channel, press Approve on its card.
+  - Expect:
+    - Nothing changes in Sonarr before the approval.
+    - After it, the show is in the other language in Sonarr.
+    - The requester is told.
+  - Checked automatically: the live anime language check.
+- **Asking to switch, denied**
+  - Steps:
+    1. Ask to switch an anime show's language.
+    2. In the admin channel, press Deny on its card.
+  - Expect:
+    - The show keeps its language in Sonarr.
+    - Whoever asked is told it stays.
+  - Checked automatically: the live anime language check.
+- **Language switches in the web app**
+  - Steps:
+    1. Open a request with a language switch waiting.
+    2. Open Queue, then press Approve on one switch row.
+    3. Press Deny on another switch row.
+    4. Open the denied request's page.
+  - Expect:
+    - The request page offers Approve and Deny language switch.
+    - Each decided row leaves the Queue.
+    - The denied request's toolbar offers Switch to Sub.
+    - The live anime language check covers the change in Sonarr.
+  - Checked automatically: the web app request actions check.
+- **Switching a show yourself**
+  - Steps:
+    1. In the admin feed, find an anime request.
+    2. Press Switch to Sub, or Switch to Dub.
+  - Expect:
+    - The show is in the new language in Sonarr.
+    - The requester is told.
+  - Checked automatically: the live anime language check.
 - **Letter bar on a short list**
   - Steps:
     1. In the web app, open Members, sorted by name.

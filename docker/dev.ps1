@@ -20,7 +20,7 @@
 #   .\docker\dev.ps1 fake-download tv "<title>" <season>   the same for a season in the test Sonarr
 #   .\docker\dev.ps1 fake-download blackhole on|off   folders in the test Sonarr for a Torrent Blackhole download client
 #   .\docker\dev.ps1 fast-votes on|off|status        test timings for removal votes (vote 5 min, answer 5, reminder at 3)
-#   .\docker\dev.ps1 qa-gate [--json]                 is the QA checklist complete with no bug report from QA open? (exit 0: clear)
+#   .\docker\dev.ps1 qa-gate [--json]                 is the QA checklist complete (or without owner items), with no bug report from QA open? (exit 0: clear)
 #
 # Needs Docker Desktop and Git, and Python 3 for check, the resets and fake-download. Secret values are
 # read from docker\secrets.env and never printed. If PowerShell says running scripts is disabled, run once:

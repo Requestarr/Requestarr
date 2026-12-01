@@ -7,6 +7,7 @@ using NUnit.Framework;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Provisioning;
+using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Framework;
 using Requestarr.Core.Users;
 
@@ -25,7 +26,7 @@ namespace Requestarr.Core.Test.Anime
                 Sonarr = new List<BackendInstanceProvisioning>
                 {
                     new() { Name = "Sonarr", Url = "http://sonarr-test:8989", ApiKey = "k", DefaultAccess = "approval", QualityProfile = "HD-1080p", RootFolder = "/data/media", Default = true },
-                    new() { Name = "Sonarr Sub", Url = "http://sonarr-sub:8989", ApiKey = "k", DefaultAccess = "approval", QualityProfile = "HD-1080p", RootFolder = "/data/anime-sub", Anime = new() { Priority = "sub" } }
+                    new() { Name = "Sonarr Sub", Url = "http://sonarr-sub:8989", ApiKey = "k", DefaultAccess = "approval", QualityProfile = "HD-1080p", RootFolder = "/data/anime-sub", Anime = new() { Language = "sub" } }
                 }
             });
             Sonarr.RootFolders.Add("/data/anime-sub");
@@ -40,7 +41,7 @@ namespace Requestarr.Core.Test.Anime
             anime.Config.Purpose = InstancePurpose.Anime;
             repo.Update(anime);
 
-            await RequestAnime(Alice, "d");
+            await RequestAnime(Alice);
 
             Sonarr.Adds.Select(a => (a.Url, a.RootFolder)).Should().Equal(("http://sonarr-sub:8989", "/data/anime-sub"));
             RequestStore.All().Single().BackendId.Should().Be(anime.Id, "the title is anime, so the Anime Sonarr takes it, not the member");
@@ -62,7 +63,7 @@ namespace Requestarr.Core.Test.Anime
             var regular = await Harness.SendAsync(Search(Alice, "tv", $"tvdb:{Severance}"));
             regular.LastReply.Content.Should().Contain(DiscordText.RequestsPausedForNow(ContentType.Tv), "nothing hands regular shows to the Anime Sonarr");
 
-            await RequestAnime(Alice, "d");
+            await RequestAnime(Alice);
             RequestStore.All().Single().BackendId.Should().Be(anime.Id);
         }
 
@@ -70,13 +71,13 @@ namespace Requestarr.Core.Test.Anime
         public async Task anime_sent_before_an_anime_sonarr_existed_stays_where_it_went()
         {
             TwoSonarrs();
-            await RequestAnime(Alice, "d");
+            await RequestAnime(Alice);
             var repo = Mocker.Resolve<IBackendRepository>();
             var anime = repo.FindByName("Sonarr Sub");
             anime.Config.Purpose = InstancePurpose.Anime;
             repo.Update(anime);
 
-            await RequestAnime(Bob, "d");
+            await RequestAnime(Bob);
 
             RequestStore.All().Should().ContainSingle("Bob follows Alice's request instead of adding the show again")
                 .Which.BackendId.Should().Be(repo.FindByName("Sonarr").Id);
@@ -99,7 +100,7 @@ namespace Requestarr.Core.Test.Anime
             instance.Config.SeriesType = "standard";
             repo.Update(instance);
 
-            await RequestAnime(Alice, "d");
+            await RequestAnime(Alice);
             await Click(Bob, $"req-tv-all:{Severance}");
 
             Sonarr.Adds.Single(a => a.Item.TvdbId == OnePiece).SeriesType.Should().Be("anime");
@@ -109,7 +110,7 @@ namespace Requestarr.Core.Test.Anime
         [Test]
         public async Task anime_stays_anime_type_with_sub_dub_turned_off_and_gets_no_tag()
         {
-            Priority("dub", enabled: false);
+            DefaultLanguage("dub", enabled: false);
 
             var card = (await Harness.SendAsync(Search(Alice, "tv", $"tvdb:{OnePiece}"))).LastReply;
             card.Buttons.Select(b => b.CustomId).Should().Contain($"req-tv-all:{OnePiece}");
@@ -127,6 +128,7 @@ namespace Requestarr.Core.Test.Anime
             var id = Sonarr.AddToLibrary(OnePiece, "standard", tags.Sub);
 
             await AskLanguage(Bob, "d");
+            await DecideAsk(RequestRoutes.ApproveLanguage, PendingAsk().Id);
 
             Sonarr.SeriesTypes[id].Should().Be("standard");
             Sonarr.SeriesTags[id].Should().Equal(tags.Dub);

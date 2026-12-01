@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Switch a show's language yourself:** Switch to Dub or Sub is on a request's card in the admin feed and in its page's toolbar in the web app.

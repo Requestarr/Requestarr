@@ -81,6 +81,7 @@ namespace NzbDrone.Core.Datastore
                 .Ignore(f => f.TagName)
                 .Ignore(f => f.ProfileName);
             Mapper.Entity<Requestarr.Core.BadEpisodes.EpisodeFlag>("EpisodeFlags").RegisterModel();
+            Mapper.Entity<Requestarr.Core.Anime.LanguageSwitch>("LanguageSwitches").RegisterModel();
         }
 
         private static void RegisterMappers()
