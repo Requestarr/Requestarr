@@ -93,7 +93,7 @@ namespace Requestarr.Core.Requests
         private InteractionReply CardFor(Request request, bool imported)
         {
             var followers = _subscribers.ForRequest(request.Id).Select(s => _users.Find(s.UserId)?.DisplayName ?? $"user {s.UserId}").ToList();
-            var owner = _users.Find(request.OwnerUserId)?.DisplayName ?? $"user {request.OwnerUserId}";
+            var owner = request.HasRequester ? _users.Find(request.OwnerUserId)?.DisplayName ?? $"user {request.OwnerUserId}" : DiscordText.NotRequested;
 
             var all = _removals.ForRequest(request.Id);
             var removal = all.Where(p => p.IsOpen).OrderByDescending(p => p.Id).FirstOrDefault() ?? all.OrderByDescending(p => p.Id).FirstOrDefault();

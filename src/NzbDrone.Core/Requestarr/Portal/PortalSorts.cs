@@ -18,7 +18,7 @@ namespace Requestarr.Core.Portal
                 ["title"] = r => r.Title,
                 ["type"] = r => _words($"Portal{r.ContentType}"),
                 ["status"] = StatusWords,
-                ["requester"] = r => r.Requester.Name,
+                ["requester"] = r => r.Requester?.Name,
                 ["followers"] = r => r.Followers.Count,
                 ["instance"] = r => r.Instance,
                 ["requested"] = r => r.Requested

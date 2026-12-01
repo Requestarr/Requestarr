@@ -4,7 +4,7 @@ import AppState from 'App/State/AppState';
 import Link from 'Components/Link/Link';
 import translate from 'Utilities/String/translate';
 import PosterSelect from '../../Components/Select/PosterSelect';
-import { titleText } from '../../portalText';
+import { requesterText, titleText } from '../../portalText';
 import { PortalRequest } from '../../PortalTypes';
 import RequestPoster from '../RequestPoster';
 import RequestProgressBar from '../RequestProgressBar';
@@ -78,9 +78,13 @@ function RequestIndexPoster(props: RequestIndexPosterProps) {
 
       {showRequester ? (
         <div className={styles.title} title={translate('PortalRequester')}>
-          <Link to={`/members/${request.requester.id}`}>
-            {request.requester.name ?? translate('PortalUnknownMember')}
-          </Link>
+          {request.requester ? (
+            <Link to={`/members/${request.requester.id}`}>
+              {requesterText(request.requester)}
+            </Link>
+          ) : (
+            requesterText(request.requester)
+          )}
         </div>
       ) : null}
 

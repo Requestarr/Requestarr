@@ -44,7 +44,8 @@ namespace Requestarr.Core.BadEpisodes
         Task<IReadOnlyList<EpisodeInfo>> EpisodesWithFilesAsync(int backendId, int seriesId);
 
         // Right away, with no admin step: Sonarr drops the episode's file, marks the grab it came from failed (which
-        // blocklists that release) and searches for the episode again. The member follows the show's request.
+        // blocklists that release) and searches for the episode again. The member follows the show's request, recorded
+        // first when nobody requested it.
         Task<FlagResult> FlagAsync(RequestarrUser user, Actor actor, EpisodePick pick, FlagReason reason, string note);
 
         // The member's message about the flag, reposted as the replacement goes on.
@@ -152,6 +153,7 @@ namespace Requestarr.Core.BadEpisodes
             MediaLookupResult show;
             EpisodeInfo episode;
             List<int> inFile;
+            List<int> seasons;
             List<EpisodeHistoryEvent> history;
 
             try
@@ -167,6 +169,7 @@ namespace Requestarr.Core.BadEpisodes
 
                 // One file can hold several episodes (S01E01E02): all of them go with it, so all are searched for.
                 inFile = episodes.Where(e => e.EpisodeFileId == episode.EpisodeFileId).Select(e => e.Id).ToList();
+                seasons = episodes.Where(e => e.EpisodeFileId.HasValue).Select(e => e.SeasonNumber).Distinct().Order().ToList();
 
                 // Read before the file goes: the import that brought this file in names the grab it came from.
                 history = await _sonarr.GetSeasonHistoryAsync(instance.Config, pick.SeriesId, pick.SeasonNumber);
@@ -188,7 +191,8 @@ namespace Requestarr.Core.BadEpisodes
             var detail = $"{flag.Show} {EpisodeLabel(flag)} on {instance.Name}: {DiscordText.FlagReasonLabel(reason)}; {flag.Block}; {flag.State}";
             _audit.Record(actor, "episode.flag", "episode", flag.Id.ToString(), detail);
 
-            if (show.TvdbId is { } tvdbId && await _requests.FollowShowAsync(user, actor, instance.Id, tvdbId) is { } followed)
+            if (show.TvdbId is { } tvdbId &&
+                await _requests.FollowShowAsync(user, actor, new LibrarySeries(instance.Id, pick.SeriesId, tvdbId, show.Title, show.Year, show.PosterUrl, seasons)) is { } followed)
             {
                 flag.FollowedRequestId = followed.Id;
                 _flags.SetFields(flag, f => f.FollowedRequestId);

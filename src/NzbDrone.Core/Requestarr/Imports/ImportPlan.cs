@@ -327,8 +327,9 @@ namespace Requestarr.Core.Imports
                 var id = type == ContentType.Movie ? entry?.Title.TmdbId ?? message.TmdbId : entry?.Title.TvdbId ?? message.TvdbId;
                 var tmdb = entry?.Title.TmdbId ?? message.TmdbId;
 
-                // A show known only by The Movie Database (an earlier import's, not in the library) is found by that too.
-                var forTitle = _context.Requests.Where(r => r.ContentType == type &&
+                // A show known only by The Movie Database (an earlier import's, not in the library) is found by that too. A
+                // library show recorded with no requester isn't followed: whoever asked the old bot takes it over (ImportService).
+                var forTitle = _context.Requests.Where(r => r.HasRequester && r.ContentType == type &&
                                                             ((id.HasValue && r.ExternalId == id) || (type == ContentType.Tv && tmdb.HasValue && r.TvdbId == null && r.TmdbId == tmdb)))
                     .ToList();
 

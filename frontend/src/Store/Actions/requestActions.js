@@ -11,9 +11,11 @@ import { isInState } from './requestStates';
 
 export const section = 'requests';
 
-// The requester and every follower.
+// The requester, when there is one, and every follower.
 export function peopleOf(request) {
-  return [request.requester, ...request.followers];
+  return request.requester ?
+    [request.requester, ...request.followers] :
+    request.followers;
 }
 
 function hasPerson(request, id) {
@@ -52,7 +54,7 @@ export const sortPredicates = {
   title: (item) => item.title.toLowerCase(),
   type: (item) => contentTypeText(item.contentType),
   status: (item) => requestStatusText(item),
-  requester: (item) => (item.requester.name ?? '').toLowerCase(),
+  requester: (item) => (item.requester?.name ?? '').toLowerCase(),
   followers: (item) => item.followers.length,
   instance: (item) => item.instance ?? ''
 };

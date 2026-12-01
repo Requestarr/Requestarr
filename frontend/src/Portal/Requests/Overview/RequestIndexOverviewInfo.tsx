@@ -9,7 +9,7 @@ import dimensions from 'Styles/Variables/dimensions';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import translate from 'Utilities/String/translate';
 import relativeDate from '../../Components/relativeDate';
-import { contentTypeText, seasonsText } from '../../portalText';
+import { contentTypeText, requesterText, seasonsText } from '../../portalText';
 import { PortalRequest } from '../../PortalTypes';
 import { releaseText } from '../RequestMedia';
 import styles from './RequestIndexOverviewInfo.css';
@@ -70,7 +70,7 @@ function rowsOf(
       name: 'requester',
       title: translate('PortalRequester'),
       iconName: icons.GROUP,
-      label: request.requester.name ?? translate('PortalUnknownMember'),
+      label: requesterText(request.requester),
     },
     options.showFollowers &&
       followers > 0 && {

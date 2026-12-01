@@ -20,6 +20,9 @@ namespace Requestarr.Core.Requests
     // channel (admin requests skip access levels, approval, and quotas).
     public record RequestCaller(RequestarrUser User, bool AsAdmin, Actor Actor, string Name);
 
+    // A show in a Sonarr's library, as a flagged episode names it. Seasons: the ones with files.
+    public record LibrarySeries(int BackendId, int SeriesId, int TvdbId, string Title, int? Year, string PosterUrl, IReadOnlyList<int> Seasons);
+
     public class TitleState
     {
         public MediaLookupResult Item { get; init; }
@@ -120,9 +123,10 @@ namespace Requestarr.Core.Requests
         // Remembers a follower's own message about a request, reposted when the request changes.
         void AttachFollowerMessage(int requestId, int userId, ulong channelId, ulong messageId);
 
-        // A member who flags a bad episode follows the show's open request on that instance, as Follow does: the request
-        // they now follow, or null when there's none, it's theirs, or they follow it already.
-        Task<Request> FollowShowAsync(RequestarrUser user, Actor actor, int backendId, int tvdbId);
+        // A member who flags a bad episode follows the show's open request on that instance, as Follow does. A show nobody
+        // requested gets a record first: Available, with no requester. The request they now follow, or null when it's
+        // theirs or they follow it already.
+        Task<Request> FollowShowAsync(RequestarrUser user, Actor actor, LibrarySeries series);
 
         // They stop following it (its notices stop). False when they weren't following it.
         Task<bool> UnfollowAsync(int requestId, RequestarrUser user, Actor actor);
@@ -167,6 +171,9 @@ namespace Requestarr.Core.Requests
     {
         // The audit log's action for a history request's record leaving with its removal; its detail is the title it had.
         public const string DeleteRecordAction = "request.deleteRecord";
+
+        // A library show nobody requested, recorded so a member can follow it.
+        public const string RecordedAction = "request.record";
 
         public const int MaxSearchResults = 10;
 
@@ -454,7 +461,11 @@ namespace Requestarr.Core.Requests
             await Subscribe(state.Active, caller.User.Id, state.Item);
             _audit.Record(caller.Actor, "request.subscribe", "request", state.Active.Id.ToString());
 
-            return new RequestResult(true, DiscordText.Subscribed(state.Active.Label, state.ActiveOwner, state.Active.Id), state.Active, RequestOutcome.Following);
+            var joined = state.Active.HasRequester
+                ? DiscordText.Subscribed(state.Active.Label, state.ActiveOwner, state.Active.Id)
+                : DiscordText.SubscribedToRecord(state.Active.Label, state.Active.Id);
+
+            return new RequestResult(true, joined, state.Active, RequestOutcome.Following);
         }
 
         // A title with no open request: a new one, within the caller's limit. Admin requests and
@@ -1024,17 +1035,47 @@ namespace Requestarr.Core.Requests
             await _feed.PostAsync(request, item);
         }
 
-        public async Task<Request> FollowShowAsync(RequestarrUser user, Actor actor, int backendId, int tvdbId)
+        public async Task<Request> FollowShowAsync(RequestarrUser user, Actor actor, LibrarySeries series)
         {
-            var request = _requests.ForTitle(ContentType.Tv, tvdbId).Where(r => r.BackendId == backendId && r.IsActive).Newest().FirstOrDefault();
+            var request = _requests.ForTitle(ContentType.Tv, series.TvdbId).Where(r => r.BackendId == series.BackendId && r.IsActive).Newest().FirstOrDefault()
+                          ?? RecordLibraryShow(series, actor);
 
-            if (request == null || request.OwnerUserId == user.Id || _subscribers.ForRequest(request.Id).Any(s => s.UserId == user.Id))
+            if (request.OwnerUserId == user.Id || _subscribers.ForRequest(request.Id).Any(s => s.UserId == user.Id))
             {
                 return null;
             }
 
             await Subscribe(request, user.Id, null);
             _audit.Record(actor, "request.subscribe", "request", request.Id.ToString(), "flagged a bad episode");
+
+            return request;
+        }
+
+        // As an import records a title already in the library: Available and linked to the show, but with no requester,
+        // so it's nobody's request and counts against nobody's limits. Nothing is sent to Sonarr.
+        private Request RecordLibraryShow(LibrarySeries series, Actor actor)
+        {
+            var now = Clock();
+            var request = new Request
+            {
+                OwnerUserId = Request.NoRequester,
+                ContentType = ContentType.Tv,
+                Title = series.Title,
+                Year = series.Year,
+                TvdbId = series.TvdbId,
+                BackendId = series.BackendId,
+                ExternalItemId = series.SeriesId,
+                PosterUrl = series.PosterUrl,
+                Seasons = series.Seasons.ToList(),
+                Status = RequestStatus.Available,
+                Progress = DownloadProgress.Imported,
+                Requested = now,
+                Decided = now,
+                Fulfilled = now
+            };
+
+            _requests.Insert(request);
+            _audit.Record(actor, RecordedAction, "request", request.Id.ToString(), $"{request.Label}: in the library, {DiscordText.NotRequested}");
 
             return request;
         }
@@ -1090,7 +1131,7 @@ namespace Requestarr.Core.Requests
         public Task<InteractionReply> StatusReplyAsync(Request request, MediaLookupResult item = null) => StatusReplyAsync(request, item, null, null, null);
 
         public Task<InteractionReply> StatusReplyForAsync(Request request, RequestarrUser viewer, string note = null) =>
-            StatusReplyAsync(request, null, null, note, viewer != null && viewer.Id != request.OwnerUserId ? OwnerName(request) : null);
+            StatusReplyAsync(request, null, null, note, viewer != null && viewer.Id != request.OwnerUserId && request.HasRequester ? OwnerName(request) : null);
 
         public Task<MediaLookupResult> ItemForAsync(Request request) => TryLookup(_backends.Find(request.BackendId ?? 0), request);
 
@@ -1258,7 +1299,8 @@ namespace Requestarr.Core.Requests
 
         public string DecidedBy(Request request) => DisplayName(request.DecidedByUserId) ?? request.DecidedByName;
 
-        public string OwnerName(Request request) => _users.Find(request.OwnerUserId)?.DisplayName ?? $"user {request.OwnerUserId}";
+        public string OwnerName(Request request) =>
+            request.HasRequester ? _users.Find(request.OwnerUserId)?.DisplayName ?? $"user {request.OwnerUserId}" : DiscordText.NotRequested;
 
         public string QuotaSummary(RequestarrUser user)
         {
@@ -1462,7 +1504,8 @@ namespace Requestarr.Core.Requests
 
         private async Task RefreshFollowers(Request request, MediaLookupResult item, string note, int? skipUserId, string notice)
         {
-            var owner = OwnerName(request);
+            // A recorded library show has nobody to name: its followers' messages say whose request it is only when it's someone's.
+            var owner = request.HasRequester ? OwnerName(request) : null;
 
             foreach (var follower in _subscribers.ForRequest(request.Id).Where(f => f.UserId != skipUserId))
             {

@@ -34,7 +34,7 @@ export function searchItems(
     label: titleText(request),
     path: `/requests/${request.id}`,
     media: request.media,
-    requester: request.requester,
+    requester: request.requester ?? undefined,
   }));
 
   const titles = library.map((title) => ({

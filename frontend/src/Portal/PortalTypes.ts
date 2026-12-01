@@ -61,7 +61,8 @@ export interface PortalRequest {
   contentType: ContentType;
   status: RequestStatus;
   progress: DownloadProgress;
-  requester: PortalPerson;
+  // Null for a library show nobody requested, recorded so members can follow it.
+  requester: PortalPerson | null;
   followers: PortalPerson[];
   instanceId: number | null;
   instance: string | null;

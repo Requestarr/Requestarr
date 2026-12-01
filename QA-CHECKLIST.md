@@ -25,9 +25,12 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
 - **Following from a flag**
   - Steps:
     1. Flag an episode of a show someone else requested.
-    2. Press Unfollow on your message.
+    2. Flag an episode of a show nobody requested.
+    3. Press Unfollow on each message.
   - Expect:
-    - The message first says you're now following the show.
+    - Each message first says you're now following the show.
+    - The unrequested show's feed card says it wasn't requested through Requestarr.
+    - Neither counts against your limits.
     - After Unfollow, the button is gone and you no longer follow it.
   - Checked automatically: the live bad episode check.
 - **Default anime language setting**

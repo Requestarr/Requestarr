@@ -26,6 +26,7 @@ import { EventRow, TrimmedNote } from '../Components/TimelineTable';
 import useDateText from '../Components/useDateText';
 import {
   contentTypeText,
+  requesterText,
   requestStatusText,
   seasonsText,
   titleText,
@@ -99,6 +100,11 @@ function TitleLinks({ page }: { page: string }) {
 function RequestLabels({ request }: { request: PortalRequest }) {
   const dateText = useDateText();
   const followers = request.followers.length;
+  const requesterLabel = (
+    <HeaderLabel iconName={icons.GROUP} title={translate('PortalRequester')}>
+      {requesterText(request.requester)}
+    </HeaderLabel>
+  );
 
   return (
     <>
@@ -117,14 +123,11 @@ function RequestLabels({ request }: { request: PortalRequest }) {
           .filter(Boolean)
           .join(' · ')}
       </HeaderLabel>
-      <Link to={`/members/${request.requester.id}`}>
-        <HeaderLabel
-          iconName={icons.GROUP}
-          title={translate('PortalRequester')}
-        >
-          {request.requester.name ?? translate('PortalUnknownMember')}
-        </HeaderLabel>
-      </Link>
+      {request.requester ? (
+        <Link to={`/members/${request.requester.id}`}>{requesterLabel}</Link>
+      ) : (
+        requesterLabel
+      )}
       {followers > 0 && (
         <Link to={`#${FOLLOWERS_ID}`}>
           <HeaderLabel
