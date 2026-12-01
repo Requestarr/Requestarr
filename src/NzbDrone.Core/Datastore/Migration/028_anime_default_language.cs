@@ -63,7 +63,8 @@ namespace NzbDrone.Core.Datastore.Migration
 
             while (reader.Read())
             {
-                rows.Add((reader.GetInt32(0), JsonNode.Parse(reader.GetString(1)) as JsonObject ?? new JsonObject()));
+                var settings = reader.IsDBNull(1) ? null : JsonNode.Parse(reader.GetString(1)) as JsonObject;
+                rows.Add((reader.GetInt32(0), settings ?? new JsonObject()));
             }
 
             return rows;

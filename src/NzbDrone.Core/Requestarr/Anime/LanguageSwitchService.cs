@@ -93,9 +93,10 @@ namespace Requestarr.Core.Anime
                 return refused;
             }
 
-            if (state.LanguageAsk != null)
+            // Read again right before saving: another click may have asked while Sonarr was being looked up.
+            if (_asks.PendingFor(state.Instance.Id, tvdbId) is { } waiting)
             {
-                return ServiceResult.Ok(DiscordText.LanguageAskAlreadyWaiting(label, state.LanguageAsk.Language));
+                return ServiceResult.Ok(DiscordText.LanguageAskAlreadyWaiting(label, waiting.Language));
             }
 
             var ask = _asks.Insert(new LanguageSwitch
@@ -144,7 +145,16 @@ namespace Requestarr.Core.Anime
                 return refused;
             }
 
-            return await SwitchShowAsync(_backends.Find(ask.BackendId), ask.TvdbId, ask.Label, ask.Language, admin, adminName);
+            // Decided before Sonarr is asked, so a Deny or a second Approve meanwhile changes nothing; reopened if it fails.
+            Decide(ask, LanguageSwitchStatus.Approved, admin, adminName);
+            var result = await SwitchShowAsync(_backends.Find(ask.BackendId), ask.TvdbId, ask.Label, ask.Language, admin, ask);
+
+            if (!result.Success)
+            {
+                Reopen(ask);
+            }
+
+            return result;
         }
 
         public async Task<ServiceResult> DenyAsync(int askId, Actor admin, string adminName)
@@ -161,7 +171,7 @@ namespace Requestarr.Core.Anime
 
             _audit.Record(admin, DenyAction, "title", $"tv:{ask.TvdbId}", $"{ask.Label}: {asker} asked for {DiscordText.Label(ask.Language)}");
             await _requests.NotifyAsync(ask.UserId, DiscordText.LanguageAskDeniedNotice(ask.Label, ask.Language));
-            await EditCardAsync(ask, adminName);
+            await EditCardAsync(ask);
             _events.PublishEvent(new AdminQueueChangedEvent());
 
             return ServiceResult.Ok(DiscordText.LanguageAskDenied(ask, asker));
@@ -197,21 +207,37 @@ namespace Requestarr.Core.Anime
                 return ServiceResult.Fail(DiscordText.LanguageAlreadySet(request.Label, language));
             }
 
-            return await SwitchShowAsync(_backends.Find(request.BackendId ?? 0), request.TvdbId.Value, request.Label, language, admin, adminName);
+            // An ask waiting for this language is the same switch: it's approved, and whoever asked is told.
+            var backendId = request.BackendId ?? 0;
+
+            if (_asks.PendingFor(backendId, request.TvdbId.Value) is { } waiting && waiting.Language == language)
+            {
+                return await ApproveAsync(waiting.Id, admin, adminName);
+            }
+
+            return await SwitchShowAsync(_backends.Find(backendId), request.TvdbId.Value, request.Label, language, admin, null);
         }
 
         // The switch itself: Sonarr's tag first (found by TVDB ID, so a show added moments ago switches too), then every
-        // request for the show and its people, the audit log, and an ask waiting for this language, now settled.
-        private async Task<ServiceResult> SwitchShowAsync(BackendInstance instance, int tvdbId, string label, AnimeLanguage language, Actor admin, string adminName)
+        // request for the show and its people, the audit log, and the approved ask's asker. A show Sonarr doesn't have
+        // switches only while a request for it is open (it's added in the new language); otherwise there's nothing to do.
+        private async Task<ServiceResult> SwitchShowAsync(BackendInstance instance, int tvdbId, string label, AnimeLanguage language, Actor admin, LanguageSwitch approved)
         {
-            if (instance is not { Enable: true } || !_anime.ConfigFor(instance).Enabled)
+            if (instance is not { Enable: true })
             {
-                return ServiceResult.Fail(instance is { Enable: true } ? DiscordText.AnimeOffHere : DiscordText.RequestsPausedForNow(ContentType.Tv));
+                return ServiceResult.Fail(DiscordText.RequestsPausedForNow(ContentType.Tv));
             }
+
+            if (!_anime.ConfigFor(instance).Enabled)
+            {
+                return ServiceResult.Fail(DiscordText.AnimeOffHere);
+            }
+
+            bool inSonarr;
 
             try
             {
-                await _anime.SetLanguageAsync(instance, tvdbId, language);
+                inSonarr = await _anime.SetLanguageAsync(instance, tvdbId, language);
             }
             catch (BackendException ex)
             {
@@ -219,31 +245,33 @@ namespace Requestarr.Core.Anime
                 return ServiceResult.Fail(DiscordText.BackendUnavailable);
             }
 
+            if (!inSonarr && !_requestStore.ForTitle(ContentType.Tv, tvdbId).Any(r => r.BackendId == instance.Id && r.IsActive))
+            {
+                return ServiceResult.Fail(DiscordText.NothingToSwitch(label, instance.Name));
+            }
+
             var told = await _requests.ApplyLanguageAsync(instance, tvdbId, language);
             _audit.Record(admin, SwitchAction, "title", $"tv:{tvdbId}", $"{label} on {instance.Name} now {DiscordText.Label(language)}");
-            await SettleAskAsync(instance.Id, tvdbId, language, admin, adminName, told);
+
+            if (approved != null)
+            {
+                await TellAskerAsync(approved, told);
+            }
+
             _events.PublishEvent(new AdminQueueChangedEvent());
 
             return ServiceResult.Ok(DiscordText.LanguageSwitched(label, language, instance.Name));
         }
 
-        // The ask for the language the show now has is approved; whoever asked hears it unless their request's message
-        // already said so.
-        private async Task SettleAskAsync(int backendId, int tvdbId, AnimeLanguage language, Actor admin, string adminName, IReadOnlyCollection<int> told)
+        // Whoever asked hears it unless their request's message already said so; the ask's card says it's switched.
+        private async Task TellAskerAsync(LanguageSwitch ask, IReadOnlyCollection<int> told)
         {
-            if (_asks.PendingFor(backendId, tvdbId) is not { } ask || ask.Language != language)
-            {
-                return;
-            }
-
-            Decide(ask, LanguageSwitchStatus.Approved, admin, adminName);
-
             if (!told.Contains(ask.UserId))
             {
-                await _requests.NotifyAsync(ask.UserId, DiscordText.AnimeSwitchedNotice(ask.Label, language));
+                await _requests.NotifyAsync(ask.UserId, DiscordText.AnimeSwitchedNotice(ask.Label, ask.Language));
             }
 
-            await EditCardAsync(ask, adminName);
+            await EditCardAsync(ask);
         }
 
         private void Decide(LanguageSwitch ask, LanguageSwitchStatus status, Actor admin, string adminName)
@@ -252,6 +280,15 @@ namespace Requestarr.Core.Anime
             ask.Decided = Clock();
             ask.DecidedByUserId = admin.UserId;
             ask.DecidedByName = admin.UserId.HasValue ? null : adminName;
+            _asks.Update(ask);
+        }
+
+        private void Reopen(LanguageSwitch ask)
+        {
+            ask.Status = LanguageSwitchStatus.Pending;
+            ask.Decided = null;
+            ask.DecidedByUserId = null;
+            ask.DecidedByName = null;
             _asks.Update(ask);
         }
 
@@ -288,7 +325,7 @@ namespace Requestarr.Core.Anime
         }
 
         // Decided: the card says how, without its buttons.
-        private async Task EditCardAsync(LanguageSwitch ask, string adminName)
+        private async Task EditCardAsync(LanguageSwitch ask)
         {
             if (!ulong.TryParse(ask.CardMessageId, out var card) || !ulong.TryParse(_guildSetup.GetConfig()?.AdminChannelId, out var channel))
             {
@@ -297,7 +334,7 @@ namespace Requestarr.Core.Anime
 
             try
             {
-                var by = _requests.DisplayName(ask.DecidedByUserId) ?? adminName;
+                var by = _requests.DisplayName(ask.DecidedByUserId) ?? ask.DecidedByName;
                 await _gateway.EditMessageAsync(channel, card, new InteractionReply { Content = DiscordText.LanguageAskDecidedCard(ask, AskerName(ask), by), KeepEmbeds = true });
             }
             catch (Exception ex)

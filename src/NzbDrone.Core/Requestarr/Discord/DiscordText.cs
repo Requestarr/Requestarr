@@ -524,6 +524,9 @@ namespace Requestarr.Core.Discord
         public static string LanguageAskAlreadyWaiting(string label, AnimeLanguage language) =>
             $"An admin is already deciding on switching {label} to **{Label(language)}**.";
 
+        public static string NothingToSwitch(string label, string instance) =>
+            $"{label} is no longer on {instance} or requested there, so there's nothing to switch.";
+
         public const string LanguageAskNotFound = "That ask to switch a show's language is gone.";
 
         public static string LanguageAskAlreadyDecided(Anime.LanguageSwitch ask) =>

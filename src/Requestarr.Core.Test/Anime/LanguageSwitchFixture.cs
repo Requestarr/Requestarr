@@ -163,6 +163,23 @@ namespace Requestarr.Core.Test.Anime
             Sonarr.SeriesTags.Values.Single().Should().Equal(tags.Dub);
         }
 
+        // Gone from Sonarr since the ask, with no open request: nothing is switched, nobody is told, and it keeps waiting.
+        [Test]
+        public async Task approving_an_ask_for_a_show_that_is_gone_switches_nothing()
+        {
+            var tags = await SetUp();
+            Sonarr.AddToLibrary(OnePiece, "anime", tags.Dub);
+            await AskLanguage(Bob, "s");
+            var ask = PendingAsk();
+            Sonarr.Catalog.Single(c => c.TvdbId == OnePiece).LibraryId = null;
+
+            var approved = await DecideAsk(RequestRoutes.ApproveLanguage, ask.Id);
+
+            approved.LastReply.Content.Should().Be(DiscordText.NothingToSwitch("One Piece (1999)", "Sonarr"));
+            LanguageAsks.Get(ask.Id).Status.Should().Be(LanguageSwitchStatus.Pending);
+            Audit.All().Should().NotContain(a => a.Action == LanguageSwitchService.SwitchAction);
+        }
+
         [Test]
         public async Task the_admin_queue_walk_approves_an_ask()
         {
