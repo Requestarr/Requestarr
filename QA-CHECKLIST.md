@@ -26,6 +26,16 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Your channel says it was removed from the library.
     - The new request is sent to Sonarr.
   - Checked automatically: the live bad episode check.
+- **A movie deleted from Radarr by hand**
+  - Steps:
+    1. Follow an available movie.
+    2. Delete it from the test Radarr by hand.
+    3. Wait for the next availability check.
+    4. Request the movie again.
+  - Expect:
+    - Your channel says it was removed from the library.
+    - The new request is sent to Radarr.
+  - Checked automatically: the live deleted movie check.
 - **Members without a role of their own**
   - Steps:
     1. Onboard a member.
