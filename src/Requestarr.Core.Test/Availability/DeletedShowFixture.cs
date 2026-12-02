@@ -4,8 +4,10 @@ using FluentAssertions;
 using NUnit.Framework;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
+using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Test.Availability
 {
@@ -17,9 +19,11 @@ namespace Requestarr.Core.Test.Availability
     {
         private const int Season = 1;
 
-        // Alice's show, every aired episode there, so the poll makes it Available; Bob follows it.
+        // Alice's show, every aired episode there, so the poll makes it Available; Bob follows it. Another show is in the
+        // library too, so deleting hers leaves Sonarr with shows.
         private async Task<Request> AvailableShowFollowedByBob()
         {
+            Sonarr.AddToLibrary(Severance);
             var request = await SentShow(Alice, DarkMatter2015, Season);
             var bobs = await Ask(Bob, "tv", $"tvdb:{DarkMatter2015}");
             await ClickOn(Bob, bobs, $"req-follow:tv:{DarkMatter2015}");
@@ -88,6 +92,35 @@ namespace Requestarr.Core.Test.Availability
             Sonarr.Unreachable = false;
             await Availability.CheckAllAsync();
             Reload(request.Id).Status.Should().Be(RequestStatus.Removed, "the next poll that reaches Sonarr closes it");
+        }
+
+        [Test]
+        public async Task a_sonarr_answering_with_no_shows_at_all_closes_nothing()
+        {
+            var request = await AvailableShowFollowedByBob();
+            await DeleteByHand(request);
+            await Sonarr.DeleteItemAsync(Mocker.Resolve<IBackendService>().Find(request.BackendId.Value).Config, Sonarr.AddToLibrary(Severance));
+
+            await Availability.CheckAllAsync();
+
+            Reload(request.Id).Status.Should().Be(RequestStatus.Available, "an empty answer may be a Sonarr set up again, not every show deleted");
+        }
+
+        [Test]
+        public async Task a_show_with_a_removal_under_way_is_left_to_it()
+        {
+            var request = await AvailableShowFollowedByBob();
+            Mocker.Resolve<IRemovalProposalRepository>().Insert(new RemovalProposal
+            {
+                RequestId = request.Id, ContentType = ContentType.Tv, Title = request.Title, BackendId = request.BackendId, ExternalItemId = request.ExternalItemId,
+                Status = RemovalStatus.DeleteByHand
+            });
+            await DeleteByHand(request);
+
+            await Availability.CheckAllAsync();
+
+            Reload(request.Id).Status.Should().Be(RequestStatus.Available, "the admin deleting it by hand is that removal's own step");
+            AuditTrail.Should().NotContain(a => a.Action == RequestService.RemovedAction);
         }
 
         [Test]

@@ -141,7 +141,7 @@ namespace Requestarr.Core.Test.BadEpisodes
                 shows.Remove((unrequested, "Breaking Bad"));
                 Log($"[gone] the member follows request #{record.Id} again; Breaking Bad (series {unrequested}) deleted from {sonarr.Name} by hand");
                 await ReadBackGoneAsync(host, record, channel);
-                shows.Add((await RequestAgainAsync(sonarr, member, record), "Breaking Bad"));
+                await RequestAgainAsync(sonarr, member, record, shows);
             }
             finally
             {
@@ -375,20 +375,24 @@ namespace Requestarr.Core.Test.BadEpisodes
         }
 
         // The member asks for the show again: a new request, theirs, sent to Sonarr (TV auto-approve), read back there.
-        // Returns its series in Sonarr, for the cleanup.
-        private async Task<int> RequestAgainAsync(BackendInstance sonarr, IGuildUser member, Request record)
+        // Its series in Sonarr goes on the cleanup's list before anything is checked, so a failed check still removes it.
+        private async Task RequestAgainAsync(BackendInstance sonarr, IGuildUser member, Request record, List<(int SeriesId, string Name)> shows)
         {
             var user = Mocker.Resolve<IUserManagementService>().FindByDiscordId(member.Id);
             var caller = new RequestCaller(user, false, Actor.Discord(member.Id, member.Username, user.Id), member.Username);
             var result = await Mocker.Resolve<IRequestService>().RequestAsync(caller, ContentType.Tv, BreakingBad, new SeasonChoice(false, new[] { Season }, false));
             var series = await Mocker.Resolve<ISonarrApi>().FindSeriesAsync(sonarr.Config, BreakingBad);
+
+            if (series != null)
+            {
+                shows.Add((series.Id, "Breaking Bad"));
+            }
+
             Log($"[gone] requested again -> \"{result.Message?.Replace("\n", " | ")}\"; request #{result.Request?.Id} {result.Request?.Status}, owned by the member {result.Request?.OwnerUserId == user.Id}; {sonarr.Name}, read back: {(series == null ? "not there" : $"series {series.Id}")}");
             result.Request.Id.Should().NotBe(record.Id);
             result.Request.Status.Should().Be(RequestStatus.Approved);
             result.Request.OwnerUserId.Should().Be(user.Id);
             series.Should().NotBeNull();
-
-            return series.Id;
         }
 
         // The test Sonarr has no indexers: each search ends with nothing found.
