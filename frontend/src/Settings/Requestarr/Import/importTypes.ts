@@ -17,6 +17,15 @@ export interface ImportChannel {
   hasSourceReplies?: boolean;
 }
 
+export interface ImportRole {
+  id: string;
+  server?: string;
+  serverId?: string;
+  name?: string;
+  canRead: boolean;
+  problem?: string;
+}
+
 interface ImportPerson {
   discordId: string;
   name: string;
@@ -60,8 +69,15 @@ interface PlannedLink {
   instance: string;
 }
 
+// Someone holding a chosen role who isn't a requester or follower above; source: the role and its server.
+interface RolePerson {
+  person: ImportPerson;
+  source: string;
+}
+
 export interface ImportPlan {
   requests: PlannedRequest[];
+  people: RolePerson[];
   follows: PlannedFollow[];
   links: PlannedLink[];
   notRequests: number;
@@ -77,10 +93,17 @@ export interface ImportProgress {
   done: boolean;
 }
 
+export interface ImportRoleProgress {
+  roleId: string;
+  members: number;
+  done: boolean;
+}
+
 export interface ImportJob {
   id: string;
   state: 'reading' | 'ready' | 'importing' | 'failed' | 'imported';
   channels: ImportProgress[];
+  roles: ImportRoleProgress[];
   problem?: string;
   warning?: string;
   plan?: ImportPlan;

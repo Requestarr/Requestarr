@@ -787,9 +787,13 @@ and the first-run setup links to it once it's done.
      after saving, reopen the page. No restart is needed.
 
    Requestarr only reads: nothing is posted, edited, moved or deleted in those channels, and no message text is kept.
-2. **Tick the channels.** The page lists the channels Requestrr answered in (it looks at each channel's newest
-   messages), under their server's name; **Show every channel** lists the rest, for one it missed. Tick the old
+2. **Tick the channels and roles.** The page lists the channels Requestrr answered in (it looks at each channel's
+   newest messages), under their server's name; **Show every channel** lists the rest, for one it missed. Tick the old
    request channels. The info icon beside **Channels** says what the page does.
+
+   **Roles** lists the roles in the bot's servers the same way. Ticking one brings in everyone holding it, including
+   people who never asked Requestrr for anything, with how many people that is beside it. Tick channels, roles or both.
+   Reading who holds a role needs nothing more: it uses the Server Members Intent Requestarr already needs.
 3. **The list.** Ticking a channel reads it, with how many messages have been read beside it. A channel with a lot
    of history takes a while, because Discord limits how fast a bot can read. Each channel is read once: unticking it
    and ticking it again, or ticking another, doesn't read it twice (until Requestarr restarts or an import runs). The
@@ -801,6 +805,7 @@ and the first-run setup links to it once it's done.
      Database or TheTVDB number, never by name, so nothing is guessed.
    - **Titles Requestarr already has a request for** are listed too: the people who asked Requestrr follow that
      request, and no second one is made.
+   - **People from roles:** everyone the ticked roles bring in who isn't already in the list, and how many are new.
    - **Not requests:** searches that found nothing and title pickers left without a choice aren't listed; one line
      under the list says how many there were.
 4. **Import** (in the toolbar at the top of the page). Nothing is written before this.
@@ -808,7 +813,9 @@ and the first-run setup links to it once it's done.
      Requestrr announced as finished downloading shows when it became available.
    - **Not in library:** a title none of your Sonarr or Radarr has is kept as history with that status. Nothing is
      sent anywhere, and it never stops anyone requesting the title again: a new request is made as usual.
-   - **Members:** everyone who asked appears under Members, by their current Discord name when they're in your server.
+   - **Members:** everyone who asked, and everyone holding a ticked role, appears under Members once, by their
+     current Discord name when they're in your server. Someone from a role with no requests simply has none.
+     Importing again adds only people who are new; nobody is removed for losing a role.
      Someone who isn't a member yet shows as one of:
      - **Imported, not onboarded:** in your Requestarr server.
      - **Imported, not in this server:** found only where the import read (another server), never seen in yours.

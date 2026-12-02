@@ -1,5 +1,5 @@
 import { groupBy } from 'lodash';
-import React, { useCallback, useState } from 'react';
+import React, { ReactNode, useCallback, useState } from 'react';
 import { useSelect } from 'App/SelectContext';
 import CheckInput from 'Components/Form/CheckInput';
 import Icon from 'Components/Icon';
@@ -10,18 +10,24 @@ import translate from 'Utilities/String/translate';
 import { ImportProgress } from './importTypes';
 import styles from './ImportChannels.css';
 
-// A channel the bot can read, numbered for the page's SelectProvider (Discord's IDs are too long for its numbers).
-export interface PickableChannel {
+// A channel the bot can read, or a role in one of its servers, numbered for the page's SelectProvider (Discord's IDs
+// are too long for its numbers).
+export interface Pickable {
   id: number;
-  channelId: string;
+  kind: 'channel' | 'role';
+  sourceId: string;
+  serverId?: string;
   server: string;
   name: string;
   hasSourceReplies: boolean;
 }
 
-interface ChannelProps {
-  channel: PickableChannel;
-  progress?: ImportProgress;
+interface PickRowProps {
+  item: Pickable;
+  label: string;
+
+  // What's been read of it, once it has been.
+  note?: string;
   isReading: boolean;
   isDisabled: boolean;
 }
@@ -31,37 +37,37 @@ interface CheckChange {
   shiftKey?: boolean;
 }
 
-// A channel's box and name, with how many of its messages have been read once it has been.
-function Channel({ channel, progress, isReading, isDisabled }: ChannelProps) {
+// A channel's or role's box and name, with what's been read of it.
+export function PickRow({
+  item,
+  label,
+  note,
+  isReading,
+  isDisabled,
+}: PickRowProps) {
   const [selectState, selectDispatch] = useSelect();
   const onChange = useCallback(
     ({ value, shiftKey = false }: CheckChange) =>
       selectDispatch({
         type: 'toggleSelected',
-        id: channel.id,
+        id: item.id,
         isSelected: value,
         shiftKey,
       }),
-    [channel.id, selectDispatch]
+    [item.id, selectDispatch]
   );
 
   return (
     <div className={styles.channel}>
       <CheckInput
         containerClassName={styles.check}
-        name={channel.channelId}
-        value={!!selectState.selectedState[channel.id]}
+        name={item.sourceId}
+        value={!!selectState.selectedState[item.id]}
         isDisabled={isDisabled}
         onChange={onChange}
       />
-      <span className={styles.name}>{`#${channel.name}`}</span>
-      {progress && (
-        <span className={styles.read}>
-          {translate('ImportMessagesRead', {
-            count: progress.read.toLocaleString(),
-          })}
-        </span>
-      )}
+      <span className={styles.name}>{label}</span>
+      {note && <span className={styles.read}>{note}</span>}
       {isReading && (
         <Icon className={styles.read} name={icons.SPINNER} isSpinning={true} />
       )}
@@ -69,8 +75,23 @@ function Channel({ channel, progress, isReading, isDisabled }: ChannelProps) {
   );
 }
 
+// Each server's name over its items' rows, in as many narrow columns as fit.
+export function byServer(
+  items: Pickable[],
+  row: (item: Pickable) => ReactNode
+) {
+  return Object.entries(groupBy(items, (i) => i.server)).map(
+    ([server, inServer]) => (
+      <div key={server} className={styles.server}>
+        <div className={styles.serverName}>{server}</div>
+        <div className={styles.columns}>{inServer.map(row)}</div>
+      </div>
+    )
+  );
+}
+
 interface ImportChannelsProps {
-  channels: PickableChannel[];
+  channels: Pickable[];
   progress: Record<string, ImportProgress>;
 
   // The channels the preview is still reading.
@@ -80,7 +101,7 @@ interface ImportChannelsProps {
 }
 
 // The channels Requestrr answered in (and any already ticked), or on request every channel the bot can read, under
-// their server's name in as many narrow columns as fit. Ticking one reads it (once; Requestarr keeps what it read).
+// their server's name. Ticking one reads it (once; Requestarr keeps what it read).
 function ImportChannels(props: ImportChannelsProps) {
   const { channels, progress, reading, isLoading, isDisabled } = props;
   const [selectState] = useSelect();
@@ -91,6 +112,24 @@ function ImportChannels(props: ImportChannelsProps) {
     : channels.filter(
         (c) => c.hasSourceReplies || selectState.selectedState[c.id]
       );
+  const row = (channel: Pickable) => {
+    const read = progress[channel.sourceId]?.read;
+
+    return (
+      <PickRow
+        key={channel.sourceId}
+        item={channel}
+        label={`#${channel.name}`}
+        note={
+          read === undefined
+            ? undefined
+            : translate('ImportMessagesRead', { count: read.toLocaleString() })
+        }
+        isReading={reading.includes(channel.sourceId)}
+        isDisabled={isDisabled}
+      />
+    );
+  };
 
   if (isLoading) {
     return <LoadingIndicator />;
@@ -108,24 +147,7 @@ function ImportChannels(props: ImportChannelsProps) {
         </div>
       )}
 
-      {Object.entries(groupBy(shown, (c) => c.server)).map(
-        ([server, items]) => (
-          <div key={server} className={styles.server}>
-            <div className={styles.serverName}>{server}</div>
-            <div className={styles.columns}>
-              {items.map((channel) => (
-                <Channel
-                  key={channel.channelId}
-                  channel={channel}
-                  progress={progress[channel.channelId]}
-                  isReading={reading.includes(channel.channelId)}
-                  isDisabled={isDisabled}
-                />
-              ))}
-            </div>
-          </div>
-        )
-      )}
+      {byServer(shown, row)}
 
       {channels.length > 0 && (
         <Link className={styles.toggle} onPress={onTogglePress}>
