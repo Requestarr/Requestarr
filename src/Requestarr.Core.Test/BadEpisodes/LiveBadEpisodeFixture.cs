@@ -68,6 +68,9 @@ namespace Requestarr.Core.Test.BadEpisodes
 
         // How long Sonarr's grab and episode searches are waited for, and how often they're asked.
         private const int Checks = 60;
+
+        // How many of the member's newest messages are read for the notice that a show was removed.
+        private const int RecentMessages = 5;
         private static readonly TimeSpan CheckEvery = TimeSpan.FromSeconds(2);
 
         [Test]
@@ -364,13 +367,15 @@ namespace Requestarr.Core.Test.BadEpisodes
         private async Task ReadBackGoneAsync(DiscordClientHost host, Request record, ulong channel)
         {
             await Mocker.Resolve<AvailabilityService>().CheckAllAsync();
-
             var closed = Mocker.Resolve<IRequestRepository>().Get(record.Id);
-            var told = (await ((IMessageChannel)await host.Client.Rest.GetChannelAsync(channel)).GetMessagesAsync(1).FlattenAsync()).Single();
+
+            // Among the newest few: the member's welcome message may be moved below it meanwhile.
+            var recent = await ((IMessageChannel)await host.Client.Rest.GetChannelAsync(channel)).GetMessagesAsync(RecentMessages).FlattenAsync();
+            var told = recent.Where(m => m.Content.Contains(DiscordText.RequestRemovedStatus(closed))).ToList();
             var audit = Mocker.Resolve<IAuditRepository>().All().Where(a => a.Action == RequestService.RemovedAction).Select(a => a.Detail).ToList();
-            Log($"[gone] request #{record.Id}, read back: {closed.Status}; the member's channel, read back: \"{Lines(told)}\"; audit log: {string.Join(" // ", audit)}");
+            Log($"[gone] request #{record.Id}, read back: {closed.Status}; the member's channel, read back: {string.Join(" // ", told.Select(m => $"\"{Lines(m)}\""))}; audit log: {string.Join(" // ", audit)}");
             closed.Status.Should().Be(RequestStatus.Removed);
-            told.Content.Should().Contain(DiscordText.FinalRemoved).And.Contain(DiscordText.RequestRemovedStatus(closed));
+            told.Should().ContainSingle("they're told once").Which.Content.Should().Contain(DiscordText.FinalRemoved);
             audit.Should().ContainSingle().Which.Should().Contain("outside Requestarr");
         }
 
