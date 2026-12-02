@@ -152,10 +152,17 @@ namespace Requestarr.Core.Test.Discord.Harness
         public bool FailDeletes { get; set; }
 
         public Task<List<LibraryTitle>> GetLibraryAsync(BackendSettings settings) => Run(() =>
-            Catalog.Select(c => (Item: c, Id: c.LibraryId ?? (Library.TryGetValue((settings.Url, Key(c)), out var id) ? id : (int?)null)))
+        {
+            var library = Catalog.Select(c => (Item: c, Id: c.LibraryId ?? (Library.TryGetValue((settings.Url, Key(c)), out var id) ? id : (int?)null)))
                 .Where(x => x.Id.HasValue)
                 .Select(x => TitleOf(x.Item, x.Id.Value))
-                .ToList());
+                .ToList();
+
+            return library.Concat(OutsideCatalog(library.Select(t => t.Id).ToHashSet())).ToList();
+        });
+
+        // Library titles a scenario made up without a catalog entry (a movie only said to be imported).
+        protected virtual IEnumerable<LibraryTitle> OutsideCatalog(ISet<int> listed) => Enumerable.Empty<LibraryTitle>();
 
         public Task<MediaLookupResult> GetItemAsync(BackendSettings settings, int itemId) => Run(() =>
             Catalog.FirstOrDefault(c => (c.LibraryId ?? (Library.TryGetValue((settings.Url, Key(c)), out var id) ? id : null)) == itemId));
@@ -256,6 +263,10 @@ namespace Requestarr.Core.Test.Discord.Harness
             Files.Remove(libraryId);
             Gone.Add(libraryId);
         }
+
+        // A movie with a file is in the library, as in Radarr, even one a scenario made up without a catalog entry.
+        protected override IEnumerable<LibraryTitle> OutsideCatalog(ISet<int> listed) =>
+            Files.Where(id => !listed.Contains(id)).Select(id => new LibraryTitle(id, $"Movie {id}", null, null, null, true, Array.Empty<int>(), Array.Empty<int>(), null));
 
         // Radarr imported it: the file is there and the queue is empty.
         public void Imported(int movieId)
