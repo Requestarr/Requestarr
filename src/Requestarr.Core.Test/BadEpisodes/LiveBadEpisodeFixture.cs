@@ -11,6 +11,7 @@ using NUnit.Framework;
 using NzbDrone.Common.Http;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Audit;
+using Requestarr.Core.Availability;
 using Requestarr.Core.Backends;
 using Requestarr.Core.BadEpisodes;
 using Requestarr.Core.Discord;
@@ -39,7 +40,10 @@ namespace Requestarr.Core.Test.BadEpisodes
     // told to both (no indexers, so no other version is found), and Unfollow. Then a show nobody requested, added straight
     // to the test Sonarr: flagging its S01E01 records it with no requester, and the member follows it (read back: the
     // record, the follow, the message's Unfollow, the feed card, nothing counted against the member), then Unfollow.
-    // Removes the blocklist entries, the download client and its folders, both shows and their files, and the posts. Only
+    // Flagging its S01E02 follows it again; the show is then deleted from the test Sonarr by hand, and the availability
+    // poll's library check ends the record as removed (read back: the record, the member told, the audit log); the member
+    // asking for it again makes a new request, sent to the test Sonarr (read back there).
+    // Removes the blocklist entries, the download client and its folders, the shows and their files, and the posts. Only
     // the test accounts in DISCORD_TEST_MEMBERS. Never runs in CI (ManualTest). Outside the automated run's lanes it needs
     // the stack's Requestarr stopped: docker\dev.ps1 reset-dev --stopped.
     [TestFixture]
@@ -64,6 +68,9 @@ namespace Requestarr.Core.Test.BadEpisodes
 
         // How long Sonarr's grab and episode searches are waited for, and how often they're asked.
         private const int Checks = 60;
+
+        // How many of the member's newest messages are read for the notice that a show was removed.
+        private const int RecentMessages = 5;
         private static readonly TimeSpan CheckEvery = TimeSpan.FromSeconds(2);
 
         [Test]
@@ -131,6 +138,13 @@ namespace Requestarr.Core.Test.BadEpisodes
                 var recordedFlag = await FlagAsync(dispatcher, gateway, guild.Id, channel, member, "Breaking Bad", Grabbed, "picture");
                 var record = await ReadBackRecordedAsync(host, recordedFlag, member, channel, feedChannel);
                 await UnfollowAsync(dispatcher, gateway, host, guild.Id, channel, member, recordedFlag, record);
+
+                await FlagAsync(dispatcher, gateway, guild.Id, channel, member, "Breaking Bad", NotGrabbed, "picture");
+                await Mocker.Resolve<ISonarrApi>().DeleteItemAsync(sonarr.Config, unrequested);
+                shows.Remove((unrequested, "Breaking Bad"));
+                Log($"[gone] the member follows request #{record.Id} again; Breaking Bad (series {unrequested}) deleted from {sonarr.Name} by hand");
+                await ReadBackGoneAsync(host, record, channel);
+                await RequestAgainAsync(sonarr, member, record, shows);
             }
             finally
             {
@@ -346,6 +360,44 @@ namespace Requestarr.Core.Test.BadEpisodes
             audit.Should().ContainSingle();
 
             return record;
+        }
+
+        // The availability poll's library check finds the show gone from Sonarr: the record ends as removed, the member is
+        // told in their channel, and the audit log says why.
+        private async Task ReadBackGoneAsync(DiscordClientHost host, Request record, ulong channel)
+        {
+            await Mocker.Resolve<AvailabilityService>().CheckAllAsync();
+            var closed = Mocker.Resolve<IRequestRepository>().Get(record.Id);
+
+            // Among the newest few: the member's welcome message may be moved below it meanwhile.
+            var recent = await ((IMessageChannel)await host.Client.Rest.GetChannelAsync(channel)).GetMessagesAsync(RecentMessages).FlattenAsync();
+            var told = recent.Where(m => m.Content.Contains(DiscordText.RequestRemovedStatus(closed))).ToList();
+            var audit = Mocker.Resolve<IAuditRepository>().All().Where(a => a.Action == RequestService.RemovedAction).Select(a => a.Detail).ToList();
+            Log($"[gone] request #{record.Id}, read back: {closed.Status}; the member's channel, read back: {string.Join(" // ", told.Select(m => $"\"{Lines(m)}\""))}; audit log: {string.Join(" // ", audit)}");
+            closed.Status.Should().Be(RequestStatus.Removed);
+            told.Should().ContainSingle("they're told once").Which.Content.Should().Contain(DiscordText.FinalRemoved);
+            audit.Should().ContainSingle().Which.Should().Contain("outside Requestarr");
+        }
+
+        // The member asks for the show again: a new request, theirs, sent to Sonarr (TV auto-approve), read back there.
+        // Its series in Sonarr goes on the cleanup's list before anything is checked, so a failed check still removes it.
+        private async Task RequestAgainAsync(BackendInstance sonarr, IGuildUser member, Request record, List<(int SeriesId, string Name)> shows)
+        {
+            var user = Mocker.Resolve<IUserManagementService>().FindByDiscordId(member.Id);
+            var caller = new RequestCaller(user, false, Actor.Discord(member.Id, member.Username, user.Id), member.Username);
+            var result = await Mocker.Resolve<IRequestService>().RequestAsync(caller, ContentType.Tv, BreakingBad, new SeasonChoice(false, new[] { Season }, false));
+            var series = await Mocker.Resolve<ISonarrApi>().FindSeriesAsync(sonarr.Config, BreakingBad);
+
+            if (series != null)
+            {
+                shows.Add((series.Id, "Breaking Bad"));
+            }
+
+            Log($"[gone] requested again -> \"{result.Message?.Replace("\n", " | ")}\"; request #{result.Request?.Id} {result.Request?.Status}, owned by the member {result.Request?.OwnerUserId == user.Id}; {sonarr.Name}, read back: {(series == null ? "not there" : $"series {series.Id}")}");
+            result.Request.Id.Should().NotBe(record.Id);
+            result.Request.Status.Should().Be(RequestStatus.Approved);
+            result.Request.OwnerUserId.Should().Be(user.Id);
+            series.Should().NotBeNull();
         }
 
         // The test Sonarr has no indexers: each search ends with nothing found.

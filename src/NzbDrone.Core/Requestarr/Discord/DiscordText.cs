@@ -997,6 +997,9 @@ namespace Requestarr.Core.Discord
 
         public static string RequestRemovedStatus(Request request) => $"{request.Label} was removed from the library. You can request it again any time.";
 
+        // To whoever has no request message to show it: a show deleted from the library outside Requestarr.
+        public static string GoneFromLibrary(Request request) => $"{FinalRemoved} · {RequestRemovedStatus(request)}";
+
         // For the admin.
         public static string RemovalVoteStarted(Removals.RemovalProposal proposal) =>
             $"Started: everyone with {Label(proposal.ContentType)} access has until {Closing(proposal.WindowClosesAt ?? DateTime.UtcNow)} to keep {RemovalScope(proposal)}.";

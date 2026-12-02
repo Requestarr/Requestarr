@@ -100,6 +100,7 @@ namespace Requestarr.Core.Availability
         private readonly IBackendRepository _repository;
         private readonly Provisioning.IProvisioningService _provisioning;
         private readonly Imports.IImportSummary _importSummary;
+        private readonly Removals.IRemovalProposalRepository _removals;
         private readonly Logger _logger;
 
         // One check at a time, so a webhook and the poll arriving together report a change once.
@@ -123,6 +124,7 @@ namespace Requestarr.Core.Availability
                                    IBackendRepository repository,
                                    Provisioning.IProvisioningService provisioning,
                                    Imports.IImportSummary importSummary,
+                                   Removals.IRemovalProposalRepository removals,
                                    Logger logger)
         {
             _requests = requests;
@@ -138,6 +140,7 @@ namespace Requestarr.Core.Availability
             _repository = repository;
             _provisioning = provisioning;
             _importSummary = importSummary;
+            _removals = removals;
             _logger = logger;
         }
 
@@ -261,12 +264,79 @@ namespace Requestarr.Core.Availability
                 {
                     await CheckAsync(request.Id);
                 }
+
+                await CloseDeletedShowsAsync();
             }
             finally
             {
                 await SumUpImportsAsync();
             }
         }
+
+        // The library check: an Available show whose Sonarr no longer has it (deleted there by hand) ends as removed, so a
+        // later request for it is sent to Sonarr again. Only Sonarr's own list of its shows closes anything: one that
+        // can't be reached, or answers with no shows at all (a Sonarr set up again, or a proxy's empty answer), closes
+        // nothing, and the next poll looks again. A show with a removal under way is left to that removal, which may
+        // be waiting for an admin to delete it by hand.
+        private async Task CloseDeletedShowsAsync()
+        {
+            var shows = _requests.WithStatus(RequestStatus.Available).Where(r => r.ContentType == ContentType.Tv && r.BackendId.HasValue);
+
+            foreach (var onInstance in shows.GroupBy(r => r.BackendId.Value).ToList())
+            {
+                var instance = _backends.Find(onInstance.Key);
+
+                if (instance is { IsDeleted: false, Enable: true } && instance.Implementation == BackendImplementations.Sonarr)
+                {
+                    await CloseDeletedShowsAsync(instance, onInstance.Select(r => r.Id).ToList());
+                }
+            }
+        }
+
+        private async Task CloseDeletedShowsAsync(BackendInstance instance, IReadOnlyList<int> requestIds)
+        {
+            await _lock.WaitAsync();
+
+            try
+            {
+                var library = await _sonarr.GetLibraryAsync(instance.Config);
+
+                if (library.Count == 0)
+                {
+                    _logger.Debug("{0} answered with no shows; nothing is closed", instance.Name);
+                    return;
+                }
+
+                // Read again under the lock: a webhook's check may have changed one meanwhile.
+                foreach (var request in requestIds.Select(_requests.Find).Where(r => r?.Status == RequestStatus.Available && !InLibrary(r, library) && !BeingRemoved(r)))
+                {
+                    _logger.Info("{0} is no longer in {1}: request {2} ends as removed", request.Label, instance.Name, request.Id);
+                    await _requestService.CloseGoneFromLibraryAsync(request, instance.Name);
+                }
+            }
+            catch (BackendException ex)
+            {
+                _logger.Debug(ex, "Reading {0}'s shows failed; the next poll looks again", instance.Name);
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
+
+        // By its TheTVDB ID (a show deleted and added again by hand has a new number in Sonarr) or by its number there (a
+        // show TheTVDB merged into another keeps its number). One with neither can't be told apart, so it's never closed.
+        private static bool InLibrary(Request request, IReadOnlyCollection<LibraryTitle> library)
+        {
+            if (!request.TvdbId.HasValue && !request.ExternalItemId.HasValue)
+            {
+                return true;
+            }
+
+            return library.Any(t => (request.TvdbId.HasValue && t.TvdbId == request.TvdbId) || t.Id == request.ExternalItemId);
+        }
+
+        private bool BeingRemoved(Request request) => _removals.ForRequest(request.Id).Any(p => p.IsOpen);
 
         private async Task SumUpImportsAsync()
         {
