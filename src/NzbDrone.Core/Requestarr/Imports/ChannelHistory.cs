@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -20,6 +21,10 @@ namespace Requestarr.Core.Imports
     public record ImportChannel([property: JsonNumberHandling(JsonNumberHandling.WriteAsString)] ulong Id, string Server, string Name, bool CanRead, string Problem, bool HasSourceReplies = false,
                                 string ServerId = null);
 
+    // A role an admin picks for an import, as the bot sees it: everyone holding it in that server is brought in, with or
+    // without requests. Problem: why it can't be used, in words, or null.
+    public record ImportRole([property: JsonNumberHandling(JsonNumberHandling.WriteAsString)] ulong Id, string Server, string Name, bool CanRead, string Problem, string ServerId = null);
+
     // What the Import page shows above the channels: whether the bot may read other bots' messages (unknown while it isn't
     // connected), and the Developer Portal page where that's turned on (null until the bot's application ID is known).
     public record ImportAccess(bool? MessageContent, string PortalUrl);
@@ -37,15 +42,27 @@ namespace Requestarr.Core.Imports
 
         // A page of the channel's messages before the one given (or the newest), newest first; empty at its start.
         Task<IReadOnlyList<HistoryMessage>> ReadAsync(ulong channelId, ulong? before);
+
+        // Every role in every server the bot is in, but the ones Discord gives bots of their own.
+        Task<IReadOnlyList<ImportRole>> RolesAsync();
+
+        Task<ImportRole> DescribeRoleAsync(ulong roleId);
+
+        // Everyone holding the role in its server, bots left out. Reading members needs only the Server Members intent
+        // the bot already has: no permission in that server.
+        Task<IReadOnlyList<ImportPerson>> RoleMembersAsync(ulong roleId);
     }
 
     public static class ImportText
     {
-        public const string NoChannels = "Name at least one channel.";
+        public const string NoChannels = "Choose at least one channel or role.";
+        public const string RoleNotFound = "The bot can't find that role: it isn't in that role's server, or there's no role with that ID.";
         public const string NotConnected = "The bot isn't connected to Discord right now. Check Settings, then Connections, Discord, and try again.";
         public const string NoMessageContent = "Discord won't show the bot other bots' messages: turn on **Message Content Intent** in the Discord Developer Portal (your application, then Bot, then Privileged Gateway Intents), save, and try again.";
 
         public const string NotText = "That channel isn't a text channel (a category, forum, voice or thread channel): Requestrr answered in text channels.";
+
+        public static string RoleGone(string role) => $"The bot lost sight of role {role} while reading who holds it. Check it's still there, then preview again.";
 
         public static string Gone(string channel) => $"The bot lost sight of channel {channel} part way through reading it. Check it's still there and the bot can read it, then preview again.";
 
@@ -91,9 +108,13 @@ namespace Requestarr.Core.Imports
         // Discord's most per request.
         public const int PageSize = 100;
 
+        // How long a server's members, read for its roles, are kept.
+        private static readonly TimeSpan MembersKept = TimeSpan.FromMinutes(1);
+
         private static string Text(ulong id) => id.ToString(CultureInfo.InvariantCulture);
 
         private readonly IDiscordClientHost _host;
+        private readonly ConcurrentDictionary<ulong, (DateTime Read, Lazy<Task<IReadOnlyCollection<IGuildUser>>> Members)> _members = new();
         private DiscordSocketClient _intentClient;
         private MessageContentIntent _messageContent;
 
@@ -184,6 +205,57 @@ namespace Requestarr.Core.Imports
 
             return (await page.FlattenAsync()).Select(Map).ToList();
         }
+
+        public IReadOnlyList<ImportRole> Roles() =>
+            IsConnected
+                ? _host.Client.Guilds.OrderBy(g => g.Name)
+                    .SelectMany(g => g.Roles.Where(r => !r.IsManaged).OrderByDescending(r => r.Position).Select(r => RoleOf(g, r)))
+                    .ToList()
+                : Array.Empty<ImportRole>();
+
+        public ImportRole DescribeRole(ulong roleId)
+        {
+            if (!IsConnected)
+            {
+                return new ImportRole(roleId, null, null, false, ImportText.NotConnected);
+            }
+
+            var guild = GuildWithRole(roleId);
+
+            return guild == null ? new ImportRole(roleId, null, null, false, ImportText.RoleNotFound) : RoleOf(guild, guild.GetRole(roleId));
+        }
+
+        // Discord lists a server's members a thousand at a time; Discord.Net reads every page.
+        public async Task<IReadOnlyList<ImportPerson>> RoleMembersAsync(ulong roleId)
+        {
+            var guild = GuildWithRole(roleId) ?? throw new InvalidOperationException(ImportText.RoleGone(roleId.ToString()));
+            var everyone = roleId == guild.Id;
+            var members = await MembersOf(guild);
+
+            return members.Where(m => !m.IsBot && (everyone || m.RoleIds.Contains(roleId)))
+                .Select(m => new ImportPerson(m.Id, m.GlobalName ?? m.Username, null))
+                .ToList();
+        }
+
+        // A server's members, read once for every role of it a preview reads, and for a minute after: ticking several roles
+        // of a big server, or ticking one more a moment later, doesn't page through its members again. A read that failed
+        // is tried again.
+        private Task<IReadOnlyCollection<IGuildUser>> MembersOf(SocketGuild guild)
+        {
+            var now = DateTime.UtcNow;
+            var kept = _members.AddOrUpdate(guild.Id,
+                _ => (now, ReadMembers(guild)),
+                (_, earlier) => now - earlier.Read < MembersKept && !earlier.Members.Value.IsFaulted ? earlier : (now, ReadMembers(guild)));
+
+            return kept.Members.Value;
+        }
+
+        // Started only once it's kept, so roles read side by side share one read.
+        private static Lazy<Task<IReadOnlyCollection<IGuildUser>>> ReadMembers(SocketGuild guild) => new(() => ((IGuild)guild).GetUsersAsync());
+
+        private SocketGuild GuildWithRole(ulong roleId) => _host.Client?.Guilds.FirstOrDefault(g => g.GetRole(roleId) != null);
+
+        private static ImportRole RoleOf(SocketGuild guild, SocketRole role) => new(role.Id, guild.Name, role.Name.TrimStart('@'), true, null, Text(guild.Id));
 
         // A yes is kept only for the client that gave it: a restarted bot (another application, say) is asked afresh.
         private Task<bool> CanReadContentAsync()
@@ -296,6 +368,13 @@ namespace Requestarr.Core.Imports
 
         public Task<IReadOnlyList<HistoryMessage>> ReadAsync(ulong channelId, ulong? before) =>
             Recorded() is { } recorded ? Task.FromResult(recorded.Read(channelId, before)) : _discord.ReadAsync(channelId, before);
+
+        // Roles are always Discord's, recorded channels or not: who holds one is read from the server itself.
+        public Task<IReadOnlyList<ImportRole>> RolesAsync() => Task.FromResult(_discord.Roles());
+
+        public Task<ImportRole> DescribeRoleAsync(ulong roleId) => Task.FromResult(_discord.DescribeRole(roleId));
+
+        public Task<IReadOnlyList<ImportPerson>> RoleMembersAsync(ulong roleId) => _discord.RoleMembersAsync(roleId);
 
         private RecordedChannelHistory Recorded()
         {

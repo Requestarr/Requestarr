@@ -64,7 +64,15 @@ namespace Requestarr.Core.Imports
         int NoRequester,
         int MessagesRead,
         int AlreadyImported,
-        [property: JsonIgnore] IReadOnlyList<RecordedMessage> Recorded);
+        [property: JsonIgnore] IReadOnlyList<RecordedMessage> Recorded)
+    {
+        // Everyone the chosen roles bring in who isn't already a requester or follower above, with or without requests.
+        public IReadOnlyList<RolePerson> People { get; init; } = Array.Empty<RolePerson>();
+    }
+
+    // Someone holding a chosen role. Source: the role and its server, "@Requestrr users in The CheaZiest", for the line on
+    // their page.
+    public record RolePerson(ImportPerson Person, string Source);
 
     // A message a confirmed import marks as done, and the channel it's in.
     public record RecordedMessage(ulong MessageId, ulong ChannelId);

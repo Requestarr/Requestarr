@@ -9,12 +9,13 @@ using Requestarr.Core.Imports;
 namespace Requestarr.Http.Imports
 {
     // Importing past requests from another request bot's channels (Requestrr), for the web app's Import page: the
-    // channels the bot can read, a preview of what an import of the ones picked would do, then confirm it. Needs the API
-    // key or a signed-in admin, like the rest of the API. Channel IDs travel as text: they're too long for a browser's
-    // numbers.
+    // channels the bot can read and the roles in its servers, a preview of what an import of the ones picked would do,
+    // then confirm it. Needs the API key or a signed-in admin, like the rest of the API. Channel and role IDs travel as
+    // text: they're too long for a browser's numbers.
     public class ImportController : Controller
     {
         public const string NotAChannelId = "That isn't a channel ID: it's the long number Discord copies with Developer Mode on (right-click the channel, Copy Channel ID).";
+        public const string NotARoleId = "That isn't a role ID: it's the long number Discord copies with Developer Mode on (Server Settings, Roles, right-click the role, Copy Role ID).";
 
         private readonly IImportService _imports;
         private readonly IHistoryPosting _posting;
@@ -67,14 +68,29 @@ namespace Requestarr.Http.Imports
         [Produces("application/json")]
         public async Task<IActionResult> Channels() => Json(await _imports.ReadableChannelsAsync());
 
-        // { "channelIds": ["123…", "456…"] }
+        [HttpGet("/api/v1/requestarr/import/roles")]
+        [Produces("application/json")]
+        public async Task<IActionResult> Roles() => Json(await _imports.RolesAsync());
+
+        // { "channelIds": ["123…", "456…"], "roleIds": ["789…"] }: channels, roles, or both.
         [HttpPost("/api/v1/requestarr/import/preview")]
         [Produces("application/json")]
         public async Task<IActionResult> Preview([FromBody] PreviewBody body)
         {
-            var ids = (body?.ChannelIds ?? new List<string>()).Select(ChannelId).ToList();
+            var channels = (body?.ChannelIds ?? new List<string>()).Select(DiscordId).ToList();
+            var roles = (body?.RoleIds ?? new List<string>()).Select(DiscordId).ToList();
 
-            return ids.Any(i => i == null) ? BadRequest(new { message = NotAChannelId }) : Json(await _imports.StartPreviewAsync(ids.Select(i => i.Value).ToList()));
+            if (channels.Contains(null))
+            {
+                return BadRequest(new { message = NotAChannelId });
+            }
+
+            if (roles.Contains(null))
+            {
+                return BadRequest(new { message = NotARoleId });
+            }
+
+            return Json(await _imports.StartPreviewAsync(channels.Select(i => i.Value).ToList(), roles.Select(i => i.Value).ToList()));
         }
 
         [HttpGet("/api/v1/requestarr/import/preview/{id:guid}")]
@@ -86,12 +102,13 @@ namespace Requestarr.Http.Imports
         public async Task<IActionResult> Confirm(Guid id) =>
             await _imports.ConfirmAsync(id, await WebAdmin.ActorAsync(HttpContext)) is { } job ? Json(job) : NotFound();
 
-        private static ulong? ChannelId(string text) =>
+        private static ulong? DiscordId(string text) =>
             ulong.TryParse(text?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0 ? id : null;
 
         public class PreviewBody
         {
             public List<string> ChannelIds { get; set; }
+            public List<string> RoleIds { get; set; }
         }
     }
 }

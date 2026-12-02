@@ -39,8 +39,8 @@ function useFollowJob(
   }, [job, setJob, setError]);
 }
 
-// An import from preview to confirm: start reads the channels (followed until the preview is ready), confirm writes it,
-// reset forgets the preview when no channel is picked. Only answers to the latest call are kept: picking channels
+// An import from preview to confirm: start reads the channels and roles (followed until the preview is ready), confirm
+// writes it, reset forgets the preview when nothing is picked. Only answers to the latest call are kept: picking channels
 // quickly starts several previews, and an earlier one answering late mustn't replace the newest.
 function useImportJob() {
   const [job, setJob] = useState<ImportJob>();
@@ -69,7 +69,8 @@ function useImportJob() {
   }, []);
 
   const start = useCallback(
-    (channelIds: string[]) => call('import/preview', 'POST', { channelIds }),
+    (channelIds: string[], roleIds: string[]) =>
+      call('import/preview', 'POST', { channelIds, roleIds }),
     [call]
   );
   const confirm = useCallback(() => {

@@ -28,9 +28,14 @@ namespace Requestarr.Core.Test.Imports
         private const ulong ChannelB = 900000000000100002;
         private const ulong Riley = 900000000000200001;
         private const ulong Sam = 900000000000200002;
+        private const ulong Pat = 900000000000200003;
+        private const ulong Robin = 900000000000200004;
+        private const ulong Watchers = 900000000000400001;
+        private const ulong Viewers = 900000000000400002;
         private const int Radarr = 1;
         private const int Sonarr = 2;
 
+        private static readonly Dictionary<ulong, string> Names = new() { [Riley] = "Riley", [Pat] = "Pat", [Robin] = "Robin" };
         private static readonly LibraryTitle Crow = new(11, "The Crow", 1994, 9495, null, true, null, null, null);
         private static readonly LibraryTitle Severance = new(21, "Severance", 2022, null, 371980, false, new[] { 1, 2 }, Array.Empty<int>(), null);
         private static readonly LibraryTitle BreakingBad = new(22, "Breaking Bad", 2008, null, 81189, false, new[] { 1, 2, 3, 4, 5 }, new[] { 2 }, null);
@@ -501,6 +506,135 @@ namespace Requestarr.Core.Test.Imports
             var job = await Preview(ChannelA);
 
             job.Warning.Should().Be(ImportText.NoMessageContent);
+        }
+
+        // The old server's Watchers role, held by the people given.
+        private void GivenWatchers(params ulong[] holders) => GivenRole(Watchers, "Watchers", holders);
+
+        private void GivenRole(ulong roleId, string name, params ulong[] holders)
+        {
+            Mocker.GetMock<IChannelHistory>().Setup(h => h.DescribeRoleAsync(roleId)).ReturnsAsync(new ImportRole(roleId, "Old server", name, true, null));
+            Mocker.GetMock<IChannelHistory>().Setup(h => h.RoleMembersAsync(roleId))
+                .ReturnsAsync(holders.Select(id => new ImportPerson(id, Names.GetValueOrDefault(id, $"Member {id % 1000}"), null)).ToList());
+        }
+
+        private Task<ImportJobView> PreviewWithWatchers(params ulong[] channels) => PreviewWithRoles(channels, Watchers);
+
+        private async Task<ImportJobView> PreviewWithRoles(IReadOnlyList<ulong> channels, params ulong[] roles)
+        {
+            var job = await Subject.StartPreviewAsync(channels, roles);
+
+            for (var i = 0; i < 100 && Subject.Job(job.Id).State == ImportJobState.Reading; i++)
+            {
+                await Task.Delay(50);
+            }
+
+            return Subject.Job(job.Id);
+        }
+
+        private void NothingDoneInDiscord()
+        {
+            Mocker.GetMock<IDiscordGuildGateway>().Verify(g => g.SendMessageAsync(It.IsAny<ulong>(), It.IsAny<InteractionReply>()), Times.Never(), "nobody is messaged");
+            Mocker.GetMock<IDiscordGuildGateway>().Verify(g => g.CreateRoleAsync(It.IsAny<string>()), Times.Never(), "nothing is created in Discord");
+        }
+
+        [Test]
+        public async Task a_role_alone_brings_everyone_holding_it_in_as_imported_with_no_requests()
+        {
+            GivenServer(Pat);
+            GivenWatchers(Pat, Robin);
+
+            var job = await PreviewWithWatchers();
+            job.Roles.Single().Should().Be(new ImportRoleProgress(Watchers, 2, true));
+            job.Plan.Requests.Should().BeEmpty();
+            job.Plan.People.Select(p => (p.Person.Name, p.Source)).Should().Equal(("Pat", "@Watchers in Old server"), ("Robin", "@Watchers in Old server"));
+
+            var done = await Subject.ConfirmAsync(job.Id, Actor.Web("owner"));
+
+            done.Result.Should().Be(new ImportResult(0, 0, 0, 2, 0));
+            var people = Mocker.Resolve<IUserManagementService>();
+            var pat = people.FindByDiscordId(Pat);
+            (pat.Status, pat.ImportedFrom, pat.PrivateChannelId, pat.DiscordRoleId).Should().Be((UserStatus.Imported, "@Watchers in Old server", (string)null, (string)null));
+            people.FindByDiscordId(Robin).Status.Should().Be(UserStatus.ImportedElsewhere, "never seen in this server, as for people found in channels");
+            Mocker.Resolve<IRequestRepository>().All().Should().BeEmpty();
+            Mocker.Resolve<IAuditRepository>().ForAction(ImportService.ImportAction).Single().Detail.Should().Contain("(@Watchers)").And.Contain("2 people not members yet");
+            NothingDoneInDiscord();
+        }
+
+        [Test]
+        public async Task channels_and_a_role_together_list_each_person_once()
+        {
+            GivenWatchers(Riley, Pat);
+
+            var job = await PreviewWithWatchers(ChannelA, ChannelB);
+            job.Plan.People.Select(p => p.Person.DiscordId).Should().Equal(new[] { Pat }, "Riley is already a requester in the channels");
+            var done = await Subject.ConfirmAsync(job.Id, Actor.Web("owner"));
+
+            done.Result.People.Should().Be(3, "Riley, Sam and Pat, each once");
+            Mocker.Resolve<IRequestarrUserRepository>().All().Should().HaveCount(3);
+            Mocker.Resolve<IUserManagementService>().FindByDiscordId(Riley).ImportedFrom.Should().StartWith("#", "where they first asked comes before the role");
+            NothingDoneInDiscord();
+        }
+
+        [Test]
+        public async Task running_again_adds_new_holders_only_and_keeps_anyone_who_lost_the_role()
+        {
+            GivenWatchers(Pat);
+            await Subject.ConfirmAsync((await PreviewWithWatchers()).Id, Actor.Web("owner"));
+            var pat = Mocker.Resolve<IUserManagementService>().FindByDiscordId(Pat);
+
+            GivenWatchers(Pat, Robin);
+            var again = await PreviewWithWatchers();
+            again.Plan.People.Single(p => p.Person.DiscordId == Pat).Person.UserId.Should().Be(pat.Id, "already known");
+            (await Subject.ConfirmAsync(again.Id, Actor.Web("owner"))).Result.People.Should().Be(1);
+
+            GivenWatchers(Robin);
+            (await Subject.ConfirmAsync((await PreviewWithWatchers()).Id, Actor.Web("owner"))).Result.People.Should().Be(0);
+
+            Mocker.Resolve<IRequestarrUserRepository>().All().Select(u => u.DisplayName).Should().BeEquivalentTo("Pat", "Robin");
+        }
+
+        [Test]
+        public async Task two_roles_held_by_the_same_person_list_them_once()
+        {
+            GivenWatchers(Pat, Robin);
+            GivenRole(Viewers, "Viewers", Robin, Riley);
+
+            var job = await PreviewWithRoles(Array.Empty<ulong>(), Watchers, Viewers);
+            job.Plan.People.Select(p => (p.Person.Name, p.Source)).Should().Equal(("Pat", "@Watchers in Old server"), ("Robin", "@Watchers in Old server"), ("Riley", "@Viewers in Old server"));
+            (await Subject.ConfirmAsync(job.Id, Actor.Web("owner"))).Result.People.Should().Be(3);
+
+            Mocker.Resolve<IRequestarrUserRepository>().All().Should().HaveCount(3);
+        }
+
+        [Test]
+        public async Task a_big_role_is_checked_against_the_servers_member_list_read_once()
+        {
+            var holders = Enumerable.Range(1, 150).Select(i => 900000000000500000 + (ulong)i).ToArray();
+            var inServer = holders.Take(10).Select(id => new GuildMember(id, "member", "Member Now", null, false, Array.Empty<ulong>())).ToList();
+            var gateway = Mocker.GetMock<IDiscordGuildGateway>();
+            gateway.SetupGet(g => g.IsConnected).Returns(true);
+            gateway.Setup(g => g.GetMembersAsync()).ReturnsAsync(inServer);
+            GivenWatchers(holders);
+
+            var done = await Subject.ConfirmAsync((await PreviewWithWatchers()).Id, Actor.Web("owner"));
+
+            done.Result.People.Should().Be(150);
+            Mocker.Resolve<IRequestarrUserRepository>().All().Count(u => u.Status == UserStatus.Imported).Should().Be(10, "the ones in Requestarr's server");
+            gateway.Verify(g => g.GetMembersAsync(), Times.Once());
+            gateway.Verify(g => g.GetMemberAsync(It.IsAny<ulong>()), Times.Never(), "not one call a person");
+        }
+
+        [Test]
+        public async Task nothing_chosen_or_a_role_the_bot_cant_find_is_explained()
+        {
+            var none = await Subject.StartPreviewAsync(Array.Empty<ulong>(), Array.Empty<ulong>());
+            Mocker.GetMock<IChannelHistory>().Setup(h => h.DescribeRoleAsync(Watchers)).ReturnsAsync(new ImportRole(Watchers, null, null, false, ImportText.RoleNotFound));
+            var missing = await Subject.StartPreviewAsync(Array.Empty<ulong>(), new[] { Watchers });
+
+            (none.State, none.Problem).Should().Be((ImportJobState.Failed, ImportText.NoChannels));
+            (missing.State, missing.Problem).Should().Be((ImportJobState.Failed, ImportText.RoleNotFound));
+            Mocker.GetMock<IChannelHistory>().Verify(h => h.RoleMembersAsync(It.IsAny<ulong>()), Times.Never());
         }
     }
 }

@@ -31,21 +31,27 @@ namespace Requestarr.Core.Imports
 
     public record ImportProgress([property: JsonNumberHandling(JsonNumberHandling.WriteAsString)] ulong ChannelId, string Name, int Read, bool Done);
 
+    // A chosen role: how many people hold it, once they've been read.
+    public record ImportRoleProgress([property: JsonNumberHandling(JsonNumberHandling.WriteAsString)] ulong RoleId, int Members, bool Done);
+
     // NotInLibrary: of the requests, those kept as history only. Linked: earlier ones the library has now.
     public record ImportResult(int Requests, int NotInLibrary, int Followers, int People, int Linked);
 
-    // An import as the page follows it: reading the channels (with how far each has got), then the preview, then what
-    // was written. Problem: why it stopped, in words. Warning: something the preview may be missing because of it.
-    public record ImportJobView(Guid Id, ImportJobState State, IReadOnlyList<ImportProgress> Channels, string Problem, string Warning, ImportPlan Plan, ImportResult Result);
+    // An import as the page follows it: reading the channels (with how far each has got) and who holds the roles, then the
+    // preview, then what was written. Problem: why it stopped, in words. Warning: something the preview may be missing
+    // because of it.
+    public record ImportJobView(Guid Id, ImportJobState State, IReadOnlyList<ImportProgress> Channels, IReadOnlyList<ImportRoleProgress> Roles, string Problem, string Warning, ImportPlan Plan,
+                                ImportResult Result);
 
     public interface IImportService
     {
         Task<ImportAccess> AccessAsync();
         Task<IReadOnlyList<ImportChannel>> ReadableChannelsAsync();
+        Task<IReadOnlyList<ImportRole>> RolesAsync();
 
-        // Checks every channel, then reads them in the background. Each channel is read once and kept for the next
-        // preview. Nothing is written until ConfirmAsync.
-        Task<ImportJobView> StartPreviewAsync(IReadOnlyList<ulong> channelIds);
+        // Checks every channel and role, then reads them in the background. Each channel is read once and kept for the
+        // next preview; a role's members are read each time. Nothing is written until ConfirmAsync.
+        Task<ImportJobView> StartPreviewAsync(IReadOnlyList<ulong> channelIds, IReadOnlyList<ulong> roleIds = null);
         ImportJobView Job(Guid id);
 
         // Writes the preview, worked out again against what Requestarr has now (an earlier run, a request made since).
@@ -59,6 +65,10 @@ namespace Requestarr.Core.Imports
         public const string ImportAction = "import.requestrr";
         public const string ImportedAction = "request.imported";
         public const string LinkedAction = "request.linked";
+
+        // Up to this many people are looked up in Requestarr's server one at a time; more (a big role), and its member list
+        // is read once instead, a thousand to a page.
+        private const int OneByOne = 100;
 
         private readonly ConcurrentDictionary<Guid, PreviewJob> _jobs = new();
 
@@ -165,19 +175,29 @@ namespace Requestarr.Core.Imports
             }
         }
 
-        public async Task<ImportJobView> StartPreviewAsync(IReadOnlyList<ulong> channelIds)
+        public Task<IReadOnlyList<ImportRole>> RolesAsync() => _history.RolesAsync();
+
+        public async Task<ImportJobView> StartPreviewAsync(IReadOnlyList<ulong> channelIds, IReadOnlyList<ulong> roleIds = null)
         {
             var channels = new List<ImportChannel>();
+            var roles = new List<ImportRole>();
 
             foreach (var id in channelIds.Distinct())
             {
                 channels.Add(await _history.DescribeAsync(id));
             }
 
-            var job = new PreviewJob(Guid.NewGuid(), channels);
+            foreach (var id in (roleIds ?? Array.Empty<ulong>()).Distinct())
+            {
+                roles.Add(await _history.DescribeRoleAsync(id));
+            }
+
+            var job = new PreviewJob(Guid.NewGuid(), channels, roles);
             _jobs[job.Id] = job;
 
-            var problem = channelIds.Count == 0 ? ImportText.NoChannels : channels.FirstOrDefault(c => !c.CanRead)?.Problem;
+            var problem = channels.Count + roles.Count == 0
+                ? ImportText.NoChannels
+                : channels.FirstOrDefault(c => !c.CanRead)?.Problem ?? roles.FirstOrDefault(r => !r.CanRead)?.Problem;
 
             if (problem != null)
             {
@@ -225,10 +245,10 @@ namespace Requestarr.Core.Imports
                 if (job.State == ImportJobState.Importing)
                 {
                     _logger.ProgressInfo("Importing {0} Requestrr messages", job.Messages.Count);
-                    var plan = ImportPlanner.Plan(job.Messages, Context(job.Library));
+                    var plan = PlanOf(job);
                     var members = await MembersAsync(plan);
                     var lastBefore = _requests.All().Select(r => r.Id).DefaultIfEmpty().Max();
-                    job.Done(plan, Write(plan, job.Channels, members, lastBefore, new Actor(message.ConfirmedBy, message.ConfirmedById)));
+                    job.Done(plan, Write(plan, job, members, lastBefore, new Actor(message.ConfirmedBy, message.ConfirmedById)));
 
                     // Before anything is posted, so the cards say how each request stands.
                     await FirstCheckAsync();
@@ -278,15 +298,17 @@ namespace Requestarr.Core.Imports
             }
         }
 
-        // Waits for the channels' reads (each started or kept by ReadOf), then plans against the library as it is now.
+        // Waits for the channels' reads (each started or kept by ReadOf) and the roles' members, then plans against the
+        // library as it is now.
         private async Task PlanAsync(PreviewJob job)
         {
             try
             {
-                await Task.WhenAll(job.Reads.Select(r => r.Reading));
+                var holders = job.Roles.Select(r => ReadRoleAsync(job, r)).ToList();
+                await Task.WhenAll(job.Reads.Select(r => r.Reading).Concat(holders));
 
                 job.Library = await LibraryAsync();
-                job.Ready(ImportPlanner.Plan(job.Messages, Context(job.Library)));
+                job.Ready(PlanOf(job));
             }
             catch (Exception ex)
             {
@@ -294,6 +316,30 @@ namespace Requestarr.Core.Imports
                 job.Fail($"Reading stopped: {ex.Message}");
             }
         }
+
+        private async Task ReadRoleAsync(PreviewJob job, ImportRole role) => job.Holding(role.Id, await _history.RoleMembersAsync(role.Id));
+
+        // The requests the channels hold, and everyone the roles bring in besides their requesters and followers: each
+        // person once, under the first role named that has them.
+        private ImportPlan PlanOf(PreviewJob job)
+        {
+            var context = Context(job.Library);
+            var plan = ImportPlanner.Plan(job.Messages, context);
+            var named = PlannedPeople(plan).Select(p => p.DiscordId).ToHashSet();
+            var people = job.Roles
+                .SelectMany(role => job.HoldersOf(role.Id).Select(p => new RolePerson(WithRecord(p), Source(role))))
+                .Where(p => named.Add(p.Person.DiscordId))
+                .ToList();
+
+            return plan with { People = people };
+
+            // The holder with the ID of their Requestarr record, when they have one.
+            ImportPerson WithRecord(ImportPerson person) => person with { UserId = context.Known.TryGetValue(person.DiscordId, out var id) ? id : null };
+        }
+
+        private static IEnumerable<ImportPerson> PlannedPeople(ImportPlan plan) =>
+            plan.Requests.SelectMany(r => r.Followers.Select(f => f.Person).Prepend(r.Requester))
+                .Concat(plan.Follows.SelectMany(follow => follow.Followers.Select(f => f.Person)));
 
         // The channel's read: the one kept from earlier, or one started now. It starts only once it's in the cache, so a
         // read that fails at once can still be found there and dropped.
@@ -380,9 +426,12 @@ namespace Requestarr.Core.Imports
                 return members;
             }
 
-            var people = plan.Requests.SelectMany(r => r.Followers.Select(f => f.Person).Prepend(r.Requester))
-                .Concat(plan.Follows.SelectMany(follow => follow.Followers.Select(f => f.Person)))
-                .Select(p => p.DiscordId).Distinct();
+            var people = PlannedPeople(plan).Concat(plan.People.Select(p => p.Person)).Select(p => p.DiscordId).ToHashSet();
+
+            if (people.Count > OneByOne)
+            {
+                return (await _discord.GetMembersAsync()).Where(m => people.Contains(m.Id)).ToDictionary(m => m.Id);
+            }
 
             foreach (var id in people)
             {
@@ -400,9 +449,17 @@ namespace Requestarr.Core.Imports
             return members;
         }
 
-        private ImportResult Write(ImportPlan plan, IReadOnlyList<ImportChannel> channels, IReadOnlyDictionary<ulong, GuildMember> members, int lastBefore, Actor admin)
+        private ImportResult Write(ImportPlan plan, PreviewJob job, IReadOnlyDictionary<ulong, GuildMember> members, int lastBefore, Actor admin)
         {
-            var people = new PeopleRecords(_users, members, FirstChannels(plan, channels));
+            var channels = job.Channels;
+            var sources = FirstChannels(plan, channels);
+
+            foreach (var person in plan.People)
+            {
+                sources.TryAdd(person.Person.DiscordId, person.Source);
+            }
+
+            var people = new PeopleRecords(_users, members, sources);
             var names = channels.ToDictionary(c => c.Id, c => c.Name);
             var followers = 0;
 
@@ -433,6 +490,12 @@ namespace Requestarr.Core.Imports
                 }
             }
 
+            // Everyone the roles bring in, listed like anyone else the import names; nothing more is written for them.
+            foreach (var person in plan.People)
+            {
+                people.For(person.Person);
+            }
+
             var linked = plan.Links.Where(Link).Select(l => l.RequestId).ToList();
             AwaitSummary(linked, lastBefore);
 
@@ -441,7 +504,7 @@ namespace Requestarr.Core.Imports
 
             var result = new ImportResult(plan.Requests.Count, plan.Requests.Count(r => !r.InLibrary), followers, people.Created, linked.Count);
             var detail = $"{result.Requests} requests ({result.NotInLibrary} not in the library) and {result.Followers} followers from {_source.Name} " +
-                         $"({string.Join(", ", channels.Select(c => "#" + c.Name))}); {plan.NotRequests} searches that weren't requests, " +
+                         $"({string.Join(", ", channels.Select(c => "#" + c.Name).Concat(job.Roles.Select(r => "@" + r.Name)))}); {plan.NotRequests} searches that weren't requests, " +
                          $"{result.Linked} earlier requests now in the library, {result.People} people not members yet";
             _audit.Record(admin, ImportAction, "import", null, detail);
             _logger.Info("Imported {0} requests and {1} followers from {2}", result.Requests, result.Followers, _source.Name);
@@ -461,6 +524,8 @@ namespace Requestarr.Core.Imports
                 .GroupBy(a => a.DiscordId)
                 .ToDictionary(g => g.Key, g => Source(channels.FirstOrDefault(c => c.Id == g.MinBy(a => a.Asked).Channel)));
         }
+
+        private static string Source(ImportRole role) => role.Server != null ? $"@{role.Name} in {role.Server}" : $"@{role.Name}";
 
         private static string Source(ImportChannel channel)
         {
@@ -636,18 +701,23 @@ namespace Requestarr.Core.Imports
         private sealed class PreviewJob
         {
             private readonly object _lock = new();
+
+            // Who holds each role, once read.
+            private readonly ConcurrentDictionary<ulong, IReadOnlyList<ImportPerson>> _holders = new();
             private string _problem;
             private ImportPlan _plan;
             private ImportResult _result;
 
-            public PreviewJob(Guid id, IReadOnlyList<ImportChannel> channels)
+            public PreviewJob(Guid id, IReadOnlyList<ImportChannel> channels, IReadOnlyList<ImportRole> roles)
             {
                 Id = id;
                 Channels = channels;
+                Roles = roles;
             }
 
             public Guid Id { get; }
             public IReadOnlyList<ImportChannel> Channels { get; }
+            public IReadOnlyList<ImportRole> Roles { get; }
             public ImportJobState State { get; private set; } = ImportJobState.Reading;
             public IReadOnlyList<LibraryEntry> Library { get; set; } = Array.Empty<LibraryEntry>();
 
@@ -655,6 +725,10 @@ namespace Requestarr.Core.Imports
             public IReadOnlyList<ChannelRead> Reads { get; set; } = Array.Empty<ChannelRead>();
 
             public IReadOnlyList<SourceMessage> Messages => Reads.SelectMany(r => r.Messages).ToList();
+
+            public void Holding(ulong roleId, IReadOnlyList<ImportPerson> people) => _holders[roleId] = people;
+
+            public IReadOnlyList<ImportPerson> HoldersOf(ulong roleId) => _holders.TryGetValue(roleId, out var people) ? people : Array.Empty<ImportPerson>();
 
             public void Ready(ImportPlan plan) => Set(ImportJobState.Ready, plan, null, null);
 
@@ -683,10 +757,11 @@ namespace Requestarr.Core.Imports
                     ? Reads.Select(r => r.Progress).ToList()
                     : Channels.Select(c => new ImportProgress(c.Id, c.Name, 0, false)).ToList();
                 var warning = Reads.Any(r => r.Withheld) ? ImportText.NoMessageContent : null;
+                var roles = Roles.Select(r => new ImportRoleProgress(r.Id, HoldersOf(r.Id).Count, _holders.ContainsKey(r.Id))).ToList();
 
                 lock (_lock)
                 {
-                    return new ImportJobView(Id, State, progress, _problem, warning, _plan, _result);
+                    return new ImportJobView(Id, State, progress, roles, _problem, warning, _plan, _result);
                 }
             }
 

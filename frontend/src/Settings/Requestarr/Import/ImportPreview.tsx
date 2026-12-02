@@ -145,25 +145,62 @@ function Notes({ plan }: { plan: ImportPlan }) {
   );
 }
 
-// What an import would do: one list of every past request, in the library or not, with who asked and who followed.
-// Nothing is written until the admin presses Import in the toolbar.
-function ImportPreview({ plan }: { plan: ImportPlan }) {
+// Everyone the chosen roles bring in besides the requesters and followers above, by name, and how many are new.
+function RolePeople({ plan }: { plan: ImportPlan }) {
+  const people = plan.people;
+
+  return (
+    <FieldSet legend={`${translate('ImportRolePeople')} (${people.length})`}>
+      {people.length > 0 ? (
+        <>
+          <div>{people.map((p) => p.person.name).join(', ')}</div>
+          <div className={styles.note}>
+            {translate('ImportRolePeopleNote', {
+              count: people.filter((p) => !p.person.userId).length,
+            })}
+          </div>
+        </>
+      ) : (
+        translate('ImportNothing')
+      )}
+    </FieldSet>
+  );
+}
+
+interface ImportPreviewProps {
+  plan: ImportPlan;
+
+  // Channels were picked: their requests are listed (an import of roles alone has none).
+  hasChannels: boolean;
+
+  // Roles were picked: the people they bring in are listed, even when every one of them is already listed above.
+  hasRoles: boolean;
+}
+
+// What an import would do: one list of every past request, in the library or not, with who asked and who followed,
+// and the people the roles bring in. Nothing is written until the admin presses Import in the toolbar.
+function ImportPreview({ plan, hasChannels, hasRoles }: ImportPreviewProps) {
   const count = plan.requests.length + plan.follows.length;
 
   return (
     <>
-      <div className={styles.summary}>
-        {translate('ImportSummary', {
-          read: plan.messagesRead,
-          requests: count,
-          notInLibrary: plan.requests.filter((r) => !r.inLibrary).length,
-          already: plan.alreadyImported,
-        })}
-      </div>
-      <FieldSet legend={`${translate('ImportRequests')} (${count})`}>
-        <Notes plan={plan} />
-        {count > 0 ? <Rows plan={plan} /> : translate('ImportNothing')}
-      </FieldSet>
+      {hasChannels && (
+        <>
+          <div className={styles.summary}>
+            {translate('ImportSummary', {
+              read: plan.messagesRead,
+              requests: count,
+              notInLibrary: plan.requests.filter((r) => !r.inLibrary).length,
+              already: plan.alreadyImported,
+            })}
+          </div>
+          <FieldSet legend={`${translate('ImportRequests')} (${count})`}>
+            <Notes plan={plan} />
+            {count > 0 ? <Rows plan={plan} /> : translate('ImportNothing')}
+          </FieldSet>
+        </>
+      )}
+      {hasRoles && <RolePeople plan={plan} />}
     </>
   );
 }
