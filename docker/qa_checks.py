@@ -124,6 +124,7 @@ CHECKS = {
     "live request messages": Check("live", "LiveRequestMessageFixture", "requests", ("[all seasons]",)),
     "live imported history": Check("live", "LiveImportHistoryFixture", "requests", ("[import]", "[feed]", "[member]", "[history]", "[admin history]", "[others]")),
     "live bad episode": Check("live", "LiveBadEpisodeFixture", "requests", ("[grab]", "[flag]", "[outcome]", "[follow]", "[record]", "[gone]")),
+    "live deleted movie": Check("live", "LiveDeletedTitleFixture", "requests", ("[gone]",)),
     "live anime language": Check("live", "LiveBackendFixture", "requests", ("[default]", "[ask]", "[approve]", "[deny]", "[switch]")),
 }
 
@@ -160,7 +161,8 @@ LIVE_LANES = [
     ["LiveQaFixture", "LiveVersionWordsFixture", "LiveMemberRenamesFixture"],  # 260, 10, 35 (after the web checks)
     ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture"],  # 265, 115, 20
     ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture"],  # about 100, 135, 145
-    ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture"],  # about 90, 120, 80, 75
+    ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture",
+     "LiveDeletedTitleFixture"],  # about 90, 120, 80, 75, 30
     # Only the last sets up a lane's layout in the dev server.
     ["LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
      "LiveBadEpisodeFixture"],  # 50, 30, 20, 55, 50, 75
@@ -172,7 +174,7 @@ NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFix
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
                "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
-               "LiveBadEpisodeFixture"}
+               "LiveBadEpisodeFixture", "LiveDeletedTitleFixture"}
 LANE_PREFIX = "lane%d-"
 LANE_PROJECT = "requestarr-dev-lane%d"
 # Lane N's test Radarr and Sonarr are on these ports plus N (the dev stack's are 37878 and 38989).

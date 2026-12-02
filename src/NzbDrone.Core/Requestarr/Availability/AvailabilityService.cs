@@ -265,7 +265,7 @@ namespace Requestarr.Core.Availability
                     await CheckAsync(request.Id);
                 }
 
-                await CloseDeletedShowsAsync();
+                await CloseDeletedTitlesAsync();
             }
             finally
             {
@@ -273,37 +273,39 @@ namespace Requestarr.Core.Availability
             }
         }
 
-        // The library check: an Available show whose Sonarr no longer has it (deleted there by hand) ends as removed, so a
-        // later request for it is sent to Sonarr again. Only Sonarr's own list of its shows closes anything: one that
-        // can't be reached, or answers with no shows at all (a Sonarr set up again, or a proxy's empty answer), closes
-        // nothing, and the next poll looks again. A show with a removal under way is left to that removal, which may
-        // be waiting for an admin to delete it by hand.
-        private async Task CloseDeletedShowsAsync()
+        // The library check, the same for every app: an Available title its instance no longer has (deleted there by hand,
+        // or moved by hand to another instance of the app) ends as removed, so a later request for it is a new one, sent
+        // where requests for it go now. Only the instance's own list of its titles closes anything: one that can't be
+        // reached, or answers with no titles at all (an app set up again, or a proxy's empty answer), closes nothing, and
+        // the next poll looks again. A title with a removal under way is left to that removal, which may be waiting for an
+        // admin to delete it by hand. An app type is checked once its connection is there (IBackendService.ApiFor), since
+        // every connection lists its library.
+        private async Task CloseDeletedTitlesAsync()
         {
-            var shows = _requests.WithStatus(RequestStatus.Available).Where(r => r.ContentType == ContentType.Tv && r.BackendId.HasValue);
+            var available = _requests.WithStatus(RequestStatus.Available).Where(r => r.BackendId.HasValue);
 
-            foreach (var onInstance in shows.GroupBy(r => r.BackendId.Value).ToList())
+            foreach (var onInstance in available.GroupBy(r => r.BackendId.Value).ToList())
             {
                 var instance = _backends.Find(onInstance.Key);
 
-                if (instance is { IsDeleted: false, Enable: true } && instance.Implementation == BackendImplementations.Sonarr)
+                if (instance is { IsDeleted: false, Enable: true } && _backends.ApiFor(instance) is { } api)
                 {
-                    await CloseDeletedShowsAsync(instance, onInstance.Select(r => r.Id).ToList());
+                    await CloseDeletedTitlesAsync(instance, api, onInstance.Select(r => r.Id).ToList());
                 }
             }
         }
 
-        private async Task CloseDeletedShowsAsync(BackendInstance instance, IReadOnlyList<int> requestIds)
+        private async Task CloseDeletedTitlesAsync(BackendInstance instance, IBackendApi api, IReadOnlyList<int> requestIds)
         {
             await _lock.WaitAsync();
 
             try
             {
-                var library = await _sonarr.GetLibraryAsync(instance.Config);
+                var library = await api.GetLibraryAsync(instance.Config);
 
                 if (library.Count == 0)
                 {
-                    _logger.Debug("{0} answered with no shows; nothing is closed", instance.Name);
+                    _logger.Debug("{0} answered with no titles; nothing is closed", instance.Name);
                     return;
                 }
 
@@ -316,7 +318,7 @@ namespace Requestarr.Core.Availability
             }
             catch (BackendException ex)
             {
-                _logger.Debug(ex, "Reading {0}'s shows failed; the next poll looks again", instance.Name);
+                _logger.Debug(ex, "Reading {0}'s titles failed; the next poll looks again", instance.Name);
             }
             finally
             {
@@ -324,17 +326,28 @@ namespace Requestarr.Core.Availability
             }
         }
 
-        // By its TheTVDB ID (a show deleted and added again by hand has a new number in Sonarr) or by its number there (a
-        // show TheTVDB merged into another keeps its number). One with neither can't be told apart, so it's never closed.
+        // By the title's own ID (TheTVDB's for a show, The Movie Database's for a movie: a title deleted and added again by
+        // hand has a new number in its app) or by its number there (a show TheTVDB merged into another keeps its number).
+        // One with neither can't be told apart, so it's never closed.
         private static bool InLibrary(Request request, IReadOnlyCollection<LibraryTitle> library)
         {
-            if (!request.TvdbId.HasValue && !request.ExternalItemId.HasValue)
+            var ownId = OwnId(request.ContentType, request.TvdbId, request.TmdbId);
+
+            if (!ownId.HasValue && !request.ExternalItemId.HasValue)
             {
                 return true;
             }
 
-            return library.Any(t => (request.TvdbId.HasValue && t.TvdbId == request.TvdbId) || t.Id == request.ExternalItemId);
+            return library.Any(t => t.Id == request.ExternalItemId || (ownId.HasValue && OwnId(request.ContentType, t.TvdbId, t.TmdbId) == ownId));
         }
+
+        // A type without an ID of its own here is matched by its number in its app only.
+        private static int? OwnId(ContentType type, int? tvdbId, int? tmdbId) => type switch
+        {
+            ContentType.Tv => tvdbId,
+            ContentType.Movie => tmdbId,
+            _ => null
+        };
 
         private bool BeingRemoved(Request request) => _removals.ForRequest(request.Id).Any(p => p.IsOpen);
 

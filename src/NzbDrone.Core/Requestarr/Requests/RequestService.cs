@@ -148,8 +148,8 @@ namespace Requestarr.Core.Requests
         // (and close it once none are left). Its people get their messages reposted with the note.
         Task ApplyRemovalAsync(Request request, IReadOnlyCollection<int> seasons, string note);
 
-        // A show deleted from its instance outside Requestarr: the request ends as removed, as a removal through Requestarr
-        // ends one, so a later request for it is a new one. Its people are told once.
+        // A title deleted from its instance outside Requestarr (or moved by hand to another): the request ends as removed,
+        // as a removal through Requestarr ends one, so a later request for it is a new one. Its people are told once.
         Task CloseGoneFromLibraryAsync(Request request, string instanceName);
 
         // The owner's message edited in place (a removal opened or closed: its Remove button follows).
@@ -358,9 +358,11 @@ namespace Requestarr.Core.Requests
         }
 
         // Where a title's requests go: the instance it was last sent to while that one is still in use (its library has
-        // it, and anyone else asking follows that request), otherwise the instance for what it is.
+        // it, and anyone else asking follows that request), otherwise the instance for what it is. A removed record's
+        // instance no longer has it (removed there, or deleted or moved off it by hand), so it decides nothing.
         private BackendInstance Home(ContentType type, int externalId, bool isAnime) =>
             _requests.ForTitle(type, externalId).Newest()
+                .Where(r => r.Status != RequestStatus.Removed)
                 .Select(r => _backends.Find(r.BackendId ?? 0))
                 .FirstOrDefault(b => b is { IsDeleted: false, Enable: true })
             ?? _backends.ForRequest(type, isAnime);
