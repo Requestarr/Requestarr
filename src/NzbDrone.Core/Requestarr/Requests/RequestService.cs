@@ -148,6 +148,10 @@ namespace Requestarr.Core.Requests
         // (and close it once none are left). Its people get their messages reposted with the note.
         Task ApplyRemovalAsync(Request request, IReadOnlyCollection<int> seasons, string note);
 
+        // A show deleted from its instance outside Requestarr: the request ends as removed, as a removal through Requestarr
+        // ends one, so a later request for it is a new one. Its people are told once.
+        Task CloseGoneFromLibraryAsync(Request request, string instanceName);
+
         // The owner's message edited in place (a removal opened or closed: its Remove button follows).
         Task RefreshOwnerMessageAsync(Request request);
 
@@ -174,6 +178,7 @@ namespace Requestarr.Core.Requests
 
         // A library show nobody requested, recorded so a member can follow it.
         public const string RecordedAction = "request.record";
+        public const string RemovedAction = "request.removed";
 
         public const int MaxSearchResults = 10;
 
@@ -1172,8 +1177,16 @@ namespace Requestarr.Core.Requests
             }
 
             _requests.Update(request);
-            _audit.Record(Actor.System, "request.removed", "request", request.Id.ToString(), seasons?.Any() == true ? DiscordText.PlainSeasons(seasons) : "whole title");
+            _audit.Record(Actor.System, RemovedAction, "request", request.Id.ToString(), seasons?.Any() == true ? DiscordText.PlainSeasons(seasons) : "whole title");
             await RefreshMessagesAsync(request, null, ownerRepost: true, note);
+        }
+
+        public async Task CloseGoneFromLibraryAsync(Request request, string instanceName)
+        {
+            request.Status = RequestStatus.Removed;
+            _requests.Update(request);
+            _audit.Record(Actor.System, RemovedAction, "request", request.Id.ToString(), $"whole title: no longer in {instanceName}, deleted there outside Requestarr");
+            await RefreshOrNotify(request, null, DiscordText.GoneFromLibrary(request));
         }
 
         public async Task RefreshOwnerMessageAsync(Request request)

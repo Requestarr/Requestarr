@@ -261,12 +261,62 @@ namespace Requestarr.Core.Availability
                 {
                     await CheckAsync(request.Id);
                 }
+
+                await CloseDeletedShowsAsync();
             }
             finally
             {
                 await SumUpImportsAsync();
             }
         }
+
+        // The library check: an Available show whose Sonarr no longer has it (deleted there by hand) ends as removed, so a
+        // later request for it is sent to Sonarr again. Only Sonarr's own list of its shows closes anything: one that
+        // can't be reached closes nothing, and the next poll looks again.
+        private async Task CloseDeletedShowsAsync()
+        {
+            var shows = _requests.WithStatus(RequestStatus.Available).Where(r => r.ContentType == ContentType.Tv && r.BackendId.HasValue);
+
+            foreach (var onInstance in shows.GroupBy(r => r.BackendId.Value).ToList())
+            {
+                var instance = _backends.Find(onInstance.Key);
+
+                if (instance is { IsDeleted: false, Enable: true } && instance.Implementation == BackendImplementations.Sonarr)
+                {
+                    await CloseDeletedShowsAsync(instance, onInstance.Select(r => r.Id).ToList());
+                }
+            }
+        }
+
+        private async Task CloseDeletedShowsAsync(BackendInstance instance, IReadOnlyList<int> requestIds)
+        {
+            await _lock.WaitAsync();
+
+            try
+            {
+                var library = await _sonarr.GetLibraryAsync(instance.Config);
+
+                // Read again under the lock: a webhook's check may have changed one meanwhile.
+                foreach (var request in requestIds.Select(_requests.Find).Where(r => r?.Status == RequestStatus.Available && !InLibrary(r, library)))
+                {
+                    _logger.Info("{0} is no longer in {1}: request {2} ends as removed", request.Label, instance.Name, request.Id);
+                    await _requestService.CloseGoneFromLibraryAsync(request, instance.Name);
+                }
+            }
+            catch (BackendException ex)
+            {
+                _logger.Debug(ex, "Reading {0}'s shows failed; the next poll looks again", instance.Name);
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
+
+        // By its TheTVDB ID, so a show deleted and added again by hand (a new number in Sonarr) still counts; by its number
+        // there when no ID is known. One with neither can't be told apart, so it's never closed.
+        private static bool InLibrary(Request request, IReadOnlyCollection<LibraryTitle> library) =>
+            request.TvdbId.HasValue ? library.Any(t => t.TvdbId == request.TvdbId) : !request.ExternalItemId.HasValue || library.Any(t => t.Id == request.ExternalItemId);
 
         private async Task SumUpImportsAsync()
         {

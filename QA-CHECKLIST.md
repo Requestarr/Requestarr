@@ -5,6 +5,16 @@ What the owner tests on the QA server, in Discord, before a build goes to stagin
 Every pull request adds its items under Unreleased, the way it adds its changelog lines. Each item is a bold name, numbered Steps (at most 5, one short action each), Expect bullets (at most 4, one thing to see each) and a line saying who checks it: the automated checks, naming the check that verifies it (run before every promotion to QA), or the owner, with the reason a person has to (it needs human eyes, the behavior wanted isn't settled, or the automated checks couldn't verify it). No sentence over 20 words and no item over 80; a longer item is two items. Unreleased is what to test since the last build the beta testers got: a change to something an Unreleased item already tests rewrites that item instead of adding another. The promotion to staging gives them the build's number. See docs/development.md#qa-checklist.
 
 ## Unreleased
+- **A show deleted from Sonarr by hand**
+  - Steps:
+    1. Follow an available show.
+    2. Delete it from the test Sonarr by hand.
+    3. Wait for the next availability check.
+    4. Request the show again.
+  - Expect:
+    - Your channel says it was removed from the library.
+    - The new request is sent to Sonarr.
+  - Checked automatically: the live bad episode check.
 - **Members without a role of their own**
   - Steps:
     1. Onboard a member.

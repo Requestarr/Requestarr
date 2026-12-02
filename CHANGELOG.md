@@ -24,6 +24,9 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Replacing a bad episode:** if an episode is the wrong version or its picture or sound is broken, type /bad-episode in your channel. The bad file goes, its release is blocked, another is searched for, and your channel says how it ends. You follow the show, even one nobody requested.
 - **Ask to switch an anime show's language:** its card offers Ask to switch to Dub or Sub. An admin decides, because a switch means a new download, and you're told either way.
 
+#### Fixed
+- **Shows deleted from the library:** asking for a show that was deleted from the library outside Requestarr now makes a new request that gets it again, instead of joining the old one. Its requester and followers are told once that it was removed.
+
 #### Changed
 - **Anime language:** new anime requests get the server's default language, Dub or Sub, so there's nothing to pick and no version to keep when two people differ. The request message says which one it got.
 
