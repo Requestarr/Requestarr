@@ -44,7 +44,12 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<IAvailabilityService>(Availability);
             Availability.Clock = () => Now;
             Service.Clock = () => Now;
-            Sonarr.Clock = () => Now;
+
+            // A live check brings real backends of its own, with no stand-in Sonarr to share the clock.
+            if (Sonarr != null)
+            {
+                Sonarr.Clock = () => Now;
+            }
         }
 
         protected static bool IsCardOf(InteractionReply message, int requestId) =>
