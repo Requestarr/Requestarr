@@ -237,9 +237,10 @@ namespace Requestarr.Core.Test.MediaServers
             _ => null
         };
 
-        // The changes the sharing follows, handed to it when they're published.
+        // The changes the sharing follows, handed to it when they're published, one at a time: nothing to let settle.
         private void ForwardToSharing(MediaServerSharing sharing)
         {
+            sharing.QuietPeriod = TimeSpan.Zero;
             var events = Mocker.GetMock<IEventAggregator>();
             events.Setup(e => e.PublishEvent(It.IsAny<ModelEvent<UserMediaAccess>>())).Callback<ModelEvent<UserMediaAccess>>(sharing.HandleAsync);
             events.Setup(e => e.PublishEvent(It.IsAny<ModelEvent<RequestarrUser>>())).Callback<ModelEvent<RequestarrUser>>(sharing.HandleAsync);

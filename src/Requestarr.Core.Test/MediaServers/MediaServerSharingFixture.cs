@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
@@ -67,6 +69,7 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.WithShareErrors())
                 .Returns(() => _account.ShareError == null ? new List<MediaServerAccount>() : new List<MediaServerAccount> { _account });
             Mocker.GetMock<IGuildSetupService>().Setup(g => g.GetConfig()).Returns(new DiscordGuildConfig { AdminChannelId = AdminChannel.ToString() });
+            Subject.QuietPeriod = TimeSpan.Zero;
         }
 
         [Test]
@@ -93,7 +96,7 @@ namespace Requestarr.Core.Test.MediaServers
             Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
 
             _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
-            Mocker.GetMock<IMediaServerAccountRepository>().Verify(r => r.Update(It.IsAny<MediaServerAccount>()), Times.Never());
+            Mocker.GetMock<IMediaServerAccountRepository>().Verify(r => r.SetFields(It.IsAny<MediaServerAccount>(), It.IsAny<System.Linq.Expressions.Expression<Func<MediaServerAccount, object>>[]>()), Times.Never());
         }
 
         [Test]
@@ -157,6 +160,43 @@ namespace Requestarr.Core.Test.MediaServers
             _server.Verify(s => s.Share("bob", null, Keys("1", "2", "3")), Times.Once());
             _account.SharedWith.Should().Be("bob");
             Posted(MemberChannel).Should().ContainSingle().Which.Should().Contain("`bob`");
+        }
+
+        [Test]
+        public void a_member_who_left_the_share_is_invited_again_and_told()
+        {
+            Shared("1", "2", "3");
+            _access.Single(a => a.ContentType == ContentType.Tv).State = AccessState.Off;
+            _server.Setup(s => s.Share("alice", ShareId, It.IsAny<IReadOnlyCollection<string>>())).Returns("share-2");
+
+            Subject.HandleAsync(new ModelEvent<UserMediaAccess>(_access[1], ModelAction.Updated));
+
+            _account.RemoteShareId.Should().Be("share-2");
+            Posted(MemberChannel).Should().ContainSingle().Which.Should().Contain("Accept it in Plex");
+            Audited(MediaServerSharing.InviteAction).Should().Be("Plex alice: Movies");
+        }
+
+        [Test]
+        public void changes_close_together_are_followed_once_they_settle()
+        {
+            Subject.QuietPeriod = TimeSpan.FromMilliseconds(500);
+
+            var first = Task.Run(() => Subject.HandleAsync(new ModelEvent<UserMediaAccess>(_access[0], ModelAction.Updated)));
+            Thread.Sleep(100);
+            var second = Task.Run(() => Subject.HandleAsync(new ModelEvent<UserMediaAccess>(_access[1], ModelAction.Updated)));
+            Task.WaitAll(first, second);
+
+            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Once());
+        }
+
+        [Test]
+        public void a_member_without_a_linked_account_is_never_synced()
+        {
+            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.GetForUser(UserId)).Returns(new List<MediaServerAccount>());
+
+            Subject.HandleAsync(new ModelEvent<RequestarrUser>(_user, ModelAction.Updated));
+
+            Mocker.GetMock<IRequestarrUserRepository>().Verify(r => r.Find(UserId), Times.Never());
         }
 
         [Test]

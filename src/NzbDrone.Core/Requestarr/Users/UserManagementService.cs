@@ -621,10 +621,18 @@ namespace Requestarr.Core.Users
 
         private void Link(RequestarrUser user, MediaServerProvider provider, string username)
         {
-            // A share already made stays on the account: sharing moves it if this is another account.
-            var account = _accounts.Find(user.Id, provider) ?? new MediaServerAccount { UserId = user.Id, Provider = provider, Added = DateTime.UtcNow };
+            var account = _accounts.Find(user.Id, provider);
+
+            if (account == null)
+            {
+                _accounts.Insert(new MediaServerAccount { UserId = user.Id, Provider = provider, Username = username, Added = DateTime.UtcNow });
+                return;
+            }
+
+            // Only the name: a share already made stays on the account (sharing moves it if this is another account),
+            // and sharing may be saving it right now.
             account.Username = username;
-            _accounts.Upsert(account);
+            _accounts.SetFields(account, a => a.Username);
         }
 
         private (RequestarrUser User, string Error) Lookup(ulong discordUserId, bool anyRecord = false)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -60,6 +61,9 @@ namespace Requestarr.Core.MediaServers
         // One update at a time, so two changes close together never invite the same account twice.
         private readonly SemaphoreSlim _lock = new(1, 1);
 
+        // The latest change to each member still settling, numbered in the order they came.
+        private readonly ConcurrentDictionary<int, long> _settling = new();
+
         private readonly IMediaServerAccountRepository _accounts;
         private readonly IRequestarrUserRepository _users;
         private readonly IUserMediaAccessRepository _access;
@@ -69,6 +73,7 @@ namespace Requestarr.Core.MediaServers
         private readonly IGuildSetupService _guildSetup;
         private readonly IAuditService _audit;
         private readonly Logger _logger;
+        private long _changes;
 
         public MediaServerSharing(IMediaServerAccountRepository accounts,
                                   IRequestarrUserRepository users,
@@ -90,6 +95,10 @@ namespace Requestarr.Core.MediaServers
             _audit = audit;
             _logger = logger;
         }
+
+        // Changes to one member come in bursts (a save in the web app sets each type's access in turn): the share follows
+        // once they've settled, so a passing state, every type off for a moment, never ends a share the member accepted.
+        public TimeSpan QuietPeriod { get; set; } = TimeSpan.FromSeconds(5);
 
         public async Task SyncAsync(int userId)
         {
@@ -128,7 +137,18 @@ namespace Requestarr.Core.MediaServers
 
         private void Sync(int? userId)
         {
-            if (userId is { } id)
+            // Most saved members have no media server account: they never wait for the lock.
+            if (userId is not { } id || !_accounts.GetForUser(id).Any())
+            {
+                return;
+            }
+
+            var change = Interlocked.Increment(ref _changes);
+            _settling[id] = change;
+            Thread.Sleep(QuietPeriod);
+
+            // A later change to the same member syncs instead.
+            if (_settling.TryRemove(new KeyValuePair<int, long>(id, change)))
             {
                 SyncAsync(id).GetAwaiter().GetResult();
             }
@@ -171,7 +191,7 @@ namespace Requestarr.Core.MediaServers
                 return;
             }
 
-            _audit.Record(Actor.System, AuditAction(invited, wasShared && keys.Count == 0), "user", user.Id.ToString(), Detail(account, wanted));
+            _audit.Record(Actor.System, AuditAction(invited, wasShared && account.RemoteShareId == null), "user", user.Id.ToString(), Detail(account, wanted));
 
             if (invited)
             {
@@ -222,9 +242,12 @@ namespace Requestarr.Core.MediaServers
                 account.RemoteShareId = null;
             }
 
-            var invited = account.RemoteShareId == null && keys.Count > 0;
+            var previous = account.RemoteShareId;
 
-            account.RemoteShareId = server.Share(account.Username, account.RemoteShareId, keys);
+            account.RemoteShareId = server.Share(account.Username, previous, keys);
+
+            // A new share is a new invite, including one sent again because the member left the old share.
+            var invited = account.RemoteShareId != null && account.RemoteShareId != previous;
             account.SharedWith = account.RemoteShareId == null ? null : account.Username;
             account.SharedLibraries = keys;
             account.ShareError = null;
@@ -238,7 +261,7 @@ namespace Requestarr.Core.MediaServers
                 account.ShareStatus = ShareStatus.Revoked;
             }
 
-            _accounts.Update(account);
+            SaveShare(account);
 
             return invited;
         }
@@ -250,7 +273,7 @@ namespace Requestarr.Core.MediaServers
 
             var first = account.ShareError == null;
             account.ShareError = ex.Message;
-            _accounts.Update(account);
+            SaveShare(account);
 
             if (first)
             {
@@ -284,6 +307,10 @@ namespace Requestarr.Core.MediaServers
                 _logger.Warn(ex, "Could not post a media server share notice in channel {0}", channel);
             }
         }
+
+        // Only the share's fields: an admin may be relinking the account meanwhile, and its name is theirs to save.
+        private void SaveShare(MediaServerAccount account) =>
+            _accounts.SetFields(account, a => a.RemoteShareId, a => a.SharedWith, a => a.SharedLibraries, a => a.ShareError, a => a.ShareStatus);
 
         private static string AuditAction(bool invited, bool unshared)
         {

@@ -164,6 +164,29 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void sharing_sends_plex_tv_its_own_numbers_for_the_libraries()
+        {
+            Mocker.GetMock<IPlexTv>().Setup(t => t.SectionIds("token", ServerId)).Returns(new Dictionary<string, int> { ["1"] = 101, ["2"] = 102 });
+            Mocker.GetMock<IPlexTv>().Setup(t => t.Invite("token", ServerId, "alice", It.IsAny<IReadOnlyCollection<int>>())).Returns("share-1");
+
+            Subject.Share("alice", null, new[] { "1", "2" }).Should().Be("share-1");
+
+            Mocker.GetMock<IPlexTv>().Verify(t => t.Invite("token", ServerId, "alice", It.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { 101, 102 }))), Times.Once());
+        }
+
+        [Test]
+        public void libraries_no_longer_on_the_server_end_the_share_rather_than_share_an_empty_list()
+        {
+            Mocker.GetMock<IPlexTv>().Setup(t => t.SectionIds("token", ServerId)).Returns(new Dictionary<string, int> { ["9"] = 109 });
+
+            Subject.Share("alice", "share-1", new[] { "1" }).Should().BeNull();
+
+            Mocker.GetMock<IPlexTv>().Verify(t => t.Unshare("token", ServerId, "share-1"), Times.Once());
+            Mocker.GetMock<IPlexTv>().Verify(t => t.Invite(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<int>>()), Times.Never());
+            Mocker.GetMock<IPlexTv>().Verify(t => t.UpdateShare(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<int>>()), Times.Never());
+        }
+
+        [Test]
         public void the_address_is_the_one_typed_or_the_one_plex_gives()
         {
             Subject.AddressOf(_settings).Should().Be(Address);
