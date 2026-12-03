@@ -66,6 +66,8 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<IBackendRepository>(Mocker.Resolve<BackendRepository>());
             Mocker.SetConstant<IRequestRepository>(Mocker.Resolve<RequestRepository>());
             Mocker.SetConstant<IRequestSubscriberRepository>(Mocker.Resolve<RequestSubscriberRepository>());
+            Mocker.SetConstant<Requestarr.Core.Music.IMusicKeyRepository>(Mocker.Resolve<Requestarr.Core.Music.MusicKeyRepository>());
+            Mocker.SetConstant<Requestarr.Core.Music.IMusicKeyService>(Mocker.Resolve<Requestarr.Core.Music.MusicKeyService>());
             Mocker.SetConstant<Requestarr.Core.Removals.IRemovalProposalRepository>(Mocker.Resolve<Requestarr.Core.Removals.RemovalProposalRepository>());
             Mocker.SetConstant<Requestarr.Core.Removals.IRemovalFlagRepository>(Mocker.Resolve<Requestarr.Core.Removals.RemovalFlagRepository>());
             Mocker.SetConstant<Requestarr.Core.Removals.IRemovalPromptRepository>(Mocker.Resolve<Requestarr.Core.Removals.RemovalPromptRepository>());
@@ -83,6 +85,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             ConnectedMediaServers = new FakeMediaServers();
             Mocker.SetConstant<IMediaServerConnections>(ConnectedMediaServers);
             UseBackends();
+            Mocker.SetConstant<Requestarr.Core.Music.IMusicCatalog>(Mocker.Resolve<Requestarr.Core.Music.MusicCatalog>());
 
             // As on startup: instances that answer count as connected (users see their content types).
             Mocker.Resolve<IBackendService>().CheckAllAsync().GetAwaiter().GetResult();
@@ -121,6 +124,7 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<AdminConsoleHandler>(),
                 Mocker.Resolve<MediaServerHandler>(),
                 Mocker.Resolve<RequestHandler>(),
+                Mocker.Resolve<MusicRequestHandler>(),
                 Mocker.Resolve<ApprovalHandler>(),
                 Mocker.Resolve<PanelHandler>(),
                 Mocker.Resolve<HelpHandler>(),

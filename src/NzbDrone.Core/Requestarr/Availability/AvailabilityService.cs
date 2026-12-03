@@ -15,6 +15,7 @@ using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord.Gateway;
+using Requestarr.Core.Music;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
 
@@ -64,7 +65,7 @@ namespace Requestarr.Core.Availability
     {
         // A call from an instance's webhook. The payload only says which title to look at: the
         // state always comes from the instance itself, so a webhook and the poll agree.
-        Task<WebhookOutcome> HandleWebhookAsync(int backendId, string token, string eventType, int? tvdbId, int? tmdbId);
+        Task<WebhookOutcome> HandleWebhookAsync(int backendId, string token, string eventType, int? tvdbId, int? tmdbId, string musicBrainzId = null);
 
         Task CheckAllAsync();
         Task CheckAsync(int requestId);
@@ -91,6 +92,8 @@ namespace Requestarr.Core.Availability
         private readonly IBackendService _backends;
         private readonly IRadarrApi _radarr;
         private readonly ISonarrApi _sonarr;
+        private readonly ILidarrApi _lidarr;
+        private readonly IMusicKeyService _musicKeys;
         private readonly IRequestService _requestService;
         private readonly IAvailabilitySettingsStore _settings;
         private readonly IConfigFileProvider _config;
@@ -115,6 +118,8 @@ namespace Requestarr.Core.Availability
                                    IBackendService backends,
                                    IRadarrApi radarr,
                                    ISonarrApi sonarr,
+                                   ILidarrApi lidarr,
+                                   IMusicKeyService musicKeys,
                                    IRequestService requestService,
                                    IAvailabilitySettingsStore settings,
                                    IConfigFileProvider config,
@@ -131,6 +136,8 @@ namespace Requestarr.Core.Availability
             _backends = backends;
             _radarr = radarr;
             _sonarr = sonarr;
+            _lidarr = lidarr;
+            _musicKeys = musicKeys;
             _requestService = requestService;
             _settings = settings;
             _config = config;
@@ -201,7 +208,7 @@ namespace Requestarr.Core.Availability
         private IEnumerable<BackendInstance> WebhookInstances() =>
             _backends.All().Where(b => b.Enable && _backends.ApiFor(b) != null);
 
-        public async Task<WebhookOutcome> HandleWebhookAsync(int backendId, string token, string eventType, int? tvdbId, int? tmdbId)
+        public async Task<WebhookOutcome> HandleWebhookAsync(int backendId, string token, string eventType, int? tvdbId, int? tmdbId, string musicBrainzId = null)
         {
             var instance = _backends.Find(backendId);
 
@@ -222,7 +229,12 @@ namespace Requestarr.Core.Availability
                 return WebhookOutcome.Accepted;
             }
 
-            var (type, id) = instance.Implementation == BackendImplementations.Sonarr ? (ContentType.Tv, tvdbId) : (ContentType.Movie, tmdbId);
+            var (type, id) = instance.Implementation switch
+            {
+                BackendImplementations.Sonarr => (ContentType.Tv, tvdbId),
+                BackendImplementations.Lidarr => (ContentType.Music, ArtistKeyOf(musicBrainzId)),
+                _ => (ContentType.Movie, tmdbId)
+            };
             var tracked = id.HasValue ? _requests.ForTitle(type, id.Value).Where(r => r.BackendId == backendId && r.IsTracked).ToList() : new List<Request>();
 
             if (!tracked.Any())
@@ -239,6 +251,9 @@ namespace Requestarr.Core.Availability
 
             return WebhookOutcome.Accepted;
         }
+
+        // Requestarr's number for the artist a Lidarr webhook names; null when it names none.
+        private int? ArtistKeyOf(string musicBrainzId) => string.IsNullOrWhiteSpace(musicBrainzId) ? null : _musicKeys.KeyFor(musicBrainzId);
 
         public void Execute(AvailabilityCheckCommand message)
         {
@@ -326,11 +341,18 @@ namespace Requestarr.Core.Availability
             }
         }
 
-        // By the title's own ID (TheTVDB's for a show, The Movie Database's for a movie: a title deleted and added again by
-        // hand has a new number in its app) or by its number there (a show TheTVDB merged into another keeps its number).
-        // One with neither can't be told apart, so it's never closed.
+        // By the title's own ID (TheTVDB's for a show, The Movie Database's for a movie, MusicBrainz's for an artist: a title
+        // deleted and added again by hand has a new number in its app) or by its number there (a show TheTVDB merged into
+        // another keeps its number). One with neither can't be told apart, so it's never closed.
         private static bool InLibrary(Request request, IReadOnlyCollection<LibraryTitle> library)
         {
+            if (request.ContentType == ContentType.Music)
+            {
+                return request.MusicBrainzId == null
+                    ? !request.ExternalItemId.HasValue || library.Any(t => t.Id == request.ExternalItemId)
+                    : library.Any(t => t.Id == request.ExternalItemId || string.Equals(t.MusicBrainzId, request.MusicBrainzId, StringComparison.OrdinalIgnoreCase));
+            }
+
             var ownId = OwnId(request.ContentType, request.TvdbId, request.TmdbId);
 
             if (!ownId.HasValue && !request.ExternalItemId.HasValue)
@@ -415,6 +437,11 @@ namespace Requestarr.Core.Availability
                     : Summarize(request, queue, Array.Empty<int>());
             }
 
+            if (request.ContentType == ContentType.Music)
+            {
+                return await EvaluateMusicAsync(request, instance, itemId, queue);
+            }
+
             var episodes = await _sonarr.GetEpisodesAsync(instance.Config, itemId);
 
             if (episodes == null)
@@ -431,6 +458,22 @@ namespace Requestarr.Core.Availability
 
             // Seasons that haven't aired yet don't hold a request back; it needs something aired.
             return aired.Any() && available.Count == aired.Count
+                ? new ProgressSnapshot(true, available, DownloadProgress.Imported, null, null)
+                : Summarize(request, queue, available);
+        }
+
+        // An artist's request is there when every album it asked for (every monitored album, for all albums) has all its
+        // tracks; the albums complete so far are its available part, by their numbers.
+        private async Task<ProgressSnapshot> EvaluateMusicAsync(Request request, BackendInstance instance, int artistId, List<QueueEntry> queue)
+        {
+            var albums = await _lidarr.GetAlbumsAsync(instance.Config, artistId);
+            var complete = new HashSet<string>(albums.Where(a => a.Complete).Select(a => a.ForeignId), StringComparer.OrdinalIgnoreCase);
+
+            // An album asked for that Lidarr doesn't hold yet counts as missing, not as done.
+            var wanted = request.AllSeasons ? albums.Where(a => a.Monitored).Select(a => a.ForeignId).ToList() : request.Albums.Select(a => a.ForeignId).ToList();
+            var available = wanted.Where(complete.Contains).Select(_musicKeys.KeyFor).OrderBy(k => k).ToList();
+
+            return wanted.Any() && available.Count == wanted.Count
                 ? new ProgressSnapshot(true, available, DownloadProgress.Imported, null, null)
                 : Summarize(request, queue, available);
         }

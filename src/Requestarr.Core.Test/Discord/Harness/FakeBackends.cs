@@ -305,6 +305,87 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         public Task<List<MetadataProfileInfo>> GetMetadataProfilesAsync(BackendSettings settings) => Run(() => MetadataProfiles.ToList());
 
+        // Every release of each artist (by MusicBrainz ID), as the metadata server lists them.
+        public Dictionary<string, List<MusicAlbum>> Discographies { get; } = new();
+
+        // The albums each artist in the library has (by its library ID): what its metadata profile let in.
+        public Dictionary<int, List<LibraryAlbum>> Albums { get; } = new();
+
+        // Each artist added and each change of monitored albums, as Requestarr asked for them.
+        public List<(int ArtistId, ArtistOptions Options)> ArtistAdds { get; } = new();
+        public List<(int ArtistId, IReadOnlyCollection<int> AlbumIds, bool NewReleases)> AlbumMonitors { get; } = new();
+
+        // The quality profile each artist in the library has.
+        public Dictionary<int, int> ArtistProfiles { get; } = new();
+
+        public Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term) =>
+            Run(() => Catalog.Where(c => c.Title.Contains(term, StringComparison.OrdinalIgnoreCase)).Select(c => CopyFor(settings, c)).ToList());
+
+        public Task<MediaLookupResult> LookupArtistAsync(BackendSettings settings, string musicBrainzId) => Run(() =>
+        {
+            var artist = CopyFor(settings, Catalog.FirstOrDefault(c => c.MusicBrainzId == musicBrainzId));
+
+            if (artist?.LibraryId is { } id && ArtistProfiles.TryGetValue(id, out var profile))
+            {
+                artist.QualityProfileId = profile;
+                artist.MetadataProfileId = MetadataProfiles[0].Id;
+            }
+
+            return artist;
+        });
+
+        public Task<List<MusicAlbum>> GetDiscographyAsync(BackendSettings settings, string musicBrainzId) =>
+            Run(() => Discographies.GetValueOrDefault(musicBrainzId)?.ToList() ?? new List<MusicAlbum>());
+
+        public Task<List<LibraryAlbum>> GetAlbumsAsync(BackendSettings settings, int artistId) =>
+            Run(() => Albums.GetValueOrDefault(artistId)?.ToList() ?? new List<LibraryAlbum>());
+
+        // As Lidarr does: the artist's albums are the ones its metadata profile lets in, monitored as asked.
+        public Task<int> AddArtistAsync(BackendSettings settings, MediaLookupResult artist, ArtistOptions options) => Run(() =>
+        {
+            var id = Add(settings, artist, options.QualityProfileId, options.RootFolder, null, null, options.AllAlbums);
+            var profile = MetadataProfiles.First(p => p.Id == options.MetadataProfileId);
+            var albums = Discographies.GetValueOrDefault(artist.MusicBrainzId) ?? new List<MusicAlbum>();
+
+            ArtistAdds.Add((id, options));
+            ArtistProfiles[id] = options.QualityProfileId;
+            Albums[id] = albums.Where(a => ReleaseKinds.Allows(profile, a))
+                .Select((a, i) => new LibraryAlbum((id * 100) + i, a.ForeignId, options.AllAlbums || options.Albums.Contains(a.ForeignId), 0, 10))
+                .ToList();
+
+            return id;
+        });
+
+        public Task MonitorAlbumsAsync(BackendSettings settings, int artistId, IReadOnlyCollection<int> albumIds, bool newReleases) => Run(() =>
+        {
+            AlbumMonitors.Add((artistId, albumIds.ToList(), newReleases));
+            Albums[artistId] = Albums.GetValueOrDefault(artistId, new List<LibraryAlbum>()).Select(a => albumIds.Contains(a.Id) ? a with { Monitored = true } : a).ToList();
+            return true;
+        });
+
+        public Task UnmonitorAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds) => Run(() =>
+        {
+            foreach (var artistId in Albums.Keys.ToList())
+            {
+                Albums[artistId] = Albums[artistId].Select(a => albumIds.Contains(a.Id) ? a with { Monitored = false } : a).ToList();
+            }
+
+            return true;
+        });
+
+        // Each album search, by Lidarr's album IDs.
+        public List<IReadOnlyCollection<int>> AlbumSearches { get; } = new();
+
+        public Task SearchAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds) => Run(() =>
+        {
+            AlbumSearches.Add(albumIds.ToList());
+            return true;
+        });
+
+        // Lidarr imported every track of the album.
+        public void AlbumImported(int artistId, string albumId) =>
+            Albums[artistId] = Albums[artistId].Select(a => a.ForeignId == albumId ? a with { TrackFiles = a.Tracks } : a).ToList();
+
         protected override LibraryTitle TitleOf(MediaLookupResult item, int libraryId) =>
             new(libraryId, item.Title, null, null, null, item.HasFile, Array.Empty<int>(), Array.Empty<int>(), item.PosterUrl) { MusicBrainzId = item.MusicBrainzId };
     }

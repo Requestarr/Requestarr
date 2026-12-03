@@ -45,7 +45,8 @@ namespace Requestarr.Http.Webhooks
                 token,
                 (string)payload["eventType"],
                 (int?)payload["series"]?["tvdbId"],
-                (int?)payload["movie"]?["tmdbId"] ?? (int?)payload["remoteMovie"]?["tmdbId"]);
+                (int?)payload["movie"]?["tmdbId"] ?? (int?)payload["remoteMovie"]?["tmdbId"],
+                (string)payload["artist"]?["mbId"] ?? (string)payload["artist"]?["foreignArtistId"]);
 
             return outcome switch
             {

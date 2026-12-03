@@ -1,0 +1,3 @@
+audience: users
+kind: new
+line: **Music requests:** where the server has a Lidarr, /request offers Music. Find an artist, then ask for all their albums, new releases included, or choose albums one kind of release at a time. Pick a quality on the card too; it applies to the whole artist.

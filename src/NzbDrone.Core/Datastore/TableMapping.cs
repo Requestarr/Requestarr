@@ -65,6 +65,7 @@ namespace NzbDrone.Core.Datastore
                   .Ignore(x => x.ImplementationName)
                   .Ignore(x => x.Message);
             Mapper.Entity<Request>("Requests").RegisterModel();
+            Mapper.Entity<Requestarr.Core.Music.MusicKey>("MusicKeys").RegisterModel();
             Mapper.Entity<RequestSubscriber>("RequestSubscribers").RegisterModel();
             Mapper.Entity<RemovalProposal>("RemovalProposals").RegisterModel();
             Mapper.Entity<RemovalFlag>("RemovalFlags").RegisterModel();

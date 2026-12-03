@@ -11,6 +11,7 @@ using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Metadata;
+using Requestarr.Core.Music;
 using Requestarr.Core.SeriesFixes;
 using Requestarr.Core.Users;
 
@@ -43,6 +44,15 @@ namespace Requestarr.Core.Requests
 
         // A library series' fix applied while this request was made: its reason, for the new request's card.
         public string AppliedFix { get; set; }
+
+        // Music: the artist's albums as the album picker lists them, the kinds members get without approval, the
+        // instance's quality profiles, and the one the request card starts on (the artist's own when it's in the library).
+        public IReadOnlyList<MusicAlbum> Albums { get; init; } = Array.Empty<MusicAlbum>();
+        public MetadataProfileInfo DefaultKinds { get; init; }
+        public IReadOnlyList<NamedItem> Qualities { get; init; } = Array.Empty<NamedItem>();
+        public int? Quality { get; set; }
+
+        public bool IsMusic => Item?.ArtistKey.HasValue == true;
     }
 
     public record LookupOutcome<T>(T Value, string Error)
@@ -54,9 +64,13 @@ namespace Requestarr.Core.Requests
 
     // All: every regular season now plus new ones as they air (Future), specials excluded.
     // Otherwise exactly Seasons (0 = specials), plus new seasons when Future is set.
+    // Music: All is every album with new releases, otherwise the albums by their numbers (Music.MusicKeys); Quality is
+    // the quality profile chosen on the request card.
     public record SeasonChoice(bool All, IReadOnlyCollection<int> Seasons, bool Future)
     {
         public static SeasonChoice Everything => new(true, Array.Empty<int>(), true);
+
+        public int? Quality { get; init; }
     }
 
     public enum RequestOutcome
@@ -189,6 +203,9 @@ namespace Requestarr.Core.Requests
         private readonly IBackendService _backends;
         private readonly IRadarrApi _radarr;
         private readonly ISonarrApi _sonarr;
+        private readonly ILidarrApi _lidarr;
+        private readonly IMusicCatalog _catalog;
+        private readonly IMusicKeyService _musicKeys;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IGuildSetupService _guildSetup;
         private readonly IAuditService _audit;
@@ -209,6 +226,9 @@ namespace Requestarr.Core.Requests
                               IBackendService backends,
                               IRadarrApi radarr,
                               ISonarrApi sonarr,
+                              ILidarrApi lidarr,
+                              IMusicCatalog catalog,
+                              IMusicKeyService musicKeys,
                               IDiscordGuildGateway gateway,
                               IGuildSetupService guildSetup,
                               IAuditService audit,
@@ -230,6 +250,9 @@ namespace Requestarr.Core.Requests
             _backends = backends;
             _radarr = radarr;
             _sonarr = sonarr;
+            _lidarr = lidarr;
+            _catalog = catalog;
+            _musicKeys = musicKeys;
             _gateway = gateway;
             _guildSetup = guildSetup;
             _audit = audit;
@@ -258,9 +281,12 @@ namespace Requestarr.Core.Requests
 
             try
             {
-                var results = type == ContentType.Movie
-                    ? await _radarr.LookupAsync(instance.Config, query)
-                    : await _sonarr.LookupAsync(instance.Config, query);
+                var results = type switch
+                {
+                    ContentType.Movie => await _radarr.LookupAsync(instance.Config, query),
+                    ContentType.Music => Keyed(await _lidarr.LookupAsync(instance.Config, query)),
+                    _ => await _sonarr.LookupAsync(instance.Config, query)
+                };
 
                 var top = results.Where(r => r.ExternalId(type).HasValue).Take(MaxSearchResults).ToList();
 
@@ -310,10 +336,26 @@ namespace Requestarr.Core.Requests
                 ask = _languageAsks.PendingFor(instance.Id, externalId);
             }
 
+            TitleState music = null;
+
+            try
+            {
+                music = type == ContentType.Music ? await MusicStateAsync(instance, item) : null;
+            }
+            catch (BackendException ex)
+            {
+                _logger.Warn(ex, "Reading {0}'s albums on {1} failed", item.Title, instance.Name);
+                return LookupOutcome<TitleState>.Fail(DiscordText.RequestsPaused(type));
+            }
+
             return LookupOutcome<TitleState>.Ok(new TitleState
             {
                 Item = item,
                 Instance = instance,
+                Albums = music?.Albums ?? Array.Empty<MusicAlbum>(),
+                DefaultKinds = music?.DefaultKinds,
+                Qualities = music?.Qualities ?? Array.Empty<NamedItem>(),
+                Quality = music?.Quality,
                 Active = active,
                 ActiveOwner = active == null ? null : OwnerName(active),
                 CallerOwnsActive = active != null && caller.User != null && active.OwnerUserId == caller.User.Id,
@@ -324,6 +366,32 @@ namespace Requestarr.Core.Requests
                 LanguageAsk = ask,
                 LanguageAskBy = ask == null ? null : DisplayName(ask.UserId)
             });
+        }
+
+        // An artist's albums, the server's default kinds and the quality profiles to choose from, the artist's own preselected
+        // when it's in the library and the instance's otherwise.
+        private async Task<TitleState> MusicStateAsync(BackendInstance instance, MediaLookupResult item)
+        {
+            var qualities = await _lidarr.GetQualityProfilesAsync(instance.Config);
+
+            return new TitleState
+            {
+                Albums = await _catalog.AlbumsAsync(instance, item.MusicBrainzId),
+                DefaultKinds = await _catalog.DefaultKindsAsync(instance),
+                Qualities = qualities,
+                Quality = item.QualityProfileId ?? BackendService.ResolveProfile(qualities, instance.Config.QualityProfile)?.Id
+            };
+        }
+
+        // Artists as Lidarr found them, each with Requestarr's number for it.
+        private List<MediaLookupResult> Keyed(List<MediaLookupResult> artists)
+        {
+            foreach (var artist in artists.Where(a => !string.IsNullOrWhiteSpace(a.MusicBrainzId)))
+            {
+                artist.ArtistKey = _musicKeys.KeyFor(artist.MusicBrainzId);
+            }
+
+            return artists;
         }
 
         // The title as the instance its requests go to has it: looked up, then again there when that's another (anime to
@@ -377,11 +445,6 @@ namespace Requestarr.Core.Requests
 
         private async Task<RequestResult> RequestCoreAsync(RequestCaller caller, ContentType type, int externalId, SeasonChoice seasons, System.Runtime.CompilerServices.StrongBox<MediaLookupResult> seen)
         {
-            if (type == ContentType.Music)
-            {
-                return RequestResult.Refused(DiscordText.MusicNotYet);
-            }
-
             // Null for admins: no access levels, approval or quota.
             var access = caller.AsAdmin ? null : AccessFor(caller.User, type);
 
@@ -480,11 +543,12 @@ namespace Requestarr.Core.Requests
         private async Task<RequestResult> NewRequestAsync(RequestCaller caller, UserMediaAccess access, ContentType type, int externalId, TitleState state, SeasonChoice seasons, AnimeLanguage? language)
         {
             var item = state.Item;
-            var (chosen, future, all) = type == ContentType.Tv ? ChosenSeasons(item, seasons) : (new List<int>(), false, false);
+            var albums = type == ContentType.Music ? ChosenAlbums(state, seasons) : new List<RequestAlbum>();
+            var (chosen, future, all) = Parts(type, item, seasons, albums);
 
-            if (type == ContentType.Tv && !chosen.Any() && !future)
+            if (type != ContentType.Movie && !chosen.Any() && !future)
             {
-                return RequestResult.Refused(DiscordText.ChooseSeasons);
+                return RequestResult.Refused(type == ContentType.Music ? MusicText.ChooseAlbums : DiscordText.ChooseSeasons);
             }
 
             if (QuotaRefusal(caller, access, type, externalId) is { } overQuota)
@@ -492,7 +556,7 @@ namespace Requestarr.Core.Requests
                 return overQuota;
             }
 
-            var request = _requests.Insert(new Request
+            var request = new Request
             {
                 OwnerUserId = caller.User.Id,
                 ContentType = type,
@@ -500,6 +564,7 @@ namespace Requestarr.Core.Requests
                 Year = item.Year,
                 TmdbId = type == ContentType.Movie ? externalId : null,
                 TvdbId = type == ContentType.Tv ? externalId : null,
+                Albums = albums,
                 Status = RequestStatus.Pending,
                 BackendId = state.Instance.Id,
                 Seasons = chosen,
@@ -510,10 +575,20 @@ namespace Requestarr.Core.Requests
                 PosterUrl = item.PosterUrl,
                 Media = RequestMedia.From(item, Clock()),
                 Requested = Clock()
-            });
+            };
+
+            // An artist: its number and MusicBrainz ID, and the quality chosen on its card.
+            if (type == ContentType.Music)
+            {
+                request.ArtistKey = externalId;
+                request.MusicBrainzId = item.MusicBrainzId;
+                request.QualityProfileId = seasons?.Quality ?? state.Quality;
+            }
+
+            _requests.Insert(request);
 
             var languageDetail = language.HasValue ? $", {DiscordText.Label(language.Value)}" : string.Empty;
-            var seasonDetail = type == ContentType.Tv ? $", {DiscordText.Seasons(request)}{languageDetail}" : string.Empty;
+            var seasonDetail = type is ContentType.Tv or ContentType.Music ? $", {DiscordText.Seasons(request)}{languageDetail}" : string.Empty;
             _audit.Record(caller.Actor, "request.create", "request", request.Id.ToString(), $"{request.Label} on {state.Instance.Name}{seasonDetail}");
 
             if (caller.AsAdmin || access.State == AccessState.AutoApprove)
@@ -539,6 +614,41 @@ namespace Requestarr.Core.Requests
             // Remembered as all seasons only with new ones too, as the All seasons button asks: the old menu's "all" alone
             // names its seasons.
             return (chosen, choice.Future, choice.All && choice.Future);
+        }
+
+        // What a request asks for: a show's seasons, an artist's albums (by their numbers; all of them with new releases),
+        // nothing more for a movie.
+        private static (List<int> Parts, bool Future, bool All) Parts(ContentType type, MediaLookupResult item, SeasonChoice choice, IEnumerable<RequestAlbum> albums) => type switch
+        {
+            ContentType.Tv => ChosenSeasons(item, choice),
+            ContentType.Music => (albums.Select(a => a.Key).ToList(), choice?.All ?? true, choice?.All ?? true),
+            _ => (new List<int>(), false, false)
+        };
+
+        // The albums a music request asks for, from the artist's albums as the card listed them, each by its number; none
+        // when it's all albums.
+        private List<RequestAlbum> ChosenAlbums(TitleState state, SeasonChoice choice)
+        {
+            if (choice == null || choice.All)
+            {
+                return new List<RequestAlbum>();
+            }
+
+            var keys = choice.Seasons.ToHashSet();
+
+            return state.Albums
+                .Select(a => (Album: a, Key: _musicKeys.KeyFor(a.ForeignId)))
+                .Where(a => keys.Contains(a.Key))
+                .Select(a => new RequestAlbum
+                {
+                    Key = a.Key,
+                    ForeignId = a.Album.ForeignId,
+                    Title = a.Album.Title,
+                    Year = a.Album.Year,
+                    Kind = ReleaseKinds.KindOf(a.Album),
+                    Extra = state.DefaultKinds != null && !ReleaseKinds.Allows(state.DefaultKinds, a.Album)
+                })
+                .ToList();
         }
 
         // Over the caller's limit for the type: the refusal (recorded), or null while there's room.
@@ -607,7 +717,7 @@ namespace Requestarr.Core.Requests
 
             var current = await TryLookup(instance, request);
 
-            if (current?.LibraryId != null)
+            if (AlreadyThere(request, current))
             {
                 return await CloseAsAvailable(request, admin, adminName, current);
             }
@@ -648,7 +758,7 @@ namespace Requestarr.Core.Requests
 
             var inLibrary = await TryLookup(_backends.Find(request.BackendId ?? 0), request);
 
-            if (inLibrary?.LibraryId != null)
+            if (AlreadyThere(request, inLibrary))
             {
                 return await CloseAsAvailable(request, admin, adminName, inLibrary);
             }
@@ -687,7 +797,7 @@ namespace Requestarr.Core.Requests
                 return ServiceResult.Fail(DiscordText.CancelNotStopped(request));
             }
 
-            if (!wasSent && await TryLookup(instance, request) is { LibraryId: not null } available)
+            if (!wasSent && await TryLookup(instance, request) is { } available && AlreadyThere(request, available))
             {
                 return await CloseAsAvailable(request, admin, adminName, available);
             }
@@ -705,12 +815,21 @@ namespace Requestarr.Core.Requests
             return ServiceResult.Ok(wasSent ? DiscordText.AdminCancelledSent(request, instance.Name) : DiscordText.AdminCancelled(request));
         }
 
-        // Already in Sonarr / Radarr: stop the search there, delete nothing. False when it couldn't.
+        // Already in Sonarr / Radarr / Lidarr: stop the search there, delete nothing. False when it couldn't. Albums chosen
+        // from an artist stop alone: the artist may have others someone wants.
         private async Task<bool> TryUnmonitorAsync(Request request, BackendInstance instance)
         {
             try
             {
-                await _backends.ApiFor(instance).SetMonitoredAsync(instance.Config, request.ExternalItemId.Value, false);
+                if (request.ContentType == ContentType.Music && !request.AllSeasons)
+                {
+                    await _lidarr.UnmonitorAlbumsAsync(instance.Config, await AskedAlbumIdsAsync(request, instance));
+                }
+                else
+                {
+                    await _backends.ApiFor(instance).SetMonitoredAsync(instance.Config, request.ExternalItemId.Value, false);
+                }
+
                 return true;
             }
             catch (Exception ex) when (ex is BackendException || ex is InvalidOperationException || ex is NullReferenceException)
@@ -753,6 +872,10 @@ namespace Requestarr.Core.Requests
 
             return ServiceResult.Ok(DiscordText.AdminMarkedAvailable(request));
         }
+
+        // A request waiting for approval whose title is in the library already ends as available. Not an artist: being in
+        // the library doesn't mean it has the albums asked for.
+        private static bool AlreadyThere(Request request, MediaLookupResult item) => item?.LibraryId != null && request.ContentType != ContentType.Music;
 
         // The deciding admin: the member, or by name an admin who isn't one (the web app).
         private static void SetDecider(Request request, Actor admin, string adminName)
@@ -800,7 +923,7 @@ namespace Requestarr.Core.Requests
             if (!wasSoBeforeImport)
             {
                 await RefreshOrNotify(request, null, request.Status == RequestStatus.Available
-                    ? DiscordText.RequestFulfilledNotice(request.Label, request.Id)
+                    ? DiscordText.RequestFulfilledNotice(request)
                     : DiscordText.RequestProgressNotice(request));
             }
             else
@@ -841,13 +964,13 @@ namespace Requestarr.Core.Requests
                 request.Fulfilled = Clock();
                 request.ProgressSizeLeft = null;
                 _requests.Update(request);
-                _audit.Record(Actor.System, "request.fulfilled", "request", request.Id.ToString(), request.ContentType == ContentType.Tv ? DiscordText.PlainSeasons(seasons) : null);
+                _audit.Record(Actor.System, "request.fulfilled", "request", request.Id.ToString(), request.ContentType == ContentType.Movie ? null : DiscordText.AvailableParts(request));
                 return true;
             }
 
             request.Progress = snapshot.Progress;
             _requests.Update(request);
-            _audit.Record(Actor.System, "request.progress", "request", request.Id.ToString(), $"{snapshot.Progress}{(seasons.Any() ? $", {DiscordText.PlainSeasons(seasons)} available" : string.Empty)}{(detail != null ? ": " + detail : string.Empty)}");
+            _audit.Record(Actor.System, "request.progress", "request", request.Id.ToString(), $"{snapshot.Progress}{(seasons.Any() ? $", {DiscordText.AvailableParts(request)} available" : string.Empty)}{(detail != null ? ": " + detail : string.Empty)}");
 
             return true;
         }
@@ -944,7 +1067,7 @@ namespace Requestarr.Core.Requests
 
             try
             {
-                await _backends.ApiFor(instance).SearchAsync(instance.Config, request.ExternalItemId.Value);
+                await SearchAsync(request, instance);
             }
             catch (Exception ex) when (ex is BackendException || ex is NullReferenceException)
             {
@@ -954,6 +1077,28 @@ namespace Requestarr.Core.Requests
 
             _audit.Record(admin, "request.search", "request", request.Id.ToString(), instance.Name);
             return ServiceResult.Ok(DiscordText.SearchingAgain(request, instance.Name));
+        }
+
+        // The title's search, or for albums chosen from an artist, theirs alone.
+        private async Task SearchAsync(Request request, BackendInstance instance)
+        {
+            if (request.ContentType == ContentType.Music && !request.AllSeasons)
+            {
+                await _lidarr.SearchAlbumsAsync(instance.Config, await AskedAlbumIdsAsync(request, instance));
+            }
+            else
+            {
+                await _backends.ApiFor(instance).SearchAsync(instance.Config, request.ExternalItemId.Value);
+            }
+        }
+
+        // The albums a music request asked for, by their IDs in Lidarr.
+        private async Task<List<int>> AskedAlbumIdsAsync(Request request, BackendInstance instance)
+        {
+            var asked = request.Albums.Select(a => a.ForeignId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var albums = await _lidarr.GetAlbumsAsync(instance.Config, request.ExternalItemId.Value);
+
+            return albums.Where(a => asked.Contains(a.ForeignId)).Select(a => a.Id).ToList();
         }
 
         public async Task<ServiceResult> RetrySendAsync(int requestId, Actor admin)
@@ -1321,7 +1466,7 @@ namespace Requestarr.Core.Requests
         {
             var lines = new List<string> { $"**{user.DisplayName}**" };
 
-            foreach (var type in ContentTypes.Offered)
+            foreach (var type in ContentTypes.Offered.Where(_backends.EverConnected))
             {
                 var access = AccessFor(user, type);
                 var window = access.QuotaWindow ?? TimeSpan.FromDays(7);
@@ -1346,7 +1491,9 @@ namespace Requestarr.Core.Requests
                 item ??= await Lookup(instance, request.ContentType, request.ExternalId.Value)
                          ?? throw new BackendException(DiscordText.TitleNotFound);
 
-                var profile = BackendService.ResolveProfile(await api.GetQualityProfilesAsync(instance.Config), instance.Config.QualityProfile)
+                var profiles = await api.GetQualityProfilesAsync(instance.Config);
+                var profile = ChosenProfile(request, item, profiles)
+                              ?? BackendService.ResolveProfile(profiles, instance.Config.QualityProfile)
                               ?? throw new BackendException($"its quality profile '{instance.Config.QualityProfile}' isn't there any more");
                 var root = instance.Config.RootFolder ?? (await api.GetRootFoldersAsync(instance.Config)).FirstOrDefault()
                            ?? throw new BackendException("there's no root folder to add it to");
@@ -1363,9 +1510,12 @@ namespace Requestarr.Core.Requests
 
                 var (tags, fix) = await TagsAsync(request, instance, item);
 
-                request.ExternalItemId = request.ContentType == ContentType.Movie
-                    ? await _radarr.AddMovieAsync(instance.Config, item, profile.Id, root)
-                    : await _sonarr.AddSeriesAsync(instance.Config, item, profile.Id, root, seriesType, request.Seasons, request.MonitorFutureSeasons, tags);
+                request.ExternalItemId = request.ContentType switch
+                {
+                    ContentType.Movie => await _radarr.AddMovieAsync(instance.Config, item, profile.Id, root),
+                    ContentType.Music => await SendMusicAsync(request, instance, item, profile.Id, root),
+                    _ => await _sonarr.AddSeriesAsync(instance.Config, item, profile.Id, root, seriesType, request.Seasons, request.MonitorFutureSeasons, tags)
+                };
 
                 request.QualityProfileId = profile.Id;
                 request.RootFolderPath = root;
@@ -1405,6 +1555,39 @@ namespace Requestarr.Core.Requests
 
                 return (false, item);
             }
+        }
+
+        // Music: the quality profile chosen on the request card, or an artist in the library keeps its own. Null for the
+        // instance's.
+        private static NamedItem ChosenProfile(Request request, MediaLookupResult item, IReadOnlyList<NamedItem> profiles)
+        {
+            if (request.ContentType != ContentType.Music)
+            {
+                return null;
+            }
+
+            var wanted = item.LibraryId.HasValue ? item.QualityProfileId : request.QualityProfileId;
+
+            return profiles.FirstOrDefault(p => p.Id == wanted);
+        }
+
+        // A new artist goes into Lidarr with the albums asked for (or all of them and new releases); an artist it has
+        // already gets those albums monitored and searched for. Returns the artist's ID there.
+        private async Task<int> SendMusicAsync(Request request, BackendInstance instance, MediaLookupResult item, int qualityId, string root)
+        {
+            if (item.LibraryId is not { } artistId)
+            {
+                var kinds = await _catalog.DefaultKindsAsync(instance);
+                var options = new ArtistOptions(qualityId, kinds.Id, root, request.AllSeasons, request.Albums.Select(a => a.ForeignId).ToList());
+
+                return await _lidarr.AddArtistAsync(instance.Config, item, options);
+            }
+
+            var albums = await _lidarr.GetAlbumsAsync(instance.Config, artistId);
+            var wanted = request.AllSeasons ? albums : albums.Where(a => request.Albums.Any(r => r.ForeignId == a.ForeignId)).ToList();
+            await _lidarr.MonitorAlbumsAsync(instance.Config, artistId, wanted.Select(a => a.Id).ToList(), request.AllSeasons);
+
+            return artistId;
         }
 
         // The tags a series goes in with: its anime language's, and its series fix's, built in Sonarr now. The request
@@ -1612,18 +1795,30 @@ namespace Requestarr.Core.Requests
 
         private Task<MediaLookupResult> Lookup(BackendInstance instance, ContentType type, int externalId)
         {
-            return type == ContentType.Movie
-                ? _radarr.LookupTmdbAsync(instance.Config, externalId)
-                : _sonarr.LookupTvdbAsync(instance.Config, externalId);
+            return type switch
+            {
+                ContentType.Movie => _radarr.LookupTmdbAsync(instance.Config, externalId),
+                ContentType.Music => LookupArtistAsync(instance, externalId),
+                _ => _sonarr.LookupTvdbAsync(instance.Config, externalId)
+            };
+        }
+
+        // An artist by Requestarr's number for it; null for a number never given.
+        private async Task<MediaLookupResult> LookupArtistAsync(BackendInstance instance, int artistKey)
+        {
+            var musicBrainzId = _musicKeys.ForeignIdOf(artistKey);
+            var artist = musicBrainzId == null ? null : await _lidarr.LookupArtistAsync(instance.Config, musicBrainzId);
+
+            if (artist != null)
+            {
+                artist.ArtistKey = artistKey;
+            }
+
+            return artist;
         }
 
         private (BackendInstance Instance, string Error) Resolve(RequestCaller caller, ContentType type)
         {
-            if (type == ContentType.Music)
-            {
-                return (null, DiscordText.MusicNotYet);
-            }
-
             // A type with no instance that has ever connected isn't shown to users, so it can't be requested.
             if (!caller.AsAdmin && !_backends.EverConnected(type))
             {
@@ -1645,6 +1840,11 @@ namespace Requestarr.Core.Requests
 
     public static class MediaLookupExtensions
     {
-        public static int? ExternalId(this MediaLookupResult result, ContentType type) => type == ContentType.Tv ? result.TvdbId : result.TmdbId;
+        public static int? ExternalId(this MediaLookupResult result, ContentType type) => type switch
+        {
+            ContentType.Tv => result.TvdbId,
+            ContentType.Music => result.ArtistKey,
+            _ => result.TmdbId
+        };
     }
 }

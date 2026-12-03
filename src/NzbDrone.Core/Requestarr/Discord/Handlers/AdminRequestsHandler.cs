@@ -364,9 +364,9 @@ namespace Requestarr.Core.Discord.Handlers
 
             lines.Add(waiting ? DiscordText.WaitingSince(request) : DiscordText.TroubleText(request, instance?.Name ?? DiscordText.Label(request.ContentType)));
 
-            if (request.ContentType == ContentType.Tv)
+            if (request.ContentType != ContentType.Movie)
             {
-                lines.Add(DiscordText.SeasonsLine(DiscordText.Seasons(request)));
+                lines.Add(DiscordText.PartsLine(request));
             }
 
             lines.AddRange(_requests.PeopleOn(request));

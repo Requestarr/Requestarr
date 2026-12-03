@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -11,18 +12,58 @@ namespace Requestarr.Core.Backends
     {
         // Every metadata profile, with the release kinds each allows.
         Task<List<MetadataProfileInfo>> GetMetadataProfilesAsync(BackendSettings settings);
+
+        // Artists matching the words, and one artist by its MusicBrainz ID (with its library ID and profiles when Lidarr
+        // has it; null when MusicBrainz doesn't know it).
+        Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term);
+        Task<MediaLookupResult> LookupArtistAsync(BackendSettings settings, string musicBrainzId);
+
+        // Every release of the artist MusicBrainz knows, whatever its kind, from the metadata server Lidarr uses: an
+        // artist's album list in Lidarr holds only the kinds its metadata profile lets in.
+        Task<List<MusicAlbum>> GetDiscographyAsync(BackendSettings settings, string musicBrainzId);
+
+        // The albums of an artist in the library, as Lidarr has them.
+        Task<List<LibraryAlbum>> GetAlbumsAsync(BackendSettings settings, int artistId);
+
+        // Adds the artist, monitored, with every album its metadata profile lets in and new ones as they're released
+        // (allAlbums), or only the albums named (MusicBrainz IDs), then searches for them. Returns its library ID.
+        Task<int> AddArtistAsync(BackendSettings settings, MediaLookupResult artist, ArtistOptions options);
+
+        // The artist monitored, the albums monitored (Lidarr's IDs), and a search for them; with newReleases, the artist's
+        // new releases monitored too.
+        Task MonitorAlbumsAsync(BackendSettings settings, int artistId, IReadOnlyCollection<int> albumIds, bool newReleases);
+
+        Task UnmonitorAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds);
+
+        Task SearchAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds);
+    }
+
+    // How an artist goes into Lidarr: its profiles and folder, and every album or only the ones named (MusicBrainz IDs).
+    public record ArtistOptions(int QualityProfileId, int MetadataProfileId, string RootFolder, bool AllAlbums, IReadOnlyCollection<string> Albums);
+
+    // An album of an artist in Lidarr: its ID there, MusicBrainz ID, title, whether it's monitored, and its tracks with a
+    // file out of all its tracks.
+    public record LibraryAlbum(int Id, string ForeignId, bool Monitored, int TrackFiles, int Tracks)
+    {
+        public bool Complete => Tracks > 0 && TrackFiles >= Tracks;
     }
 
     // Lidarr's API (v1): artists are its library items, as series are Sonarr's. The plumbing is shared (ArrApiBase).
     public class LidarrApi : ArrApiBase, ILidarrApi
     {
+        // Lidarr's own metadata server, used when its settings name no other.
+        private const string DefaultMetadataSource = "https://api.lidarr.audio/api/v0.4/";
+
         // Lidarr's webhook events that can change a request: grabbed, imported, upgraded, and a download or import that
         // failed. Lidarr has no "manual interaction required" event.
         private static readonly string[] Events = { "onGrab", "onReleaseImport", "onUpgrade", "onDownloadFailure", "onImportFailure" };
 
+        private readonly IHttpClient _http;
+
         public LidarrApi(IHttpClient httpClient)
             : base(httpClient)
         {
+            _http = httpClient;
         }
 
         protected override string ApiVersion => "v1";
@@ -51,6 +92,110 @@ namespace Requestarr.Core.Backends
                 Allowed(p["releaseStatuses"], "releaseStatus"))).ToList();
         }
 
+        public async Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term)
+        {
+            var results = await GetAsync<List<JObject>>(settings, "artist/lookup", ("term", term));
+            return (results ?? new List<JObject>()).Select(ItemOf).ToList();
+        }
+
+        public async Task<MediaLookupResult> LookupArtistAsync(BackendSettings settings, string musicBrainzId)
+        {
+            var artist = (await LookupAsync(settings, $"lidarr:{musicBrainzId}")).FirstOrDefault(a => string.Equals(a.MusicBrainzId, musicBrainzId, StringComparison.OrdinalIgnoreCase));
+
+            // Lidarr's lookup gives no profiles: an artist in the library has its own there.
+            if (artist?.LibraryId is { } id)
+            {
+                var owned = await GetAsync<JObject>(settings, $"artist/{id}");
+                artist.QualityProfileId = (int?)owned?["qualityProfileId"];
+                artist.MetadataProfileId = (int?)owned?["metadataProfileId"];
+            }
+
+            return artist;
+        }
+
+        public async Task<List<MusicAlbum>> GetDiscographyAsync(BackendSettings settings, string musicBrainzId)
+        {
+            var source = Text((await GetAsync<JObject>(settings, "config/metadataProvider"))?["metadataSource"]);
+            var root = string.IsNullOrWhiteSpace(source) ? DefaultMetadataSource : source.TrimEnd('/') + "/";
+            var url = $"{root}artist/{musicBrainzId}";
+
+            try
+            {
+                var response = await _http.GetAsync(new HttpRequestBuilder(url).Accept(HttpAccept.Json).Build());
+                var albums = JObject.Parse(response.Content)["Albums"]?.OfType<JObject>() ?? Enumerable.Empty<JObject>();
+
+                return albums.Select(a => new MusicAlbum(
+                        Text(a["Id"]),
+                        Text(a["Title"]),
+                        Date(a["ReleaseDate"]),
+                        Text(a["Type"]),
+                        Names(a["SecondaryTypes"]),
+                        Names(a["ReleaseStatuses"])))
+                    .Where(a => a.ForeignId != null && a.Title != null)
+                    .ToList();
+            }
+            catch (Exception ex) when (ex is HttpException or Newtonsoft.Json.JsonException or System.Net.WebException or System.Net.Http.HttpRequestException)
+            {
+                throw new BackendException($"{url}: {ex.Message}", ex);
+            }
+        }
+
+        public async Task<List<LibraryAlbum>> GetAlbumsAsync(BackendSettings settings, int artistId)
+        {
+            var albums = await GetAsync<List<JObject>>(settings, "album", ("artistId", artistId)) ?? new List<JObject>();
+
+            return albums.Select(a => new LibraryAlbum(
+                    (int)a["id"],
+                    Text(a["foreignAlbumId"]),
+                    (bool?)a["monitored"] ?? false,
+                    (int?)a["statistics"]?["trackFileCount"] ?? 0,
+                    (int?)a["statistics"]?["totalTrackCount"] ?? 0))
+                .ToList();
+        }
+
+        public async Task<int> AddArtistAsync(BackendSettings settings, MediaLookupResult artist, ArtistOptions options)
+        {
+            var body = JObject.Parse(artist.Raw);
+            body["qualityProfileId"] = options.QualityProfileId;
+            body["metadataProfileId"] = options.MetadataProfileId;
+            body["rootFolderPath"] = options.RootFolder;
+            body["monitored"] = true;
+            body["monitorNewItems"] = options.AllAlbums ? "all" : "none";
+
+            // Albums named are the ones Lidarr monitors, whatever monitor says; but "none" would leave the artist itself
+            // unmonitored, so nothing would be searched for. "existing" monitors nothing more on a new artist.
+            body["addOptions"] = options.AllAlbums
+                ? JObject.FromObject(new { monitor = "all", searchForMissingAlbums = true })
+                : JObject.FromObject(new { monitor = "existing", albumsToMonitor = options.Albums, searchForMissingAlbums = true });
+
+            return (int)JObject.Parse(await PostAsync(settings, "artist", body))["id"];
+        }
+
+        public async Task MonitorAlbumsAsync(BackendSettings settings, int artistId, IReadOnlyCollection<int> albumIds, bool newReleases)
+        {
+            var artist = await GetAsync<JObject>(settings, $"artist/{artistId}");
+            artist["monitored"] = true;
+
+            if (newReleases)
+            {
+                artist["monitorNewItems"] = "all";
+            }
+
+            await PutAsync(settings, $"artist/{artistId}", artist);
+
+            if (albumIds.Count > 0)
+            {
+                await PutAsync(settings, "album/monitor", new { albumIds, monitored = true });
+                await PostAsync(settings, "command", new { name = "AlbumSearch", albumIds });
+            }
+        }
+
+        public Task UnmonitorAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds) =>
+            PutAsync(settings, "album/monitor", new { albumIds, monitored = false });
+
+        public Task SearchAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds) =>
+            PostAsync(settings, "command", new { name = "AlbumSearch", albumIds });
+
         protected override LibraryTitle LibraryTitleOf(JObject artist) =>
             new((int)artist["id"], (string)artist["artistName"], null, null, null, (int?)artist["statistics"]?["trackFileCount"] is > 0, new List<int>(), new List<int>(), PosterOf(artist))
             {
@@ -78,6 +223,8 @@ namespace Requestarr.Core.Backends
                 Raw = artist.ToString(Newtonsoft.Json.Formatting.None)
             };
         }
+
+        private static List<string> Names(JToken values) => values?.Select(v => (string)v).Where(v => !string.IsNullOrWhiteSpace(v)).ToList() ?? new List<string>();
 
         // The names of a profile's allowed entries: each entry holds the kind under its key and whether it's allowed.
         private static List<string> Allowed(JToken entries, string key) =>

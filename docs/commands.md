@@ -58,6 +58,10 @@ The card also says if the title is:
 - **TV:** pick one of two paths:
   - **All seasons:** requests every season now, and new seasons as they air, straight away. Specials aren't included.
   - **Choose seasons:** tick seasons in the list, including **Specials** if you want them. Shows with more than 24 seasons have pages: use **◀ / ▶** to move between them, and your ticks are kept. The message shows everything picked so far. **Also new seasons** turns monitoring of future seasons on or off. Press **Continue**, and Requestarr says what you chose in plain words, for example "seasons 1–2 and 36 only; new seasons won't be added". Press **Request** to send it, or **Back** to change your picks.
+- **Music:** search for an artist, then pick one of two paths:
+  - **All albums (including new releases):** asks for every album the server keeps for that artist, and new releases as they come out.
+  - **Choose albums:** the artist's releases are listed one kind at a time (studio albums first, then live albums, EPs and so on; switch kinds with the menu above the list). Picks are kept across kinds. Press **Continue**, then **Request** or **Back**.
+  - The card also has a quality menu, with the server's quality preselected (or the artist's own when it's in the library). Quality is set for the whole artist.
 
 **Anime: Dub or Sub.** For anime (Sonarr's genre **Anime**), a new request gets the server's default language, **Dub** (English audio) or **Sub** (original audio with subtitles); there's nothing to pick. Every step shows the language, and so does the final status.
 

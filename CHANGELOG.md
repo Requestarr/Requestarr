@@ -23,9 +23,11 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### New
 - **Replacing a bad episode:** if an episode is the wrong version or its picture or sound is broken, type /bad-episode in your channel. The bad file goes, its release is blocked, another is searched for, and your channel says how it ends. You follow the show, even one nobody requested.
 - **Ask to switch an anime show's language:** its card offers Ask to switch to Dub or Sub. An admin decides, because a switch means a new download, and you're told either way.
+- **Music requests:** where the server has a Lidarr, /request offers Music. Find an artist, then ask for all their albums, new releases included, or choose albums one kind of release at a time. Pick a quality on the card too; it applies to the whole artist.
 
 #### Fixed
 - **Titles deleted from the library:** asking for a show or movie that was deleted from the library outside Requestarr now makes a new request that gets it again, instead of joining the old one. Its requester and followers are told once that it was removed.
+- **Choosing seasons on very long shows:** picking scattered seasons on a show with dozens of seasons could quietly drop some picks. Every season you pick is now kept.
 
 #### Changed
 - **Anime language:** new anime requests get the server's default language, Dub or Sub, so there's nothing to pick and no version to keep when two people differ. The request message says which one it got.

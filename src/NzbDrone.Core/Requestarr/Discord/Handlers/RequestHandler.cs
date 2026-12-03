@@ -339,7 +339,10 @@ namespace Requestarr.Core.Discord.Handlers
 
         // The end of a request: the status, and for a pending request the message it lives in,
         // so it can be edited when an admin decides.
-        private async Task Finish(DiscordInteraction interaction, IInteractionResponder responder, ContentType type, RequestResult result, string seasonsText, RequestCaller caller)
+        private Task Finish(DiscordInteraction interaction, IInteractionResponder responder, ContentType type, RequestResult result, string seasonsText, RequestCaller caller) =>
+            FinishAsync(_requests, interaction, responder, type, result, seasonsText, caller);
+
+        public static async Task FinishAsync(IRequestService requests, DiscordInteraction interaction, IInteractionResponder responder, ContentType type, RequestResult result, string seasonsText, RequestCaller caller)
         {
             await responder.EditAsync(RequestCards.Final(type, result, seasonsText));
 
@@ -352,11 +355,11 @@ namespace Requestarr.Core.Discord.Handlers
             // can still switch language), a follower's while following.
             if (result.Outcome is RequestOutcome.Pending or RequestOutcome.Sent && result.Request.OwnerUserId == caller.User.Id)
             {
-                _requests.AttachMessage(result.Request.Id, interaction.ChannelId, messageId);
+                requests.AttachMessage(result.Request.Id, interaction.ChannelId, messageId);
             }
             else if (result.Outcome == RequestOutcome.Following)
             {
-                _requests.AttachFollowerMessage(result.Request.Id, caller.User.Id, interaction.ChannelId, messageId);
+                requests.AttachFollowerMessage(result.Request.Id, caller.User.Id, interaction.ChannelId, messageId);
             }
         }
 
@@ -420,12 +423,6 @@ namespace Requestarr.Core.Discord.Handlers
             if (type == null)
             {
                 await responder.Ephemeral(DiscordText.ChooseType);
-                return;
-            }
-
-            if (type == ContentType.Music)
-            {
-                await responder.Ephemeral(DiscordText.MusicNotYet);
                 return;
             }
 
