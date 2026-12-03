@@ -264,7 +264,7 @@ Deleting removes the files and the title from Sonarr or Radarr without excluding
 | Button | Who | What it does |
 |---|---|---|
 | **Request access** | anyone | A private form: the types they'd like (only connected ones), then **Continue** and an optional note. Sends the admin a card. One open request per person; after a denial, they can ask again after the cooldown. Members already in are told where their channel is. Admins get their own channel straight away, with what they picked on automatic approval. |
-| **Plex access**, **Jellyfin access** | anyone | Only for media servers the admin has connected (none yet). Asks for media server access like Link Plex. |
+| **Plex access**, **Jellyfin access** | anyone | Only for media servers the admin has connected. Asks for media server access like Link Plex. |
 
 Clicks that can't do anything are answered privately; repeated ones make the person wait (5 within an hour: 1 minute; 10: 24 hours) and 5 more within 24 hours block them: the **Requestarr Blocked** role hides the welcome channel and shows `#requestarr-access-blocked`. **Unblock** on the admin notice or their member card lifts it, as does removing the role.
 

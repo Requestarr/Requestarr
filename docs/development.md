@@ -471,6 +471,8 @@ Ports come in one band per environment, so the first digit says which one you're
 | Sonarr (test) | http://localhost:28989 | http://localhost:38989 | root folder `/data/tv`, no login (localhost-bound) |
 | Radarr (test) | http://localhost:27878 | http://localhost:37878 | root folder `/data/movies`, no login (localhost-bound) |
 | Lidarr (test) | http://localhost:28686 | http://localhost:38686 | root folder `/data/music`, no login (localhost-bound) |
+| Plex (test) | none | http://localhost:33400 | dev only: a real Plex Media Server, never claimed; its libraries are the test Sonarr's, Radarr's and Lidarr's folders |
+| plex.tv stand-in | none | http://localhost:33401 | dev only: plays Plex's account service, so Plex sign-in, the server list and sharing work without a Plex account; `/stand-in/shares` lists the shares it holds |
 
 Other commands:
 
