@@ -29,7 +29,12 @@ namespace Requestarr.Core.Imports
         int? TmdbId,
         int? TvdbId,
         IReadOnlyList<int> Seasons,
-        IReadOnlyList<ulong> People);
+        IReadOnlyList<ulong> People)
+    {
+        // Music: the artist's MusicBrainz ID from its card, and Requestarr's number for it (ImportService fills that in).
+        public string MusicBrainzId { get; init; }
+        public int? ArtistKey { get; init; }
+    }
 
     // A request bot an admin can import from: Requestrr now; another (Doplarr, say) is another source, the import the same.
     public interface IImportSource
@@ -43,7 +48,8 @@ namespace Requestarr.Core.Imports
     public record RequestrrWording(Regex Sent, Regex AlreadyAvailable, Regex NotFound, Regex Abandoned, Regex Finished);
 
     // Requestrr (thomst08/requestrr): a slash command's reply, edited to its final state, with a card linking the title on
-    // The Movie Database (movies) or TheTVDB (TV); later, "has finished downloading!" mentioning the requester.
+    // The Movie Database (movies), TheTVDB (TV) or MusicBrainz (an artist); later, "has finished downloading!" mentioning
+    // the requester. An artist is imported as all its albums: the reply doesn't name albums.
     public class RequestrrSource : IImportSource
     {
         public const string SourceName = "Requestrr";
@@ -53,15 +59,16 @@ namespace Requestarr.Core.Imports
         {
             new RequestrrWording(
                 new Regex(@"^Your request for (?:\*\*(?<seasons>all seasons|seasons? [^*]+)\*\* of )?\*\*(?<title>.+?)\*\* was sent successfully!", RegexOptions.IgnoreCase),
-                new Regex(@"^This (?:movie|show|tv show|series) is already available", RegexOptions.IgnoreCase),
-                new Regex(@"^I could not find any (?:movie|show|tv show|series)", RegexOptions.IgnoreCase),
-                new Regex(@"^Please select a (?:movie|show|tv show|series)", RegexOptions.IgnoreCase),
-                new Regex(@"^The (?:movie|show|tv show|series|season|episode)s? \*\*(?<title>.+?)\*\*.* has finished downloading!", RegexOptions.IgnoreCase))
+                new Regex(@"^This (?:movie|show|tv show|series|artist|album) is already available", RegexOptions.IgnoreCase),
+                new Regex(@"^I could not find any (?:movie|show|tv show|series|artist|album|music)", RegexOptions.IgnoreCase),
+                new Regex(@"^Please select a (?:movie|show|tv show|series|artist|album)", RegexOptions.IgnoreCase),
+                new Regex(@"^The (?:movie|show|tv show|series|season|episode|artist|album)s? \*\*(?<title>.+?)\*\*.* has finished downloading!", RegexOptions.IgnoreCase))
         };
 
         private static readonly Regex TmdbMovie = new(@"themoviedb\.org/movie/(?<id>\d+)", RegexOptions.IgnoreCase);
         private static readonly Regex TmdbTv = new(@"themoviedb\.org/tv/(?<id>\d+)", RegexOptions.IgnoreCase);
         private static readonly Regex Tvdb = new(@"thetvdb\.com/(?:.*[?&]id=|series/|dereferrer/series/)(?<id>\d+)", RegexOptions.IgnoreCase);
+        private static readonly Regex MusicBrainzArtist = new(@"musicbrainz\.org/artist/(?<id>[0-9a-f-]{36})", RegexOptions.IgnoreCase);
         private static readonly Regex TitleYear = new(@"^(?<title>.+?)\s*\((?<year>\d{4})\)\s*$");
         private static readonly Regex Numbers = new(@"\d+");
 
@@ -128,6 +135,12 @@ namespace Requestarr.Core.Imports
             var movie = Id(TmdbMovie, url);
             var tvdb = Id(Tvdb, url);
             var tmdbTv = Id(TmdbTv, url);
+
+            if (MusicBrainzArtist.Match(url) is { Success: true } artist)
+            {
+                return new SourceMessage(message, kind, ContentType.Music, title, year, null, null, Array.Empty<int>(), people) { MusicBrainzId = artist.Groups["id"].Value.ToLowerInvariant() };
+            }
+
             return new SourceMessage(message, kind, TypeOf(movie, tvdb ?? tmdbTv), title, year, movie ?? tmdbTv, tvdb, seasons, people);
         }
 

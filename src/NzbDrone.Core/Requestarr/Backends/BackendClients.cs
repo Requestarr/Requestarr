@@ -55,8 +55,9 @@ namespace Requestarr.Core.Backends
     // TV: Seasons are the show's seasons, SeasonsWithFiles those with at least one episode file.
     public record LibraryTitle(int Id, string Title, int? Year, int? TmdbId, int? TvdbId, bool HasFile, IReadOnlyList<int> Seasons, IReadOnlyList<int> SeasonsWithFiles, string PosterUrl)
     {
-        // Music: the artist's MusicBrainz ID.
+        // Music: the artist's MusicBrainz ID, and Requestarr's number for it where it's needed (the import).
         public string MusicBrainzId { get; init; }
+        public int? ArtistKey { get; init; }
     }
 
     // What EnsureWebhookAsync did to Requestarr's webhook connection on an instance.

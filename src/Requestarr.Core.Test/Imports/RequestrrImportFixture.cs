@@ -12,6 +12,7 @@ using Requestarr.Core.Backends;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Imports;
+using Requestarr.Core.Music;
 using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Framework;
@@ -351,6 +352,30 @@ namespace Requestarr.Core.Test.Imports
             (await people.SuspendAsync(Riley, Actor.Web("owner"))).Message.Should().Be(Requestarr.Core.Discord.DiscordText.NotOnboarded);
             people.SetAccess(Riley, ContentType.Movie, AccessState.AutoApprove, Actor.Web("owner")).Success.Should().BeFalse();
             people.FindByDiscordId(Riley).Status.Should().Be(UserStatus.ImportedElsewhere);
+        }
+
+        // Requestrr's card for an artist links MusicBrainz: the artist is imported as all its albums, linked to the Lidarr
+        // that has it, by Requestarr's number for it.
+        [Test]
+        public async Task an_artist_asked_for_in_requestrr_is_imported_as_all_its_albums_from_the_lidarr_that_has_it()
+        {
+            const int Lidarr = 3;
+            const string Radiohead = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
+            Mocker.SetConstant<IMusicKeyRepository>(Mocker.Resolve<MusicKeyRepository>());
+            Mocker.SetConstant<IMusicKeyService>(Mocker.Resolve<MusicKeyService>());
+            GivenLibrary(Lidarr, new LibraryTitle(31, "Radiohead", null, null, null, true, new List<int>(), new List<int>(), null) { MusicBrainzId = Radiohead });
+            Mocker.GetMock<IBackendService>().Setup(b => b.All()).Returns(new List<BackendInstance>
+            {
+                new() { Id = Lidarr, Name = "Lidarr (test)", Implementation = BackendImplementations.Lidarr, Enable = true, Settings = new BackendSettings() }
+            });
+            var card = new HistoryEmbed("Radiohead", $"https://musicbrainz.org/artist/{Radiohead}");
+            GivenChannelA(new HistoryMessage(900000000001000501, ChannelA, new DateTime(2026, 11, 1, 9, 0, 0, DateTimeKind.Utc), 900000000000300001, true, "Your request for **Radiohead** was sent successfully!", new[] { card }, Riley, "Riley", Array.Empty<ulong>(), 3));
+
+            await Subject.ConfirmAsync((await Preview(ChannelA)).Id, Actor.Web("owner"));
+
+            var request = Mocker.Resolve<IRequestRepository>().All().Single();
+            (request.ContentType, request.Status, request.BackendId, request.ExternalItemId).Should().Be((ContentType.Music, RequestStatus.Available, Lidarr, 31));
+            (request.AllSeasons, request.MusicBrainzId, request.ArtistKey).Should().Be((true, Radiohead, Mocker.Resolve<IMusicKeyService>().KeyFor(Radiohead)));
         }
 
         // "Already available" for Breaking Bad in channel A, asked by who.
