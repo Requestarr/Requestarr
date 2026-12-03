@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Threading;
 using System.Xml.Linq;
 
 namespace Requestarr.Core.Test.MediaServers
@@ -17,6 +18,11 @@ namespace Requestarr.Core.Test.MediaServers
     {
         public const string DevServerName = "Requestarr Dev test Plex";
         public const string PlexTvAddress = "https://plex.tv";
+        public const string Product = "Requestarr automated checks";
+
+        // How often a call plex.tv asked to slow down is tried in all, and how long it waits when plex.tv doesn't say.
+        private const int TooManyTries = 4;
+        private static readonly TimeSpan TooManyWait = TimeSpan.FromSeconds(30);
 
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
 
@@ -41,10 +47,11 @@ namespace Requestarr.Core.Test.MediaServers
             return (user.GetProperty("username").GetString(), user.GetProperty("email").GetString());
         }
 
-        // The dev stack's test Plex, as the owner's account lists it.
+        // The dev stack's test Plex, as the owner's account lists it: the one online when an older copy is listed too.
         public static string DevServerId() =>
-            JsonDocument.Parse(Send(HttpMethod.Get, PlexTvAddress + "/api/v2/resources?includeHttps=1", OwnerToken)).RootElement.EnumerateArray()
+            Resources(OwnerToken)
                 .Where(r => r.GetProperty("name").GetString() == DevServerName && r.GetProperty("owned").GetBoolean())
+                .OrderByDescending(r => r.TryGetProperty("presence", out var presence) && presence.ValueKind == JsonValueKind.True)
                 .Select(r => r.GetProperty("clientIdentifier").GetString())
                 .FirstOrDefault();
 
@@ -61,13 +68,12 @@ namespace Requestarr.Core.Test.MediaServers
 
         public static void Accept(PlexTvInvite invite) => Send(HttpMethod.Put, InviteAddress(invite), MemberToken, xml: true);
 
-        public static void Decline(PlexTvInvite invite) => Send(HttpMethod.Delete, InviteAddress(invite), MemberToken, xml: true, missingIsFine: true);
+        private static void Decline(PlexTvInvite invite) => Send(HttpMethod.Delete, InviteAddress(invite), MemberToken, xml: true, missingIsFine: true);
 
         // The libraries the dev stack's test Plex shows the member: none unless plex.tv lists the server among theirs.
         public static IReadOnlyList<string> MemberLibraries(string serverId)
         {
-            var server = JsonDocument.Parse(Send(HttpMethod.Get, PlexTvAddress + "/api/v2/resources?includeHttps=1", MemberToken)).RootElement.EnumerateArray()
-                .FirstOrDefault(r => r.GetProperty("clientIdentifier").GetString() == serverId);
+            var server = Resources(MemberToken).FirstOrDefault(r => r.GetProperty("clientIdentifier").GetString() == serverId);
 
             if (server.ValueKind == JsonValueKind.Undefined || !server.TryGetProperty("accessToken", out var access) || access.GetString() is not { Length: > 0 } token)
             {
@@ -80,16 +86,20 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         // Every share of the dev stack's test Plex ended (only the checks share it), every invite to it declined, and the
-        // member no longer the owner's Plex friend: both accounts as they were before the check.
-        public static (int Shares, int Invites, bool Friend) CleanUp(string serverId)
+        // member no longer the owner's Plex friend: both accounts as they were before the check. Says what it ended, for the log.
+        public static string CleanUp(string serverId)
         {
-            var shares = Shares(serverId);
-            shares.ForEach(s => Send(HttpMethod.Delete, $"{PlexTvAddress}/api/servers/{serverId}/shared_servers/{(string)s.Attribute("id")}", OwnerToken, xml: true, missingIsFine: true));
-
+            // The invites first: once a share is ended its invite may no longer name the server.
             var invites = Invites();
             foreach (var invite in invites)
             {
                 Decline(invite);
+            }
+
+            var shares = Shares(serverId);
+            foreach (var share in shares)
+            {
+                Send(HttpMethod.Delete, $"{PlexTvAddress}/api/servers/{serverId}/shared_servers/{(string)share.Attribute("id")}", OwnerToken, xml: true, missingIsFine: true);
             }
 
             var (username, email) = Member();
@@ -102,35 +112,41 @@ namespace Requestarr.Core.Test.MediaServers
                 Send(HttpMethod.Delete, $"{PlexTvAddress}/api/friends/{friend}", OwnerToken, xml: true, missingIsFine: true);
             }
 
-            return (shares.Count, invites.Count, friend != null);
+            return $"plex.tv: {shares.Count} shares ended, {invites.Count} invites declined, {(friend != null ? "the accounts no longer friends" : "the accounts weren't friends")}";
         }
 
         // The dev stack's test Plex's shares, as the owner's account lists them.
-        public static List<XElement> Shares(string serverId) =>
+        private static List<XElement> Shares(string serverId) =>
             XDocument.Parse(Send(HttpMethod.Get, $"{PlexTvAddress}/api/servers/{serverId}/shared_servers", OwnerToken, xml: true)).Descendants("SharedServer").ToList();
 
-        // For the log: the libraries plex.tv lists the owner's share of the test Plex with.
-        public static string SharedOnPlexTv(string serverId) =>
-            Describe(Shares(serverId).SelectMany(s => s.Descendants("Section")).Where(s => (string)s.Attribute("shared") == "1").Select(s => (string)s.Attribute("title")).ToList());
+        // The libraries plex.tv lists the owner's share of the test Plex with.
+        public static IReadOnlyList<string> SharedOnPlexTv(string serverId) =>
+            Shares(serverId).SelectMany(s => s.Descendants("Section")).Where(s => (string)s.Attribute("shared") == "1").Select(s => (string)s.Attribute("title")).ToList();
 
-        private static string Describe(IReadOnlyCollection<string> libraries) => libraries.Count == 0 ? "none" : string.Join(", ", libraries);
+        // The servers plex.tv lists for the account.
+        private static IEnumerable<JsonElement> Resources(string token) =>
+            JsonDocument.Parse(Send(HttpMethod.Get, PlexTvAddress + "/api/v2/resources?includeHttps=1", token)).RootElement.EnumerateArray();
 
         private static string InviteAddress(PlexTvInvite invite) =>
             $"{PlexTvAddress}/api/invites/requests/{invite.Id}?friend={invite.Friend}&server={invite.Server}&home={invite.Home}";
 
-        private static bool Is(XElement share, string attribute, string value) =>
-            !string.IsNullOrEmpty(value) && string.Equals((string)share.Attribute(attribute), value, StringComparison.OrdinalIgnoreCase);
+        private static bool Is(XElement user, string attribute, string value) =>
+            !string.IsNullOrEmpty(value) && string.Equals((string)user.Attribute(attribute), value, StringComparison.OrdinalIgnoreCase);
 
-        // plex.tv (or the test Plex) as Plex's own apps call it. An answer that isn't a success says which call and its
-        // status, never what came back (it can hold the account's details).
-        public static string Send(HttpMethod method, string address, string token, bool xml = false, bool missingIsFine = false)
+        // plex.tv (or the test Plex) as Plex's own apps call it. Asked to slow down, it waits as long as plex.tv says (or
+        // TooManyWait) and asks again, a few times. An answer that isn't a success says which call and its status, never
+        // what came back (it can hold the account's details).
+        private static string Send(HttpMethod method, string address, string token, bool xml = false, bool missingIsFine = false)
         {
-            using var request = new HttpRequestMessage(method, address);
-            request.Headers.Add("X-Plex-Token", token);
-            request.Headers.Add("X-Plex-Client-Identifier", ClientId);
-            request.Headers.Add("X-Plex-Product", "Requestarr automated checks");
-            request.Headers.Add("Accept", xml ? "application/xml" : "application/json");
-            using var answer = Http.Send(request);
+            using var answer = SendPolitely(() =>
+            {
+                var request = new HttpRequestMessage(method, address);
+                request.Headers.Add("X-Plex-Token", token);
+                request.Headers.Add("X-Plex-Client-Identifier", ClientId);
+                request.Headers.Add("X-Plex-Product", Product);
+                request.Headers.Add("Accept", xml ? "application/xml" : "application/json");
+                return request;
+            });
 
             if (!answer.IsSuccessStatusCode && !(missingIsFine && answer.StatusCode == HttpStatusCode.NotFound))
             {
@@ -138,6 +154,23 @@ namespace Requestarr.Core.Test.MediaServers
             }
 
             return answer.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+        }
+
+        private static HttpResponseMessage SendPolitely(Func<HttpRequestMessage> request)
+        {
+            for (var tries = 1; ; tries++)
+            {
+                using var sent = request();
+                var answer = Http.Send(sent);
+                if (answer.StatusCode != HttpStatusCode.TooManyRequests || tries == TooManyTries)
+                {
+                    return answer;
+                }
+
+                var wait = answer.Headers.RetryAfter?.Delta ?? TooManyWait;
+                answer.Dispose();
+                Thread.Sleep(wait);
+            }
         }
     }
 

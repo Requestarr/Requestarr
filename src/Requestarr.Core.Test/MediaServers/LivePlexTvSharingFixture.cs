@@ -25,13 +25,16 @@ namespace Requestarr.Core.Test.MediaServers
     {
         private const string DevPlexContainer = "requestarr-dev-plex-test-1";
 
+        // How many times a restarted test Plex is asked whether it's up again, AskEvery apart.
+        private const int RestartTries = 30;
+
         // How long plex.tv and the test Plex may take to show a change on the member's side, asked this often (Plex
         // limits how often an app may call). A running Plex server takes minutes to notice that a share's libraries
         // changed on plex.tv (a new share or an ended one it sees at once), so when the member's view hasn't changed by
         // RestartAfter the test Plex is restarted, which reads every share from plex.tv again.
         private static readonly TimeSpan SeenWithin = TimeSpan.FromMinutes(2);
         private static readonly TimeSpan RestartAfter = TimeSpan.FromSeconds(20);
-        private static readonly TimeSpan AskEvery = TimeSpan.FromSeconds(3);
+        private static readonly TimeSpan AskEvery = TimeSpan.FromSeconds(5);
 
         private string _member;
         private string _serverId;
@@ -90,15 +93,18 @@ namespace Requestarr.Core.Test.MediaServers
             {
                 foreach (var invite in PlexTvTestAccounts.Invites())
                 {
-                    Log($"{step} the member's invite, read from their side on plex.tv: {invite.Libraries} libraries of {PlexTvTestAccounts.DevServerName}; accepted as the member");
+                    // The member's side of an invite says only how many libraries it shares; the owner's side names them.
+                    var shared = PlexTvTestAccounts.SharedOnPlexTv(_serverId);
+                    Log($"{step} the member's invite, read from their side on plex.tv: {invite.Libraries} libraries of {PlexTvTestAccounts.DevServerName}, shared as {Describe(shared)}; accepted as the member");
                     invite.Libraries.Should().Be(expected?.Count, "the invite shares exactly the libraries their access allows");
+                    shared.Should().BeEquivalentTo(expected ?? Array.Empty<string>(), "the invite shares exactly the libraries their access allows");
                     PlexTvTestAccounts.Accept(invite);
                 }
 
                 seen = PlexTvTestAccounts.MemberLibraries(_serverId);
                 if (Matches(seen, expected) || DateTime.UtcNow > started + SeenWithin)
                 {
-                    Log($"{step} plex.tv lists the owner's share with: {PlexTvTestAccounts.SharedOnPlexTv(_serverId)}; the test Plex showed the member {Describe(seen)} after {(DateTime.UtcNow - started).TotalSeconds:0}s");
+                    Log($"{step} plex.tv lists the owner's share with: {Describe(PlexTvTestAccounts.SharedOnPlexTv(_serverId))}; the test Plex showed the member {Describe(seen)} after {(DateTime.UtcNow - started).TotalSeconds:0}s");
                     return seen;
                 }
 
@@ -125,7 +131,7 @@ namespace Requestarr.Core.Test.MediaServers
             }
 
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            for (var tries = 0; tries < 30; tries++)
+            for (var tries = 0; tries < RestartTries; tries++)
             {
                 try
                 {
@@ -149,8 +155,7 @@ namespace Requestarr.Core.Test.MediaServers
 
         protected override Task CleanUpAsync()
         {
-            var (shares, invites, friend) = PlexTvTestAccounts.CleanUp(_serverId);
-            Log($"[cleanup] plex.tv: {shares} shares ended, {invites} invites declined, {(friend ? "the accounts no longer friends" : "the accounts weren't friends")}");
+            Log($"[cleanup] {PlexTvTestAccounts.CleanUp(_serverId)}");
 
             return Task.CompletedTask;
         }

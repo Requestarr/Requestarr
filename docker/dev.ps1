@@ -420,9 +420,10 @@ function Stacks {
 
 function Reset-Test-Backends {
     $project = $script:Info.Project
-    Compose rm -sf sonarr-test radarr-test lidarr-test test-backends-init
+    # The test Plex shares the test media, so it stops too while the media is emptied; it keeps its own settings.
+    Compose rm -sf sonarr-test radarr-test lidarr-test test-backends-init plex-test
     docker volume rm "${project}_sonarr-test-config" "${project}_radarr-test-config" "${project}_lidarr-test-config" "${project}_test-media" 2>$null | Out-Null
-    Compose up -d --wait sonarr-test radarr-test lidarr-test test-backends-init
+    Compose up -d --wait sonarr-test radarr-test lidarr-test test-backends-init plex-test
     Write-Host "Test backends reset to empty ($($script:Info.Name) stack)"
 }
 

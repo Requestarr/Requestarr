@@ -295,9 +295,10 @@ stacks() {
 }
 
 reset_test_backends() {
-    compose rm -sf sonarr-test radarr-test lidarr-test test-backends-init
+    # The test Plex shares the test media, so it stops too while the media is emptied; it keeps its own settings.
+    compose rm -sf sonarr-test radarr-test lidarr-test test-backends-init plex-test
     docker volume rm "${PROJECT}_sonarr-test-config" "${PROJECT}_radarr-test-config" "${PROJECT}_lidarr-test-config" "${PROJECT}_test-media" 2>/dev/null || true
-    compose up -d --wait sonarr-test radarr-test lidarr-test test-backends-init
+    compose up -d --wait sonarr-test radarr-test lidarr-test test-backends-init plex-test
     echo "Test backends reset to empty ($STACK_NAME stack)"
 }
 

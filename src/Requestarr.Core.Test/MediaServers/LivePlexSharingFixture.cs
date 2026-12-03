@@ -25,7 +25,8 @@ namespace Requestarr.Core.Test.MediaServers
         // A made-up Plex account: the invite only ever reaches the stand-in.
         private const string PlexAccount = "automated-check-plex";
 
-        private static readonly HttpClient StandIn = new() { BaseAddress = new Uri($"http://localhost:{Environment.GetEnvironmentVariable("DEV_PLEX_TV_TEST_PORT") ?? "33401"}") };
+        // The dev stack's plex.tv stand-in, also compared with real plex.tv (LivePlexTvStandInFixture).
+        internal static readonly HttpClient StandIn = new() { BaseAddress = new Uri($"http://localhost:{Environment.GetEnvironmentVariable("DEV_PLEX_TV_TEST_PORT") ?? "33401"}") };
 
         protected override string Account => PlexAccount;
         protected override string AccountInLog => PlexAccount;
@@ -34,12 +35,12 @@ namespace Requestarr.Core.Test.MediaServers
         public Task plex_sharing_follows_the_members_access() => RunCheckAsync();
 
         protected override async Task<string> NotReadyAsync() =>
-            await StandInReadyAsync(StandIn) ? null : "the dev stack's test Plex isn't up (docker\\dev.ps1 -Stack dev up)";
+            await StandInReadyAsync() ? null : "the dev stack's test Plex isn't up (docker\\dev.ps1 -Stack dev up)";
 
         // Signed in at the stand-in, the test Plex picked, its libraries mapped as Plex names them.
         protected override void ConnectPlex()
         {
-            var token = SignInAtStandIn(Mocker, StandIn, out var plexTv);
+            var token = SignInAtStandIn(Mocker, out var plexTv);
             var server = plexTv.Servers(token).Single();
             var libraries = XDocument.Parse(Get(StandIn, $"/api/servers/{server.Id}", token)).Descendants("Section")
                 .Select(s => new PlexLibrary { Key = (string)s.Attribute("key"), Title = (string)s.Attribute("title"), Type = TypeOf((string)s.Attribute("type")) })
@@ -60,7 +61,9 @@ namespace Requestarr.Core.Test.MediaServers
                 .ToList();
         }
 
-        protected override async Task CleanUpAsync()
+        protected override Task CleanUpAsync() => EndStandInSharesAsync();
+
+        internal static async Task EndStandInSharesAsync()
         {
             using (await StandIn.DeleteAsync("/stand-in/shares"))
             {
@@ -68,26 +71,26 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         // A PlexTv at the stand-in, signed in there the way the browser would: the token.
-        internal static string SignInAtStandIn(AutoMoqer mocker, HttpClient standIn, out PlexTv plexTv)
+        internal static string SignInAtStandIn(AutoMoqer mocker, out PlexTv plexTv)
         {
             mocker.GetMock<IConfigService>().SetupGet(c => c.PlexClientIdentifier).Returns("automated-checks");
             plexTv = mocker.Resolve<PlexTv>();
-            plexTv.Variable = name => name == PlexTv.AddressVariable ? standIn.BaseAddress.ToString() : null;
+            plexTv.Variable = name => name == PlexTv.AddressVariable ? StandIn.BaseAddress.ToString() : null;
             mocker.SetConstant<IPlexTv>(plexTv);
 
             var pin = plexTv.CreatePin();
-            using (standIn.PostAsync($"/stand-in/approve?code={pin.Code}", null).GetAwaiter().GetResult())
+            using (StandIn.PostAsync($"/stand-in/approve?code={pin.Code}", null).GetAwaiter().GetResult())
             {
             }
 
             return plexTv.TokenFor(pin.Id);
         }
 
-        internal static async Task<bool> StandInReadyAsync(HttpClient standIn)
+        internal static async Task<bool> StandInReadyAsync()
         {
             try
             {
-                using var answer = await standIn.GetAsync("/stand-in/ready");
+                using var answer = await StandIn.GetAsync("/stand-in/ready");
                 return answer.IsSuccessStatusCode;
             }
             catch (HttpRequestException)

@@ -26,8 +26,6 @@ namespace Requestarr.Core.Test.MediaServers
     [ManualTest]
     public class LivePlexTvStandInFixture : CoreTest
     {
-        private static readonly HttpClient StandIn = new() { BaseAddress = new Uri($"http://localhost:{Environment.GetEnvironmentVariable("DEV_PLEX_TV_TEST_PORT") ?? "33401"}") };
-
         private readonly List<string> _differences = new();
 
         [Test]
@@ -38,7 +36,7 @@ namespace Requestarr.Core.Test.MediaServers
                 Assert.Ignore(why);
             }
 
-            if (!await LivePlexSharingFixture.StandInReadyAsync(StandIn))
+            if (!await LivePlexSharingFixture.StandInReadyAsync())
             {
                 Assert.Ignore("the dev stack's plex.tv stand-in isn't up (docker\\dev.ps1 -Stack dev up)");
             }
@@ -50,8 +48,8 @@ namespace Requestarr.Core.Test.MediaServers
             }
 
             UseRealHttp();
-            var real = new Side("plex.tv", PlexTvTestAccounts.PlexTvAddress, PlexTvTestAccounts.OwnerToken);
-            var standIn = new Side("the stand-in", StandIn.BaseAddress.ToString().TrimEnd('/'), LivePlexSharingFixture.SignInAtStandIn(Mocker, StandIn, out _));
+            var real = new Side(PlexTvTestAccounts.PlexTvAddress, PlexTvTestAccounts.OwnerToken);
+            var standIn = new Side(LivePlexSharingFixture.StandIn.BaseAddress.ToString().TrimEnd('/'), LivePlexSharingFixture.SignInAtStandIn(Mocker, out _));
 
             try
             {
@@ -59,12 +57,10 @@ namespace Requestarr.Core.Test.MediaServers
             }
             finally
             {
-                var (shares, invites, friend) = PlexTvTestAccounts.CleanUp(serverId);
-                using (await StandIn.DeleteAsync("/stand-in/shares"))
-                {
-                }
+                var endedOnPlexTv = PlexTvTestAccounts.CleanUp(serverId);
+                await LivePlexSharingFixture.EndStandInSharesAsync();
 
-                TestContext.Progress.WriteLine($"[cleanup] plex.tv: {shares} shares ended, {invites} invites declined, {(friend ? "the accounts no longer friends" : "the accounts weren't friends")}; the stand-in's shares ended");
+                TestContext.Progress.WriteLine($"[cleanup] {endedOnPlexTv}; the stand-in's shares ended");
             }
 
             _differences.Should().BeEmpty("the stand-in answers every call Requestarr makes as plex.tv does");
@@ -77,20 +73,22 @@ namespace Requestarr.Core.Test.MediaServers
             Both(real, standIn, "read the sign-in", HttpMethod.Get, side => $"/api/v2/pins/{JsonDocument.Parse(side == real ? pins.Real : pins.StandIn).RootElement.GetProperty("id")}", token: false);
             Both(real, standIn, "list the servers", HttpMethod.Get, _ => "/api/v2/resources?includeHttps=1");
             var servers = Both(real, standIn, "the server's libraries", HttpMethod.Get, _ => $"/api/servers/{serverId}", xml: true);
-            Both(real, standIn, "its shares, none yet", HttpMethod.Get, _ => $"/api/servers/{serverId}/shared_servers", xml: true);
+            var sharesPath = $"/api/servers/{serverId}/shared_servers";
+            Both(real, standIn, "its shares, none yet", HttpMethod.Get, _ => sharesPath, xml: true);
 
             var movies = new Dictionary<Side, string> { [real] = MoviesId(servers.Real), [standIn] = MoviesId(servers.StandIn) };
             var invite = (Func<Side, string>)(side => $"{{\"server_id\":\"{serverId}\",\"shared_server\":{{\"library_section_ids\":[{movies[side]}],\"invited_email\":\"{member}\"}},\"sharing_settings\":{{}}}}");
-            var invited = Both(real, standIn, "invite the test member", HttpMethod.Post, _ => $"/api/servers/{serverId}/shared_servers", xml: true, body: invite);
-            var listed = Both(real, standIn, "its shares, the invite", HttpMethod.Get, _ => $"/api/servers/{serverId}/shared_servers", xml: true);
+            var invited = Both(real, standIn, "invite the test member", HttpMethod.Post, _ => sharesPath, xml: true, body: invite);
+            var listed = Both(real, standIn, "its shares, the invite", HttpMethod.Get, _ => sharesPath, xml: true);
             Log($"the invite's answer names the share: plex.tv {Names(invited.Real)}, the stand-in {Names(invited.StandIn)}");
 
             var share = new Dictionary<Side, string> { [real] = ShareId(listed.Real), [standIn] = ShareId(listed.StandIn) };
+            var sharePath = (Func<Side, string>)(side => $"{sharesPath}/{share[side]}");
             var update = (Func<Side, string>)(side => $"{{\"server_id\":\"{serverId}\",\"shared_server\":{{\"library_section_ids\":[{movies[side]}]}}}}");
-            Both(real, standIn, "update the share", HttpMethod.Put, side => $"/api/servers/{serverId}/shared_servers/{share[side]}", xml: true, body: update);
-            Both(real, standIn, "end the share", HttpMethod.Delete, side => $"/api/servers/{serverId}/shared_servers/{share[side]}", xml: true);
-            Both(real, standIn, "update the share once it's gone", HttpMethod.Put, side => $"/api/servers/{serverId}/shared_servers/{share[side]}", xml: true, body: update);
-            Both(real, standIn, "end the share once it's gone", HttpMethod.Delete, side => $"/api/servers/{serverId}/shared_servers/{share[side]}", xml: true);
+            Both(real, standIn, "update the share", HttpMethod.Put, sharePath, xml: true, body: update);
+            Both(real, standIn, "end the share", HttpMethod.Delete, sharePath, xml: true);
+            Both(real, standIn, "update the share once it's gone", HttpMethod.Put, sharePath, xml: true, body: update);
+            Both(real, standIn, "end the share once it's gone", HttpMethod.Delete, sharePath, xml: true);
         }
 
         // One call to both sides; its answers' fields compared and logged. The answers, for the next calls.
@@ -98,7 +96,9 @@ namespace Requestarr.Core.Test.MediaServers
         {
             var (realStatus, realAnswer) = real.Send(method, path(real), xml, token, body?.Invoke(real));
             var (standInStatus, standInAnswer) = standIn.Send(method, path(standIn), xml, token, body?.Invoke(standIn));
-            var missing = Fields(standInAnswer).Except(Fields(realAnswer)).ToList();
+            var realFields = Fields(realAnswer);
+            var standInFields = Fields(standInAnswer);
+            var missing = standInFields.Except(realFields).ToList();
             var alike = (realStatus / 100 == 2 && standInStatus / 100 == 2) || realStatus == standInStatus;
 
             if (!alike)
@@ -111,7 +111,7 @@ namespace Requestarr.Core.Test.MediaServers
                 _differences.Add($"{call}: the stand-in answers with fields plex.tv doesn't: {string.Join(", ", missing)}");
             }
 
-            Log($"{call}: plex.tv HTTP {realStatus}, the stand-in HTTP {standInStatus}; {(alike && missing.Count == 0 ? "alike" : "DIFFERENT")} ({Fields(standInAnswer).Count} of the stand-in's fields, {Fields(realAnswer).Count} of plex.tv's)");
+            Log($"{call}: plex.tv HTTP {realStatus}, the stand-in HTTP {standInStatus}; {(alike && missing.Count == 0 ? "alike" : "DIFFERENT")} ({standInFields.Count} of the stand-in's fields, {realFields.Count} of plex.tv's)");
 
             return (realAnswer, standInAnswer);
         }
@@ -199,24 +199,23 @@ namespace Requestarr.Core.Test.MediaServers
 
         private sealed class Side
         {
+            private static readonly HttpClient Http = new();
+
             private readonly string _address;
             private readonly string _token;
 
-            public Side(string name, string address, string token)
+            public Side(string address, string token)
             {
-                Name = name;
                 _address = address;
                 _token = token;
             }
-
-            public string Name { get; }
 
             // The call as PlexTv makes it; the status and the answer (null when it's empty).
             public (int Status, string Answer) Send(HttpMethod method, string path, bool xml, bool token, string body)
             {
                 using var request = new HttpRequestMessage(method, _address + path);
                 request.Headers.Add("X-Plex-Client-Identifier", PlexTvTestAccounts.ClientId);
-                request.Headers.Add("X-Plex-Product", "Requestarr automated checks");
+                request.Headers.Add("X-Plex-Product", PlexTvTestAccounts.Product);
                 request.Headers.Add("Accept", xml ? "application/xml" : "application/json");
                 if (token)
                 {
@@ -228,8 +227,7 @@ namespace Requestarr.Core.Test.MediaServers
                     request.Content = new StringContent(body, Encoding.UTF8, "application/json");
                 }
 
-                using var http = new HttpClient();
-                using var answer = http.Send(request);
+                using var answer = Http.Send(request);
                 return ((int)answer.StatusCode, answer.Content.ReadAsStringAsync().GetAwaiter().GetResult());
             }
         }

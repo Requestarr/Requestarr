@@ -38,6 +38,9 @@ PRODUCT = "Requestarr automated checks"
 # plex.tv says, about 15 minutes; a new one is made when it runs out).
 POLL_SECONDS = 5
 SIGN_IN_MINUTES = 15
+# How long a just-started test Plex is given to answer before claim gives up: this many tries, this far apart.
+START_TRIES = 30
+START_WAIT_SECONDS = 2
 ACCOUNTS = (
     ("owner", "test server owner", "PLEX_TEST_OWNER_TOKEN", "PLEX_TEST_OWNER_EMAIL"),
     ("member", "test member", "PLEX_TEST_MEMBER_TOKEN", "PLEX_TEST_MEMBER_EMAIL"),
@@ -87,7 +90,8 @@ def client_id():
 
 
 def call(url, method="GET", token=None, data=None):
-    """plex.tv or the test Plex, answering JSON; (status, body or None)."""
+    """plex.tv or the test Plex, answering JSON; (status, body or None). Status 0: it couldn't be reached, which a
+    waiting sign-in rides out."""
     headers = {
         "Accept": "application/json",
         "X-Plex-Product": PRODUCT,
@@ -103,10 +107,12 @@ def call(url, method="GET", token=None, data=None):
     request = urllib.request.Request(url, data=body, method=method, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=30) as answer:
-            text = answer.read().decode() or "null"
+            text = answer.read().decode()
             return answer.status, json.loads(text) if text.lstrip().startswith(("{", "[")) else None
     except urllib.error.HTTPError as e:
         return e.code, None
+    except OSError:
+        return 0, None
 
 
 def account(token):
@@ -115,11 +121,6 @@ def account(token):
         return None
     status, user = call(PLEX_TV + "/api/v2/user", token=token)
     return user if status == 200 else None
-
-
-def masked(email):
-    name, _, domain = (email or "").partition("@")
-    return (name[:3] + "..." + "@" + domain) if domain else "(no email)"
 
 
 def sign_in(label, token_key, email_key, expected):
@@ -153,9 +154,9 @@ def wait_for_pin(label, token_key, email_key, want, secrets, deadline):
     while time.time() < min(expires, deadline):
         time.sleep(POLL_SECONDS)
         status, answer = call("%s/api/v2/pins/%s" % (PLEX_TV, pin["id"]))
-        token = (answer or {}).get("authToken")
         if status == 404:
             break
+        token = (answer or {}).get("authToken")
         if token:
             return store(label, token_key, email_key, want, secrets, token)
     print("That code expired.", flush=True)
@@ -166,12 +167,12 @@ def store(label, token_key, email_key, want, secrets, token):
     user = account(token)
     email = (user or {}).get("email", "")
     if not user or (want and email.lower() != want.lower()):
-        print("That sign-in was %s, not the %s: nothing stored. Sign in as the %s and run this again." % (masked(email), label, label), flush=True)
+        print("That sign-in was another Plex account, not the %s: nothing stored. Sign in as the %s and run this again." % (label, label), flush=True)
         return False
     write_secret(token_key, token)
     if not secrets.get(email_key):
         write_secret(email_key, email)
-    print("Signed in the %s (%s); its token is in docker/secrets.env." % (label, masked(email)), flush=True)
+    print("Signed in the %s; its token is in docker/secrets.env." % label, flush=True)
     return True
 
 
@@ -193,8 +194,9 @@ def claim():
         return False
 
     status, linked = plex("/myplex/account", token=token)
-    signed_in = (linked or {}).get("MyPlex", {}).get("username") if status == 200 else None
-    if signed_in != owner.get("username"):
+    # The test Plex names the account it's claimed by by its username or its email, depending on its version.
+    signed_in = ((linked or {}).get("MyPlex", {}).get("username") or "").lower() if status == 200 else ""
+    if signed_in not in {(owner.get(key) or "").lower() for key in ("username", "email")} - {""}:
         status, claim_token = call(PLEX_TV + "/api/claim/token.json", token=token)
         code = (claim_token or {}).get("token")
         if not code:
@@ -206,7 +208,10 @@ def claim():
             return False
         print("Test Plex: claimed for the test server owner.", flush=True)
 
-    plex("/:/prefs?" + urllib.parse.urlencode({"FriendlyName": name}), method="PUT", token=token)
+    status, _ = plex("/:/prefs?" + urllib.parse.urlencode({"FriendlyName": name}), method="PUT", token=token)
+    if status != 200:
+        print("Test Plex: naming it failed (HTTP %s)." % status, flush=True)
+        return False
     add_libraries(token)
     print("Test Plex: %s, claimed by the test server owner." % name, flush=True)
     return True
@@ -214,13 +219,10 @@ def claim():
 
 def plex_answers():
     """Whether the test Plex answers, given up to a minute after a start."""
-    for _ in range(30):
-        try:
-            if plex("/identity")[0] == 200:
-                return True
-        except OSError:
-            pass
-        time.sleep(2)
+    for _ in range(START_TRIES):
+        if plex("/identity")[0] == 200:
+            return True
+        time.sleep(START_WAIT_SECONDS)
     return False
 
 
@@ -241,8 +243,12 @@ def status():
 
 
 def option(name):
+    """The value after a command-line option, or None when it isn't given."""
     args = sys.argv[2:]
-    return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
+    if name not in args:
+        return None
+    at = args.index(name) + 1
+    return args[at] if at < len(args) else None
 
 
 def main():
