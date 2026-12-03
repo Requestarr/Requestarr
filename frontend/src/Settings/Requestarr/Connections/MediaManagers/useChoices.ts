@@ -84,7 +84,7 @@ function startingChoice(action: string, items: ChoiceOption[]) {
 
 // What the chosen metadata profile lets in, in plain words (the server's hint on its choice).
 export function kindsOf(list: ChoiceList | undefined, chosen: unknown) {
-  return list?.items.find((option) => option.value === chosen)?.hint;
+  return list?.items?.find((option) => option.value === chosen)?.hint;
 }
 
 // Fills an empty field of a new instance from its list once it loads. A value the admin chose, or a saved one, is
@@ -142,7 +142,7 @@ function useChoices(item: MediaManagerItem) {
     }, LOAD_DELAY_MILLISECONDS);
 
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the address and key decide what the lists hold
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the address, key and app decide what the lists hold
   }, [dispatch, key, isLidarr]);
 
   return {

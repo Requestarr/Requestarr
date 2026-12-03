@@ -233,7 +233,8 @@ interface MediaManagerFormProps {
 
 // A Sonarr, Radarr or Lidarr's settings, as Prowlarr's application modal shows them: how its downloads reach Requestarr,
 // its name, whether it's in use (a saved one only: a new one is), then its provider fields from the schema, Sonarr's
-// own and its anime settings only for Sonarr, Lidarr's own only for Lidarr. Advanced fields stay in their place, shown by Show Advanced in the footer.
+// own and its anime settings only for Sonarr, Lidarr's own only for Lidarr. Advanced fields stay in their place, shown
+// by Show Advanced in the footer.
 function MediaManagerForm({ settings, isReadOnly }: MediaManagerFormProps) {
   const dispatch = useDispatch();
   const { item, validationErrors, validationWarnings } = settings;

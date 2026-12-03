@@ -22,8 +22,8 @@ namespace Requestarr.Core.Backends.MediaManagers
         public const string LidarrSection = "lidarr";
     }
 
-    // A media manager Requestarr sends requests to: Sonarr for shows, Radarr for movies, Lidarr for music, as Servarr providers, as
-    // Prowlarr's applications are (Applications/IApplication).
+    // A media manager Requestarr sends requests to: Sonarr for shows, Radarr for movies, Lidarr for music, as Servarr
+    // providers, as Prowlarr's applications are (Applications/IApplication).
     public interface IMediaManager : IProvider
     {
     }

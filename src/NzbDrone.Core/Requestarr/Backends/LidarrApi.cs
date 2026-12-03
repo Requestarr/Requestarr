@@ -57,31 +57,30 @@ namespace Requestarr.Core.Backends
                 MusicBrainzId = Text(artist["foreignArtistId"])
             };
 
-        protected override MediaLookupResult ItemOf(JObject item) => Map(item);
+        protected override MediaLookupResult ItemOf(JObject artist)
+        {
+            var id = (int?)artist["id"];
+            var musicBrainzId = Text(artist["foreignArtistId"]);
+
+            return new MediaLookupResult
+            {
+                Title = (string)artist["artistName"],
+                Overview = (string)artist["overview"],
+
+                // Lidarr's own page for an artist is /artist/{its MusicBrainz ID}.
+                TitleSlug = musicBrainzId,
+                MusicBrainzId = musicBrainzId,
+                PosterUrl = PosterOf(artist),
+                LibraryId = id is > 0 ? id : null,
+                HasFile = (int?)artist["statistics"]?["trackFileCount"] is > 0,
+                Genres = Genres(artist),
+                Status = Text(artist["status"]),
+                Raw = artist.ToString(Newtonsoft.Json.Formatting.None)
+            };
+        }
 
         // The names of a profile's allowed entries: each entry holds the kind under its key and whether it's allowed.
         private static List<string> Allowed(JToken entries, string key) =>
             entries?.Where(e => (bool?)e["allowed"] == true).Select(e => (string)e[key]?["name"]).Where(n => !string.IsNullOrWhiteSpace(n)).ToList() ?? new List<string>();
-
-        private static MediaLookupResult Map(JObject json)
-        {
-            var id = (int?)json["id"];
-
-            return new MediaLookupResult
-            {
-                Title = (string)json["artistName"],
-                Overview = (string)json["overview"],
-
-                // Lidarr's own page for an artist is /artist/{its MusicBrainz ID}.
-                TitleSlug = Text(json["foreignArtistId"]),
-                MusicBrainzId = Text(json["foreignArtistId"]),
-                PosterUrl = PosterOf(json),
-                LibraryId = id is > 0 ? id : null,
-                HasFile = (int?)json["statistics"]?["trackFileCount"] is > 0,
-                Genres = Genres(json),
-                Status = Text(json["status"]),
-                Raw = json.ToString(Newtonsoft.Json.Formatting.None)
-            };
-        }
     }
 }
