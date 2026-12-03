@@ -41,7 +41,8 @@ namespace Requestarr.Core.Removals
         // A season or album scope in a custom ID: "all", or "1.2.3". Albums go by Requestarr's numbers for them, which run
         // into the thousands: in base 36, all the same width with no dots, behind a "b" and that width ("b3a1kb2c" is two
         // numbers of three digits), so a whole menu's worth fits Discord's 100 characters.
-        private const string Base36 = "b";
+        private const string Base36Prefix = "b";
+        private const string Base36Digits = "0123456789abcdefghijklmnopqrstuvwxyz";
         private const int LongestPlainNumber = 99;
 
         public static string Encode(IReadOnlyCollection<int> seasons)
@@ -59,7 +60,7 @@ namespace Requestarr.Core.Removals
             }
 
             var width = ToBase36(ordered[^1]).Length;
-            return $"{Base36}{width}{string.Concat(ordered.Select(s => ToBase36(s).PadLeft(width, '0')))}";
+            return $"{Base36Prefix}{width}{string.Concat(ordered.Select(s => ToBase36(s).PadLeft(width, '0')))}";
         }
 
         public static List<int> Decode(string scope)
@@ -69,14 +70,12 @@ namespace Requestarr.Core.Removals
                 return new List<int>();
             }
 
-            var parts = scope.StartsWith(Base36, StringComparison.Ordinal)
-                ? scope[(Base36.Length + 1)..].Chunk(scope[Base36.Length] - '0').Select(digits => FromBase36(new string(digits)))
+            var parts = scope.StartsWith(Base36Prefix, StringComparison.Ordinal)
+                ? scope[(Base36Prefix.Length + 1)..].Chunk(scope[Base36Prefix.Length] - '0').Select(digits => FromBase36(new string(digits)))
                 : scope.Split('.', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse);
 
             return parts.Distinct().OrderBy(s => s).ToList();
         }
-
-        private const string Digits = "0123456789abcdefghijklmnopqrstuvwxyz";
 
         private static string ToBase36(int value)
         {
@@ -84,15 +83,15 @@ namespace Requestarr.Core.Removals
 
             do
             {
-                text = Digits[value % Digits.Length] + text;
-                value /= Digits.Length;
+                text = Base36Digits[value % Base36Digits.Length] + text;
+                value /= Base36Digits.Length;
             }
             while (value > 0);
 
             return text;
         }
 
-        private static int FromBase36(string text) => text.Aggregate(0, (value, digit) => (value * Digits.Length) + Digits.IndexOf(digit));
+        private static int FromBase36(string text) => text.Aggregate(0, (value, digit) => (value * Base36Digits.Length) + Base36Digits.IndexOf(digit));
     }
 
     public enum RemovalStatus

@@ -120,8 +120,6 @@ namespace Requestarr.Core.Removals
                               IEventAggregator events,
                               Logger logger)
         {
-            _lidarr = lidarr;
-            _musicKeys = musicKeys;
             _proposals = proposals;
             _flags = flags;
             _prompts = prompts;
@@ -136,6 +134,8 @@ namespace Requestarr.Core.Removals
             _guildSetup = guildSetup;
             _audit = audit;
             _settings = settings;
+            _lidarr = lidarr;
+            _musicKeys = musicKeys;
             _events = events;
             _logger = logger;
         }
@@ -537,7 +537,7 @@ namespace Requestarr.Core.Removals
             var externalId = type switch
             {
                 ContentType.Tv => title.TvdbId,
-                ContentType.Music => title.MusicBrainzId == null ? null : _musicKeys.KeyFor(title.MusicBrainzId),
+                ContentType.Music => KeyOf(title),
                 _ => title.TmdbId
             };
             var request = externalId.HasValue

@@ -72,8 +72,7 @@ namespace Requestarr.Core.Test.Requests
         [Test]
         public async Task all_albums_goes_in_monitored_with_new_releases()
         {
-            var message = await AskArtist(Alice);
-            await ClickOn(Alice, message, Message(Alice, message).Buttons.Single(b => b.Label == MusicText.AllAlbums).CustomId);
+            await AskAllAlbumsAsync(Alice);
 
             var artist = await ArtistAsync();
             var albums = await AlbumsAsync((int)artist["id"], a => a.Any(x => (string)x["title"] == Dummy));
@@ -136,8 +135,7 @@ namespace Requestarr.Core.Test.Requests
         [Test]
         public async Task a_second_member_follows_the_artist()
         {
-            var message = await AskArtist(Alice);
-            await ClickOn(Alice, message, Message(Alice, message).Buttons.Single(b => b.Label == MusicText.AllAlbums).CustomId);
+            await AskAllAlbumsAsync(Alice);
             var request = LastRequest;
 
             var card = await AskArtist(Bob);
@@ -153,9 +151,7 @@ namespace Requestarr.Core.Test.Requests
         [Test]
         public async Task removing_one_album_leaves_the_artist()
         {
-            var message = await AskArtist(Alice);
-            await ClickOn(Alice, message, Message(Alice, message).Buttons.Single(b => b.Label == MusicText.AllAlbums).CustomId);
-            var artistId = (int)(await ArtistAsync())["id"];
+            var artistId = await AllAlbumsByAliceAsync();
             await AlbumsAsync(artistId, a => a.Any(x => (string)x["title"] == Dummy));
 
             var removals = Mocker.Resolve<IRemovalService>();
@@ -179,8 +175,7 @@ namespace Requestarr.Core.Test.Requests
         {
             var other = await Ask(Bob, "music", $"lidarr:{MassiveAttack}");
             await ClickOn(Bob, other, Message(Bob, other).Buttons.Single(b => b.Label == MusicText.AllAlbums).CustomId);
-            var message = await AskArtist(Alice);
-            await ClickOn(Alice, message, Message(Alice, message).Buttons.Single(b => b.Label == MusicText.AllAlbums).CustomId);
+            await AskAllAlbumsAsync(Alice);
             var request = LastRequest;
 
             // Only a request that came in is closed when its title leaves the library. The test Lidarr downloads nothing,
@@ -246,10 +241,15 @@ namespace Requestarr.Core.Test.Requests
 
         private Task<ulong> AskArtist(ulong user) => Ask(user, "music", $"lidarr:{Portishead}");
 
+        private async Task AskAllAlbumsAsync(ulong user)
+        {
+            var message = await AskArtist(user);
+            await ClickOn(user, message, Message(user, message).Buttons.Single(b => b.Label == MusicText.AllAlbums).CustomId);
+        }
+
         private async Task<int> AllAlbumsByAliceAsync()
         {
-            var message = await AskArtist(Alice);
-            await ClickOn(Alice, message, Message(Alice, message).Buttons.Single(b => b.Label == MusicText.AllAlbums).CustomId);
+            await AskAllAlbumsAsync(Alice);
             return (int)(await ArtistAsync())["id"];
         }
 

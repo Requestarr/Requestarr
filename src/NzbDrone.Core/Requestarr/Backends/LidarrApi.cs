@@ -297,9 +297,7 @@ namespace Requestarr.Core.Backends
 
         private async Task DeleteFilesAsync(BackendSettings settings, List<JObject> files)
         {
-            files ??= new List<JObject>();
-
-            if (files.Count > 0)
+            if (files?.Count > 0)
             {
                 await SendAsync(settings, "trackfile/bulk", new { trackFileIds = files.Select(f => (int)f["id"]).ToList() }, System.Net.Http.HttpMethod.Delete);
             }

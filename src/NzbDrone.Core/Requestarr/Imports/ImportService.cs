@@ -126,7 +126,6 @@ namespace Requestarr.Core.Imports
                              IMusicKeyService musicKeys,
                              Logger logger)
         {
-            _musicKeys = musicKeys;
             _history = history;
             _source = new RequestrrSource();
             _backends = backends;
@@ -145,6 +144,7 @@ namespace Requestarr.Core.Imports
             _commands = commands;
             _posting = posting;
             _availability = availability;
+            _musicKeys = musicKeys;
             _logger = logger;
         }
 
