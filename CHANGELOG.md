@@ -48,6 +48,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Music approvals:** music requests say which kinds of release need your approval, and approving lets in only the albums asked for. Asks to lower an artist's quality wait in the queue with what it costs, and a music request's page can change its quality.
 - **Music from Requestrr:** importing Requestrr's history now brings in its artist requests too, as requests for all of the artist's albums, from the Lidarr that has the artist.
 - **Music in the web app:** music requests show their albums by name and a music count, and Remove a title covers artists. Music shows up only once a Lidarr has connected.
+- **Connecting Plex:** Connections now has Plex under Media servers. Sign in with Plex in your browser and pick your server; no token to copy. Test checks Requestarr can reach it.
 
 #### Changed
 - **Default anime language:** each Sonarr has a Default language, Dub or Sub, beside Series type, in place of the rule for two people wanting different versions. New connections start on Dub; a saved rule became Sub where sub won, otherwise Dub.

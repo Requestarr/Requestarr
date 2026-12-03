@@ -4,11 +4,13 @@ import createHandleActions from './Creators/createHandleActions';
 import development from './Settings/development';
 import general from './Settings/general';
 import mediaManagers from './Settings/mediaManagers';
+import mediaServers from './Settings/mediaServers';
 import requestarr from './Settings/requestarr';
 import ui from './Settings/ui';
 
 export * from './Settings/general';
 export * from './Settings/mediaManagers';
+export * from './Settings/mediaServers';
 export * from './Settings/requestarr';
 export * from './Settings/development';
 export * from './Settings/ui';
@@ -26,6 +28,7 @@ export const defaultState = {
 
   general: general.defaultState,
   mediaManagers: mediaManagers.defaultState,
+  mediaServers: mediaServers.defaultState,
   requestarr: requestarr.defaultState,
   development: development.defaultState,
   ui: ui.defaultState
@@ -51,6 +54,7 @@ export const toggleAdvancedSettings = createAction(TOGGLE_ADVANCED_SETTINGS);
 export const actionHandlers = handleThunks({
   ...general.actionHandlers,
   ...mediaManagers.actionHandlers,
+  ...mediaServers.actionHandlers,
   ...requestarr.actionHandlers,
   ...development.actionHandlers,
   ...ui.actionHandlers
@@ -67,6 +71,7 @@ export const reducers = createHandleActions({
 
   ...general.reducers,
   ...mediaManagers.reducers,
+  ...mediaServers.reducers,
   ...requestarr.reducers,
   ...development.reducers,
   ...ui.reducers

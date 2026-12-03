@@ -35,6 +35,10 @@ services:
       SONARR_TEST_BROWSER_URL: http://localhost:${STACK_SONARR_TEST_PORT}
       RADARR_TEST_BROWSER_URL: http://localhost:${STACK_RADARR_TEST_PORT}
       LIDARR_TEST_BROWSER_URL: http://localhost:${STACK_LIDARR_TEST_PORT}
+      # Dev only: Plex's account service is the stack's stand-in (plex-tv-test), its sign-in page in the browser too.
+      # Empty elsewhere, which is Plex's own.
+      REQUESTARR_PLEX_TV_URL: ${STACK_PLEX_TV_URL:-}
+      REQUESTARR_PLEX_SIGN_IN_URL: ${STACK_PLEX_SIGN_IN_URL:-}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       # This stack's bot and server only (QA: DISCORD_*, dev: DEV_DISCORD_* in secrets.env).
       DISCORD_BOT_TOKEN: ${STACK_DISCORD_BOT_TOKEN:-}
@@ -126,6 +130,53 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Dev only (the plex profile, which dev.ps1 and dev.sh turn on for the dev stack): a real Plex Media Server, never
+  # claimed. It lets the stack's containers in without an account when they use its address (ALLOWED_NETWORKS), and
+  # reads the test media the test Sonarr, Radarr and Lidarr fill.
+  plex-test:
+    profiles: [plex]
+    image: ${PLEX_TEST_IMAGE:-plexinc/pms-docker:latest}
+    environment:
+      TZ: Etc/UTC
+      ALLOWED_NETWORKS: 172.16.0.0/255.240.0.0,192.168.0.0/255.255.0.0,10.0.0.0/255.0.0.0
+    volumes:
+      - plex-test-config:/config
+      - test-media:/data:ro
+    ports:
+      - "127.0.0.1:${STACK_PLEX_TEST_PORT:-0}:32400"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:32400/identity"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
+    restart: unless-stopped
+
+  # Dev only: a stand-in for Plex's account service (plex.tv), which signs the admin in, lists the test Plex and records
+  # its shares (docker/plex-tv-stand-in.py). It gives the test Plex its libraries at start.
+  plex-tv-test:
+    profiles: [plex]
+    image: ${PYTHON_IMAGE:-python:3-alpine}
+    command: ["python", "-u", "/plex-tv-stand-in.py"]
+    environment:
+      PLEX_TEST_HOST: plex-test
+    volumes:
+      - ./plex-tv-stand-in.py:/plex-tv-stand-in.py:ro
+    ports:
+      - "127.0.0.1:${STACK_PLEX_TV_TEST_PORT:-0}:8080"
+    depends_on:
+      plex-test:
+        condition: service_healthy
+      test-backends-init:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/stand-in/ready')"]
+      interval: 3s
+      timeout: 3s
+      start_period: 60s
+      retries: 40
+    restart: unless-stopped
+
   # Creates the media folders and registers them as root folders, then stays up
   # (healthy) so `docker compose up --wait` and depends_on can rely on it.
   test-backends-init:
@@ -158,4 +209,5 @@ volumes:
   sonarr-test-config:
   radarr-test-config:
   lidarr-test-config:
+  plex-test-config:
   test-media:

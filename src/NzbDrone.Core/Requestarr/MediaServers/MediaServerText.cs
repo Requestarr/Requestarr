@@ -1,0 +1,34 @@
+using System.Net;
+
+namespace Requestarr.Core.MediaServers
+{
+    // What a media server connection says to the admin, in plain words.
+    public static class MediaServerText
+    {
+        public const string SignInFirst = "Sign in with Plex first.";
+        public const string SignInNotFinished = "Plex's sign-in wasn't finished. Sign in again.";
+        public const string PickServer = "Pick one of your Plex servers.";
+        public const string AlreadyConnected = "Plex is already connected. Change the connection that's there instead.";
+
+        public static string NoAddress(string server) =>
+            $"Plex doesn't know an address for {server}. Type the address Requestarr reaches it at.";
+
+        public static string DifferentServer(string url) =>
+            $"The Plex server at {url} isn't the one picked. Check the address, or pick that server.";
+
+        public static string PlexTvRefused(int status) => $"Plex's account service refused the request ({status}). Sign in again.";
+
+        public const string PlexTvAnsweredOddly = "Plex's account service answered with something Requestarr couldn't read. Try again in a minute.";
+
+        public static string PlexTvUnreachable(string reason) => $"Requestarr couldn't reach Plex's account service: {reason}";
+
+        public static string PlexServerRefused(string url, int status) =>
+            status == (int)HttpStatusCode.Unauthorized
+                ? $"The Plex server at {url} didn't accept the sign-in. Sign in again with the account that owns it."
+                : $"The Plex server at {url} refused the request ({status}).";
+
+        public static string PlexServerUnreachable(string url, string reason) => $"Requestarr couldn't reach Plex at {url}: {reason}";
+
+        public static string PlexAnsweredOddly(string url) => $"Something answered at {url}, but it isn't a Plex server.";
+    }
+}

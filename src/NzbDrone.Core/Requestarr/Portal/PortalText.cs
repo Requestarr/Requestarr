@@ -79,7 +79,10 @@ namespace Requestarr.Core.Portal
             ["settings.change"] = "Setting changed",
             [TrimAuditLog.TrimAction] = "Audit log trimmed",
             ["instance.add"] = "Instance added",
-            ["instance.change"] = "Instance changed"
+            ["instance.change"] = "Instance changed",
+            ["mediaserver.connect"] = "Media server connected",
+            ["mediaserver.change"] = "Media server changed",
+            ["mediaserver.disconnect"] = "Media server disconnected"
         };
 
         // Details recorded before they were written for people, and raw values some still carry: the log keeps what

@@ -11,8 +11,9 @@ const importantFieldNames = [
   'apiPath',
   'apiKey',
 
-  // Requestarr: a media manager's address.
-  'url'
+  // Requestarr: a media manager's address, and a media server's sign-in (its servers come from the account).
+  'url',
+  'authToken'
 ];
 
 function getProviderDataKey(providerData) {

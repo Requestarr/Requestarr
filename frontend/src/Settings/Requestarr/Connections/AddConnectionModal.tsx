@@ -13,22 +13,13 @@ import { kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import styles from './AddConnectionModal.css';
 
-// What a section's "+" card can add, grouped by what it does, like Add Indexer. NotYet: what the group says while
-// nothing in it is built.
+// What a section's "+" card can add, grouped by what it does, like Add Indexer. NotYet: what the group says when
+// there's nothing left in it to add.
 export interface ChoiceGroup {
   legend: string;
   choices: { implementation: string; description: string }[];
   notYet?: string;
 }
-
-// Plex and Jellyfin arrive with media server links (Phase 3).
-export const MEDIA_SERVERS: ChoiceGroup[] = [
-  {
-    legend: 'ConnectionsMediaServers',
-    choices: [],
-    notYet: 'ConnectionsMediaServersNotYet',
-  },
-];
 
 interface ChoiceProps {
   implementation: string;

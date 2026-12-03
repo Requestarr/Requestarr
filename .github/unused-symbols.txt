@@ -5,6 +5,11 @@ Requestarr.Core.Backends.BackendSettings.DefaultAccessChoice  # a field of the m
 Requestarr.Core.Backends.QueueEntry.SeasonNumber  # part of Sonarr's and Radarr's download queue this record mirrors
 Requestarr.Core.Backends.QueueEntry.Size  # part of Sonarr's and Radarr's download queue this record mirrors
 Requestarr.Core.Backends.QueueEntry.Title  # part of Sonarr's and Radarr's download queue this record mirrors
+Requestarr.Core.MediaServers.MediaServerRepository  # the media servers' table: the container hands it to the factory as IMediaServerRepository
+Requestarr.Core.MediaServers.PlexSection.Key  # a Plex library as the server lists it; the library mapping reads it next
+Requestarr.Core.MediaServers.PlexSection.Kind  # a Plex library as the server lists it; the library mapping reads it next
+Requestarr.Core.MediaServers.PlexSection.Title  # a Plex library as the server lists it; the library mapping reads it next
+Requestarr.Core.MediaServers.PlexServerApi  # Plex's own API: the container hands it to Plex as IPlexServerApi
 Requestarr.Core.MediaServers.ShareStatus.Active  # a value of the media server share stored in the database
 Requestarr.Core.MediaServers.ShareStatus.Invited  # a value of the media server share stored in the database
 Requestarr.Core.MediaServers.ShareStatus.Requested  # a value of the media server share stored in the database

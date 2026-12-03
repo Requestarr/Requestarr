@@ -12,6 +12,7 @@ import FormInputHelpText from './FormInputHelpText';
 import InfoInput from './InfoInput';
 import KeyValueListInput from './KeyValueListInput';
 import NumberInput from './NumberInput';
+import OAuthInputConnector from './OAuthInputConnector';
 import PasswordInput from './PasswordInput';
 import PathInputConnector from './PathInputConnector';
 import TagInputConnector from './TagInputConnector';
@@ -40,6 +41,9 @@ function getComponent(type) {
 
     case inputTypes.NUMBER:
       return NumberInput;
+
+    case inputTypes.OAUTH:
+      return OAuthInputConnector;
 
     case inputTypes.PASSWORD:
       return PasswordInput;

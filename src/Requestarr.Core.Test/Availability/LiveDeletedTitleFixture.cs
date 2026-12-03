@@ -217,7 +217,7 @@ namespace Requestarr.Core.Test.Availability
             Mocker.Resolve<IBackendService>().CheckAllAsync().GetAwaiter().GetResult();
             Mocker.SetConstant<ITmdbSettingsStore>(new TmdbSettingsStore());
             Mocker.SetConstant<IMetadataService>(Mocker.Resolve<MetadataService>());
-            Mocker.SetConstant<IMediaServerConnections>(new MediaServerConnections());
+            Mocker.SetConstant<IMediaServerConnections>(new Requestarr.Core.Test.Discord.Harness.FakeMediaServers());
             Mocker.SetConstant<IOutageRepository>(Mocker.Resolve<OutageRepository>());
             Mocker.SetConstant<Requestarr.Core.Access.IAccessRequestRepository>(Mocker.Resolve<Requestarr.Core.Access.AccessRequestRepository>());
             Mocker.SetConstant<Requestarr.Core.Access.IWelcomeGuardRepository>(Mocker.Resolve<Requestarr.Core.Access.WelcomeGuardRepository>());

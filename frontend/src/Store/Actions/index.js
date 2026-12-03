@@ -5,6 +5,7 @@ import * as importPreview from './importPreviewActions';
 import * as localization from './localizationActions';
 import * as members from './memberActions';
 import * as memberIndex from './memberIndexActions';
+import * as oAuth from './oAuthActions';
 import * as paths from './pathActions';
 import * as portalLists from './portalListActions';
 import * as providerOptions from './providerOptionActions';
@@ -26,6 +27,7 @@ export default [
   localization,
   members,
   memberIndex,
+  oAuth,
   requests,
   requestIndex,
   serverMembers,
