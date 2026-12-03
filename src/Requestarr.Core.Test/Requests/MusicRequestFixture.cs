@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
+using Requestarr.Core.Audit;
 using Requestarr.Core.Availability;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Requests;
@@ -109,6 +110,26 @@ namespace Requestarr.Core.Test.Requests
             Lidarr.AlbumMonitors.Single().AlbumIds.Should().Equal(71);
             LastRequest.ExternalItemId.Should().Be(ArtistInLidarr);
             LastRequest.QualityProfileId.Should().Be(Any);
+        }
+
+        // The artist may have other albums someone wants: searching again and cancelling touch only the albums asked for.
+        [Test]
+        public async Task search_again_and_cancel_touch_only_the_albums_asked_for()
+        {
+            var message = await AskArtist(Alice);
+            var confirm = await PickAlbums(Alice, message, (StudioAlbums, new[] { "Kid A" }));
+            await ClickOn(Alice, message, confirm.Buttons.First().CustomId);
+            var request = LastRequest;
+            var artistId = request.ExternalItemId.Value;
+            var kidA = Lidarr.Albums[artistId].Single(a => a.ForeignId == KidA).Id;
+            var requests = Mocker.Resolve<IRequestService>();
+
+            (await requests.SearchAgainAsync(request.Id, Actor.System)).Success.Should().BeTrue();
+            Lidarr.AlbumSearches.Single().Should().Equal(kidA);
+
+            Lidarr.Albums[artistId] = Lidarr.Albums[artistId].Select(a => a with { Monitored = true }).ToList();
+            (await requests.AdminCancelAsync(request.Id, "no", Actor.System, "admin")).Success.Should().BeTrue();
+            Lidarr.Albums[artistId].Where(a => !a.Monitored).Select(a => a.Id).Should().Equal(kidA);
         }
 
         [Test]

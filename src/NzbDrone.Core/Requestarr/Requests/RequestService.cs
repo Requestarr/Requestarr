@@ -336,7 +336,17 @@ namespace Requestarr.Core.Requests
                 ask = _languageAsks.PendingFor(instance.Id, externalId);
             }
 
-            var music = type == ContentType.Music ? await MusicStateAsync(instance, item) : null;
+            TitleState music = null;
+
+            try
+            {
+                music = type == ContentType.Music ? await MusicStateAsync(instance, item) : null;
+            }
+            catch (BackendException ex)
+            {
+                _logger.Warn(ex, "Reading {0}'s albums on {1} failed", item.Title, instance.Name);
+                return LookupOutcome<TitleState>.Fail(DiscordText.RequestsPaused(type));
+            }
 
             return LookupOutcome<TitleState>.Ok(new TitleState
             {
@@ -805,12 +815,21 @@ namespace Requestarr.Core.Requests
             return ServiceResult.Ok(wasSent ? DiscordText.AdminCancelledSent(request, instance.Name) : DiscordText.AdminCancelled(request));
         }
 
-        // Already in Sonarr / Radarr: stop the search there, delete nothing. False when it couldn't.
+        // Already in Sonarr / Radarr / Lidarr: stop the search there, delete nothing. False when it couldn't. Albums chosen
+        // from an artist stop alone: the artist may have others someone wants.
         private async Task<bool> TryUnmonitorAsync(Request request, BackendInstance instance)
         {
             try
             {
-                await _backends.ApiFor(instance).SetMonitoredAsync(instance.Config, request.ExternalItemId.Value, false);
+                if (request.ContentType == ContentType.Music && !request.AllSeasons)
+                {
+                    await _lidarr.UnmonitorAlbumsAsync(instance.Config, await AskedAlbumIdsAsync(request, instance));
+                }
+                else
+                {
+                    await _backends.ApiFor(instance).SetMonitoredAsync(instance.Config, request.ExternalItemId.Value, false);
+                }
+
                 return true;
             }
             catch (Exception ex) when (ex is BackendException || ex is InvalidOperationException || ex is NullReferenceException)
@@ -1048,7 +1067,7 @@ namespace Requestarr.Core.Requests
 
             try
             {
-                await _backends.ApiFor(instance).SearchAsync(instance.Config, request.ExternalItemId.Value);
+                await SearchAsync(request, instance);
             }
             catch (Exception ex) when (ex is BackendException || ex is NullReferenceException)
             {
@@ -1058,6 +1077,28 @@ namespace Requestarr.Core.Requests
 
             _audit.Record(admin, "request.search", "request", request.Id.ToString(), instance.Name);
             return ServiceResult.Ok(DiscordText.SearchingAgain(request, instance.Name));
+        }
+
+        // The title's search, or for albums chosen from an artist, theirs alone.
+        private async Task SearchAsync(Request request, BackendInstance instance)
+        {
+            if (request.ContentType == ContentType.Music && !request.AllSeasons)
+            {
+                await _lidarr.SearchAlbumsAsync(instance.Config, await AskedAlbumIdsAsync(request, instance));
+            }
+            else
+            {
+                await _backends.ApiFor(instance).SearchAsync(instance.Config, request.ExternalItemId.Value);
+            }
+        }
+
+        // The albums a music request asked for, by their IDs in Lidarr.
+        private async Task<List<int>> AskedAlbumIdsAsync(Request request, BackendInstance instance)
+        {
+            var asked = request.Albums.Select(a => a.ForeignId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var albums = await _lidarr.GetAlbumsAsync(instance.Config, request.ExternalItemId.Value);
+
+            return albums.Where(a => asked.Contains(a.ForeignId)).Select(a => a.Id).ToList();
         }
 
         public async Task<ServiceResult> RetrySendAsync(int requestId, Actor admin)
@@ -1425,7 +1466,7 @@ namespace Requestarr.Core.Requests
         {
             var lines = new List<string> { $"**{user.DisplayName}**" };
 
-            foreach (var type in ContentTypes.Offered)
+            foreach (var type in ContentTypes.Offered.Where(_backends.EverConnected))
             {
                 var access = AccessFor(user, type);
                 var window = access.QuotaWindow ?? TimeSpan.FromDays(7);

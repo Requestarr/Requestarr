@@ -844,7 +844,8 @@ namespace Requestarr.Core.Requests
 
             var text = string.Join(".", ranges);
 
-            // Scattered picks on very long shows: a bitset (base64url) is shorter than the list.
+            // Scattered picks on very long shows: a bitset (base64url) is shorter than the list. Base64url can end in "f", so
+            // a bitset says "new seasons too" in its prefix (B) rather than with a trailing f.
             if (text.Length > 40)
             {
                 var bits = new byte[(sorted.Last() / 8) + 1];
@@ -854,7 +855,7 @@ namespace Requestarr.Core.Requests
                     bits[season / 8] |= (byte)(1 << (season % 8));
                 }
 
-                text = "b" + Convert.ToBase64String(bits).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+                return (choice.Future ? "B" : "b") + Convert.ToBase64String(bits).TrimEnd('=').Replace('+', '-').Replace('/', '_');
             }
 
             return text + (choice.Future ? "f" : string.Empty);
@@ -872,8 +873,9 @@ namespace Requestarr.Core.Requests
                 return SeasonChoice.Everything;
             }
 
-            var future = spec.EndsWith("f");
-            var seasons = spec.StartsWith("b") ? FromBitset(spec.Substring(1).TrimEnd('f')) : FromRanges(spec.TrimEnd('f'));
+            var bitset = spec.StartsWith('b') || spec.StartsWith('B');
+            var future = bitset ? spec.StartsWith('B') : spec.EndsWith('f');
+            var seasons = bitset ? FromBitset(spec.Substring(1)) : FromRanges(spec.TrimEnd('f'));
 
             return seasons != null && (seasons.Any() || future) ? new SeasonChoice(false, seasons, future) : null;
         }

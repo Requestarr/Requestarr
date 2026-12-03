@@ -32,6 +32,10 @@ namespace Requestarr.Core.Backends
         // The artist monitored, the albums monitored (Lidarr's IDs), and a search for them; with newReleases, the artist's
         // new releases monitored too.
         Task MonitorAlbumsAsync(BackendSettings settings, int artistId, IReadOnlyCollection<int> albumIds, bool newReleases);
+
+        Task UnmonitorAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds);
+
+        Task SearchAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds);
     }
 
     // How an artist goes into Lidarr: its profiles and folder, and every album or only the ones named (MusicBrainz IDs).
@@ -157,19 +161,14 @@ namespace Requestarr.Core.Backends
             body["rootFolderPath"] = options.RootFolder;
             body["monitored"] = true;
             body["monitorNewItems"] = options.AllAlbums ? "all" : "none";
+
+            // Albums named are the ones Lidarr monitors, whatever monitor says; but "none" would leave the artist itself
+            // unmonitored, so nothing would be searched for. "existing" monitors nothing more on a new artist.
             body["addOptions"] = options.AllAlbums
                 ? JObject.FromObject(new { monitor = "all", searchForMissingAlbums = true })
-                : JObject.FromObject(new { monitor = "none", albumsToMonitor = options.Albums, searchForMissingAlbums = true });
+                : JObject.FromObject(new { monitor = "existing", albumsToMonitor = options.Albums, searchForMissingAlbums = true });
 
-            var id = (int)JObject.Parse(await PostAsync(settings, "artist", body))["id"];
-
-            // Lidarr leaves an artist added with only some albums unmonitored, so nothing would be searched for.
-            if (!options.AllAlbums)
-            {
-                await SetMonitoredAsync(settings, id, true);
-            }
-
-            return id;
+            return (int)JObject.Parse(await PostAsync(settings, "artist", body))["id"];
         }
 
         public async Task MonitorAlbumsAsync(BackendSettings settings, int artistId, IReadOnlyCollection<int> albumIds, bool newReleases)
@@ -190,6 +189,12 @@ namespace Requestarr.Core.Backends
                 await PostAsync(settings, "command", new { name = "AlbumSearch", albumIds });
             }
         }
+
+        public Task UnmonitorAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds) =>
+            PutAsync(settings, "album/monitor", new { albumIds, monitored = false });
+
+        public Task SearchAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds) =>
+            PostAsync(settings, "command", new { name = "AlbumSearch", albumIds });
 
         protected override LibraryTitle LibraryTitleOf(JObject artist) =>
             new((int)artist["id"], (string)artist["artistName"], null, null, null, (int?)artist["statistics"]?["trackFileCount"] is > 0, new List<int>(), new List<int>(), PosterOf(artist))

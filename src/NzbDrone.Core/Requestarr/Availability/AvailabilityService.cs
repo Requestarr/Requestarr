@@ -467,9 +467,11 @@ namespace Requestarr.Core.Availability
         private async Task<ProgressSnapshot> EvaluateMusicAsync(Request request, BackendInstance instance, int artistId, List<QueueEntry> queue)
         {
             var albums = await _lidarr.GetAlbumsAsync(instance.Config, artistId);
-            var asked = new HashSet<string>(request.Albums.Select(a => a.ForeignId), StringComparer.OrdinalIgnoreCase);
-            var wanted = albums.Where(a => request.AllSeasons ? a.Monitored : asked.Contains(a.ForeignId)).ToList();
-            var available = wanted.Where(a => a.Complete).Select(a => _musicKeys.KeyFor(a.ForeignId)).OrderBy(k => k).ToList();
+            var complete = new HashSet<string>(albums.Where(a => a.Complete).Select(a => a.ForeignId), StringComparer.OrdinalIgnoreCase);
+
+            // An album asked for that Lidarr doesn't hold yet counts as missing, not as done.
+            var wanted = request.AllSeasons ? albums.Where(a => a.Monitored).Select(a => a.ForeignId).ToList() : request.Albums.Select(a => a.ForeignId).ToList();
+            var available = wanted.Where(complete.Contains).Select(_musicKeys.KeyFor).OrderBy(k => k).ToList();
 
             return wanted.Any() && available.Count == wanted.Count
                 ? new ProgressSnapshot(true, available, DownloadProgress.Imported, null, null)

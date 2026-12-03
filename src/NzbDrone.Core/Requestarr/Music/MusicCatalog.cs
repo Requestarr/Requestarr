@@ -54,6 +54,23 @@ namespace Requestarr.Core.Music
             BackendService.ResolveMetadataProfile(await _lidarr.GetMetadataProfilesAsync(instance.Config), instance.Config.MetadataProfile)
             ?? throw new BackendException($"its metadata profile '{instance.Config.MetadataProfile}' isn't there any more");
 
+        // A number for the album list as the picker shows it (its albums in order): picks are positions in it, so a list
+        // that changed since they were made, even to one as long, has another stamp. FNV-1a, kept to 24 bits.
+        public static int Stamp(IReadOnlyList<MusicAlbum> albums)
+        {
+            const uint Offset = 2166136261;
+            const uint Prime = 16777619;
+            const uint Bits24 = 0xFFFFFF;
+            var hash = Offset;
+
+            foreach (var c in string.Join(",", albums.Select(a => a.ForeignId)))
+            {
+                hash = unchecked((hash ^ c) * Prime);
+            }
+
+            return (int)(hash & Bits24);
+        }
+
         // Grouped by kind, the default kinds first and then the kinds with the most albums, oldest first within each.
         public static IReadOnlyList<MusicAlbum> Ordered(IEnumerable<MusicAlbum> albums, MetadataProfileInfo profile)
         {

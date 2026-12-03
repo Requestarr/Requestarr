@@ -27,6 +27,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 #### Fixed
 - **Titles deleted from the library:** asking for a show or movie that was deleted from the library outside Requestarr now makes a new request that gets it again, instead of joining the old one. Its requester and followers are told once that it was removed.
+- **Choosing seasons on very long shows:** picking scattered seasons on a show with dozens of seasons could quietly drop some picks. Every season you pick is now kept.
 
 #### Changed
 - **Anime language:** new anime requests get the server's default language, Dub or Sub, so there's nothing to pick and no version to keep when two people differ. The request message says which one it got.

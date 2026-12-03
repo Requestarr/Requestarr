@@ -28,9 +28,9 @@ namespace Requestarr.Core.Requests
         public static readonly IReadOnlyList<string> Menus = new[] { Quality, Kind, Pick };
     }
 
-    // Where the album picker is: the artist, the chosen quality, the kind shown and its page, the length of the album list
-    // the picks were made in, and the picks (positions in that list).
-    public record AlbumPicks(int Artist, int Quality, int Kind, int Page, int Count, IReadOnlyCollection<int> Picked)
+    // Where the album picker is: the artist, the chosen quality, the kind shown and its page, a stamp of the album list
+    // the picks were made in (MusicCatalog.Stamp), and the picks (positions in that list).
+    public record AlbumPicks(int Artist, int Quality, int Kind, int Page, int Stamp, IReadOnlyCollection<int> Picked)
     {
         // A pick list longer than this doesn't fit in a button's custom ID with the rest.
         public const int MaxSpecLength = 45;
@@ -65,9 +65,14 @@ namespace Requestarr.Core.Requests
 
             var buttons = new List<InteractionButton>
             {
-                new() { CustomId = $"{MusicRoutes.All}:{key}:{quality}", Label = MusicText.AllAlbums, Style = ButtonStyle.Success },
-                new() { CustomId = $"{MusicRoutes.Choose}:{key}:{quality}", Label = MusicText.ChooseAlbumsLabel, Style = ButtonStyle.Primary }
+                new() { CustomId = $"{MusicRoutes.All}:{key}:{quality}", Label = MusicText.AllAlbums, Style = ButtonStyle.Success }
             };
+
+            // An artist MusicBrainz lists no releases for has nothing to choose from.
+            if (state.Albums.Any())
+            {
+                buttons.Add(new InteractionButton { CustomId = $"{MusicRoutes.Choose}:{key}:{quality}", Label = MusicText.ChooseAlbumsLabel, Style = ButtonStyle.Primary });
+            }
 
             return (QualityMenu(state, key, quality), buttons, lines);
         }
@@ -113,7 +118,7 @@ namespace Requestarr.Core.Requests
             {
                 Content = string.Join("\n", lines),
                 Embeds = new List<InteractionEmbed> { RequestCards.Card(ContentType.Music, state.Item, RequestCards.DetailColor) },
-                SelectMenu = KindsMenu(state, kinds, at),
+                SelectMenu = kinds.Any() ? KindsMenu(state, kinds, at) : null,
                 MoreMenus = onPage.Any() ? new List<InteractionSelectMenu> { AlbumsMenu(state, at, onPage) } : new List<InteractionSelectMenu>(),
                 Buttons = PickerButtons(at, pages)
             };
@@ -140,7 +145,7 @@ namespace Requestarr.Core.Requests
 
         private static InteractionSelectMenu KindsMenu(TitleState state, IReadOnlyList<string> kinds, AlbumPicks at) => new()
         {
-            CustomId = $"{MusicRoutes.Kind}:{at.Artist}:{at.Quality}:{at.Count}:{at.Spec}",
+            CustomId = $"{MusicRoutes.Kind}:{at.Artist}:{at.Quality}:{at.Stamp}:{at.Spec}",
             Placeholder = MusicText.KindsPlaceholder,
             Options = kinds.Take(DiscordLimits.ChoicesPerMenu).Select((kind, i) =>
             {
@@ -153,7 +158,7 @@ namespace Requestarr.Core.Requests
 
         private static InteractionSelectMenu AlbumsMenu(TitleState state, AlbumPicks at, IReadOnlyList<int> onPage) => new()
         {
-            CustomId = $"{MusicRoutes.Pick}:{at.Artist}:{at.Quality}:{at.Kind}:{at.Page}:{at.Count}:{at.Spec}",
+            CustomId = $"{MusicRoutes.Pick}:{at.Artist}:{at.Quality}:{at.Kind}:{at.Page}:{at.Stamp}:{at.Spec}",
             Placeholder = MusicText.AlbumsPlaceholder,
             MinValues = 0,
             MaxValues = onPage.Count,
@@ -171,15 +176,15 @@ namespace Requestarr.Core.Requests
 
             if (at.Page > 0)
             {
-                buttons.Add(new InteractionButton { CustomId = $"{MusicRoutes.Page}:{stay}:{at.Page - 1}:{at.Count}:{at.Spec}", Label = "◀", Style = ButtonStyle.Secondary });
+                buttons.Add(new InteractionButton { CustomId = $"{MusicRoutes.Page}:{stay}:{at.Page - 1}:{at.Stamp}:{at.Spec}", Label = "◀", Style = ButtonStyle.Secondary });
             }
 
             if (at.Page < pages - 1)
             {
-                buttons.Add(new InteractionButton { CustomId = $"{MusicRoutes.Page}:{stay}:{at.Page + 1}:{at.Count}:{at.Spec}", Label = "▶", Style = ButtonStyle.Secondary });
+                buttons.Add(new InteractionButton { CustomId = $"{MusicRoutes.Page}:{stay}:{at.Page + 1}:{at.Stamp}:{at.Spec}", Label = "▶", Style = ButtonStyle.Secondary });
             }
 
-            buttons.Add(new InteractionButton { CustomId = $"{MusicRoutes.Review}:{at.Artist}:{at.Quality}:{at.Count}:{at.Spec}", Label = DiscordText.ContinueLabel, Style = ButtonStyle.Success, Disabled = !at.Picked.Any() });
+            buttons.Add(new InteractionButton { CustomId = $"{MusicRoutes.Review}:{at.Artist}:{at.Quality}:{at.Stamp}:{at.Spec}", Label = DiscordText.ContinueLabel, Style = ButtonStyle.Success, Disabled = !at.Picked.Any() });
             buttons.Add(BackButton(at.Artist, at.Quality));
 
             return buttons;
@@ -218,8 +223,8 @@ namespace Requestarr.Core.Requests
                 Embeds = new List<InteractionEmbed> { RequestCards.Card(ContentType.Music, state.Item, RequestCards.DetailColor) },
                 Buttons = new List<InteractionButton>
                 {
-                    new() { CustomId = $"{MusicRoutes.Confirm}:{picks.Artist}:{picks.Quality}:{picks.Count}:{picks.Spec}", Label = DiscordText.RequestLabel, Style = ButtonStyle.Success },
-                    new() { CustomId = $"{MusicRoutes.Page}:{picks.Artist}:{picks.Quality}:0:0:{picks.Count}:{picks.Spec}", Label = DiscordText.BackLabel, Style = ButtonStyle.Secondary }
+                    new() { CustomId = $"{MusicRoutes.Confirm}:{picks.Artist}:{picks.Quality}:{picks.Stamp}:{picks.Spec}", Label = DiscordText.RequestLabel, Style = ButtonStyle.Success },
+                    new() { CustomId = $"{MusicRoutes.Page}:{picks.Artist}:{picks.Quality}:0:0:{picks.Stamp}:{picks.Spec}", Label = DiscordText.BackLabel, Style = ButtonStyle.Secondary }
                 }
             };
         }

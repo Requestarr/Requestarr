@@ -49,7 +49,20 @@ namespace Requestarr.Core.Music
         {
             var id = foreignId.Trim().ToLowerInvariant();
 
-            return (_keys.ForForeignId(id) ?? _keys.Insert(new MusicKey { ForeignId = id })).Id;
+            if (_keys.ForForeignId(id) is { } known)
+            {
+                return known.Id;
+            }
+
+            // Two first sightings at once: the second insert breaks the unique ID, and the first one's number is the one.
+            try
+            {
+                return _keys.Insert(new MusicKey { ForeignId = id }).Id;
+            }
+            catch (System.Data.SQLite.SQLiteException)
+            {
+                return _keys.ForForeignId(id).Id;
+            }
         }
 
         public string ForeignIdOf(int key) => _keys.Find(key)?.ForeignId;

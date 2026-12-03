@@ -152,10 +152,27 @@ namespace Requestarr.Core.Test.Requests
             var odd = new SeasonChoice(false, Enumerable.Range(0, 20).Select(n => (n * 2) + 1).ToList(), true);
             var spec = RequestCards.EncodeSeasons(odd);
 
-            spec.Should().StartWith("b");
+            spec.Should().StartWith("B", "a bitset says new seasons in its prefix");
             RequestCards.DecodeSeasons(spec).Seasons.Should().Equal(odd.Seasons);
             RequestCards.DecodeSeasons(spec).Future.Should().BeTrue();
             $"{RequestRoutes.TvPick}:{ThirtySix}:1:{spec}".Length.Should().BeLessThanOrEqualTo(DiscordLimits.CustomIdLength);
+        }
+
+        // Base64url can end in "f", the ranges form's mark for new seasons: a bitset keeps that mark in its prefix.
+        [Test]
+        public void every_scattered_bitset_reads_back_as_written()
+        {
+            foreach (var extra in Enumerable.Range(40, 200))
+            {
+                foreach (var future in new[] { false, true })
+                {
+                    var choice = new SeasonChoice(false, Enumerable.Range(0, 20).Select(n => (n * 2) + 1).Append(extra).ToList(), future);
+                    var back = RequestCards.DecodeSeasons(RequestCards.EncodeSeasons(choice));
+
+                    back.Seasons.Should().Equal(choice.Seasons);
+                    back.Future.Should().Be(future);
+                }
+            }
         }
 
         [Test]

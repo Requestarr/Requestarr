@@ -77,9 +77,9 @@ namespace Requestarr.Core.Discord.Handlers
             state.Quality = picks.Quality;
 
             // Picks made in an album list that has changed since: picked again from the list as it is now.
-            if (picks.Count != state.Albums.Count)
+            if (picks.Stamp != MusicCatalog.Stamp(state.Albums))
             {
-                await responder.EditAsync(MusicCards.Picker(state, new AlbumPicks(picks.Artist, picks.Quality, 0, 0, state.Albums.Count, new List<int>()), MusicText.ListChanged));
+                await responder.EditAsync(MusicCards.Picker(state, new AlbumPicks(picks.Artist, picks.Quality, 0, 0, MusicCatalog.Stamp(state.Albums), new List<int>()), MusicText.ListChanged));
                 return;
             }
 
@@ -115,20 +115,20 @@ namespace Requestarr.Core.Discord.Handlers
         }
 
         // Where the card is, from its custom ID: {artist}:{quality} on the card, then the kind and page, the album list's
-        // length and the picks, as each step carries them. The quality menu's choice is its value. Null when unreadable.
+        // stamp and the picks, as each step carries them. The quality menu's choice is its value. Null when unreadable.
         private static AlbumPicks PicksOf(DiscordInteraction interaction, TitleState state)
         {
             var args = interaction.CustomIdArgs.Select(a => int.TryParse(a, out var n) ? n : (int?)null).ToList();
             var artist = args[0].Value;
-            var count = state.Albums.Count;
+            var stamp = MusicCatalog.Stamp(state.Albums);
             var none = new List<int>();
 
             switch (interaction.Route)
             {
                 case MusicRoutes.Quality:
-                    return int.TryParse(FirstValue(interaction), out var chosen) ? new AlbumPicks(artist, chosen, 0, 0, count, none) : null;
+                    return int.TryParse(FirstValue(interaction), out var chosen) ? new AlbumPicks(artist, chosen, 0, 0, stamp, none) : null;
                 case MusicRoutes.All or MusicRoutes.Choose or MusicRoutes.Back when args.Count >= 2 && args[1].HasValue:
-                    return new AlbumPicks(artist, args[1].Value, 0, 0, count, none);
+                    return new AlbumPicks(artist, args[1].Value, 0, 0, stamp, none);
                 case MusicRoutes.Kind or MusicRoutes.Review or MusicRoutes.Confirm when args.Count >= 4 && args[1].HasValue && args[2].HasValue:
                     return new AlbumPicks(artist, args[1].Value, 0, 0, args[2].Value, AlbumPicks.Decode(interaction.CustomIdArgs[3]));
                 case MusicRoutes.Pick or MusicRoutes.Page when args.Count >= 6 && args.Skip(1).Take(4).All(a => a.HasValue):

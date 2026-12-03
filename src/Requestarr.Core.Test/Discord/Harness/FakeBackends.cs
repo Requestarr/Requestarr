@@ -363,6 +363,25 @@ namespace Requestarr.Core.Test.Discord.Harness
             return true;
         });
 
+        public Task UnmonitorAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds) => Run(() =>
+        {
+            foreach (var artistId in Albums.Keys.ToList())
+            {
+                Albums[artistId] = Albums[artistId].Select(a => albumIds.Contains(a.Id) ? a with { Monitored = false } : a).ToList();
+            }
+
+            return true;
+        });
+
+        // Each album search, by Lidarr's album IDs.
+        public List<IReadOnlyCollection<int>> AlbumSearches { get; } = new();
+
+        public Task SearchAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds) => Run(() =>
+        {
+            AlbumSearches.Add(albumIds.ToList());
+            return true;
+        });
+
         // Lidarr imported every track of the album.
         public void AlbumImported(int artistId, string albumId) =>
             Albums[artistId] = Albums[artistId].Select(a => a.ForeignId == albumId ? a with { TrackFiles = a.Tracks } : a).ToList();
