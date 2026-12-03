@@ -31,6 +31,8 @@ function getType({ type, selectOptionsProviderAction }) {
       return inputTypes.TAG_SELECT;
     case 'textbox':
       return inputTypes.TEXT;
+    case 'oAuth':
+      return inputTypes.OAUTH;
     case 'info':
       return inputTypes.INFO;
     default:

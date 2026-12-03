@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import Alert from 'Components/Alert';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
@@ -18,6 +18,7 @@ import {
   testMediaManager,
 } from 'Store/Actions/settingsActions';
 import translate from 'Utilities/String/translate';
+import ConnectionFailure from '../ConnectionFailure';
 import ConnectionModalFooter from '../ConnectionModalFooter';
 import useLeaveWarning from '../useLeaveWarning';
 import DeleteMediaManagerModal from './DeleteMediaManagerModal';
@@ -27,36 +28,6 @@ import MediaManagerForm, {
 } from './MediaManagerForm';
 import { MediaManagerItem } from './mediaManagerSettings';
 import { useStopsAllOther } from './purpose';
-
-interface FailedRequest {
-  responseJSON?: { errorMessage?: string }[] | { message?: string };
-}
-
-// Why the last test or save failed, in the server's words.
-function failureOf(error?: object | null) {
-  const answer = (error as FailedRequest | undefined)?.responseJSON;
-
-  return Array.isArray(answer)
-    ? answer.map((failure) => failure.errorMessage).join(' ')
-    : answer?.message;
-}
-
-// Why the last Test or Save failed, just above the footer and scrolled to, so it shows where the admin is looking
-// instead of only at the top of a long form.
-function Failure({ error }: { error?: object | null }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const failure = failureOf(error);
-
-  useEffect(() => {
-    ref.current?.scrollIntoView({ block: 'end' });
-  }, [failure]);
-
-  return failure ? (
-    <div ref={ref}>
-      <Alert kind={kinds.DANGER}>{failure}</Alert>
-    </div>
-  ) : null;
-}
 
 // Save, asking first in Servarr's confirm when the save leaves its type with nothing for its other requests: the
 // confirm's props come back with the Save handler.
@@ -146,7 +117,7 @@ function EditMediaManagerModalContent(
           <MediaManagerForm settings={settings} isReadOnly={isReadOnly} />
         )}
 
-        <Failure error={saveError} />
+        <ConnectionFailure error={saveError} />
       </ModalBody>
 
       <ConnectionModalFooter

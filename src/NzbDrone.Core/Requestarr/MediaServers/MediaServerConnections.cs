@@ -1,11 +1,10 @@
-using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Requestarr.Core.MediaServers
 {
     // The media servers the admin has actually connected, one entry per kind (Plex, Jellyfin). Every media server
-    // button (the welcome channel's, Link Plex on member panels) shows only for these. Connecting a media server
-    // arrives with media server sharing; until then none is connected, and no media server button shows.
+    // button (the welcome channel's, Link Plex on member panels) shows only for these.
     public interface IMediaServerConnections
     {
         IReadOnlyList<MediaServerProvider> Connected();
@@ -15,8 +14,20 @@ namespace Requestarr.Core.MediaServers
 
     public class MediaServerConnections : IMediaServerConnections
     {
-        public IReadOnlyList<MediaServerProvider> Connected() => Array.Empty<MediaServerProvider>();
+        private readonly IMediaServerFactory _factory;
 
-        public bool IsConnected(MediaServerProvider provider) => ((IList<MediaServerProvider>)Connected()).Contains(provider);
+        public MediaServerConnections(IMediaServerFactory factory)
+        {
+            _factory = factory;
+        }
+
+        public IReadOnlyList<MediaServerProvider> Connected() =>
+            _factory.All()
+                .Where(d => d.Enable)
+                .Select(d => _factory.GetInstance(d).Provider)
+                .Distinct()
+                .ToList();
+
+        public bool IsConnected(MediaServerProvider provider) => Connected().Contains(provider);
     }
 }

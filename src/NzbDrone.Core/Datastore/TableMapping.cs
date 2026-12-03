@@ -59,6 +59,9 @@ namespace NzbDrone.Core.Datastore
             Mapper.Entity<UserMediaAccess>("UserMediaAccess").RegisterModel();
             Mapper.Entity<MediaServerAccount>("MediaServerAccounts").RegisterModel();
             Mapper.Entity<MediaServerAccessRequest>("MediaServerAccessRequests").RegisterModel();
+            Mapper.Entity<MediaServerDefinition>("MediaServers").RegisterModel()
+                  .Ignore(x => x.ImplementationName)
+                  .Ignore(x => x.Message);
             Mapper.Entity<AuditEntry>("AuditEntries").RegisterModel();
             Mapper.Entity<DiscordGuildConfig>("DiscordGuildConfigs").RegisterModel();
             Mapper.Entity<BackendInstance>("Backends").RegisterModel()

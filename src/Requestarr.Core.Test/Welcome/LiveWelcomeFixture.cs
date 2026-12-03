@@ -88,7 +88,7 @@ namespace Requestarr.Core.Test.Welcome
             Mocker.SetConstant<ITmdbClient>(new TmdbClient(new TmdbSettingsStore(), Moq.Mock.Of<NzbDrone.Core.Messaging.Events.IEventAggregator>(), LogManager.GetLogger("LiveTmdb")));
             Mocker.SetConstant<IMetadataService>(Mocker.Resolve<MetadataService>());
             Mocker.SetConstant<IAvailabilitySettingsStore>(new AvailabilitySettingsStore());
-            Mocker.SetConstant<IMediaServerConnections>(new MediaServerConnections());
+            Mocker.SetConstant<IMediaServerConnections>(new Requestarr.Core.Test.Discord.Harness.FakeMediaServers());
             Mocker.SetConstant<IOutageRepository>(Mocker.Resolve<OutageRepository>());
             Mocker.SetConstant<IAccessRequestRepository>(Mocker.Resolve<AccessRequestRepository>());
             Mocker.SetConstant<IWelcomeGuardRepository>(Mocker.Resolve<WelcomeGuardRepository>());

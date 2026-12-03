@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using FluentAssertions;
+using FluentValidation;
+using Moq;
+using NUnit.Framework;
+using Requestarr.Core.Audit;
+using Requestarr.Core.MediaServers;
+using Requestarr.Core.Test.Framework;
+
+namespace Requestarr.Core.Test.MediaServers
+{
+    [TestFixture]
+    public class PlexFixture : CoreTest<Plex>
+    {
+        private const string ServerId = "abc123";
+        private const string Address = "http://plex:32400";
+
+        private PlexSettings _settings;
+
+        [SetUp]
+        public void Setup()
+        {
+            _settings = new PlexSettings { AuthToken = "token", ServerId = ServerId };
+            Subject.Definition = new MediaServerDefinition { Name = "Plex", Implementation = "Plex", Settings = _settings };
+
+            Mocker.GetMock<IPlexTv>().Setup(t => t.Servers("token"))
+                .Returns(new[] { new PlexServerChoice(ServerId, "Home", Address) });
+            Mocker.GetMock<IPlexServerApi>().Setup(s => s.Identity(Address)).Returns(ServerId);
+        }
+
+        [Test]
+        public void test_passes_when_the_server_picked_answers_at_its_address_and_takes_the_sign_in()
+        {
+            Subject.Test().IsValid.Should().BeTrue();
+
+            Mocker.GetMock<IPlexServerApi>().Verify(s => s.Sections(Address, "token"), Times.Once());
+        }
+
+        [Test]
+        public void test_asks_for_the_sign_in_first()
+        {
+            _settings.AuthToken = null;
+
+            var result = Subject.Test();
+
+            result.Errors.Single().PropertyName.Should().Be(nameof(PlexSettings.SignIn));
+            result.Errors.Single().ErrorMessage.Should().Be(MediaServerText.SignInFirst);
+        }
+
+        [Test]
+        public void test_asks_for_a_server_once_signed_in()
+        {
+            _settings.ServerId = null;
+
+            Subject.Test().Errors.Single().PropertyName.Should().Be(nameof(PlexSettings.ServerId));
+        }
+
+        [Test]
+        public void test_fails_when_another_server_answers_at_the_address()
+        {
+            _settings.Url = "http://other:32400";
+            Mocker.GetMock<IPlexServerApi>().Setup(s => s.Identity("http://other:32400")).Returns("someone-else");
+
+            var result = Subject.Test();
+
+            result.Errors.Single().PropertyName.Should().Be(nameof(PlexSettings.Url));
+            result.Errors.Single().ErrorMessage.Should().Be(MediaServerText.DifferentServer("http://other:32400"));
+        }
+
+        [Test]
+        public void test_says_why_the_server_could_not_be_reached()
+        {
+            Mocker.GetMock<IPlexServerApi>().Setup(s => s.Identity(Address))
+                .Throws(new MediaServerException("Plex at http://plex:32400 didn't answer."));
+
+            Subject.Test().Errors.Single().ErrorMessage.Should().Be("Plex at http://plex:32400 didn't answer.");
+        }
+
+        [Test]
+        public void signing_in_starts_a_plex_pin_and_hands_its_page_to_the_browser()
+        {
+            var pin = new PlexPin(7, "code");
+            Mocker.GetMock<IPlexTv>().Setup(t => t.CreatePin()).Returns(pin);
+            Mocker.GetMock<IPlexTv>().Setup(t => t.SignInUrl(pin, "http://requestarr/oauth.html")).Returns("https://sign-in");
+
+            var started = Subject.RequestAction(MediaServerActions.StartSignIn, new Dictionary<string, string> { ["callbackUrl"] = "http://requestarr/oauth.html" });
+
+            started.Should().BeEquivalentTo(new { oauthUrl = "https://sign-in", pinId = 7 });
+        }
+
+        [Test]
+        public void finishing_the_sign_in_fills_in_the_token()
+        {
+            Mocker.GetMock<IPlexTv>().Setup(t => t.TokenFor(7)).Returns("new-token");
+
+            var finished = Subject.RequestAction(MediaServerActions.FinishSignIn, new Dictionary<string, string> { ["pinId"] = "7" });
+
+            finished.Should().BeEquivalentTo(new { authToken = "new-token" });
+        }
+
+        [Test]
+        public void a_sign_in_not_finished_in_plex_says_so_under_the_sign_in()
+        {
+            var act = () => Subject.RequestAction(MediaServerActions.FinishSignIn, new Dictionary<string, string> { ["pinId"] = "7" });
+
+            act.Should().Throw<ValidationException>()
+                .Which.Errors.Single().Should().Match<FluentValidation.Results.ValidationFailure>(f =>
+                    f.PropertyName == nameof(PlexSettings.SignIn) && f.ErrorMessage == MediaServerText.SignInNotFinished);
+        }
+
+        [Test]
+        public void the_server_list_is_the_accounts_servers()
+        {
+            var options = Subject.RequestAction(MediaServerActions.Servers, new Dictionary<string, string>());
+
+            options.Should().BeEquivalentTo(new { options = new[] { new { value = ServerId, name = "Home", hint = Address } } });
+        }
+
+        [Test]
+        public void the_address_is_the_one_typed_or_the_one_plex_gives()
+        {
+            Subject.AddressOf(_settings).Should().Be(Address);
+
+            _settings.Url = " http://typed:32400 ";
+            Subject.AddressOf(_settings).Should().Be("http://typed:32400");
+        }
+    }
+
+    [TestFixture]
+    public class MediaServerFactoryFixture : CoreTest<MediaServerFactory>
+    {
+        private List<MediaServerDefinition> _stored;
+        private Plex _plex;
+
+        [SetUp]
+        public void Setup()
+        {
+            _stored = new List<MediaServerDefinition>();
+            _plex = new Plex(Mocker.GetMock<IPlexTv>().Object, Mocker.GetMock<IPlexServerApi>().Object);
+
+            Mocker.SetConstant<IEnumerable<IMediaServer>>(new IMediaServer[] { _plex });
+            Mocker.GetMock<IServiceProvider>().Setup(c => c.GetService(typeof(Plex))).Returns(_plex);
+            Mocker.GetMock<IMediaServerRepository>().Setup(r => r.All()).Returns(() => _stored);
+            Mocker.GetMock<IMediaServerRepository>().Setup(r => r.Insert(It.IsAny<MediaServerDefinition>()))
+                .Returns((MediaServerDefinition d) =>
+                {
+                    d.Id = _stored.Count + 1;
+                    _stored.Add(d);
+                    return d;
+                });
+            Mocker.GetMock<IPlexTv>().Setup(t => t.Servers("token"))
+                .Returns(new[] { new PlexServerChoice("abc", "Home", "http://plex:32400") });
+        }
+
+        private static MediaServerDefinition Form() => new()
+        {
+            Name = "Plex",
+            Implementation = nameof(Plex),
+            Settings = new PlexSettings { AuthToken = "token", ServerId = "abc" }
+        };
+
+        [Test]
+        public void connecting_plex_keeps_the_address_plex_gives_and_records_who_did_it()
+        {
+            var saved = Subject.Create(Form());
+
+            ((PlexSettings)saved.Settings).Url.Should().Be("http://plex:32400");
+            Mocker.GetMock<IAuditService>().Verify(a => a.Record(It.IsAny<Actor>(), "mediaserver.connect", "mediaserver", "1", "Plex"), Times.Once());
+        }
+
+        [Test]
+        public void a_second_plex_is_refused()
+        {
+            Subject.Create(Form());
+
+            var act = () => Subject.Create(Form());
+
+            act.Should().Throw<ValidationException>().WithMessage($"*{MediaServerText.AlreadyConnected}*");
+        }
+
+        [Test]
+        public void media_server_buttons_show_only_for_a_connected_server_that_is_turned_on()
+        {
+            var connections = new MediaServerConnections(Subject);
+            connections.Connected().Should().BeEmpty();
+
+            Subject.Create(Form());
+            connections.IsConnected(MediaServerProvider.Plex).Should().BeTrue();
+
+            _stored.Single().Enable = false;
+            connections.Connected().Should().BeEmpty();
+        }
+    }
+}

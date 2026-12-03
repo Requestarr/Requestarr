@@ -269,7 +269,7 @@ namespace Requestarr.Core.Test.Discord
         public async Task info_should_show_status_channel_access_and_media_server()
         {
             await AddUser(Alice, tv: "auto");
-            Users.LinkMediaServer(Alice, MediaServers.MediaServerProvider.Plex, "alice_plex", Audit.Actor.System);
+            Users.LinkMediaServer(Alice, Requestarr.Core.MediaServers.MediaServerProvider.Plex, "alice_plex", Audit.Actor.System);
 
             var info = (await Harness.SendAsync(AdminCommand("user info", Alice))).LastReply.Content;
 
