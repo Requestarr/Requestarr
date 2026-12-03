@@ -154,4 +154,17 @@ namespace Requestarr.Core.Admin
 
         public IEnumerable<QueueItem> Items() => _switches.Pending().Select(s => new QueueItem($"l{s.Id}", s.Asked));
     }
+
+    // Members asking for an artist to switch to a lower quality.
+    public class QualitySwitchSource : IAdminQueueSource
+    {
+        private readonly Music.IQualitySwitchRepository _switches;
+
+        public QualitySwitchSource(Music.IQualitySwitchRepository switches)
+        {
+            _switches = switches;
+        }
+
+        public IEnumerable<QueueItem> Items() => _switches.Pending().Select(s => new QueueItem($"q{s.Id}", s.Asked));
+    }
 }

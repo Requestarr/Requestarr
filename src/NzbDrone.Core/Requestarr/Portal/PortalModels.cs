@@ -19,6 +19,9 @@ namespace Requestarr.Core.Portal
     {
         // A member's ask to switch its anime show's language, waiting for an admin, which approveSwitch and denySwitch act on.
         public int? LanguageAskId { get; init; }
+
+        // A member's ask to lower its artist's quality, waiting for an admin, which approveQuality and denyQuality act on.
+        public int? QualityAskId { get; init; }
     }
 
     // A follower on a request's own page, with when they followed it.

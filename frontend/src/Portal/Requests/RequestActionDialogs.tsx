@@ -10,18 +10,29 @@ import parseSeasons from '../Components/parseSeasons';
 import RemovalModal from '../Components/RemovalModal';
 import TextConfirmModal, { reasonPrompt } from '../Components/TextConfirmModal';
 import { actionHeading, actionLabel } from './ActionButton';
+import QualityModal from './QualityModal';
 
-export type RequestDialog = 'deny' | 'cancel' | 'seasons' | 'remove' | 'force';
+export type RequestDialog =
+  | 'deny'
+  | 'cancel'
+  | 'seasons'
+  | 'remove'
+  | 'force'
+  | 'quality';
 
 interface RequestDialogAnswers {
   onReason: (dialog: 'deny' | 'cancel', reason: string) => void;
   onSeasons: (seasons: number[], future: boolean) => void;
   onRemove: (seasons: number[], force: boolean) => void;
+  onQuality: (qualityProfileId: number) => void;
   onForce: () => void;
 }
 
 interface RequestActionDialogsProps extends RequestDialogAnswers {
   dialog?: RequestDialog;
+
+  // The request acted on, for what its dialog lists (a music request's qualities).
+  requestId?: number;
 
   // The request's title, as the confirmations name it.
   title: string;
@@ -142,6 +153,15 @@ function RequestActionDialogs(props: RequestActionDialogsProps) {
         onStart={onRemove}
         onClose={onClose}
       />
+
+      {dialog === 'quality' && props.requestId !== undefined && (
+        <QualityModal
+          requestId={props.requestId}
+          title={props.title}
+          onQuality={props.onQuality}
+          onClose={onClose}
+        />
+      )}
 
       <ConfirmDialogs
         dialog={dialog}

@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Music approvals:** music requests say which kinds of release need your approval, and approving lets in only the albums asked for. Asks to lower an artist's quality wait in the queue with what it costs, and a music request's page can change its quality.

@@ -184,7 +184,7 @@ namespace Requestarr.Core.Discord
 
         public static string RequestAddedStatus(Request request) => $"{request.Label} was added and a search has started.";
 
-        public static string RequestPendingStatus(Request request) => $"{request.Label} is waiting for the admin's approval.";
+        public static string RequestPendingStatus(Request request) => $"{request.Label} is waiting for the admin's approval." + MusicText.OutsideDefaultNote(request, " ");
 
         public static string RequestFailedStatus(Request request) => $"{request.Label} couldn't be added: {request.DecisionReason}";
 
@@ -470,7 +470,7 @@ namespace Requestarr.Core.Discord
 
         public static string ApprovalCard(Request request, string owner, string instance) =>
             $"**Request #{request.Id}** · {Label(request.ContentType)} · {request.Label}\nRequested by {owner} for {instance}" +
-            PartsLine(request, "\n");
+            PartsLine(request, "\n") + MusicText.OutsideDefaultNote(request, "\n");
 
         // A request's seasons or albums on a line of their own, after the lead given; nothing for a movie.
         public static string PartsLine(Request request, string lead = "") => request.ContentType switch

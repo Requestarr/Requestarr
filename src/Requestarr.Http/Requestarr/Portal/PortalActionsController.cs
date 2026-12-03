@@ -18,6 +18,8 @@ namespace Requestarr.Http.Portal
     // Seasons empty: the whole title.
     public record RemovalBody(List<int> Seasons, bool Force);
 
+    public record QualityBody(int QualityProfileId);
+
     // Add member: the people picked and what each of them gets.
     // PostHistory: whether their imported requests go out in their new channels; left out, as the server's setting says.
     public record OnboardBody(List<OnboardPerson> People, List<OnboardAccess> Access, bool? PostHistory = null);
@@ -80,6 +82,24 @@ namespace Requestarr.Http.Portal
 
         [HttpPost("/api/v1/portal/language-asks/{id:int}/deny")]
         public Task<IActionResult> DenyLanguageAsk(int id) => Act(admin => _actions.DenyLanguageAskAsync(id, admin));
+
+        [HttpGet("/api/v1/portal/requests/{id:int}/qualities")]
+        [Produces("application/json")]
+        public async Task<IActionResult> Qualities(int id)
+        {
+            var choices = await _actions.QualitiesForAsync(id);
+            return Json(new { qualities = choices.Ranks.Select(q => new { q.Id, q.Name }), choices.Current });
+        }
+
+        [HttpPost("/api/v1/portal/requests/{id:int}/quality")]
+        public Task<IActionResult> SwitchQuality(int id, [FromBody] QualityBody body) =>
+            body == null ? Missing() : Act(admin => _actions.SwitchQualityAsync(id, body.QualityProfileId, admin));
+
+        [HttpPost("/api/v1/portal/quality-asks/{id:int}/approve")]
+        public Task<IActionResult> ApproveQualityAsk(int id) => Act(admin => _actions.ApproveQualityAskAsync(id, admin));
+
+        [HttpPost("/api/v1/portal/quality-asks/{id:int}/deny")]
+        public Task<IActionResult> DenyQualityAsk(int id) => Act(admin => _actions.DenyQualityAskAsync(id, admin));
 
         [HttpPost("/api/v1/portal/requests/{id:int}/removal")]
         public Task<IActionResult> StartRemoval(int id, [FromBody] RemovalBody body) =>

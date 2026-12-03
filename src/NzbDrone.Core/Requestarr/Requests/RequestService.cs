@@ -52,6 +52,12 @@ namespace Requestarr.Core.Requests
         public IReadOnlyList<NamedItem> Qualities { get; init; } = Array.Empty<NamedItem>();
         public int? Quality { get; set; }
 
+        // Music: the quality profiles ranked (which way a switch goes), and a member's ask to lower the artist's quality,
+        // waiting for an admin, and who asked.
+        public IReadOnlyList<QualityRank> QualityRanks { get; init; } = Array.Empty<QualityRank>();
+        public QualitySwitch QualityAsk { get; init; }
+        public string QualityAskBy { get; init; }
+
         public bool IsMusic => Item?.ArtistKey.HasValue == true;
     }
 
@@ -173,6 +179,10 @@ namespace Requestarr.Core.Requests
         // its people are told (their messages reposted with the note). Returns everyone told.
         Task<IReadOnlyCollection<int>> ApplyLanguageAsync(BackendInstance instance, int tvdbId, AnimeLanguage language);
 
+        // An artist's quality switched: every open request for it on the instance takes the profile, and its people are
+        // told (their messages reposted with the note). Returns everyone told.
+        Task<IReadOnlyCollection<int>> ApplyQualityAsync(BackendInstance instance, int artistKey, int qualityId, string notice, string note);
+
         // A notice for a member in their own channel, mentioning them; nothing for someone without one.
         Task NotifyAsync(int userId, string message);
         List<Request> List(RequestarrUser user, bool all, RequestStatus? status, ContentType? type);
@@ -205,6 +215,7 @@ namespace Requestarr.Core.Requests
         private readonly ISonarrApi _sonarr;
         private readonly ILidarrApi _lidarr;
         private readonly IMusicCatalog _catalog;
+        private readonly IMusicSender _music;
         private readonly IMusicKeyService _musicKeys;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IGuildSetupService _guildSetup;
@@ -212,6 +223,7 @@ namespace Requestarr.Core.Requests
         private readonly IMetadataService _metadata;
         private readonly IAnimeService _anime;
         private readonly ILanguageSwitchRepository _languageAsks;
+        private readonly IQualitySwitchRepository _qualityAsks;
         private readonly ISeriesFixService _fixes;
         private readonly IUserIdentityRepository _identities;
         private readonly IRequestFeed _feed;
@@ -228,6 +240,7 @@ namespace Requestarr.Core.Requests
                               ISonarrApi sonarr,
                               ILidarrApi lidarr,
                               IMusicCatalog catalog,
+                              IMusicSender music,
                               IMusicKeyService musicKeys,
                               IDiscordGuildGateway gateway,
                               IGuildSetupService guildSetup,
@@ -235,6 +248,7 @@ namespace Requestarr.Core.Requests
                               IMetadataService metadata,
                               IAnimeService anime,
                               ILanguageSwitchRepository languageAsks,
+                              IQualitySwitchRepository qualityAsks,
                               ISeriesFixService fixes,
                               IUserIdentityRepository identities,
                               IRequestFeed feed,
@@ -252,6 +266,7 @@ namespace Requestarr.Core.Requests
             _sonarr = sonarr;
             _lidarr = lidarr;
             _catalog = catalog;
+            _music = music;
             _musicKeys = musicKeys;
             _gateway = gateway;
             _guildSetup = guildSetup;
@@ -259,6 +274,7 @@ namespace Requestarr.Core.Requests
             _metadata = metadata;
             _anime = anime;
             _languageAsks = languageAsks;
+            _qualityAsks = qualityAsks;
             _fixes = fixes;
             _identities = identities;
             _feed = feed;
@@ -356,6 +372,9 @@ namespace Requestarr.Core.Requests
                 DefaultKinds = music?.DefaultKinds,
                 Qualities = music?.Qualities ?? Array.Empty<NamedItem>(),
                 Quality = music?.Quality,
+                QualityRanks = music?.QualityRanks ?? Array.Empty<QualityRank>(),
+                QualityAsk = music?.QualityAsk,
+                QualityAskBy = music?.QualityAskBy,
                 Active = active,
                 ActiveOwner = active == null ? null : OwnerName(active),
                 CallerOwnsActive = active != null && caller.User != null && active.OwnerUserId == caller.User.Id,
@@ -373,12 +392,16 @@ namespace Requestarr.Core.Requests
         private async Task<TitleState> MusicStateAsync(BackendInstance instance, MediaLookupResult item)
         {
             var qualities = await _lidarr.GetQualityProfilesAsync(instance.Config);
+            var ask = item.ArtistKey is { } key ? _qualityAsks.PendingFor(instance.Id, key) : null;
 
             return new TitleState
             {
                 Albums = await _catalog.AlbumsAsync(instance, item.MusicBrainzId),
                 DefaultKinds = await _catalog.DefaultKindsAsync(instance),
                 Qualities = qualities,
+                QualityRanks = item.LibraryId.HasValue ? await _lidarr.GetQualityRanksAsync(instance.Config) : Array.Empty<QualityRank>(),
+                QualityAsk = ask,
+                QualityAskBy = ask == null ? null : DisplayName(ask.UserId),
                 Quality = item.QualityProfileId ?? BackendService.ResolveProfile(qualities, instance.Config.QualityProfile)?.Id
             };
         }
@@ -591,7 +614,8 @@ namespace Requestarr.Core.Requests
             var seasonDetail = type is ContentType.Tv or ContentType.Music ? $", {DiscordText.Seasons(request)}{languageDetail}" : string.Empty;
             _audit.Record(caller.Actor, "request.create", "request", request.Id.ToString(), $"{request.Label} on {state.Instance.Name}{seasonDetail}");
 
-            if (caller.AsAdmin || access.State == AccessState.AutoApprove)
+            // Albums of a kind outside the server's default wait for an admin, whatever the member's access.
+            if (caller.AsAdmin || (access.State == AccessState.AutoApprove && !request.Albums.Any(a => a.Extra)))
             {
                 return await SendNowAsync(caller, request, state);
             }
@@ -1354,6 +1378,23 @@ namespace Requestarr.Core.Requests
             }
         }
 
+        public async Task<IReadOnlyCollection<int>> ApplyQualityAsync(BackendInstance instance, int artistKey, int qualityId, string notice, string note)
+        {
+            var told = new HashSet<int>();
+
+            foreach (var request in _requests.ForTitle(ContentType.Music, artistKey).Where(r => r.BackendId == instance.Id && r.IsActive))
+            {
+                request.QualityProfileId = qualityId;
+                _requests.Update(request);
+                await RefreshOrNotify(request, null, notice, note);
+
+                told.Add(request.OwnerUserId);
+                told.UnionWith(_subscribers.ForRequest(request.Id).Select(s => s.UserId));
+            }
+
+            return told;
+        }
+
         public async Task<IReadOnlyCollection<int>> ApplyLanguageAsync(BackendInstance instance, int tvdbId, AnimeLanguage language)
         {
             var told = new HashSet<int>();
@@ -1513,7 +1554,7 @@ namespace Requestarr.Core.Requests
                 request.ExternalItemId = request.ContentType switch
                 {
                     ContentType.Movie => await _radarr.AddMovieAsync(instance.Config, item, profile.Id, root),
-                    ContentType.Music => await SendMusicAsync(request, instance, item, profile.Id, root),
+                    ContentType.Music => await _music.SendAsync(request, instance, item, profile.Id, root),
                     _ => await _sonarr.AddSeriesAsync(instance.Config, item, profile.Id, root, seriesType, request.Seasons, request.MonitorFutureSeasons, tags)
                 };
 
@@ -1569,25 +1610,6 @@ namespace Requestarr.Core.Requests
             var wanted = item.LibraryId.HasValue ? item.QualityProfileId : request.QualityProfileId;
 
             return profiles.FirstOrDefault(p => p.Id == wanted);
-        }
-
-        // A new artist goes into Lidarr with the albums asked for (or all of them and new releases); an artist it has
-        // already gets those albums monitored and searched for. Returns the artist's ID there.
-        private async Task<int> SendMusicAsync(Request request, BackendInstance instance, MediaLookupResult item, int qualityId, string root)
-        {
-            if (item.LibraryId is not { } artistId)
-            {
-                var kinds = await _catalog.DefaultKindsAsync(instance);
-                var options = new ArtistOptions(qualityId, kinds.Id, root, request.AllSeasons, request.Albums.Select(a => a.ForeignId).ToList());
-
-                return await _lidarr.AddArtistAsync(instance.Config, item, options);
-            }
-
-            var albums = await _lidarr.GetAlbumsAsync(instance.Config, artistId);
-            var wanted = request.AllSeasons ? albums : albums.Where(a => request.Albums.Any(r => r.ForeignId == a.ForeignId)).ToList();
-            await _lidarr.MonitorAlbumsAsync(instance.Config, artistId, wanted.Select(a => a.Id).ToList(), request.AllSeasons);
-
-            return artistId;
         }
 
         // The tags a series goes in with: its anime language's, and its series fix's, built in Sonarr now. The request

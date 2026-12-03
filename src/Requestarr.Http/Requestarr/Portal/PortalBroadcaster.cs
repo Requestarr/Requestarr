@@ -24,6 +24,7 @@ namespace Requestarr.Http.Portal
                                      IHandle<ModelEvent<AccessRequest>>,
                                      IHandle<ModelEvent<Outage>>,
                                      IHandle<ModelEvent<LanguageSwitch>>,
+                                     IHandle<ModelEvent<Requestarr.Core.Music.QualitySwitch>>,
                                      IHandle<AdminQueueChangedEvent>
     {
         // How long the portal must be quiet before the pages are told.
@@ -58,6 +59,9 @@ namespace Requestarr.Http.Portal
 
         // An ask to switch a show's language shows in the queue and on its request's page.
         public void Handle(ModelEvent<LanguageSwitch> message) => RequestsChanged();
+
+        // So does an ask to lower an artist's quality.
+        public void Handle(ModelEvent<Requestarr.Core.Music.QualitySwitch> message) => RequestsChanged();
 
         public void Handle(AdminQueueChangedEvent message) => _queue.Execute();
 

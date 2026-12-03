@@ -16,13 +16,15 @@ namespace Requestarr.Core.Discord.Handlers
         private readonly IRequestService _requests;
         private readonly IUserManagementService _users;
         private readonly IMusicKeyService _musicKeys;
+        private readonly IQualitySwitchService _switches;
 
-        public MusicRequestHandler(ICallerResolver callers, IRequestService requests, IUserManagementService users, IMusicKeyService musicKeys)
+        public MusicRequestHandler(ICallerResolver callers, IRequestService requests, IUserManagementService users, IMusicKeyService musicKeys, IQualitySwitchService switches)
         {
             _callers = callers;
             _requests = requests;
             _users = users;
             _musicKeys = musicKeys;
+            _switches = switches;
         }
 
         public IEnumerable<(InteractionKind Kind, string Route)> Routes =>
@@ -66,6 +68,12 @@ namespace Requestarr.Core.Discord.Handlers
         {
             var picks = PicksOf(interaction, state);
 
+            if (interaction.Route == MusicRoutes.Switch && picks != null)
+            {
+                await SwitchAsync(responder, caller, state, picks.Quality);
+                return;
+            }
+
             // Requested since the card was shown, the card's way back, or another quality: the artist as it is now.
             if (state.Active != null || picks == null || interaction.Route is MusicRoutes.Back or MusicRoutes.Quality)
             {
@@ -86,12 +94,12 @@ namespace Requestarr.Core.Discord.Handlers
             switch (interaction.Route)
             {
                 case MusicRoutes.All:
-                    await RequestAsync(interaction, responder, caller, SeasonChoice.Everything with { Quality = picks.Quality });
+                    await RequestAsync(interaction, responder, caller, state, SeasonChoice.Everything with { Quality = picks.Quality });
                     break;
 
                 case MusicRoutes.Confirm:
                     var keys = MusicCards.Picked(state, picks).Select(a => _musicKeys.KeyFor(a.ForeignId)).ToList();
-                    await RequestAsync(interaction, responder, caller, new SeasonChoice(false, keys, false) { Quality = picks.Quality });
+                    await RequestAsync(interaction, responder, caller, state, new SeasonChoice(false, keys, false) { Quality = picks.Quality });
                     break;
 
                 case MusicRoutes.Review:
@@ -127,7 +135,7 @@ namespace Requestarr.Core.Discord.Handlers
             {
                 case MusicRoutes.Quality:
                     return int.TryParse(FirstValue(interaction), out var chosen) ? new AlbumPicks(artist, chosen, 0, 0, stamp, none) : null;
-                case MusicRoutes.All or MusicRoutes.Choose or MusicRoutes.Back when args.Count >= 2 && args[1].HasValue:
+                case MusicRoutes.All or MusicRoutes.Choose or MusicRoutes.Back or MusicRoutes.Switch when args.Count >= 2 && args[1].HasValue:
                     return new AlbumPicks(artist, args[1].Value, 0, 0, stamp, none);
                 case MusicRoutes.Kind or MusicRoutes.Review or MusicRoutes.Confirm when args.Count >= 4 && args[1].HasValue && args[2].HasValue:
                     return new AlbumPicks(artist, args[1].Value, 0, 0, args[2].Value, AlbumPicks.Decode(interaction.CustomIdArgs[3]));
@@ -140,10 +148,28 @@ namespace Requestarr.Core.Discord.Handlers
 
         private static string FirstValue(DiscordInteraction interaction) => interaction.Values.Count > 0 ? interaction.Values[0] : null;
 
-        private async Task RequestAsync(DiscordInteraction interaction, IInteractionResponder responder, RequestCaller caller, SeasonChoice choice)
+        // An artist Lidarr has goes in at its own quality; another one picked is then switched to (higher) or asked for (lower).
+        private async Task RequestAsync(DiscordInteraction interaction, IInteractionResponder responder, RequestCaller caller, TitleState state, SeasonChoice choice)
         {
-            var result = await _requests.RequestAsync(caller, ContentType.Music, int.Parse(interaction.CustomIdArgs[0]), choice);
+            var result = await _requests.RequestAsync(caller, ContentType.Music, state.Item.ArtistKey.Value, choice);
             await RequestHandler.FinishAsync(_requests, interaction, responder, ContentType.Music, result, null, caller);
+
+            if (result.Request != null && MusicCards.ChosenChange(state) != QualityChange.Same)
+            {
+                var switched = await _switches.SwitchAsync(caller, state.Item.ArtistKey.Value, choice.Quality.Value);
+                await responder.Ephemeral(switched.Message);
+            }
+        }
+
+        // The quality switch or ask: the card shows the artist as it is now, and what happened comes privately.
+        private async Task SwitchAsync(IInteractionResponder responder, RequestCaller caller, TitleState state, int quality)
+        {
+            var key = state.Item.ArtistKey.Value;
+            var result = await _switches.SwitchAsync(caller, key, quality);
+            var now = await _requests.DetailAsync(caller, ContentType.Music, key);
+
+            await responder.EditAsync(RequestCards.Detail(ContentType.Music, now.Value ?? state));
+            await responder.Ephemeral(result.Message);
         }
     }
 }

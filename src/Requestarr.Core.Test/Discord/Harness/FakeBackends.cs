@@ -315,8 +315,20 @@ namespace Requestarr.Core.Test.Discord.Harness
         public List<(int ArtistId, ArtistOptions Options)> ArtistAdds { get; } = new();
         public List<(int ArtistId, IReadOnlyCollection<int> AlbumIds, bool NewReleases)> AlbumMonitors { get; } = new();
 
-        // The quality profile each artist in the library has.
+        // The quality profile and the metadata profile each artist in the library has, and whether it takes new releases.
         public Dictionary<int, int> ArtistProfiles { get; } = new();
+        public Dictionary<int, int> ArtistMetadata { get; } = new();
+        public HashSet<int> TakesNewReleases { get; } = new();
+
+        // The MusicBrainz ID of each artist added through Requestarr, by its library ID.
+        private readonly Dictionary<int, string> _added = new();
+
+        // Lidarr's quality profiles ranked: Any stops at the lowest quality, Standard at a lossy one, Lossless at lossless.
+        public List<QualityRank> QualityRanks { get; } = new() { new(1, "Any", 0, 30), new(2, "Lossless", 30, 30), new(3, "Standard", 10, 25) };
+
+        // Each artist whose files were all deleted, and each artist refreshed.
+        public List<int> FilesDeleted { get; } = new();
+        public List<int> Refreshed { get; } = new();
 
         public Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term) =>
             Run(() => Catalog.Where(c => c.Title.Contains(term, StringComparison.OrdinalIgnoreCase)).Select(c => CopyFor(settings, c)).ToList());
@@ -328,7 +340,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             if (artist?.LibraryId is { } id && ArtistProfiles.TryGetValue(id, out var profile))
             {
                 artist.QualityProfileId = profile;
-                artist.MetadataProfileId = MetadataProfiles[0].Id;
+                artist.MetadataProfileId = ArtistMetadata.GetValueOrDefault(id, MetadataProfiles[0].Id);
             }
 
             return artist;
@@ -349,6 +361,14 @@ namespace Requestarr.Core.Test.Discord.Harness
 
             ArtistAdds.Add((id, options));
             ArtistProfiles[id] = options.QualityProfileId;
+            ArtistMetadata[id] = options.MetadataProfileId;
+            _added[id] = artist.MusicBrainzId;
+
+            if (options.AllAlbums)
+            {
+                TakesNewReleases.Add(id);
+            }
+
             Albums[id] = albums.Where(a => ReleaseKinds.Allows(profile, a))
                 .Select((a, i) => new LibraryAlbum((id * 100) + i, a.ForeignId, options.AllAlbums || options.Albums.Contains(a.ForeignId), 0, 10))
                 .ToList();
@@ -359,7 +379,13 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Task MonitorAlbumsAsync(BackendSettings settings, int artistId, IReadOnlyCollection<int> albumIds, bool newReleases) => Run(() =>
         {
             AlbumMonitors.Add((artistId, albumIds.ToList(), newReleases));
-            Albums[artistId] = Albums.GetValueOrDefault(artistId, new List<LibraryAlbum>()).Select(a => albumIds.Contains(a.Id) ? a with { Monitored = true } : a).ToList();
+            SetMonitored(artistId, albumIds, true);
+
+            if (newReleases)
+            {
+                TakesNewReleases.Add(artistId);
+            }
+
             return true;
         });
 
@@ -367,9 +393,59 @@ namespace Requestarr.Core.Test.Discord.Harness
         {
             foreach (var artistId in Albums.Keys.ToList())
             {
-                Albums[artistId] = Albums[artistId].Select(a => albumIds.Contains(a.Id) ? a with { Monitored = false } : a).ToList();
+                SetMonitored(artistId, albumIds, false);
             }
 
+            return true;
+        });
+
+        private void SetMonitored(int artistId, IReadOnlyCollection<int> albumIds, bool monitored) =>
+            Albums[artistId] = Albums.GetValueOrDefault(artistId, new List<LibraryAlbum>()).Select(a => albumIds.Contains(a.Id) ? a with { Monitored = monitored } : a).ToList();
+
+        public Task<List<QualityRank>> GetQualityRanksAsync(BackendSettings settings) => Run(() => QualityRanks.ToList());
+
+        public Task<int> WidenMetadataProfileAsync(BackendSettings settings, int profileId, string name, ReleaseKindSet kinds) => Run(() =>
+        {
+            var from = MetadataProfiles.First(p => p.Id == profileId);
+            var id = MetadataProfiles.Max(p => p.Id) + 1;
+            MetadataProfiles.Add(new MetadataProfileInfo(id,
+                name,
+                from.PrimaryTypes.Concat(kinds.PrimaryTypes).ToList(),
+                from.SecondaryTypes.Concat(kinds.SecondaryTypes).ToList(),
+                from.Statuses.Concat(kinds.Statuses).ToList()));
+
+            return id;
+        });
+
+        public Task SetArtistProfilesAsync(BackendSettings settings, int artistId, int? qualityProfileId, int? metadataProfileId) => Run(() =>
+        {
+            ArtistProfiles[artistId] = qualityProfileId ?? ArtistProfiles.GetValueOrDefault(artistId);
+            ArtistMetadata[artistId] = metadataProfileId ?? ArtistMetadata.GetValueOrDefault(artistId, MetadataProfiles[0].Id);
+            return true;
+        });
+
+        // As Lidarr does: albums its metadata profile now lets in join the list, monitored when it takes new releases.
+        public Task RefreshArtistAsync(BackendSettings settings, int artistId) => Run(() =>
+        {
+            Refreshed.Add(artistId);
+            var musicBrainzId = _added.GetValueOrDefault(artistId) ?? Catalog.First(c => c.LibraryId == artistId).MusicBrainzId;
+            var profile = MetadataProfiles.First(p => p.Id == ArtistMetadata.GetValueOrDefault(artistId, MetadataProfiles[0].Id));
+            var albums = Albums.GetValueOrDefault(artistId, new List<LibraryAlbum>());
+            var next = (artistId * 100) + albums.Count;
+
+            foreach (var album in Discographies[musicBrainzId].Where(a => ReleaseKinds.Allows(profile, a) && albums.All(l => l.ForeignId != a.ForeignId)))
+            {
+                albums.Add(new LibraryAlbum(next++, album.ForeignId, TakesNewReleases.Contains(artistId), 0, 10));
+            }
+
+            Albums[artistId] = albums;
+            return true;
+        });
+
+        public Task DeleteTrackFilesAsync(BackendSettings settings, int artistId) => Run(() =>
+        {
+            FilesDeleted.Add(artistId);
+            Albums[artistId] = Albums.GetValueOrDefault(artistId, new List<LibraryAlbum>()).Select(a => a with { TrackFiles = 0 }).ToList();
             return true;
         });
 

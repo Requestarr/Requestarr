@@ -8,6 +8,7 @@ import translate from 'Utilities/String/translate';
 const DANGER = [
   'deny',
   'denySwitch',
+  'denyQuality',
   'cancel',
   'remove',
   'forceRemoval',

@@ -36,6 +36,21 @@ namespace Requestarr.Core.Backends
         Task UnmonitorAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds);
 
         Task SearchAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds);
+
+        // Its quality profiles, ranked so a switch can be told higher or lower (MusicQuality).
+        Task<List<QualityRank>> GetQualityRanksAsync(BackendSettings settings);
+
+        // A copy of a metadata profile that lets these kinds in too, under the name given; returns its ID.
+        Task<int> WidenMetadataProfileAsync(BackendSettings settings, int profileId, string name, ReleaseKindSet kinds);
+
+        // The artist's quality and metadata profiles; a null one is left as it is.
+        Task SetArtistProfilesAsync(BackendSettings settings, int artistId, int? qualityProfileId, int? metadataProfileId);
+
+        // Reads the artist's album list again from the metadata server, and waits for Lidarr to finish.
+        Task RefreshArtistAsync(BackendSettings settings, int artistId);
+
+        // Deletes every track file Lidarr has of the artist, freeing their space.
+        Task DeleteTrackFilesAsync(BackendSettings settings, int artistId);
     }
 
     // How an artist goes into Lidarr: its profiles and folder, and every album or only the ones named (MusicBrainz IDs).
@@ -53,6 +68,10 @@ namespace Requestarr.Core.Backends
     {
         // Lidarr's own metadata server, used when its settings name no other.
         private const string DefaultMetadataSource = "https://api.lidarr.audio/api/v0.4/";
+
+        // A refresh of one artist takes seconds; past this, its albums are read as they are.
+        private const int RefreshTries = 30;
+        private const int RefreshWaitMilliseconds = 1000;
 
         // Lidarr's webhook events that can change a request: grabbed, imported, upgraded, and a download or import that
         // failed. Lidarr has no "manual interaction required" event.
@@ -195,6 +214,67 @@ namespace Requestarr.Core.Backends
 
         public Task SearchAlbumsAsync(BackendSettings settings, IReadOnlyCollection<int> albumIds) =>
             PostAsync(settings, "command", new { name = "AlbumSearch", albumIds });
+
+        public async Task<List<QualityRank>> GetQualityRanksAsync(BackendSettings settings) =>
+            MusicQuality.Rank(await GetAsync<List<JObject>>(settings, "qualityprofile") ?? new List<JObject>());
+
+        public async Task<int> WidenMetadataProfileAsync(BackendSettings settings, int profileId, string name, ReleaseKindSet kinds)
+        {
+            var profile = await GetAsync<JObject>(settings, $"metadataprofile/{profileId}");
+            profile.Remove("id");
+            profile["name"] = name;
+            Allow(profile["primaryAlbumTypes"], "albumType", kinds.PrimaryTypes);
+            Allow(profile["secondaryAlbumTypes"], "albumType", kinds.SecondaryTypes);
+            Allow(profile["releaseStatuses"], "releaseStatus", kinds.Statuses);
+
+            return (int)JObject.Parse(await PostAsync(settings, "metadataprofile", profile))["id"];
+        }
+
+        private static void Allow(JToken entries, string key, IReadOnlyCollection<string> names)
+        {
+            foreach (var entry in (entries as JArray ?? new JArray()).OfType<JObject>().Where(e => names.Contains((string)e[key]?["name"], StringComparer.OrdinalIgnoreCase)))
+            {
+                entry["allowed"] = true;
+            }
+        }
+
+        public async Task SetArtistProfilesAsync(BackendSettings settings, int artistId, int? qualityProfileId, int? metadataProfileId)
+        {
+            var artist = await GetAsync<JObject>(settings, $"artist/{artistId}");
+            artist["qualityProfileId"] = qualityProfileId ?? (int)artist["qualityProfileId"];
+            artist["metadataProfileId"] = metadataProfileId ?? (int)artist["metadataProfileId"];
+            await PutAsync(settings, $"artist/{artistId}", artist);
+        }
+
+        public async Task RefreshArtistAsync(BackendSettings settings, int artistId)
+        {
+            var command = JObject.Parse(await PostAsync(settings, "command", new { name = "RefreshArtist", artistId }));
+
+            for (var tries = 0; tries < RefreshTries; tries++)
+            {
+                var status = (string)(await GetAsync<JObject>(settings, $"command/{(int)command["id"]}"))?["status"];
+
+                if (status is "completed" or "failed" or "aborted" or "cancelled" or "orphaned")
+                {
+                    return;
+                }
+
+                await Task.Delay(RefreshWaitMilliseconds);
+            }
+
+            // Reading the albums now would miss the ones the refresh is still adding: the request fails, and Retry works.
+            throw new BackendException("Lidarr is still refreshing the artist; try again in a minute");
+        }
+
+        public async Task DeleteTrackFilesAsync(BackendSettings settings, int artistId)
+        {
+            var files = await GetAsync<List<JObject>>(settings, "trackfile", ("artistId", artistId)) ?? new List<JObject>();
+
+            if (files.Count > 0)
+            {
+                await SendAsync(settings, "trackfile/bulk", new { trackFileIds = files.Select(f => (int)f["id"]).ToList() }, System.Net.Http.HttpMethod.Delete);
+            }
+        }
 
         protected override LibraryTitle LibraryTitleOf(JObject artist) =>
             new((int)artist["id"], (string)artist["artistName"], null, null, null, (int?)artist["statistics"]?["trackFileCount"] is > 0, new List<int>(), new List<int>(), PosterOf(artist))
