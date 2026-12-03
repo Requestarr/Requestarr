@@ -44,7 +44,8 @@ namespace Requestarr.Core.Requests
             return PathOf(instance, request) is { } path ? new TitleLink(root + path, null) : new TitleLink(null, TitleLinkProblem.NoPage);
         }
 
-        // The app's own route: Sonarr's by the series' slug, Radarr's by the movie's, which is its The Movie Database ID.
+        // The app's own route: Sonarr's by the series' slug, Radarr's by the movie's, which is its The Movie Database ID, and
+        // Lidarr's by the artist's MusicBrainz ID.
         private static string PathOf(BackendInstance instance, Request request)
         {
             var slug = request.Media?.TitleSlug;
@@ -53,6 +54,7 @@ namespace Requestarr.Core.Requests
             {
                 BackendImplementations.Sonarr when slug != null => $"/series/{Uri.EscapeDataString(slug)}",
                 BackendImplementations.Radarr when slug != null || request.TmdbId.HasValue => $"/movie/{Uri.EscapeDataString(slug ?? request.TmdbId.ToString())}",
+                BackendImplementations.Lidarr when request.MusicBrainzId != null => $"/artist/{Uri.EscapeDataString(request.MusicBrainzId)}",
                 _ => null
             };
         }
@@ -74,12 +76,13 @@ namespace Requestarr.Core.Requests
             return uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
         }
 
-        // The title on The Movie Database (movies, and shows known only there) or TheTVDB.
+        // The title on The Movie Database (movies, and shows known only there), TheTVDB or MusicBrainz (artists).
         public static string Page(Request request) => request.ContentType switch
         {
             ContentType.Movie when request.TmdbId.HasValue => $"https://www.themoviedb.org/movie/{request.TmdbId}",
             ContentType.Tv when request.TvdbId.HasValue => $"https://www.thetvdb.com/?tab=series&id={request.TvdbId}",
             ContentType.Tv when request.TmdbId.HasValue => $"https://www.themoviedb.org/tv/{request.TmdbId}",
+            ContentType.Music when request.MusicBrainzId != null => $"https://musicbrainz.org/artist/{request.MusicBrainzId}",
             _ => null
         };
 

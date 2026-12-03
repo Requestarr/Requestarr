@@ -42,6 +42,7 @@ namespace Requestarr.Core.Requests
         private readonly IBackendService _backends;
         private readonly IRadarrApi _radarr;
         private readonly ISonarrApi _sonarr;
+        private readonly ILidarrApi _lidarr;
         private readonly ITmdbClient _tmdb;
         private readonly Logger _logger;
 
@@ -52,12 +53,13 @@ namespace Requestarr.Core.Requests
         // Asked while a run was going: that run reads the requests again when it's done.
         private int _again;
 
-        public RequestMediaService(IRequestRepository requests, IBackendService backends, IRadarrApi radarr, ISonarrApi sonarr, ITmdbClient tmdb, Logger logger)
+        public RequestMediaService(IRequestRepository requests, IBackendService backends, IRadarrApi radarr, ISonarrApi sonarr, ILidarrApi lidarr, ITmdbClient tmdb, Logger logger)
         {
             _requests = requests;
             _backends = backends;
             _radarr = radarr;
             _sonarr = sonarr;
+            _lidarr = lidarr;
             _tmdb = tmdb;
             _logger = logger;
         }
@@ -240,7 +242,7 @@ namespace Requestarr.Core.Requests
         // Its own instance when that's still on, else the type's first that is.
         private BackendInstance InstanceFor(Request request)
         {
-            var implementation = request.ContentType == ContentType.Movie ? BackendImplementations.Radarr : BackendImplementations.Sonarr;
+            var implementation = BackendImplementations.ForContentType(request.ContentType);
             var enabled = _backends.All().Where(b => b.Enable && b.Implementation == implementation).ToList();
 
             return enabled.FirstOrDefault(b => b.Id == request.BackendId) ?? enabled.FirstOrDefault();
@@ -256,13 +258,20 @@ namespace Requestarr.Core.Requests
 
         // An instance set up again can have another title by the same number.
         private static bool IsSame(MediaLookupResult item, Request request) =>
-            item != null && (request.ContentType == ContentType.Movie ? item.TmdbId == request.TmdbId : item.TvdbId == request.TvdbId);
+            item != null && request.ContentType switch
+            {
+                ContentType.Movie => item.TmdbId == request.TmdbId,
+                ContentType.Music => string.Equals(item.MusicBrainzId, request.MusicBrainzId, StringComparison.OrdinalIgnoreCase),
+                _ => item.TvdbId == request.TvdbId
+            };
 
-        // Movies by The Movie Database ID, shows by TheTVDB ID; a show known only by The Movie Database isn't looked up.
+        // Movies by The Movie Database ID, shows by TheTVDB ID, artists by MusicBrainz ID; a show known only by The Movie
+        // Database isn't looked up.
         private Task<MediaLookupResult> LookupByIdAsync(BackendInstance instance, Request request) => request.ContentType switch
         {
             ContentType.Movie when request.TmdbId.HasValue => _radarr.LookupTmdbAsync(instance.Config, request.TmdbId.Value),
             ContentType.Tv when request.TvdbId.HasValue => _sonarr.LookupTvdbAsync(instance.Config, request.TvdbId.Value),
+            ContentType.Music when request.MusicBrainzId != null => _lidarr.LookupArtistAsync(instance.Config, request.MusicBrainzId),
             _ => Task.FromResult<MediaLookupResult>(null)
         };
     }

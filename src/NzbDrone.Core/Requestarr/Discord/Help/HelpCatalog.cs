@@ -77,7 +77,7 @@ namespace Requestarr.Core.Discord.Help
                 Summary = "Find a title and request it",
                 Visible = v => v.Types.Any(),
                 Intro = v => $"Type `/request`, pick a type ({string.Join(", ", v.Types.Select(DiscordText.Label))}), then a title. " +
-                             $"To search by ID, use {string.Join(" or ", v.Types.Select(t => t == ContentType.Tv ? "`tvdb:12345` for TV" : "`tmdb:603` for movies"))}.\n" +
+                             $"To search by ID, use {string.Join(" or ", v.Types.Select(IdHint))}.\n" +
                              "Each request stays in one message: results, details, then a clear final status.",
                 Commands = new[] { "request" }
             },
@@ -92,6 +92,17 @@ namespace Requestarr.Core.Discord.Help
                              $"Requestarr then says what you chose in plain words; press **{DiscordText.RequestLabel}** to send it or **{DiscordText.BackLabel}** to change it.\n" +
                              "Either way, the final status says exactly which seasons were requested.\n" +
                              $"Later, **{DiscordText.AddSeasonsLabel}** on the request's message adds more seasons (or new seasons as they air) at any time. No approval and no limit; it works on requests you follow too. Seasons are never removed there."
+            },
+            new HelpTopic
+            {
+                Key = "albums",
+                Title = "Music: artists and albums",
+                Summary = "All albums or choose your own",
+                Visible = v => v.Types.Contains(ContentType.Music),
+                Intro = _ => $"Search for an artist. **{MusicText.AllAlbums}** asks for everything the server keeps for that artist, and new releases as they come out.\n" +
+                             $"**{MusicText.ChooseAlbumsLabel}** lists the artist's releases one kind at a time (studio albums, live albums, EPs and so on). Pick from as many kinds as you like, then press **{DiscordText.ContinueLabel}**. " +
+                             $"Requestarr says what you chose in plain words; press **{DiscordText.RequestLabel}** to send it or **{DiscordText.BackLabel}** to change it.\n" +
+                             $"The card also has a quality to pick. {MusicText.PerArtist}"
             },
             new HelpTopic
             {
@@ -398,6 +409,14 @@ namespace Requestarr.Core.Discord.Help
             HelpTree.Admin => "admin",
             HelpTree.AdminUser => "adminuser",
             _ => "user"
+        };
+
+        // How to search a type by ID in /request.
+        private static string IdHint(ContentType type) => type switch
+        {
+            ContentType.Tv => "`tvdb:12345` for TV",
+            ContentType.Music => "`lidarr:` and the artist's MusicBrainz ID for music",
+            _ => "`tmdb:603` for movies"
         };
 
         public static HelpTree? ParseKey(string key) => key switch

@@ -149,17 +149,18 @@ namespace Requestarr.Core.Test.Requests
             await SetAccess(Alice, "movie", "off");
 
             (await Harness.SendAsync(Search(Alice, "movie", "dune"))).LastReply.Content.Should().Contain(DiscordText.AccessOff(ContentType.Movie));
-            (await Harness.SendAsync(Search(Alice, "music", "x"))).LastReply.Content.Should().Contain(DiscordText.MusicNotYet);
+            (await Harness.SendAsync(Search(Alice, "music", "x"))).LastReply.Content.Should().Contain(DiscordText.AccessOff(ContentType.Music), "no Lidarr: music access is off");
             (await Harness.SendAsync(Search(Alice, "books", "x"))).LastReply.Content.Should().Contain(DiscordText.ChooseType);
         }
 
-        // The service refuses music on its own too, for callers that don't come through the Discord command.
+        // The service refuses music on its own too while no Lidarr has connected, for callers that don't come through the
+        // Discord command.
         [Test]
-        public async Task music_is_not_requestable_yet()
+        public async Task music_without_a_lidarr_is_not_requestable()
         {
             var caller = new RequestCaller(UserFor(Alice), false, Actor.System, "alice");
 
-            (await Requests.SearchAsync(caller, ContentType.Music, "x")).Error.Should().Be(DiscordText.MusicNotYet);
+            (await Requests.SearchAsync(caller, ContentType.Music, "x")).Error.Should().Be(DiscordText.TypeNotAvailable(ContentType.Music));
         }
 
         [Test]

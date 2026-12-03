@@ -83,8 +83,14 @@ namespace Requestarr.Core.Backends
         public int? TvdbId { get; set; }
         public string ImdbId { get; set; }
 
-        // Music: the artist's MusicBrainz ID, which Lidarr calls its foreign ID.
+        // Music: the artist's MusicBrainz ID, which Lidarr calls its foreign ID, and Requestarr's number for it (the
+        // request ID, as a TMDB ID is a movie's).
         public string MusicBrainzId { get; set; }
+        public int? ArtistKey { get; set; }
+
+        // Music, an artist in the library: the quality and metadata profiles it has there.
+        public int? QualityProfileId { get; set; }
+        public int? MetadataProfileId { get; set; }
 
         // Set when the title is already in the instance's library.
         public int? LibraryId { get; set; }

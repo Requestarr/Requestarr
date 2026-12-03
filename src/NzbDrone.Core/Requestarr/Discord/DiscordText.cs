@@ -114,7 +114,6 @@ namespace Requestarr.Core.Discord
         public static string AccessRequestDeniedUser(MediaServerProvider provider) => $"Your {provider} access request was declined by the admin.";
 
         // Requesting
-        public const string MusicNotYet = "Music requests aren't available yet.";
         public const string RequestNotFound = "That request doesn't exist.";
         public const string NotYourRequest = "You can only cancel your own requests.";
         public const string NothingFound = "Nothing found. Try different words, or request by ID.";
@@ -247,7 +246,14 @@ namespace Requestarr.Core.Discord
         public const string FieldReleased = "Released";
         public const string FieldCast = "Cast";
 
-        public static string BlockHeader(ContentType type, string step) => $"{(type == ContentType.Tv ? "📺" : "🎬")} **{Label(type)} request**{Dot}{step}";
+        public static string BlockHeader(ContentType type, string step) => $"{Emoji(type)} **{Label(type)} request**{Dot}{step}";
+
+        public static string Emoji(ContentType type) => type switch
+        {
+            ContentType.Tv => "📺",
+            ContentType.Music => "🎵",
+            _ => "🎬"
+        };
 
         public static string SeasonLabel(int season) => $"Season {season}";
 
@@ -322,7 +328,7 @@ namespace Requestarr.Core.Discord
         private static string SeasonRanges(IReadOnlyCollection<int> seasons) => $"{(seasons.Count == 1 ? "season" : "seasons")} {Ranges(seasons)}";
 
         // "1 day", "7 days"
-        private static string Plural(int count, string noun) => $"{count} {noun}{(count == 1 ? string.Empty : "s")}";
+        public static string Plural(int count, string noun) => $"{count} {noun}{(count == 1 ? string.Empty : "s")}";
 
         public static string Rating(Backends.MediaLookupResult item)
         {
@@ -464,7 +470,15 @@ namespace Requestarr.Core.Discord
 
         public static string ApprovalCard(Request request, string owner, string instance) =>
             $"**Request #{request.Id}** · {Label(request.ContentType)} · {request.Label}\nRequested by {owner} for {instance}" +
-            (request.ContentType == ContentType.Tv ? $"\n{SeasonsLine(Seasons(request))}" : string.Empty);
+            PartsLine(request, "\n");
+
+        // A request's seasons or albums on a line of their own, after the lead given; nothing for a movie.
+        public static string PartsLine(Request request, string lead = "") => request.ContentType switch
+        {
+            ContentType.Tv => lead + SeasonsLine(Seasons(request)),
+            ContentType.Music => lead + MusicText.AlbumsLine(MusicText.Albums(request)),
+            _ => string.Empty
+        };
 
         public static string ApprovedCard(Request request, string owner, string admin) => $"**Request #{request.Id}: approved** by {admin} · {request.Label} for {owner}";
 
@@ -477,6 +491,11 @@ namespace Requestarr.Core.Discord
         // A request for all seasons says so, whatever seasons the series had then.
         public static string Seasons(Request request)
         {
+            if (request.ContentType == ContentType.Music)
+            {
+                return MusicText.Albums(request);
+            }
+
             // A recorded library show was never sent anywhere: its seasons are the library's, with nothing set about new ones.
             if (!request.HasRequester)
             {
@@ -755,22 +774,28 @@ namespace Requestarr.Core.Discord
         public static string RequestDownloadFailedStatus(Request request) =>
             $"The download for {request.Label} failed{Because(request.ProgressDetail)}. Another release is usually tried by itself.";
 
-        public static string RequestReadyStatus(Request request) => request.ContentType == ContentType.Tv
-            ? $"Good news: {request.Label} is ready to watch: {PlainSeasons(request.AvailableSeasons)}."
-            : $"Good news: {request.Label} is ready to watch.";
+        public static string RequestReadyStatus(Request request) => request.ContentType == ContentType.Movie
+            ? $"Good news: {request.Label} is ready to watch."
+            : $"Good news: {request.Label} is ready to {Enjoy(request.ContentType)}: {AvailableParts(request)}.";
 
-        public static string AvailableSoFar(Request request) => $"Available now: **{PlainSeasons(request.AvailableSeasons)}**. The rest is still on its way.";
+        // What a member does with a title once it's there.
+        private static string Enjoy(ContentType type) => type == ContentType.Music ? "listen to" : "watch";
 
-        public static string RequestFulfilledNotice(string label, int id) => $"🎉 Good news! {label} (request #{id}) is ready to watch.";
+        // The seasons or albums of a request that are there so far.
+        public static string AvailableParts(Request request) => request.ContentType == ContentType.Music ? MusicText.Available(request) : PlainSeasons(request.AvailableSeasons);
+
+        public static string AvailableSoFar(Request request) => $"Available now: **{AvailableParts(request)}**. The rest is still on its way.";
+
+        public static string RequestFulfilledNotice(Request request) => $"🎉 Good news! {request.Label} (request #{request.Id}) is ready to {Enjoy(request.ContentType)}.";
 
         // Fallback notices, for people with no request message to repost.
         public static string RequestProgressNotice(Request request) => request.Progress switch
         {
-            DownloadProgress.Downloading when request.AvailableSeasons?.Any() == true => $"{request.Label} (request #{request.Id}): {PlainSeasons(request.AvailableSeasons)} available now; the rest is downloading.",
+            DownloadProgress.Downloading when request.AvailableSeasons?.Any() == true => $"{request.Label} (request #{request.Id}): {AvailableParts(request)} available now; the rest is downloading.",
             DownloadProgress.Downloading => $"{request.Label} (request #{request.Id}) is downloading.",
             DownloadProgress.Stalled => $"{request.Label} (request #{request.Id}) stopped downloading{Because(request.ProgressDetail)}.",
             DownloadProgress.Failed => $"The download for {request.Label} (request #{request.Id}) failed{Because(request.ProgressDetail)}; another release is usually tried.",
-            _ when request.AvailableSeasons?.Any() == true => $"{request.Label} (request #{request.Id}): {PlainSeasons(request.AvailableSeasons)} available now.",
+            _ when request.AvailableSeasons?.Any() == true => $"{request.Label} (request #{request.Id}): {AvailableParts(request)} available now.",
             _ => $"{request.Label} (request #{request.Id}) is waiting for a release."
         };
 
@@ -807,7 +832,7 @@ namespace Requestarr.Core.Discord
         public static string AddSeasonsHeader(Request request) => $"📺 **Add seasons**{Dot}{request.Label}";
 
         public static string AlreadyRequested(Request request) =>
-            $"Already requested: **{SeasonList(request.Seasons, request.MonitorFutureSeasons)}**{(request.AvailableSeasons?.Any() == true ? $" ({PlainSeasons(request.AvailableSeasons)} available)" : string.Empty)}.";
+            $"Already requested: **{SeasonList(request.Seasons, request.MonitorFutureSeasons)}**{(request.AvailableSeasons?.Any() == true ? $" ({AvailableParts(request)} available)" : string.Empty)}.";
 
         public static string CannotAddSeasons(RequestStatus status) => $"Seasons can only be added to an open request; this one is {Label(status)}.";
 
@@ -860,7 +885,14 @@ namespace Requestarr.Core.Discord
         public static string FeedMeta(Request request, string owner, string instance) =>
             $"{TypeMark(request)}{Dot}{owner}{(instance != null ? Dot + instance : string.Empty)}";
 
-        public static string TypeMark(Request request) => request.ContentType == ContentType.Tv ? "📺 TV" : "🎬 Movie";
+        public static string TypeMark(Request request) => TypeMark(request.ContentType);
+
+        public static string TypeMark(ContentType type) => type switch
+        {
+            ContentType.Tv => "📺 TV",
+            ContentType.Music => "🎵 Music",
+            _ => "🎬 Movie"
+        };
 
         public static string FeedFollowers(IReadOnlyCollection<string> names) => $"Following: {string.Join(", ", names)}";
 
@@ -1060,7 +1092,7 @@ namespace Requestarr.Core.Discord
         };
 
         public static string RemovalFeedMeta(Removals.RemovalProposal proposal, string instance) =>
-            $"{(proposal.ContentType == ContentType.Tv ? "📺 TV" : "🎬 Movie")}{Dot}{NotRequested}{(instance != null ? Dot + instance : string.Empty)}";
+            $"{TypeMark(proposal.ContentType)}{Dot}{NotRequested}{(instance != null ? Dot + instance : string.Empty)}";
 
         public static string RemovalFeedFooter(Removals.RemovalProposal proposal) => $"Removal #{proposal.Id}";
 

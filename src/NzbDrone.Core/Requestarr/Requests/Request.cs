@@ -57,14 +57,23 @@ namespace Requestarr.Core.Requests
         public int? TmdbId { get; set; }
         public int? TvdbId { get; set; }
         public string MusicBrainzId { get; set; }
+
+        // Music: Requestarr's number for the artist (Music.MusicKeys), its request ID as a TMDB ID is a movie's.
+        public int? ArtistKey { get; set; }
         public string ComicVineId { get; set; }
         public string Isbn { get; set; }
         public RequestStatus Status { get; set; }
         public int? BackendId { get; set; }
         public int? QualityProfileId { get; set; }
         public string RootFolderPath { get; set; }
+
+        // TV: the seasons asked for (0 = specials). Music: the albums asked for, by their numbers (Music.MusicKeys), so
+        // removals and progress treat an album as they treat a season.
         public List<int> Seasons { get; set; } = new();
         public bool MonitorFutureSeasons { get; set; }
+
+        // Music: the albums asked for, with their titles and kinds for the cards (none when it's all albums).
+        public List<Music.RequestAlbum> Albums { get; set; } = new();
 
         // TV asked for as "All seasons", with new seasons as they air: its cards say all seasons, and there's nothing left
         // to add but specials. Seasons holds every season the series had when it was last sent.
@@ -118,7 +127,12 @@ namespace Requestarr.Core.Requests
         // What the title is (overview, dates, its slug in Sonarr or Radarr); null until it has been looked up.
         public RequestMedia Media { get; set; }
 
-        public int? ExternalId => ContentType == ContentType.Tv ? TvdbId : TmdbId;
+        public int? ExternalId => ContentType switch
+        {
+            ContentType.Tv => TvdbId,
+            ContentType.Music => ArtistKey,
+            _ => TmdbId
+        };
 
         public bool IsActive => Status == RequestStatus.Pending || Status == RequestStatus.Approved || Status == RequestStatus.Available;
 
@@ -161,9 +175,12 @@ namespace Requestarr.Core.Requests
 
         public List<Request> ForTitle(ContentType type, int externalId)
         {
-            return type == ContentType.Tv
-                ? Query(r => r.ContentType == type && r.TvdbId == externalId)
-                : Query(r => r.ContentType == type && r.TmdbId == externalId);
+            return type switch
+            {
+                ContentType.Tv => Query(r => r.ContentType == type && r.TvdbId == externalId),
+                ContentType.Music => Query(r => r.ContentType == type && r.ArtistKey == externalId),
+                _ => Query(r => r.ContentType == type && r.TmdbId == externalId)
+            };
         }
 
         public List<Request> OwnedBy(int userId) => Query(r => r.OwnerUserId == userId);

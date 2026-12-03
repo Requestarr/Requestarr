@@ -73,12 +73,18 @@ namespace Requestarr.Core.Requests
         // Choose seasons shows this many regular seasons per page; specials share page 1.
         public const int SeasonsPerPage = DiscordLimits.ChoicesPerMenu - 1;
 
-        public static string TypeKey(ContentType type) => type == ContentType.Tv ? "tv" : "movie";
+        public static string TypeKey(ContentType type) => type switch
+        {
+            ContentType.Tv => "tv",
+            ContentType.Music => "music",
+            _ => "movie"
+        };
 
         public static ContentType? ParseTypeKey(string key) => key switch
         {
             "tv" => ContentType.Tv,
             "movie" => ContentType.Movie,
+            "music" => ContentType.Music,
             _ => null
         };
 
@@ -174,8 +180,9 @@ namespace Requestarr.Core.Requests
         }
 
         // In the library with nothing on its way. A sent request still downloading is listed by
-        // Sonarr / Radarr already, but isn't there yet: others can follow it to hear when it is.
-        public static bool InLibraryAndDone(TitleState state) => state.Item.LibraryId.HasValue && state.Active?.IsTracked != true;
+        // Sonarr / Radarr already, but isn't there yet: others can follow it to hear when it is. An artist in the library
+        // may still lack the albums a member wants, so it's never done.
+        public static bool InLibraryAndDone(TitleState state) => state.Item.LibraryId.HasValue && state.Active?.IsTracked != true && !state.IsMusic;
 
         // Anime already in the library or requested: the card shows its language, and the ask to switch it.
         private static bool ShowsAnimeLanguage(TitleState state) =>
@@ -187,6 +194,7 @@ namespace Requestarr.Core.Requests
             var externalId = item.ExternalId(type).Value;
             var lines = new List<string> { DiscordText.BlockHeader(type, DiscordText.StepDetails) };
             var buttons = new List<InteractionButton>();
+            InteractionSelectMenu menu = null;
 
             if (InLibraryAndDone(state))
             {
@@ -196,6 +204,13 @@ namespace Requestarr.Core.Requests
             {
                 lines.Add(StateLine(state));
                 buttons.AddRange(RequestedButtons(type, state, externalId));
+            }
+            else if (state.IsMusic)
+            {
+                lines.AddRange(NewRequestLines(type, state));
+                (menu, var musicButtons, var musicLines) = MusicCards.NewRequest(state);
+                lines.AddRange(musicLines);
+                buttons.AddRange(musicButtons);
             }
             else
             {
@@ -220,6 +235,7 @@ namespace Requestarr.Core.Requests
             {
                 Content = string.Join("\n", lines),
                 Embeds = new List<InteractionEmbed> { Card(type, item, DetailColor) },
+                SelectMenu = menu,
                 Buttons = buttons
             };
         }
@@ -411,6 +427,11 @@ namespace Requestarr.Core.Requests
                 lines.Add(DiscordText.SeasonsLine(seasonsText));
             }
 
+            if (type == ContentType.Music && result.Request != null && result.Outcome is RequestOutcome.Sent or RequestOutcome.Pending)
+            {
+                lines.Add(DiscordText.PartsLine(result.Request));
+            }
+
             if (result.Request != null)
             {
                 lines.AddRange(HowItWasAdded(result.Request));
@@ -537,12 +558,12 @@ namespace Requestarr.Core.Requests
         public static InteractionButton AddSeasonsButton(int requestId) =>
             new() { CustomId = $"{RequestRoutes.AddSeasons}:{requestId}", Label = DiscordText.AddSeasonsLabel, Style = ButtonStyle.Secondary };
 
-        // A TV request's seasons, and which of them are there so far.
+        // A TV request's seasons or a music request's albums, and which of them are there so far.
         private static IEnumerable<string> SeasonLines(Request request)
         {
-            if (request.ContentType == ContentType.Tv)
+            if (request.ContentType != ContentType.Movie)
             {
-                yield return DiscordText.SeasonsLine(DiscordText.Seasons(request));
+                yield return DiscordText.PartsLine(request);
 
                 if (request.Status == RequestStatus.Approved && request.AvailableSeasons?.Any() == true)
                 {
@@ -975,6 +996,17 @@ namespace Requestarr.Core.Requests
         private static InteractionButton BackButton(int tvdbId) =>
             new() { CustomId = $"{RequestRoutes.TvBack}:{tvdbId}", Label = DiscordText.BackLabel, Style = ButtonStyle.Secondary };
 
+        // The title's page elsewhere: IMDb for a movie or show, MusicBrainz for an artist.
+        private static string PageOf(MediaLookupResult item)
+        {
+            if (item.MusicBrainzId != null)
+            {
+                return $"https://musicbrainz.org/artist/{item.MusicBrainzId}";
+            }
+
+            return item.ImdbId != null ? $"https://www.imdb.com/title/{item.ImdbId}/" : null;
+        }
+
         // The detail card: large poster, every field the backend returns, cast when available.
         public static InteractionEmbed Card(ContentType type, MediaLookupResult item, uint color, bool compact = false)
         {
@@ -1001,6 +1033,10 @@ namespace Requestarr.Core.Requests
                 Add(DiscordText.FieldEpisodes, item.EpisodeCount?.ToString(CultureInfo.InvariantCulture));
                 Add(DiscordText.FieldAired, DiscordText.Aired(item.FirstAired, item.LastAired, item.Continuing));
             }
+            else if (type == ContentType.Music)
+            {
+                Add(DiscordText.FieldStatus, DiscordText.Capitalize(item.Status));
+            }
             else
             {
                 Add(DiscordText.FieldStudio, item.Studio);
@@ -1013,7 +1049,7 @@ namespace Requestarr.Core.Requests
             return new InteractionEmbed
             {
                 Title = Titles.WithYear(item.Title, item.Year),
-                Url = item.ImdbId != null ? $"https://www.imdb.com/title/{item.ImdbId}/" : null,
+                Url = PageOf(item),
                 Description = DiscordLimits.Truncate(item.Overview, compact ? 300 : OverviewLength),
                 ImageUrl = compact ? null : item.PosterUrl,
                 ThumbnailUrl = compact ? item.PosterUrl : null,

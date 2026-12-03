@@ -63,7 +63,7 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
-            var viewer = (tree == HelpTree.User ? Viewer(caller) : HelpViewer.Everything)?.WithTmdb(_metadata.CastEnabled);
+            var viewer = (tree == HelpTree.User ? Viewer(caller) : Everything)?.WithTmdb(_metadata.CastEnabled);
 
             if (viewer == null)
             {
@@ -89,8 +89,11 @@ namespace Requestarr.Core.Discord.Handlers
         // The admin tree's users branch opens as a tree of its own.
         private InteractionReply Topic(HelpTree tree, HelpViewer viewer, string picked) =>
             tree == HelpTree.Admin && picked == HelpCatalog.UsersBranchKey
-                ? HelpCatalog.Home(HelpTree.AdminUser, HelpViewer.Everything.WithTmdb(_metadata.CastEnabled))
+                ? HelpCatalog.Home(HelpTree.AdminUser, Everything.WithTmdb(_metadata.CastEnabled))
                 : HelpCatalog.Topic(tree, viewer, picked);
+
+        // What every user could see: each type whose app has connected.
+        private HelpViewer Everything => new(ContentTypes.Requestable.Where(_backends.EverConnected).ToList(), false);
 
         // An active user sees topics for their own access; an admin who isn't a user sees everything.
         private HelpViewer Viewer(CallerContext caller)
@@ -111,7 +114,7 @@ namespace Requestarr.Core.Discord.Handlers
                 return new HelpViewer(types, _accounts.GetForUser(user.Id).Any(), PlexServer: _mediaServers.IsConnected(MediaServers.MediaServerProvider.Plex), Imported: imported);
             }
 
-            return caller.IsAdmin ? HelpViewer.Everything : null;
+            return caller.IsAdmin ? Everything : null;
         }
     }
 }

@@ -277,6 +277,8 @@ Nothing is handed over by itself. Turning off or deleting the instance for all o
    - **Choose seasons:** pick individual seasons, including **Specials** if they want them, and optionally **Also new seasons**. Every season of any show can be picked. Long shows (more than 24 seasons) page through them with ◀ / ▶, and picks are kept across pages. After **Continue**, Requestarr restates the choice in plain words, for example "seasons 1–2 and 36 only; new seasons won't be added", and they press **Request** or **Back**.
 
    Either way, the final status says exactly which seasons were requested.
+
+   For music, they search for an artist and choose **All albums (including new releases)**, or **Choose albums** to pick albums one kind of release at a time (section 7). The card also has a quality menu, preselected with the Lidarr's quality profile, or the artist's own when it's already in the library.
 5. What happens next depends on their access level:
    - **off:** refused
    - **needs approval:** an Approve / Deny card appears in `#requestarr-admin`; Deny asks for a reason
@@ -574,7 +576,7 @@ Requestarr then:
 
    The panel updates itself when you change their access or link their account. Existing channels get the new panel in place on the next start.
 
-By default, a new user gets, for each type, the **Default access for new members** of the type's instance for all other shows or movies (4.4). Each Sonarr and Radarr has it in its edit window under **Settings → Connections**: Approved automatically, Needs approval or Off. A new instance starts on **Approved automatically**, added in the web app or in a provisioning file without `defaultAccess` (4.2). Instances you added in the web app before the setting existed give **needs approval**, as before. A type with no instance turned on is off, and so is music until Lidarr arrives.
+By default, a new user gets, for each type, the **Default access for new members** of the type's instance for all other shows or movies (4.4). Each Sonarr and Radarr has it in its edit window under **Settings → Connections**: Approved automatically, Needs approval or Off. A new instance starts on **Approved automatically**, added in the web app or in a provisioning file without `defaultAccess` (4.2). Instances you added in the web app before the setting existed give **needs approval**, as before. A type with no instance turned on is off.
 
 The card then shows their access, ready to change (5.6).
 
@@ -619,8 +621,6 @@ When an instance has been unreachable for 3 minutes, one alert is posted in `#re
 Discord is only the working view: every outage is also kept in Requestarr's own record (which instance, when it started and ended, how long, and whether and by whom it was announced to users), for the admin web portal's outage history.
 
 If it's still down after 30 minutes, the alert gets an **Announce to users** button. Users are told only if you press it (5.8).
-
-Music stays hidden until Lidarr support arrives in a later version.
 
 ### 5.8 The announcements channel
 
@@ -888,6 +888,8 @@ backends:
 Its edit window has the same fields as a Radarr's, plus **Metadata profile**. Its choices start filled in the same way, and the metadata profile starts on the one named **Standard** when Lidarr has one (studio albums only, as Lidarr ships it).
 
 **The metadata profile is the server's default release kinds.** Lidarr's metadata profiles say which kinds of release (albums, EPs, singles; studio, live, compilation; official or bootleg) an artist's album list takes. The one you choose is what members get without an admin's approval; its help line says it in words ("Members get studio albums without approval."). Change the profile in Lidarr, or choose another one here, to change it. With several Lidarrs, each request follows the one it goes to (section 4.4).
+
+**Requesting music.** Once a Lidarr has connected, `/request` offers Music. A music request is for an artist: **All albums (including new releases)** adds the artist with every album its metadata profile takes, monitored, and new releases too; **Choose albums** lists the artist's releases a kind at a time, the default kinds first, and monitors only the albums picked. An artist already in Lidarr keeps its profiles; the albums asked for are monitored and searched. The request is ready once every album it asked for has all its tracks.
 
 ## Developing Requestarr
 

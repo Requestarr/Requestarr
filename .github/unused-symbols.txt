@@ -24,7 +24,6 @@ Requestarr.Core.Qa.QaChecklistState.Environment  # in the QA checklist's API ans
 Requestarr.Core.Qa.QaChecklistState.New  # in the QA checklist's API answer, which docker/qa-gate.py reads
 Requestarr.Core.Requests.Request.ComicVineId  # a database column of the request (comics, deferred)
 Requestarr.Core.Requests.Request.Isbn  # a database column of the request (books, deferred)
-Requestarr.Core.Requests.Request.MusicBrainzId  # a database column of the request (music, Phase 2)
 Requestarr.Core.Settings.SetupStatus.BotProblem  # sent in the first-run setup's answer, which the web app shows
 Requestarr.Core.Settings.SetupStatus.BotState  # sent in the first-run setup's answer, which the web app shows
 Requestarr.Core.Imports.HistoryMessage.AuthorId  # part of the Discord message this record mirrors
