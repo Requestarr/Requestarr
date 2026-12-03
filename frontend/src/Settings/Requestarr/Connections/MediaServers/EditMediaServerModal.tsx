@@ -116,7 +116,9 @@ function EditMediaServerModalContent(props: EditMediaServerModalContentProps) {
         {isFetching && <LoadingIndicator />}
 
         {!isFetching && !!error && (
-          <Alert kind={kinds.DANGER}>{translate('MediaServersLoadError')}</Alert>
+          <Alert kind={kinds.DANGER}>
+            {translate('MediaServersLoadError')}
+          </Alert>
         )}
 
         {!isFetching && !error && <MediaServerForm settings={settings} />}
