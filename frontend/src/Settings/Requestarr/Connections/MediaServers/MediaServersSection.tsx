@@ -91,7 +91,7 @@ export function MediaServersSection() {
     <div id="media-servers">
       <FieldSet legend={translate('ConnectionsMediaServers')}>
         <PageSectionContent
-          errorMessage={translate('ConnectionLoadError')}
+          errorMessage={translate('MediaServersLoadError')}
           isFetching={section.isFetching && !section.isPopulated}
           isPopulated={section.isPopulated}
           error={section.error}

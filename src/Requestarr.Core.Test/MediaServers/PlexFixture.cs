@@ -119,6 +119,22 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void plex_cannot_be_saved_without_a_sign_in_and_a_server()
+        {
+            var failures = new PlexSettings { Url = "http://plex:32400" }.Validate().Errors.ToList();
+
+            failures.Select(f => f.PropertyName).Should().BeEquivalentTo(nameof(PlexSettings.SignIn), nameof(PlexSettings.ServerId));
+        }
+
+        [Test]
+        public void an_answer_plex_tv_never_sends_says_so()
+        {
+            Mocker.GetMock<IPlexTv>().Setup(t => t.Servers("token")).Throws(new MediaServerException(MediaServerText.PlexTvAnsweredOddly));
+
+            Subject.Test().Errors.Single().ErrorMessage.Should().Be(MediaServerText.PlexTvAnsweredOddly);
+        }
+
+        [Test]
         public void the_address_is_the_one_typed_or_the_one_plex_gives()
         {
             Subject.AddressOf(_settings).Should().Be(Address);
@@ -162,20 +178,23 @@ namespace Requestarr.Core.Test.MediaServers
         };
 
         [Test]
-        public void connecting_plex_keeps_the_address_plex_gives_and_records_who_did_it()
+        public void connecting_plex_records_who_did_it_and_keeps_no_address_the_admin_left_empty()
         {
             var saved = Subject.Create(Form());
 
-            ((PlexSettings)saved.Settings).Url.Should().Be("http://plex:32400");
+            ((PlexSettings)saved.Settings).Url.Should().BeNull();
             Mocker.GetMock<IAuditService>().Verify(a => a.Record(It.IsAny<Actor>(), "mediaserver.connect", "mediaserver", "1", "Plex"), Times.Once());
         }
 
-        [Test]
-        public void a_second_plex_is_refused()
+        [TestCase("Plex")]
+        [TestCase("plex")]
+        public void a_second_plex_is_refused(string implementation)
         {
             Subject.Create(Form());
+            var second = Form();
+            second.Implementation = implementation;
 
-            var act = () => Subject.Create(Form());
+            var act = () => Subject.Create(second);
 
             act.Should().Throw<ValidationException>().WithMessage($"*{MediaServerText.AlreadyConnected}*");
         }

@@ -18,6 +18,8 @@ namespace Requestarr.Core.MediaServers
 
         public static string PlexTvRefused(int status) => $"Plex's account service refused the request ({status}). Sign in again.";
 
+        public const string PlexTvAnsweredOddly = "Plex's account service answered with something Requestarr couldn't read. Try again in a minute.";
+
         public static string PlexTvUnreachable(string reason) => $"Requestarr couldn't reach Plex's account service: {reason}";
 
         public static string PlexServerRefused(string url, int status) =>

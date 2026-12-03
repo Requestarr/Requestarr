@@ -35,12 +35,12 @@ namespace Requestarr.Core.MediaServers
 
         public override MediaServerDefinition Create(MediaServerDefinition definition)
         {
-            if (All().Any(d => d.Implementation == definition.Implementation))
+            if (All().Any(d => string.Equals(d.Implementation, definition.Implementation, StringComparison.OrdinalIgnoreCase)))
             {
                 throw new ValidationException(new[] { new ValidationFailure(string.Empty, MediaServerText.AlreadyConnected) });
             }
 
-            var saved = base.Create(WithAddress(definition));
+            var saved = base.Create(definition);
             _audit.Record(ActingAdmin.Current, "mediaserver.connect", "mediaserver", saved.Id.ToString(), saved.Name);
 
             return saved;
@@ -48,19 +48,8 @@ namespace Requestarr.Core.MediaServers
 
         public override void Update(MediaServerDefinition definition)
         {
-            base.Update(WithAddress(definition));
+            base.Update(definition);
             _audit.Record(ActingAdmin.Current, "mediaserver.change", "mediaserver", definition.Id.ToString(), definition.Name);
-        }
-
-        // A Plex saved without an address keeps the one Plex gave for its server, so it's reached there from then on.
-        private MediaServerDefinition WithAddress(MediaServerDefinition definition)
-        {
-            if (definition.Settings is PlexSettings { Url: null or "" } settings && GetInstance(definition) is Plex plex)
-            {
-                settings.Url = plex.AddressOf(settings);
-            }
-
-            return definition;
         }
     }
 }

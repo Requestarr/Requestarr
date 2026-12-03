@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NzbDrone.Common.EnvironmentInfo;
 using NzbDrone.Common.Http;
@@ -50,9 +51,7 @@ namespace Requestarr.Core.MediaServers
         public PlexPin CreatePin()
         {
             var request = Builder("api/v2/pins").AddQueryParam("strong", "true").Post().Build();
-            var pin = JObject.Parse(Send(request).Content);
-
-            return new PlexPin((int)pin["id"], (string)pin["code"]);
+            return Read(request, pin => new PlexPin(pin.Value<int?>("id") ?? throw new FormatException("no PIN"), (string)pin["code"]));
         }
 
         // Plex's own sign-in page for apps, which sends the browser back to callbackUrl once the admin approves.
@@ -63,7 +62,7 @@ namespace Requestarr.Core.MediaServers
 
         public string TokenFor(int pinId)
         {
-            var token = (string)JObject.Parse(Send(Builder($"api/v2/pins/{pinId}").Build()).Content)["authToken"];
+            var token = Read(Builder($"api/v2/pins/{pinId}").Build(), pin => (string)pin["authToken"]);
 
             return string.IsNullOrWhiteSpace(token) ? null : token;
         }
@@ -72,10 +71,10 @@ namespace Requestarr.Core.MediaServers
         public IReadOnlyList<PlexServerChoice> Servers(string token)
         {
             var request = Builder("api/v2/resources", token).AddQueryParam("includeHttps", 1).Build();
-            return JArray.Parse(Send(request).Content)
+            return Read(request, resources => resources
                 .Where(r => (bool?)r["owned"] == true && ((string)r["provides"] ?? string.Empty).Split(',').Contains("server"))
                 .Select(r => new PlexServerChoice((string)r["clientIdentifier"], (string)r["name"], AddressOf(r)))
-                .ToList();
+                .ToList());
         }
 
         // A local connection first (Requestarr usually runs beside the server), never Plex's relay.
@@ -85,6 +84,21 @@ namespace Requestarr.Core.MediaServers
                 .OrderByDescending(c => (bool?)c["local"] == true)
                 .Select(c => (string)c["uri"])
                 .FirstOrDefault();
+
+        // The answer's JSON read by read; an answer that isn't what Plex sends says so instead of failing the request.
+        private T Read<T>(HttpRequest request, Func<JToken, T> read)
+        {
+            var content = Send(request).Content;
+
+            try
+            {
+                return read(JToken.Parse(content));
+            }
+            catch (Exception ex) when (ex is JsonException or FormatException or InvalidCastException or ArgumentException)
+            {
+                throw new MediaServerException(MediaServerText.PlexTvAnsweredOddly, ex);
+            }
+        }
 
         private HttpResponse Send(HttpRequest request)
         {

@@ -197,6 +197,7 @@
   "ConnectionLidarrDescription": "Music: requests for artists and albums go here",
   "ConnectionsMediaManagers": "Media managers",
   "ConnectionsMediaServers": "Media servers",
+  "MediaServersLoadError": "Couldn't load the media servers.",
   "ConnectionsMediaServersAllConnected": "Every media server Requestarr can connect is already connected. Open its card to change it.",
   "ConnectionSonarrDescription": "TV: requests for shows and seasons go here",
   "ConnectionPlexDescription": "Members who link their Plex account get the libraries their access allows",

@@ -41,7 +41,11 @@ namespace Requestarr.Api.V1.MediaServers
         {
             var name = _factory.Find(id)?.Name;
             var result = base.DeleteProvider(id);
-            _audit.Record(ActingAdmin.Current, "mediaserver.disconnect", "mediaserver", id.ToString(), name);
+
+            if (name != null)
+            {
+                _audit.Record(ActingAdmin.Current, "mediaserver.disconnect", "mediaserver", id.ToString(), name);
+            }
 
             return result;
         }
