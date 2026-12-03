@@ -51,6 +51,10 @@ namespace Requestarr.Core.Backends
 
         // Deletes every track file Lidarr has of the artist, freeing their space.
         Task DeleteTrackFilesAsync(BackendSettings settings, int artistId);
+
+        // A removal of some albums (MusicBrainz IDs): unmonitored, and their track files deleted. The artist and its other
+        // albums stay, as a show does when some of its seasons go.
+        Task DeleteAlbumsAsync(BackendSettings settings, int artistId, IReadOnlyCollection<string> albums);
     }
 
     // How an artist goes into Lidarr: its profiles and folder, and every album or only the ones named (MusicBrainz IDs).
@@ -61,6 +65,11 @@ namespace Requestarr.Core.Backends
     public record LibraryAlbum(int Id, string ForeignId, bool Monitored, int TrackFiles, int Tracks)
     {
         public bool Complete => Tracks > 0 && TrackFiles >= Tracks;
+
+        public string Title { get; init; }
+        public int? Year { get; init; }
+
+        public string Label => Year.HasValue ? $"{Title} ({Year})" : Title;
     }
 
     // Lidarr's API (v1): artists are its library items, as series are Sonarr's. The plumbing is shared (ArrApiBase).
@@ -168,7 +177,11 @@ namespace Requestarr.Core.Backends
                     Text(a["foreignAlbumId"]),
                     (bool?)a["monitored"] ?? false,
                     (int?)a["statistics"]?["trackFileCount"] ?? 0,
-                    (int?)a["statistics"]?["totalTrackCount"] ?? 0))
+                    (int?)a["statistics"]?["totalTrackCount"] ?? 0)
+                {
+                    Title = Text(a["title"]),
+                    Year = ((DateTime?)a["releaseDate"])?.Year
+                })
                 .ToList();
         }
 
@@ -266,9 +279,25 @@ namespace Requestarr.Core.Backends
             throw new BackendException("Lidarr is still refreshing the artist; try again in a minute");
         }
 
-        public async Task DeleteTrackFilesAsync(BackendSettings settings, int artistId)
+        public async Task DeleteTrackFilesAsync(BackendSettings settings, int artistId) =>
+            await DeleteFilesAsync(settings, await GetAsync<List<JObject>>(settings, "trackfile", ("artistId", artistId)));
+
+        public async Task DeleteAlbumsAsync(BackendSettings settings, int artistId, IReadOnlyCollection<string> albums)
         {
-            var files = await GetAsync<List<JObject>>(settings, "trackfile", ("artistId", artistId)) ?? new List<JObject>();
+            var ids = (await GetAlbumsAsync(settings, artistId)).Where(a => albums.Contains(a.ForeignId, StringComparer.OrdinalIgnoreCase)).Select(a => a.Id).ToList();
+
+            if (ids.Count == 0)
+            {
+                return;
+            }
+
+            await UnmonitorAlbumsAsync(settings, ids);
+            await DeleteFilesAsync(settings, await GetAsync<List<JObject>>(settings, "trackfile", ids.Select(id => ("albumId", (object)id)).ToArray()));
+        }
+
+        private async Task DeleteFilesAsync(BackendSettings settings, List<JObject> files)
+        {
+            files ??= new List<JObject>();
 
             if (files.Count > 0)
             {

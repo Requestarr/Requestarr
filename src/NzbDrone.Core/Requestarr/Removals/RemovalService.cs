@@ -10,6 +10,7 @@ using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Music;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
 
@@ -28,6 +29,10 @@ namespace Requestarr.Core.Removals
         public ContentType Type => DiscordText.TypeOf(Instance);
 
         public string Label => Titles.WithYear(Title.Title, Title.Year);
+
+        // Music: the names of these albums (by Requestarr's numbers), as the removal's messages list them.
+        public List<string> AlbumsOf(IEnumerable<int> albums) =>
+            albums.Select(a => Title.AlbumNames?.GetValueOrDefault(a)).Where(n => n != null).ToList();
     }
 
     public interface IRemovalService
@@ -91,6 +96,8 @@ namespace Requestarr.Core.Removals
         private readonly IGuildSetupService _guildSetup;
         private readonly IAuditService _audit;
         private readonly IRemovalSettings _settings;
+        private readonly ILidarrApi _lidarr;
+        private readonly IMusicKeyService _musicKeys;
         private readonly IEventAggregator _events;
         private readonly Logger _logger;
 
@@ -108,9 +115,13 @@ namespace Requestarr.Core.Removals
                               IGuildSetupService guildSetup,
                               IAuditService audit,
                               IRemovalSettings settings,
+                              ILidarrApi lidarr,
+                              IMusicKeyService musicKeys,
                               IEventAggregator events,
                               Logger logger)
         {
+            _lidarr = lidarr;
+            _musicKeys = musicKeys;
             _proposals = proposals;
             _flags = flags;
             _prompts = prompts;
@@ -149,16 +160,21 @@ namespace Requestarr.Core.Removals
         {
             var instance = _backends.Find(backendId);
 
-            if (instance == null || instance.Implementation is not (BackendImplementations.Sonarr or BackendImplementations.Radarr))
+            if (instance == null || instance.Implementation is not (BackendImplementations.Sonarr or BackendImplementations.Radarr or BackendImplementations.Lidarr))
             {
                 return LookupOutcome<RemovalTarget>.Fail(DiscordText.TitleNotFound);
             }
 
-            List<LibraryTitle> library;
+            LibraryTitle title;
 
             try
             {
-                library = await _backends.ApiFor(instance).GetLibraryAsync(instance.Config);
+                title = (await _backends.ApiFor(instance).GetLibraryAsync(instance.Config)).FirstOrDefault(t => t.Id == itemId);
+
+                if (title != null && instance.Implementation == BackendImplementations.Lidarr)
+                {
+                    title = await WithAlbumsAsync(instance, title);
+                }
             }
             catch (BackendException ex)
             {
@@ -166,8 +182,23 @@ namespace Requestarr.Core.Removals
                 return LookupOutcome<RemovalTarget>.Fail(DiscordText.RequestsPaused(DiscordText.TypeOf(instance)));
             }
 
-            var title = library.FirstOrDefault(t => t.Id == itemId);
             return title == null ? LookupOutcome<RemovalTarget>.Fail(DiscordText.RemovalNotInLibrary) : LookupOutcome<RemovalTarget>.Ok(TargetFor(instance, title));
+        }
+
+        // An artist's albums in Lidarr, by Requestarr's numbers for them and named, stand in for a show's seasons.
+        private async Task<LibraryTitle> WithAlbumsAsync(BackendInstance instance, LibraryTitle artist)
+        {
+            var albums = (await _lidarr.GetAlbumsAsync(instance.Config, artist.Id))
+                .Where(a => a.ForeignId != null)
+                .Select(a => (Key: _musicKeys.KeyFor(a.ForeignId), Album: a))
+                .ToList();
+
+            return artist with
+            {
+                Seasons = albums.Select(a => a.Key).ToList(),
+                SeasonsWithFiles = albums.Where(a => a.Album.TrackFiles > 0).Select(a => a.Key).ToList(),
+                AlbumNames = albums.ToDictionary(a => a.Key, a => a.Album.Label)
+            };
         }
 
         public async Task<LookupOutcome<RemovalTarget>> TargetForRequestAsync(int requestId)
@@ -187,7 +218,7 @@ namespace Requestarr.Core.Removals
             var found = new List<RemovalTarget>();
             term = (term ?? string.Empty).Trim();
 
-            foreach (var instance in _backends.All().Where(b => b.Enable && b.EverConnected && b.Implementation is BackendImplementations.Sonarr or BackendImplementations.Radarr))
+            foreach (var instance in _backends.All().Where(b => b.Enable && b.EverConnected && b.Implementation is BackendImplementations.Sonarr or BackendImplementations.Radarr or BackendImplementations.Lidarr))
             {
                 try
                 {
@@ -503,7 +534,12 @@ namespace Requestarr.Core.Removals
         private RemovalTarget TargetFor(BackendInstance instance, LibraryTitle title)
         {
             var type = DiscordText.TypeOf(instance);
-            var externalId = type == ContentType.Tv ? title.TvdbId : title.TmdbId;
+            var externalId = type switch
+            {
+                ContentType.Tv => title.TvdbId,
+                ContentType.Music => title.MusicBrainzId == null ? null : _musicKeys.KeyFor(title.MusicBrainzId),
+                _ => title.TmdbId
+            };
             var request = externalId.HasValue
                 ? _requests.ForTitle(type, externalId.Value).Where(r => r.BackendId == instance.Id && r.IsActive).Newest().FirstOrDefault()
                 : null;
@@ -520,12 +556,12 @@ namespace Requestarr.Core.Removals
 
         private RemovalProposal NewProposal(RemovalTarget target, IReadOnlyCollection<int> seasons, out string error)
         {
-            var scope = target.Type == ContentType.Tv ? (seasons ?? Array.Empty<int>()).Distinct().OrderBy(s => s).ToList() : new List<int>();
+            var scope = target.Type is ContentType.Tv or ContentType.Music ? (seasons ?? Array.Empty<int>()).Distinct().OrderBy(s => s).ToList() : new List<int>();
             error = null;
 
             if (scope.Except(target.Title.Seasons).Any())
             {
-                error = DiscordText.RemovalNoSuchSeason;
+                error = target.Type == ContentType.Music ? DiscordText.RemovalNoSuchAlbum : DiscordText.RemovalNoSuchSeason;
                 return null;
             }
 
@@ -548,6 +584,8 @@ namespace Requestarr.Core.Removals
                 Year = target.Title.Year,
                 TmdbId = target.Title.TmdbId,
                 TvdbId = target.Title.TvdbId,
+                ArtistKey = target.Type == ContentType.Music ? target.Request?.ArtistKey ?? KeyOf(target.Title) : null,
+                Albums = target.AlbumsOf(scope),
                 PosterUrl = target.Title.PosterUrl ?? target.Request?.PosterUrl,
                 BackendId = target.Instance.Id,
                 ExternalItemId = target.Title.Id,
@@ -675,14 +713,7 @@ namespace Requestarr.Core.Removals
                     return await WaitForDeleteByHand(proposal, instance, admin, adminName, adminUserId);
                 }
 
-                if (proposal.WholeTitle)
-                {
-                    await _backends.ApiFor(instance).DeleteItemAsync(instance.Config, proposal.ExternalItemId.Value);
-                }
-                else
-                {
-                    await ((ISonarrApi)_backends.ApiFor(instance)).DeleteSeasonsAsync(instance.Config, proposal.ExternalItemId.Value, proposal.Seasons);
-                }
+                await DeleteAsync(instance, proposal);
             }
             catch (BackendException ex)
             {
@@ -964,7 +995,37 @@ namespace Requestarr.Core.Removals
             return discordId == null ? string.Empty : $"<@{discordId}>";
         }
 
-        private static string Scope(RemovalProposal proposal) => $"{proposal.Label}{(proposal.WholeTitle ? string.Empty : $" {DiscordText.PlainSeasons(proposal.Seasons)}")}";
+        // The whole title, or some of a show's seasons or an artist's albums; the title stays when only some go.
+        private async Task DeleteAsync(BackendInstance instance, RemovalProposal proposal)
+        {
+            var itemId = proposal.ExternalItemId.Value;
+
+            if (proposal.WholeTitle)
+            {
+                await _backends.ApiFor(instance).DeleteItemAsync(instance.Config, itemId);
+            }
+            else if (proposal.ContentType == ContentType.Music)
+            {
+                await _lidarr.DeleteAlbumsAsync(instance.Config, itemId, proposal.Seasons.Select(_musicKeys.ForeignIdOf).Where(id => id != null).ToList());
+            }
+            else
+            {
+                await ((ISonarrApi)_backends.ApiFor(instance)).DeleteSeasonsAsync(instance.Config, itemId, proposal.Seasons);
+            }
+        }
+
+        private int? KeyOf(LibraryTitle artist) => artist.MusicBrainzId == null ? null : _musicKeys.KeyFor(artist.MusicBrainzId);
+
+        private static string Scope(RemovalProposal proposal)
+        {
+            if (proposal.WholeTitle)
+            {
+                return proposal.Label;
+            }
+
+            var parts = proposal.ContentType == ContentType.Music ? DiscordText.RemovalParts(proposal.ContentType, proposal.Seasons, proposal.Albums) : DiscordText.PlainSeasons(proposal.Seasons);
+            return $"{proposal.Label} {parts}";
+        }
 
         private void Save(RemovalProposal proposal) => _proposals.Update(proposal);
     }

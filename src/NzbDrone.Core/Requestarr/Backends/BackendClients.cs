@@ -58,6 +58,10 @@ namespace Requestarr.Core.Backends
         // Music: the artist's MusicBrainz ID, and Requestarr's number for it where it's needed (the import).
         public string MusicBrainzId { get; init; }
         public int? ArtistKey { get; init; }
+
+        // Music, read for a removal: the artist's albums in Lidarr by Requestarr's numbers for them, named; Seasons and
+        // SeasonsWithFiles then hold those numbers, as a show's hold its seasons.
+        public IReadOnlyDictionary<int, string> AlbumNames { get; init; }
     }
 
     // What EnsureWebhookAsync did to Requestarr's webhook connection on an instance.

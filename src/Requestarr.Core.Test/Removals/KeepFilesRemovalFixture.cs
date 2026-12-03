@@ -92,8 +92,8 @@ namespace Requestarr.Core.Test.Removals
         [Test]
         public void forcing_says_what_happens_with_deleting_off()
         {
-            DiscordText.RemovalConfirmForce("**Dune (2021)**", Array.Empty<int>(), false).Should().Contain("Deleting is turned off on this server, so nothing is deleted").And.NotContain("this can't be undone");
-            DiscordText.RemovalConfirmForce("**Dune (2021)**", Array.Empty<int>(), true).Should().Contain("Its files are deleted");
+            DiscordText.RemovalConfirmForce("**Dune (2021)**", false).Should().Contain("Deleting is turned off on this server, so nothing is deleted").And.NotContain("this can't be undone");
+            DiscordText.RemovalConfirmForce("**Dune (2021)**", true).Should().Contain("Its files are deleted");
         }
 
         [Test]
