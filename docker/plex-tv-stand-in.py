@@ -17,7 +17,8 @@ answers only the calls Requestarr makes, in plex.tv's shapes:
 what Requestarr did; DELETE on it ends every share. /stand-in/ready answers once the test Plex is up and has its libraries. At start it gives the test Plex (never claimed,
 so it lets the stack's containers in by address) its libraries, one per test media folder, unless they're there.
 
-Only for the dev stack: it signs anyone in, and every token it hands out is its own.
+Only for the dev stack: it signs anyone in, and every token it hands out is its own. It knows its tokens by their
+start, so a connection saved before the stand-in restarted still works.
 """
 import json
 import os
@@ -48,8 +49,9 @@ START_WAIT_SECONDS = 3
 # plex.tv numbers a server's libraries for sharing apart from the server's own keys; the stand-in does too.
 SECTION_ID_BASE = 1000
 
+TOKEN_START = "stand-in-"
+
 pins = {}
-tokens = set()
 shares = {}
 state = {"ready": False, "machine": None, "shares_made": 0}
 lock = threading.Lock()
@@ -144,7 +146,7 @@ class StandIn(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def signed_in(self):
-        return self.headers.get("X-Plex-Token") in tokens
+        return (self.headers.get("X-Plex-Token") or "").startswith(TOKEN_START)
 
     def body(self):
         length = int(self.headers.get("Content-Length") or 0)
@@ -194,8 +196,7 @@ class StandIn(BaseHTTPRequestHandler):
             with lock:
                 pin = next((p for p in pins.values() if p["code"] == code), None)
                 if pin:
-                    pin["authToken"] = "stand-in-" + secrets.token_hex(8)
-                    tokens.add(pin["authToken"])
+                    pin["authToken"] = TOKEN_START + secrets.token_hex(8)
             return self.answer(204 if pin else 404, {})
         if self.sharing_path() == ["shared_servers"]:
             return self.invite()
