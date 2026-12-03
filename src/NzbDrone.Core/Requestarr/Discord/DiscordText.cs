@@ -928,6 +928,7 @@ namespace Requestarr.Core.Discord
         public const string ConfirmDeleteLabel = "Yes, delete now";
         public const string RemoveTitleLabel = "Remove a title";
         public const string WholeShowOption = "The whole show";
+        public const string WholeArtistOption = "The whole artist";
         public const string RemovalScopePlaceholder = "What to remove";
         public const string RemovalPickPlaceholder = "Pick a title";
         public const string RemoveSearchTitle = "Remove a title";
@@ -938,6 +939,7 @@ namespace Requestarr.Core.Discord
         public const string RemovalNotYours = "That isn't yours to answer.";
         public const string RemovalNotFound = "That removal doesn't exist any more.";
         public const string RemovalNoSuchSeason = "That show doesn't have those seasons.";
+        public const string RemovalNoSuchAlbum = "That artist doesn't have those albums in the library.";
         public const string RemovalInstanceGone = "the app that had it is no longer set up";
         public const string RemovalKeepNoted = "Noted: you want to keep it. One keep is enough; you can take it back while the vote is open.";
         public const string RemovalKeepTakenBack = "Your keep is taken back.";
@@ -949,31 +951,45 @@ namespace Requestarr.Core.Discord
         private static string RemovedFrom(Removals.RemovalProposal proposal) => proposal.RecordOnly ? "Requestarr's lists" : "the library";
 
         public static string RemovalScope(Removals.RemovalProposal proposal) =>
-            proposal.WholeTitle ? $"**{proposal.Label}**" : $"**{proposal.Label}**, {SeasonRanges(proposal.Seasons)}";
+            proposal.WholeTitle ? $"**{proposal.Label}**" : $"**{proposal.Label}**, {RemovalParts(proposal.ContentType, proposal.Seasons, proposal.Albums)}";
 
-        public static string RemovalScope(string label, IReadOnlyCollection<int> seasons) =>
-            seasons == null || seasons.Count == 0 ? $"**{label}**" : $"**{label}**, {SeasonRanges(seasons)}";
+        // A removal card's scope before it starts: the title, and the seasons or albums chosen.
+        public static string RemovalScope(Removals.RemovalTarget target, IReadOnlyCollection<int> seasons) =>
+            seasons == null || seasons.Count == 0 ? $"**{target.Label}**" : $"**{target.Label}**, {RemovalParts(target.Type, seasons, target.AlbumsOf(seasons))}";
+
+        // The part of a title a removal takes: a show's seasons, or an artist's albums by name.
+        public static string RemovalParts(ContentType type, IReadOnlyCollection<int> seasons, IReadOnlyCollection<string> albums) =>
+            type == ContentType.Music ? AlbumNames(albums ?? Array.Empty<string>()) : SeasonRanges(seasons);
+
+        private static string AlbumNames(IReadOnlyCollection<string> albums) => albums.Count switch
+        {
+            0 => "some of its albums",
+            1 => $"the album {albums.First()}",
+            _ => $"the albums {string.Join(", ", albums.Take(albums.Count - 1))} and {albums.Last()}"
+        };
+
+        private static string Whole(ContentType type) => type == ContentType.Music ? "artist" : "show";
 
         private static string Closing(DateTime utc) => $"<t:{new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeSeconds()}:f>";
 
         // The "still watching?" prompt, in each voter's own channel.
         public static string RemovalPrompt(Removals.RemovalProposal proposal, DateTime closes, bool flagged) =>
-            $"🗳️ **Still watching?** · {RemovalScope(proposal)} may be removed from {RemovedFrom(proposal)}. " +
+            $"🗳️ **{(proposal.ContentType == ContentType.Music ? "Still listening?" : "Still watching?")}** · {RemovalScope(proposal)} may be removed from {RemovedFrom(proposal)}. " +
             (flagged
                 ? $"You asked to keep it, so it stays unless the admin decides otherwise. You can take that back until {Closing(closes)}."
-                : $"Press **{RemovalKeepLabel}** if you still watch it: one keep is enough. Voting closes {Closing(closes)}; nothing changes until then.");
+                : $"Press **{RemovalKeepLabel}** if you still {Enjoy(proposal.ContentType)} it: one keep is enough. Voting closes {Closing(closes)}; nothing changes until then.");
 
         // The requester's own say, first, when an admin starts it.
         public static string RemovalAskRequester(Removals.RemovalProposal proposal, DateTime answerBy, DateTime? reminder) =>
             $"🗑️ **Remove your request?** · The admin would like to remove {RemovalScope(proposal)}, which you requested. " +
-            $"**{RemovalYesLabel}** puts it to a vote of everyone who can watch it; **{RemovalNoLabel}** keeps it. " +
+            $"**{RemovalYesLabel}** puts it to a vote of everyone who can {Enjoy(proposal.ContentType)} it; **{RemovalNoLabel}** keeps it. " +
             $"No answer by {Closing(answerBy)} counts as yes{(reminder.HasValue ? $" (you'll get a reminder {Closing(reminder.Value)})" : string.Empty)}.";
 
         public static string RemovalReminder(Removals.RemovalProposal proposal, DateTime answerBy) =>
             $"⏰ **Reminder** · {RemovalAskRequester(proposal, answerBy, null).Replace("🗑️ **Remove your request?** · ", string.Empty)}";
 
         public static string RemovalYouSaidYes(Removals.RemovalProposal proposal, DateTime closes) =>
-            $"🗳️ **Up for a vote** · You agreed to remove {RemovalScope(proposal)}. Everyone who can watch it has until {Closing(closes)} to keep it.";
+            $"🗳️ **Up for a vote** · You agreed to remove {RemovalScope(proposal)}. Everyone who can {Enjoy(proposal.ContentType)} it has until {Closing(closes)} to keep it.";
 
         public static string RemovalYouSaidNo(Removals.RemovalProposal proposal) => $"✅ **Kept** · You chose to keep {RemovalScope(proposal)}. The admin has been told.";
 
@@ -981,7 +997,7 @@ namespace Requestarr.Core.Discord
             $"🗳️ **Up for a vote** · No answer came, so the removal of {RemovalScope(proposal)} went to a vote, as the message said. You can still press **{RemovalKeepLabel}** on the vote until {Closing(closes)}.";
 
         public static string RemovalStartedByYou(Removals.RemovalProposal proposal, DateTime closes) =>
-            $"🗳️ **Up for a vote** · You asked to remove {RemovalScope(proposal)}. Everyone who can watch it has until {Closing(closes)} to keep it; you'll see the outcome here.";
+            $"🗳️ **Up for a vote** · You asked to remove {RemovalScope(proposal)}. Everyone who can {Enjoy(proposal.ContentType)} it has until {Closing(closes)} to keep it; you'll see the outcome here.";
 
         // The outcome, reposted for everyone who was asked, without buttons. Flaggers are never named.
         public static string RemovalOutcome(Removals.RemovalProposal proposal) => proposal.Status switch
@@ -989,11 +1005,12 @@ namespace Requestarr.Core.Discord
             Removals.RemovalStatus.Deleted => $"🗑️ **Removed** · {RemovalScope(proposal)} was removed from {RemovedFrom(proposal)}: nobody asked to keep it.{AgainNote(proposal)}",
             Removals.RemovalStatus.Forced => $"🗑️ **Removed by the admin** · {RemovalScope(proposal)} was removed from {RemovedFrom(proposal)}.{AgainNote(proposal)}",
             Removals.RemovalStatus.DeleteByHand => $"🗑️ **Removal agreed** · {RemovalScope(proposal)} will be removed from the library. Deleting is turned off on this server, so an admin deletes it by hand.",
-            Removals.RemovalStatus.Flagged or Removals.RemovalStatus.Kept => $"✅ **Kept** · {RemovalScope(proposal)} stays: someone still watches it.",
+            Removals.RemovalStatus.Flagged or Removals.RemovalStatus.Kept => $"✅ **Kept** · {RemovalScope(proposal)} stays: someone still {(proposal.ContentType == ContentType.Music ? "listens to" : "watches")} it.",
             _ => $"✅ **Kept** · The removal of {RemovalScope(proposal)} was called off."
         };
 
-        private static string AgainNote(Removals.RemovalProposal proposal) => proposal.WholeTitle ? " It can be requested again any time." : " The rest of the show stays.";
+        private static string AgainNote(Removals.RemovalProposal proposal) =>
+            proposal.WholeTitle ? " It can be requested again any time." : $" The rest of the {Whole(proposal.ContentType)} stays.";
 
         // On the request message after a removal.
         public static string RemovalNote(Removals.RemovalProposal proposal)
@@ -1003,6 +1020,11 @@ namespace Requestarr.Core.Discord
             if (proposal.WholeTitle)
             {
                 return $"🗑️ Removed from the library{how}.";
+            }
+
+            if (proposal.ContentType == ContentType.Music)
+            {
+                return $"🗑️ {Capitalize(RemovalParts(ContentType.Music, proposal.Seasons, proposal.Albums))} removed{how}.";
             }
 
             var seasons = proposal.Seasons.Count == 1 ? "Season" : "Seasons";
@@ -1040,7 +1062,7 @@ namespace Requestarr.Core.Discord
             $"Asked {requester} first, in their channel. No answer by {Closing(answerBy)} counts as yes and starts the vote.";
 
         public static string RemovalAlreadyOpen(Removals.RemovalProposal open) =>
-            $"There's already a removal open for {RemovalScope(open)} ({Label(open.Status)}). Finish or drop that one first; other seasons can be removed alongside it.";
+            $"There's already a removal open for {RemovalScope(open)} ({Label(open.Status)}). Finish or drop that one first; other {(open.ContentType == ContentType.Music ? "albums" : "seasons")} can be removed alongside it.";
 
         public static string RemovalAlreadyMoved(Removals.RemovalProposal proposal) => $"That removal has moved on: it's {Label(proposal.Status)} now.";
 
@@ -1051,7 +1073,10 @@ namespace Requestarr.Core.Discord
         public static string RemovalDone(Removals.RemovalProposal proposal, string instance) =>
             proposal.WholeTitle
                 ? $"Removed {RemovalScope(proposal)} from {instance} with its files. It wasn't added to the exclusion list, so it can be requested again."
-                : $"Removed {RemovalScope(proposal)} from {instance}: those seasons' files are deleted and the seasons unmonitored. The show stays.";
+                : $"Removed {RemovalScope(proposal)} from {instance}: {PartsRemoved(proposal.ContentType)} The {Whole(proposal.ContentType)} stays.";
+
+        private static string PartsRemoved(ContentType type) =>
+            type == ContentType.Music ? "those albums' files are deleted and the albums unmonitored." : "those seasons' files are deleted and the seasons unmonitored.";
 
         public static string RemovalRecordDropped(Removals.RemovalProposal proposal) =>
             $"Removed {RemovalScope(proposal)} from Requestarr's lists. It isn't in the library, so nothing was deleted.";
@@ -1075,7 +1100,7 @@ namespace Requestarr.Core.Discord
 
         // The feed card's removal line, at every step.
         public static string FeedRemovalLine(Removals.RemovalProposal proposal, int keeps, string requester) =>
-            FeedRemovalState(proposal, keeps, requester) + (proposal.WholeTitle ? string.Empty : $" · {SeasonRanges(proposal.Seasons)}");
+            FeedRemovalState(proposal, keeps, requester) + (proposal.WholeTitle ? string.Empty : $" · {RemovalParts(proposal.ContentType, proposal.Seasons, proposal.Albums)}");
 
         private static string FeedRemovalState(Removals.RemovalProposal proposal, int keeps, string requester) => proposal.Status switch
         {
@@ -1098,7 +1123,7 @@ namespace Requestarr.Core.Discord
 
         // The admin's removal card (from the feed's Delete or the panel's Remove a title).
         public static string RemovalStartCard(Removals.RemovalTarget target, IReadOnlyCollection<int> seasons) =>
-            $"**Remove {RemovalScope(target.Label, seasons)}** · {target.Instance.Name}\n" +
+            $"**Remove {RemovalScope(target, seasons)}** · {target.Instance.Name}\n" +
             (target.Requester != null
                 ? $"Requested by **{target.Requester.DisplayName}**: they're asked first, and no answer in the requester window counts as yes."
                 : "Not requested through Requestarr (or its requester was removed): it goes straight to the vote.") +
@@ -1117,20 +1142,21 @@ namespace Requestarr.Core.Discord
         public static string RemovalHistoryChoice(Request request) =>
             DiscordLimits.Truncate($"{request.Label} · Not in library", DiscordLimits.OptionLabelLength);
 
-        public static string RemovalUserCard(Request request, IReadOnlyCollection<int> seasons) =>
-            $"**Remove {RemovalScope(request.Label, seasons)}?** Everyone who can watch it gets to keep it, and nothing changes until the vote closes. If nobody keeps it, it's removed from the library and its files are deleted.";
+        public static string RemovalUserCard(Removals.RemovalTarget target, IReadOnlyCollection<int> seasons) =>
+            $"**Remove {RemovalScope(target, seasons)}?** Everyone who can {Enjoy(target.Type)} it gets to keep it, and nothing changes until the vote closes. If nobody keeps it, it's removed from the library and its files are deleted.";
 
         // deletesFiles: whether deleting files is on for the server; off, Force only skips asking and goes to the queue.
-        public static string RemovalConfirmForce(string label, IReadOnlyCollection<int> seasons, bool deletesFiles) =>
+        // scope: what goes, as RemovalScope words it.
+        public static string RemovalConfirmForce(string scope, bool deletesFiles) =>
             deletesFiles
-                ? $"Delete {RemovalScope(label, seasons)} **now**? Its files are deleted; this can't be undone. Nobody is asked."
-                : $"Remove {RemovalScope(label, seasons)} **now**? Nobody is asked. Deleting is turned off on this server, so nothing is deleted: it waits in `/admin requests` for you to delete it by hand.";
+                ? $"Delete {scope} **now**? Its files are deleted; this can't be undone. Nobody is asked."
+                : $"Remove {scope} **now**? Nobody is asked. Deleting is turned off on this server, so nothing is deleted: it waits in `/admin requests` for you to delete it by hand.";
 
         // Force on an open removal: one Sonarr and Radarr don't have only leaves Requestarr's lists, whatever deleting is set to.
         public static string RemovalConfirmForce(Removals.RemovalProposal proposal, bool deletesFiles) =>
             proposal.RecordOnly
                 ? $"Remove {RemovalScope(proposal)} from Requestarr's lists **now**? Nobody is asked. It isn't in the library, so nothing is deleted."
-                : RemovalConfirmForce(proposal.Label, proposal.Seasons, deletesFiles);
+                : RemovalConfirmForce(RemovalScope(proposal), deletesFiles);
 
         public static string RemovalAlreadyByHand(Removals.RemovalProposal proposal) =>
             $"Removing {RemovalScope(proposal)} is already agreed and waits for you to delete it by hand (deleting is turned off on this server). Delete it, then press **{DeletedByHandLabel}**.";

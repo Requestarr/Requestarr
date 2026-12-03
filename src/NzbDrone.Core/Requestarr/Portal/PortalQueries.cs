@@ -122,7 +122,10 @@ namespace Requestarr.Core.Portal
                 Actions(request, latest, asks),
                 HistoryTrimmedAfter(request.Requested),
                 rows.FollowersOf(request),
-                request.AppliedFix);
+                request.AppliedFix)
+            {
+                AvailableParts = request.ContentType == ContentType.Music && request.AvailableSeasons?.Count > 0 ? DiscordText.Capitalize(MusicText.Available(request)) : null
+            };
         }
 
         public IReadOnlyList<PortalMember> Members()
@@ -326,7 +329,12 @@ namespace Requestarr.Core.Portal
             var keeps = _flags.ForProposal(proposal.Id).Select(f => names.GetValueOrDefault(f.UserId)).ToList();
             var seasons = proposal.Seasons ?? new List<int>();
 
-            return new PortalRemoval(proposal.Id, proposal.Status, seasons, proposal.Created, proposal.Closed, startedBy, closedBy, keeps, proposal.IsOpen, proposal.RecordOnly);
+            return new PortalRemoval(proposal.Id, proposal.Status, seasons, proposal.Created, proposal.Closed, startedBy, closedBy, keeps, proposal.IsOpen, proposal.RecordOnly)
+            {
+                Parts = proposal.ContentType == ContentType.Music && !proposal.WholeTitle
+                    ? DiscordText.Capitalize(DiscordText.RemovalParts(proposal.ContentType, seasons, proposal.Albums))
+                    : null
+            };
         }
 
         // What the admin channel's queue item is about, in the portal's words; null when it's gone since.
@@ -455,7 +463,8 @@ namespace Requestarr.Core.Portal
                     removal?.IsOpen == true ? removal.Id : null)
                 {
                     LanguageAskId = _asks.Language.GetValueOrDefault(request.Id)?.Id,
-                    QualityAskId = _asks.Quality.GetValueOrDefault(request.Id)?.Id
+                    QualityAskId = _asks.Quality.GetValueOrDefault(request.Id)?.Id,
+                    Parts = request.ContentType == ContentType.Music ? DiscordText.Capitalize(MusicText.Albums(request)) : null
                 };
             }
 

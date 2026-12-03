@@ -25,7 +25,9 @@ import RemovalsTable from '../Components/RemovalsTable';
 import { EventRow, TrimmedNote } from '../Components/TimelineTable';
 import useDateText from '../Components/useDateText';
 import {
+  contentTypeIcon,
   contentTypeText,
+  partsText,
   requesterText,
   requestStatusText,
   seasonsText,
@@ -116,10 +118,10 @@ function RequestLabels({ request }: { request: PortalRequest }) {
         {requestStatusText(request)}
       </HeaderLabel>
       <HeaderLabel
-        iconName={request.contentType === 'tv' ? icons.TV : icons.FILM}
+        iconName={contentTypeIcon(request.contentType)}
         title={translate('PortalType')}
       >
-        {[contentTypeText(request.contentType), seasonsText(request.seasons)]
+        {[contentTypeText(request.contentType), partsText(request)]
           .filter(Boolean)
           .join(' · ')}
       </HeaderLabel>
@@ -171,7 +173,9 @@ function moreRows(
     ['PortalProgress', detail.progressDetail],
     ['PortalReason', detail.decisionReason],
     ['PortalSeriesFix', detail.appliedFix],
-    ['PortalSeasonsThere', seasonsText(detail.availableSeasons)],
+    request.contentType === 'music'
+      ? ['PortalAlbumsThere', detail.availableParts]
+      : ['PortalSeasonsThere', seasonsText(detail.availableSeasons)],
     ['PortalDecided', dateText(request.decided)],
     ['PortalFulfilled', dateText(request.fulfilled)],
   ];

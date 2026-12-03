@@ -127,6 +127,9 @@ CHECKS = {
     "live bad episode": Check("live", "LiveBadEpisodeFixture", "requests", ("[grab]", "[flag]", "[outcome]", "[follow]", "[record]", "[gone]")),
     "live deleted movie": Check("live", "LiveDeletedTitleFixture", "requests", ("[gone]",)),
     "live anime language": Check("live", "LiveBackendFixture", "requests", ("[default]", "[ask]", "[approve]", "[deny]", "[switch]")),
+    "live music requests": Check("live", "LiveMusicFixture", "requests", ("[all]", "[albums]", "[approved]", "[denied]", "[follower]")),
+    "live music removals": Check("live", "LiveMusicFixture", "requests", ("[album removed]", "[artist gone]")),
+    "live music quality": Check("live", "LiveMusicFixture", "requests", ("[higher]", "[lower]")),
 }
 
 # An item (QA-CHECKLIST.md): "- **Name**", "  - Steps:" over "    1. ...", "  - Expect:" over "    - ...", then who checks it.
@@ -166,7 +169,7 @@ LIVE_LANES = [
      "LiveDeletedTitleFixture"],  # about 90, 120, 80, 75, 30
     # Only the last sets up a lane's layout in the dev server.
     ["LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
-     "LiveBadEpisodeFixture"],  # 50, 30, 20, 55, 50, 75
+     "LiveBadEpisodeFixture", "LiveMusicFixture"],  # 50, 30, 20, 55, 50, 75, 125
 ]
 LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # The checks that use no test Sonarr or Radarr (a lane of only these gets none), and those that add titles to them, so
@@ -185,9 +188,9 @@ TEST_BACKEND_VOLUMES = ["sonarr-test-config", "radarr-test-config", "lidarr-test
 COMPOSE = os.path.join(HERE, "compose.yaml")
 # Discord takes one sign-in of a bot per 5 seconds, and sign-ins that come faster are refused and tried again: started
 # together, the lanes' checks and the dev stack's bot kept each other out for over a minute. So the checks that sign the
-# bot in start this far apart, across every lane. These three use a stand-in for Discord.
+# bot in start this far apart, across every lane. These four use a stand-in for Discord.
 SIGN_IN_APART_SECONDS = 8
-NO_SIGN_IN = {"LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture"}
+NO_SIGN_IN = {"LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveMusicFixture"}
 # And at most this many hold the bot at once: each sets the server up when it starts, and with more Discord's limits on
 # one server's channels and messages slowed them past their timeouts. A lane's first check makes its whole layout of
 # channels, groups and roles, so those start further apart still.

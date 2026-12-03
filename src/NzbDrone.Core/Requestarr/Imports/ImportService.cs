@@ -12,6 +12,7 @@ using Requestarr.Core.Audit;
 using Requestarr.Core.Availability;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord.Gateway;
+using Requestarr.Core.Music;
 using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
@@ -102,6 +103,7 @@ namespace Requestarr.Core.Imports
         private readonly IManageCommandQueue _commands;
         private readonly IHistoryPosting _posting;
         private readonly IAvailabilityService _availability;
+        private readonly IMusicKeyService _musicKeys;
         private readonly Logger _logger;
 
         public ImportService(IChannelHistory history,
@@ -121,6 +123,7 @@ namespace Requestarr.Core.Imports
                              IManageCommandQueue commands,
                              IHistoryPosting posting,
                              IAvailabilityService availability,
+                             IMusicKeyService musicKeys,
                              Logger logger)
         {
             _history = history;
@@ -141,6 +144,7 @@ namespace Requestarr.Core.Imports
             _commands = commands;
             _posting = posting;
             _availability = availability;
+            _musicKeys = musicKeys;
             _logger = logger;
         }
 
@@ -371,7 +375,7 @@ namespace Requestarr.Core.Imports
 
                 while (await _history.ReadAsync(read.Channel.Id, before) is { Count: > 0 } page)
                 {
-                    read.Add(page.Select(_source.Read).ToList(), page.Any(m => m.LooksWithheld));
+                    read.Add(page.Select(m => Keyed(_source.Read(m))).ToList(), page.Any(m => m.LooksWithheld));
                     before = page.Min(m => m.Id);
                 }
 
@@ -384,17 +388,24 @@ namespace Requestarr.Core.Imports
             }
         }
 
+        // An artist on a card is matched and recorded by Requestarr's number for it, as music requests are.
+        private SourceMessage Keyed(SourceMessage message) =>
+            message.MusicBrainzId == null ? message : message with { ArtistKey = _musicKeys.KeyFor(message.MusicBrainzId) };
+
+        private LibraryTitle Keyed(LibraryTitle title) =>
+            title.MusicBrainzId == null ? title : title with { ArtistKey = _musicKeys.KeyFor(title.MusicBrainzId) };
+
         private async Task<IReadOnlyList<LibraryEntry>> LibraryAsync()
         {
             var entries = new List<LibraryEntry>();
 
-            foreach (var instance in _backends.All().Where(i => i.Enable && i.Implementation is BackendImplementations.Radarr or BackendImplementations.Sonarr))
+            foreach (var instance in _backends.All().Where(i => i.Enable && i.Implementation is BackendImplementations.Radarr or BackendImplementations.Sonarr or BackendImplementations.Lidarr))
             {
-                var type = instance.Implementation == BackendImplementations.Radarr ? ContentType.Movie : ContentType.Tv;
+                var type = Discord.DiscordText.TypeOf(instance);
 
                 try
                 {
-                    entries.AddRange((await _backends.ApiFor(instance).GetLibraryAsync(instance.Config)).Select(t => new LibraryEntry(instance.Id, instance.Name, type, t)));
+                    entries.AddRange((await _backends.ApiFor(instance).GetLibraryAsync(instance.Config)).Select(t => new LibraryEntry(instance.Id, instance.Name, type, Keyed(t))));
                 }
                 catch (BackendException ex)
                 {
@@ -541,7 +552,12 @@ namespace Requestarr.Core.Imports
         // the same record, so its followers and the flags that follow it stay with it.
         private Request TakeOverRecord(PlannedRequest planned, RequestarrUser owner)
         {
-            var id = planned.Type == ContentType.Tv ? planned.TvdbId : planned.TmdbId;
+            var id = planned.Type switch
+            {
+                ContentType.Tv => planned.TvdbId,
+                ContentType.Music => planned.ArtistKey,
+                _ => planned.TmdbId
+            };
 
             if (!planned.InLibrary || id is not { } externalId)
             {
@@ -569,7 +585,8 @@ namespace Requestarr.Core.Imports
         // to its item, as if it had been sent then.
         private static Request NewRequest(PlannedRequest planned, RequestarrUser owner)
         {
-            var everySeason = planned.Type == ContentType.Tv && planned.Seasons.Count == 0;
+            // An artist is all its albums and new releases: the old bot's reply names none.
+            var everySeason = planned.Type == ContentType.Music || (planned.Type == ContentType.Tv && planned.Seasons.Count == 0);
             var seasons = everySeason && planned.InLibrary ? planned.LibrarySeasons : planned.Seasons;
             var request = new Request
             {
@@ -579,6 +596,8 @@ namespace Requestarr.Core.Imports
                 Year = planned.Year,
                 TmdbId = planned.TmdbId,
                 TvdbId = planned.TvdbId,
+                ArtistKey = planned.ArtistKey,
+                MusicBrainzId = planned.MusicBrainzId,
                 Seasons = planned.Type == ContentType.Tv ? seasons.ToList() : new List<int>(),
                 MonitorFutureSeasons = everySeason,
                 AllSeasons = everySeason,

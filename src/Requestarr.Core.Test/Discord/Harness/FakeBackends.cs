@@ -330,6 +330,9 @@ namespace Requestarr.Core.Test.Discord.Harness
         public List<int> FilesDeleted { get; } = new();
         public List<int> Refreshed { get; } = new();
 
+        // Each removal of some albums: the artist and the albums' MusicBrainz IDs.
+        public List<(int ArtistId, IReadOnlyCollection<string> Albums)> AlbumsDeleted { get; } = new();
+
         public Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term) =>
             Run(() => Catalog.Where(c => c.Title.Contains(term, StringComparison.OrdinalIgnoreCase)).Select(c => CopyFor(settings, c)).ToList());
 
@@ -439,6 +442,16 @@ namespace Requestarr.Core.Test.Discord.Harness
             }
 
             Albums[artistId] = albums;
+            return true;
+        });
+
+        // As Lidarr does: the albums unmonitored and their files deleted; the artist and its other albums stay.
+        public Task DeleteAlbumsAsync(BackendSettings settings, int artistId, IReadOnlyCollection<string> albums) => Run(() =>
+        {
+            AlbumsDeleted.Add((artistId, albums));
+            Albums[artistId] = Albums.GetValueOrDefault(artistId, new List<LibraryAlbum>())
+                .Select(a => albums.Contains(a.ForeignId) ? a with { Monitored = false, TrackFiles = 0 } : a)
+                .ToList();
             return true;
         });
 

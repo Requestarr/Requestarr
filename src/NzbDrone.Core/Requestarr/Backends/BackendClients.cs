@@ -55,8 +55,13 @@ namespace Requestarr.Core.Backends
     // TV: Seasons are the show's seasons, SeasonsWithFiles those with at least one episode file.
     public record LibraryTitle(int Id, string Title, int? Year, int? TmdbId, int? TvdbId, bool HasFile, IReadOnlyList<int> Seasons, IReadOnlyList<int> SeasonsWithFiles, string PosterUrl)
     {
-        // Music: the artist's MusicBrainz ID.
+        // Music: the artist's MusicBrainz ID, and Requestarr's number for it where it's needed (the import).
         public string MusicBrainzId { get; init; }
+        public int? ArtistKey { get; init; }
+
+        // Music, read for a removal: the artist's albums in Lidarr by Requestarr's numbers for them, named; Seasons and
+        // SeasonsWithFiles then hold those numbers, as a show's hold its seasons.
+        public IReadOnlyDictionary<int, string> AlbumNames { get; init; }
     }
 
     // What EnsureWebhookAsync did to Requestarr's webhook connection on an instance.

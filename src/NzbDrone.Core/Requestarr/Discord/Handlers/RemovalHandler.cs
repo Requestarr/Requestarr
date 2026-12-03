@@ -332,7 +332,7 @@ namespace Requestarr.Core.Discord.Handlers
 
             await responder.UpdateMessageAsync(new InteractionReply
             {
-                Content = DiscordText.RemovalConfirmForce(target.Value?.Label ?? "it", seasons, _settings.DeleteFiles),
+                Content = DiscordText.RemovalConfirmForce(target.Value == null ? "it" : DiscordText.RemovalScope(target.Value, seasons), _settings.DeleteFiles),
                 Buttons = new List<InteractionButton>
                 {
                     new() { CustomId = $"{RemovalRoutes.AdminForceYes}:{IntAt(args, 0)}:{IntAt(args, 1)}:{RemovalRoutes.Encode(seasons)}", Label = DiscordText.ConfirmDeleteLabel, Style = ButtonStyle.Danger },
@@ -456,7 +456,7 @@ namespace Requestarr.Core.Discord.Handlers
             {
                 Content = DiscordText.RemovalStartCard(target, seasons) + DeletingOff(),
                 Ephemeral = true,
-                SelectMenu = ScopeMenu($"{RemovalRoutes.AdminScope}:{at}", target, seasons),
+                SelectMenu = ScopeMenu($"{RemovalRoutes.AdminScope}:{at}", $"{RemovalRoutes.AdminForceYes}:{at}:", target, seasons),
                 Buttons = new List<InteractionButton>
                 {
                     new() { CustomId = $"{RemovalRoutes.AdminGo}:{at}:{scope}", Label = DiscordText.StartRemovalLabel, Style = ButtonStyle.Primary },
@@ -472,29 +472,38 @@ namespace Requestarr.Core.Discord.Handlers
 
         private InteractionReply UserCard(Request request, RemovalTarget target, List<int> seasons) => new()
         {
-            Content = DiscordText.RemovalUserCard(request, seasons) + DeletingOff(),
+            Content = DiscordText.RemovalUserCard(target, seasons) + DeletingOff(),
             Ephemeral = true,
-            SelectMenu = ScopeMenu($"{RemovalRoutes.UserScope}:{request.Id}", target, seasons),
+            SelectMenu = ScopeMenu($"{RemovalRoutes.UserScope}:{request.Id}", $"{RemovalRoutes.UserGo}:{request.Id}:", target, seasons),
             Buttons = new List<InteractionButton>
             {
                 new() { CustomId = $"{RemovalRoutes.UserGo}:{request.Id}:{RemovalRoutes.Encode(seasons)}", Label = DiscordText.StartVoteLabel, Style = ButtonStyle.Danger }
             }
         };
 
-        // TV: the whole show, or any of the seasons that have files. Movies have no menu.
-        private static InteractionSelectMenu ScopeMenu(string customId, RemovalTarget target, List<int> seasons)
+        // TV: the whole show, or any of the seasons that have files; music: the whole artist, or any of its albums with
+        // files, by name. Movies have no menu. As many can be chosen at once as fit behind the longest button the choice goes
+        // into (longestButton, before its scope).
+        private static InteractionSelectMenu ScopeMenu(string customId, string longestButton, RemovalTarget target, List<int> seasons)
         {
-            if (target.Type != ContentType.Tv)
+            if (target.Type is not (ContentType.Tv or ContentType.Music))
             {
                 return null;
             }
 
-            var options = new List<InteractionSelectOption> { new(DiscordText.WholeShowOption, "all", null, seasons.Count == 0) };
-            options.AddRange(target.Title.SeasonsWithFiles.Where(s => s > 0).Take(DiscordLimits.ChoicesPerMenu - 1)
-                .Select(s => new InteractionSelectOption(DiscordText.SeasonLabel(s), s.ToString(), null, seasons.Contains(s))));
+            var music = target.Type == ContentType.Music;
+            var options = new List<InteractionSelectOption> { new(music ? DiscordText.WholeArtistOption : DiscordText.WholeShowOption, "all", null, seasons.Count == 0) };
+            var parts = target.Title.SeasonsWithFiles.Where(s => s > 0).Take(DiscordLimits.ChoicesPerMenu - 1).ToList();
+            options.AddRange(parts.Select(s => new InteractionSelectOption(PartLabel(target, s), s.ToString(), null, seasons.Contains(s))));
+            var most = parts.Count == 0 ? 1 : RemovalRoutes.MostThatFit(parts, DiscordLimits.CustomIdLength - longestButton.Length);
 
-            return new InteractionSelectMenu { CustomId = customId, Placeholder = DiscordText.RemovalScopePlaceholder, MinValues = 1, MaxValues = options.Count, Options = options };
+            return new InteractionSelectMenu { CustomId = customId, Placeholder = DiscordText.RemovalScopePlaceholder, MinValues = 1, MaxValues = Math.Min(options.Count, most + 1), Options = options };
         }
+
+        private static string PartLabel(RemovalTarget target, int part) =>
+            target.Type == ContentType.Music
+                ? DiscordLimits.Truncate(target.AlbumsOf(new[] { part }).FirstOrDefault() ?? $"Album {part}", DiscordLimits.OptionLabelLength)
+                : DiscordText.SeasonLabel(part);
 
         private static List<int> FromMenu(IReadOnlyList<string> values) =>
             values.Contains("all") ? new List<int>() : values.Select(v => int.TryParse(v, out var s) ? s : -1).Where(s => s >= 0).Distinct().OrderBy(s => s).ToList();

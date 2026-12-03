@@ -15,6 +15,45 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Its help says members get studio albums without approval.
     - Save adds a Lidarr card.
   - Checked automatically: the web app connection windows check.
+- **Asking for an artist**
+  - Steps:
+    1. Type /request, pick Music and an artist.
+    2. Press All albums.
+    3. As a second member, ask for the same artist.
+    4. Press Follow request.
+  - Expect:
+    - The artist is in Lidarr with every studio album and new releases.
+    - The second member follows the first request; no second one is made.
+  - Checked automatically: the live music requests check.
+- **A live album waits for an admin**
+  - Steps:
+    1. Ask for an artist and press Choose albums.
+    2. Pick Live, then one live album, then Request.
+    3. Approve it on the admin card.
+  - Expect:
+    - It waits for an admin, even with automatic access.
+    - Approved, only that album is monitored in Lidarr.
+    - Denied instead, the member is told why and nothing is added.
+  - Checked automatically: the live music requests check.
+- **Removing one album**
+  - Steps:
+    1. Ask for an artist's albums.
+    2. Start a removal and pick one album.
+    3. Force it as an admin.
+  - Expect:
+    - Only that album is unmonitored in Lidarr; the artist stays.
+    - Deleting the artist in Lidarr closes its request as removed.
+  - Checked automatically: the live music removals check.
+- **Changing an artist's quality**
+  - Steps:
+    1. As a second member, ask for an artist already in Lidarr.
+    2. Pick a higher quality and press Switch.
+    3. Pick a lower one instead.
+  - Expect:
+    - Higher switches the artist in Lidarr and searches it, with no approval.
+    - Lower warns what it costs and waits for an admin.
+    - Approved, Lidarr's artist takes the lower quality.
+  - Checked automatically: the live music quality check.
 - **Import by role**
   - Steps:
     1. Open Settings, then Import from Requestrr.

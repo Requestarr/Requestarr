@@ -9,7 +9,12 @@ import dimensions from 'Styles/Variables/dimensions';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import translate from 'Utilities/String/translate';
 import relativeDate from '../../Components/relativeDate';
-import { contentTypeText, requesterText, seasonsText } from '../../portalText';
+import {
+  contentTypeIcon,
+  contentTypeText,
+  partsText,
+  requesterText,
+} from '../../portalText';
 import { PortalRequest } from '../../PortalTypes';
 import { releaseText } from '../RequestMedia';
 import styles from './RequestIndexOverviewInfo.css';
@@ -58,11 +63,8 @@ function rowsOf(
     options.showType && {
       name: 'type',
       title: translate('PortalType'),
-      iconName: request.contentType === 'tv' ? icons.TV : icons.FILM,
-      label: [
-        contentTypeText(request.contentType),
-        seasonsText(request.seasons),
-      ]
+      iconName: contentTypeIcon(request.contentType),
+      label: [contentTypeText(request.contentType), partsText(request)]
         .filter(Boolean)
         .join(' · '),
     },

@@ -44,6 +44,10 @@ namespace Requestarr.Core.Imports
         IReadOnlyList<ImportFollower> Followers)
     {
         public bool InLibrary => ItemId.HasValue;
+
+        // Music: the artist, by Requestarr's number for it and its MusicBrainz ID.
+        public int? ArtistKey { get; init; }
+        public string MusicBrainzId { get; init; }
     }
 
     // A request Requestarr already has for a title people asked the old bot for: they follow it.
@@ -246,7 +250,11 @@ namespace Requestarr.Core.Imports
                     null,
                     entry != null && HasFiles(entry),
                     outcome,
-                    Array.Empty<ImportFollower>());
+                    Array.Empty<ImportFollower>())
+                {
+                    ArtistKey = title?.ArtistKey ?? message.ArtistKey,
+                    MusicBrainzId = title?.MusicBrainzId ?? message.MusicBrainzId
+                };
             }
 
             // A finished download dates the planned request's availability (its earliest announcement).
@@ -268,7 +276,7 @@ namespace Requestarr.Core.Imports
             // import after the removal closes links it, if it's still there.
             private List<PlannedLink> Links() =>
                 _context.Requests.Where(r => r.Status == RequestStatus.NotInLibrary && !_context.BeingRemoved.Contains(r.Id))
-                    .Select(r => (Request: r, Entry: Find(r.ContentType, r.TmdbId, r.TvdbId)))
+                    .Select(r => (Request: r, Entry: Find(r.ContentType, r.TmdbId, r.TvdbId, r.ArtistKey)))
                     .Where(m => m.Entry != null && !RequestedSince(m.Entry))
                     .Select(m => LinkTo(m.Request, m.Entry))
                     .ToList();
@@ -278,13 +286,21 @@ namespace Requestarr.Core.Imports
 
             private bool RequestedSince(LibraryEntry entry)
             {
-                var id = entry.Type == ContentType.Movie ? entry.Title.TmdbId : entry.Title.TvdbId;
+                var id = OwnId(entry.Type, entry.Title.TmdbId, entry.Title.TvdbId, entry.Title.ArtistKey);
 
                 return _context.Requests.Any(r => r.IsActive && r.ContentType == entry.Type && r.ExternalId == id);
             }
 
+            // The ID requests go by: The Movie Database's for a movie, TheTVDB's for a show, Requestarr's number for an artist.
+            private static int? OwnId(ContentType type, int? tmdbId, int? tvdbId, int? artistKey) => type switch
+            {
+                ContentType.Movie => tmdbId,
+                ContentType.Music => artistKey,
+                _ => tvdbId
+            };
+
             private static bool HasFiles(LibraryEntry entry) =>
-                entry.Type == ContentType.Movie ? entry.Title.HasFile : entry.Title.SeasonsWithFiles?.Any() == true;
+                entry.Type is ContentType.Movie or ContentType.Music ? entry.Title.HasFile : entry.Title.SeasonsWithFiles?.Any() == true;
 
             private ImportPerson Person(SourceMessage message)
             {
@@ -299,11 +315,13 @@ namespace Requestarr.Core.Imports
                 return new ImportPerson(id, name ?? id.ToString(), _context.Known.TryGetValue(id, out var userId) ? userId : null);
             }
 
-            private LibraryEntry Match(SourceMessage message) => message.Type is { } type ? Find(type, message.TmdbId, message.TvdbId) : null;
+            private LibraryEntry Match(SourceMessage message) => message.Type is { } type ? Find(type, message.TmdbId, message.TvdbId, message.ArtistKey) : null;
 
-            // By The Movie Database ID in a Radarr, or TheTVDB ID (else The Movie Database's TV ID) in a Sonarr. Never by name.
-            private LibraryEntry Find(ContentType type, int? tmdbId, int? tvdbId) => type switch
+            // By The Movie Database ID in a Radarr, TheTVDB ID (else The Movie Database's TV ID) in a Sonarr, or the artist
+            // in a Lidarr. Never by name.
+            private LibraryEntry Find(ContentType type, int? tmdbId, int? tvdbId, int? artistKey) => type switch
             {
+                ContentType.Music when artistKey.HasValue => _context.Library.FirstOrDefault(e => e.Type == ContentType.Music && e.Title.ArtistKey == artistKey),
                 ContentType.Movie when tmdbId.HasValue => _context.Library.FirstOrDefault(e => e.Type == ContentType.Movie && e.Title.TmdbId == tmdbId),
                 ContentType.Tv when tvdbId.HasValue => _context.Library.FirstOrDefault(e => e.Type == ContentType.Tv && e.Title.TvdbId == tvdbId),
                 ContentType.Tv when tmdbId.HasValue => _context.Library.FirstOrDefault(e => e.Type == ContentType.Tv && e.Title.TmdbId == tmdbId),
@@ -323,6 +341,12 @@ namespace Requestarr.Core.Imports
                     return new TitleKey(ContentType.Tv, null, tvdb, null);
                 }
 
+                // An artist is one artist by its number, kept in the key's first ID.
+                if (message.Type == ContentType.Music)
+                {
+                    return new TitleKey(ContentType.Music, message.ArtistKey, null, message.ArtistKey.HasValue ? null : message.Title);
+                }
+
                 return new TitleKey(message.Type, tmdb, tvdb, tmdb.HasValue || tvdb.HasValue ? null : message.Title);
             }
 
@@ -332,7 +356,7 @@ namespace Requestarr.Core.Imports
             private Request Existing(SourceMessage message, LibraryEntry entry)
             {
                 var type = message.Type.Value;
-                var id = type == ContentType.Movie ? entry?.Title.TmdbId ?? message.TmdbId : entry?.Title.TvdbId ?? message.TvdbId;
+                var id = OwnId(type, entry?.Title.TmdbId ?? message.TmdbId, entry?.Title.TvdbId ?? message.TvdbId, message.ArtistKey);
                 var tmdb = entry?.Title.TmdbId ?? message.TmdbId;
 
                 // A show known only by The Movie Database (an earlier import's, not in the library) is found by that too. A

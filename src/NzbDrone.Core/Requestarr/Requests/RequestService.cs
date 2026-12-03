@@ -1340,6 +1340,7 @@ namespace Requestarr.Core.Requests
             {
                 request.Seasons = request.Seasons.Except(seasons).ToList();
                 request.AvailableSeasons = (request.AvailableSeasons ?? new List<int>()).Except(seasons).ToList();
+                request.Albums?.RemoveAll(a => seasons.Contains(a.Key));
 
                 if (request.Seasons.Count == 0 && !request.MonitorFutureSeasons)
                 {
@@ -1348,8 +1349,18 @@ namespace Requestarr.Core.Requests
             }
 
             _requests.Update(request);
-            _audit.Record(Actor.System, RemovedAction, "request", request.Id.ToString(), seasons?.Any() == true ? DiscordText.PlainSeasons(seasons) : "whole title");
+            _audit.Record(Actor.System, RemovedAction, "request", request.Id.ToString(), RemovedParts(request, seasons));
             await RefreshMessagesAsync(request, null, ownerRepost: true, note);
+        }
+
+        private static string RemovedParts(Request request, IReadOnlyCollection<int> seasons)
+        {
+            if (seasons == null || seasons.Count == 0)
+            {
+                return "whole title";
+            }
+
+            return request.ContentType == ContentType.Music ? $"{seasons.Count} of its albums" : DiscordText.PlainSeasons(seasons);
         }
 
         public async Task CloseGoneFromLibraryAsync(Request request, string instanceName)

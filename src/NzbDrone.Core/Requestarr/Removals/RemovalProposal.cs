@@ -38,11 +38,76 @@ namespace Requestarr.Core.Removals
         public const string HistoryForceYes = "rm-hist-force-yes";
         public const string HistoryChoice = "h";             // a search result's value: h:{request}
 
-        // A season scope in a custom ID: "all", or "1.2.3".
-        public static string Encode(IReadOnlyCollection<int> seasons) => seasons == null || seasons.Count == 0 ? "all" : string.Join(".", seasons.OrderBy(s => s));
+        // A season or album scope in a custom ID: "all", or "1.2.3". Albums go by Requestarr's numbers for them, which run
+        // into the thousands: in base 36, all the same width with no dots, behind a "b" and that width ("b3a1kb2c" is two
+        // numbers of three digits). A whole menu's worth fits Discord's 100 characters up to 46655; past that the menu
+        // takes fewer at once (MostThatFit).
+        private const string Base36Prefix = "b";
+        private const string Base36Digits = "0123456789abcdefghijklmnopqrstuvwxyz";
+        private const int LongestPlainNumber = 99;
 
-        public static List<int> Decode(string scope) =>
-            scope == null || scope == "all" ? new List<int>() : scope.Split('.', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).Distinct().OrderBy(s => s).ToList();
+        public static string Encode(IReadOnlyCollection<int> seasons)
+        {
+            if (seasons == null || seasons.Count == 0)
+            {
+                return "all";
+            }
+
+            var ordered = seasons.OrderBy(s => s).ToList();
+
+            if (ordered[^1] <= LongestPlainNumber)
+            {
+                return string.Join(".", ordered);
+            }
+
+            var width = ToBase36(ordered[^1]).Length;
+            return $"{Base36Prefix}{width}{string.Concat(ordered.Select(s => ToBase36(s).PadLeft(width, '0')))}";
+        }
+
+        // How many of these parts can be chosen together and still fit in so many characters: the longest of them, as many
+        // as fit (at least one, which always does).
+        public static int MostThatFit(IReadOnlyCollection<int> parts, int room)
+        {
+            var longestFirst = parts.OrderByDescending(p => p).ToList();
+            var count = longestFirst.Count;
+
+            while (count > 1 && Encode(longestFirst.Take(count).ToList()).Length > room)
+            {
+                count--;
+            }
+
+            return count;
+        }
+
+        public static List<int> Decode(string scope)
+        {
+            if (scope == null || scope == "all")
+            {
+                return new List<int>();
+            }
+
+            var parts = scope.StartsWith(Base36Prefix, StringComparison.Ordinal)
+                ? scope[(Base36Prefix.Length + 1)..].Chunk(scope[Base36Prefix.Length] - '0').Select(digits => FromBase36(new string(digits)))
+                : scope.Split('.', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse);
+
+            return parts.Distinct().OrderBy(s => s).ToList();
+        }
+
+        private static string ToBase36(int value)
+        {
+            var text = string.Empty;
+
+            do
+            {
+                text = Base36Digits[value % Base36Digits.Length] + text;
+                value /= Base36Digits.Length;
+            }
+            while (value > 0);
+
+            return text;
+        }
+
+        private static int FromBase36(string text) => text.Aggregate(0, (value, digit) => (value * Base36Digits.Length) + Base36Digits.IndexOf(digit));
     }
 
     public enum RemovalStatus
@@ -103,8 +168,12 @@ namespace Requestarr.Core.Removals
         // The title's ID in that instance's library.
         public int? ExternalItemId { get; set; }
 
-        // TV: the seasons to remove; empty means the whole title.
+        // TV: the seasons to remove; music: the albums, by Requestarr's numbers for them. Empty means the whole title.
         public List<int> Seasons { get; set; } = new();
+
+        // Music: the artist, by Requestarr's number for it, and the albums' names for the messages.
+        public int? ArtistKey { get; set; }
+        public List<string> Albums { get; set; } = new();
 
         public int? InitiatedByUserId { get; set; }
         public bool InitiatedByAdmin { get; set; }
@@ -141,7 +210,12 @@ namespace Requestarr.Core.Removals
 
         public string Label => Requests.Titles.WithYear(Title, Year);
 
-        public int? ExternalId => ContentType == ContentType.Tv ? TvdbId : TmdbId;
+        public int? ExternalId => ContentType switch
+        {
+            ContentType.Tv => TvdbId,
+            ContentType.Music => ArtistKey,
+            _ => TmdbId
+        };
 
         // Still in progress, or waiting on the admin: blocks another removal of the same seasons.
         public bool IsOpen => Status is RemovalStatus.AwaitingRequester or RemovalStatus.Voting or RemovalStatus.Declined or RemovalStatus.Flagged or RemovalStatus.Failed or RemovalStatus.DeleteByHand;

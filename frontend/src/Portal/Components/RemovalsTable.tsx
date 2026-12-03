@@ -6,7 +6,7 @@ import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
 import TableRow from 'Components/Table/TableRow';
 import { removalColumns } from 'Store/Actions/portalListActions';
-import { removalStatusText, seasonsText } from '../portalText';
+import { partsText, removalStatusText } from '../portalText';
 import { PortalRemoval } from '../PortalTypes';
 import { visibleCells } from './PortalList';
 
@@ -25,7 +25,7 @@ export function RemovalRow({ removal, columns }: RemovalRowProps) {
         status: (
           <TableRowCell>{removalStatusText(removal.status)}</TableRowCell>
         ),
-        seasons: <TableRowCell>{seasonsText(removal.seasons)}</TableRowCell>,
+        seasons: <TableRowCell>{partsText(removal)}</TableRowCell>,
         startedBy: <TableRowCell>{removal.startedBy ?? ''}</TableRowCell>,
         keeps: <TableRowCell>{removal.keeps.join(', ')}</TableRowCell>,
         closed: <RelativeDateCell date={removal.closed} />,

@@ -39,6 +39,9 @@ interface RequestActionDialogsProps extends RequestDialogAnswers {
 
   // Sonarr and Radarr don't have it (Not in library): its removal has no seasons and deletes nothing.
   isRecordOnly: boolean;
+
+  // An artist: its removal here is the whole artist (Discord's card chooses albums).
+  isWholeOnly?: boolean;
   onClose: () => void;
 }
 
@@ -83,16 +86,18 @@ function ConfirmDialogs(props: ConfirmDialogsProps) {
   ) : null;
 }
 
-// The choices a request's actions ask for, as Discord's forms do: a reason, seasons, what a removal covers, and the
-// confirmations.
-function RequestActionDialogs(props: RequestActionDialogsProps) {
-  const { dialog, onReason, onSeasons, onRemove, onClose } = props;
+interface AddSeasonsModalProps {
+  isOpen: boolean;
+  title: string;
+  onSeasons: (seasons: number[], future: boolean) => void;
+  onClose: () => void;
+}
+
+// Add seasons, as Discord's picker asks: the seasons, and new ones as they air.
+function AddSeasonsModal(props: AddSeasonsModalProps) {
+  const { isOpen, title, onSeasons, onClose } = props;
   const [seasons, setSeasons] = useState(NO_SEASONS);
 
-  const onReasonConfirm = useCallback(
-    (reason: string) => onReason(dialog as 'deny' | 'cancel', reason),
-    [dialog, onReason]
-  );
   const onSeasonsChange = useCallback(
     ({ name, value }: { name: string; value: string | boolean }) =>
       setSeasons((current) => ({ ...current, [name]: value })),
@@ -108,6 +113,50 @@ function RequestActionDialogs(props: RequestActionDialogsProps) {
   }, [seasons, onSeasons]);
 
   return (
+    <ConfirmModal
+      isOpen={isOpen}
+      title={actionHeading('addSeasons', title)}
+      confirmLabel={translate('PortalActionAddSeasons')}
+      kind={kinds.PRIMARY}
+      cancelLabel={translate('Cancel')}
+      message={
+        <>
+          {SEASON_FIELDS.map(([name, key]) => (
+            <FormGroup key={name}>
+              <FormLabel>{translate(key)}</FormLabel>
+              <FormInputGroup
+                type={name === 'seasons' ? inputTypes.TEXT : inputTypes.CHECK}
+                name={name}
+                value={seasons[name]}
+                helpText={translate(`${key}HelpText`)}
+                helpTextWarning={
+                  name === 'seasons' && !parseSeasons(seasons.seasons)
+                    ? translate('PortalNotSeasons')
+                    : undefined
+                }
+                onChange={onSeasonsChange}
+              />
+            </FormGroup>
+          ))}
+        </>
+      }
+      onConfirm={onSeasonsConfirm}
+      onCancel={onClose}
+    />
+  );
+}
+
+// The choices a request's actions ask for, as Discord's forms do: a reason, seasons, what a removal covers, and the
+// confirmations.
+function RequestActionDialogs(props: RequestActionDialogsProps) {
+  const { dialog, onReason, onSeasons, onRemove, onClose } = props;
+
+  const onReasonConfirm = useCallback(
+    (reason: string) => onReason(dialog as 'deny' | 'cancel', reason),
+    [dialog, onReason]
+  );
+
+  return (
     <>
       <TextConfirmModal
         prompt={promptFor(props.title, dialog)}
@@ -115,41 +164,18 @@ function RequestActionDialogs(props: RequestActionDialogsProps) {
         onClose={onClose}
       />
 
-      <ConfirmModal
+      <AddSeasonsModal
         isOpen={dialog === 'seasons'}
-        title={actionHeading('addSeasons', props.title)}
-        confirmLabel={translate('PortalActionAddSeasons')}
-        kind={kinds.PRIMARY}
-        cancelLabel={translate('Cancel')}
-        message={
-          <>
-            {SEASON_FIELDS.map(([name, key]) => (
-              <FormGroup key={name}>
-                <FormLabel>{translate(key)}</FormLabel>
-                <FormInputGroup
-                  type={name === 'seasons' ? inputTypes.TEXT : inputTypes.CHECK}
-                  name={name}
-                  value={seasons[name]}
-                  helpText={translate(`${key}HelpText`)}
-                  helpTextWarning={
-                    name === 'seasons' && !parseSeasons(seasons.seasons)
-                      ? translate('PortalNotSeasons')
-                      : undefined
-                  }
-                  onChange={onSeasonsChange}
-                />
-              </FormGroup>
-            ))}
-          </>
-        }
-        onConfirm={onSeasonsConfirm}
-        onCancel={onClose}
+        title={props.title}
+        onSeasons={onSeasons}
+        onClose={onClose}
       />
 
       <RemovalModal
         isOpen={dialog === 'remove'}
         title={props.title}
         isRecordOnly={props.isRecordOnly}
+        isWholeOnly={props.isWholeOnly}
         onStart={onRemove}
         onClose={onClose}
       />

@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Music in the web app:** music requests show their albums by name and a music count, and Remove a title covers artists. Music shows up only once a Lidarr has connected.

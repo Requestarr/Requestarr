@@ -46,6 +46,11 @@ function RequestsFooter({ requests }: RequestsFooterProps) {
         { title: translate('PortalRequests'), data: requests.length },
         { title: contentTypeText('movie'), data: typeCount('movie') },
         { title: contentTypeText('tv'), data: typeCount('tv') },
+
+        // Music only where there is some: no music shows without a Lidarr.
+        ...(typeCount('music')
+          ? [{ title: contentTypeText('music'), data: typeCount('music') }]
+          : []),
       ],
 
       // Three statuses to a column, in the legend's order.

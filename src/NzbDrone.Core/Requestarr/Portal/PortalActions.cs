@@ -13,7 +13,12 @@ namespace Requestarr.Core.Portal
 {
     // A title in a Sonarr or Radarr library with no active request here, that a removal can start on, from the header
     // search. Title: as Sonarr or Radarr has it, without the year (Label adds it), so the search finds it again.
-    public record PortalLibraryTitle(int InstanceId, int ItemId, string Instance, string Title, string Label, IReadOnlyList<int> Seasons, string Poster);
+    public record PortalLibraryTitle(int InstanceId, int ItemId, string Instance, string Title, string Label, IReadOnlyList<int> Seasons, string Poster)
+    {
+        // An artist: its albums with files by name (Seasons stays empty), and removed only whole from the web app.
+        public string Parts { get; init; }
+        public bool IsWholeOnly { get; init; }
+    }
 
     public interface IPortalActions
     {
@@ -146,15 +151,34 @@ namespace Requestarr.Core.Portal
             return await StartLibraryRemovalAsync(target.Value.Instance.Id, target.Value.Title.Id, seasons, force, admin);
         }
 
-        public Task<ServiceResult> StartLibraryRemovalAsync(int instanceId, int itemId, IReadOnlyCollection<int> seasons, bool force, Actor admin) =>
-            _removals.StartByAdminAsync(admin, NameOf(admin), admin.UserId, instanceId, itemId, seasons ?? new List<int>(), force);
+        // The web app removes an artist whole: picking albums is Discord's removal card's, by name.
+        public Task<ServiceResult> StartLibraryRemovalAsync(int instanceId, int itemId, IReadOnlyCollection<int> seasons, bool force, Actor admin)
+        {
+            var whole = seasons == null || _backends.Find(instanceId)?.Implementation == BackendImplementations.Lidarr;
+            return _removals.StartByAdminAsync(admin, NameOf(admin), admin.UserId, instanceId, itemId, whole ? new List<int>() : seasons, force);
+        }
 
         public async Task<IReadOnlyList<PortalLibraryTitle>> SearchUnrequestedAsync(string term)
         {
             var found = await _removals.SearchLibraryAsync(term ?? string.Empty, unrequestedOnly: true);
 
-            return found.Select(t => new PortalLibraryTitle(t.Instance.Id, t.Title.Id, t.Instance.Name, t.Title.Title, t.Label, t.Title.SeasonsWithFiles ?? new List<int>(), t.Title.PosterUrl))
-                .ToList();
+            return found.Select(LibraryTitle).ToList();
+        }
+
+        private static PortalLibraryTitle LibraryTitle(RemovalTarget target)
+        {
+            var parts = target.Title.SeasonsWithFiles ?? new List<int>();
+
+            if (target.Type != ContentType.Music)
+            {
+                return new PortalLibraryTitle(target.Instance.Id, target.Title.Id, target.Instance.Name, target.Title.Title, target.Label, parts, target.Title.PosterUrl);
+            }
+
+            return new PortalLibraryTitle(target.Instance.Id, target.Title.Id, target.Instance.Name, target.Title.Title, target.Label, new List<int>(), target.Title.PosterUrl)
+            {
+                Parts = parts.Count > 0 ? DiscordText.Capitalize(DiscordText.RemovalParts(ContentType.Music, parts, target.AlbumsOf(parts))) : null,
+                IsWholeOnly = true
+            };
         }
 
         public Task<ServiceResult> ForceRemovalAsync(int removalId, Actor admin) => _removals.ForceAsync(removalId, admin, NameOf(admin), admin.UserId);

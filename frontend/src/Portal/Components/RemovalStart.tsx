@@ -17,6 +17,9 @@ interface RemovalStartProps {
   // Sonarr and Radarr don't have it (Not in library): the vote is the same, and if it passes the request leaves
   // Requestarr's lists with nothing deleted anywhere.
   isRecordOnly?: boolean;
+
+  // No seasons to choose: the whole title goes (an artist, whose albums Discord's removal card chooses by name).
+  isWholeOnly?: boolean;
 }
 
 // What a removal covers, then Start removal. Seasons that don't read as numbers start nothing, and Force asks once
@@ -25,6 +28,7 @@ function RemovalStart({
   onStart,
   isForce = false,
   isRecordOnly = false,
+  isWholeOnly = false,
 }: RemovalStartProps) {
   const deletesFiles = useDeletesFiles();
   const [choice, setChoice] = useState<RemovalChoice>({
@@ -57,7 +61,7 @@ function RemovalStart({
       )}
       <RemovalScope
         choice={choice}
-        withSeasons={!isRecordOnly}
+        withSeasons={!isRecordOnly && !isWholeOnly}
         onChange={setChoice}
       />
       <Button kind={kinds.DANGER} isDisabled={!seasons} onPress={onStartPress}>
