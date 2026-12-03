@@ -85,7 +85,11 @@ namespace Requestarr.Http.Portal
 
         [HttpGet("/api/v1/portal/requests/{id:int}/qualities")]
         [Produces("application/json")]
-        public async Task<IActionResult> Qualities(int id) => Json((await _actions.QualitiesForAsync(id)).Select(q => new { q.Id, q.Name }));
+        public async Task<IActionResult> Qualities(int id)
+        {
+            var choices = await _actions.QualitiesForAsync(id);
+            return Json(new { qualities = choices.Ranks.Select(q => new { q.Id, q.Name }), choices.Current });
+        }
 
         [HttpPost("/api/v1/portal/requests/{id:int}/quality")]
         public Task<IActionResult> SwitchQuality(int id, [FromBody] QualityBody body) =>

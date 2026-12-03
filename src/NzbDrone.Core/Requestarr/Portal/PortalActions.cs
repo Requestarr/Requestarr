@@ -30,7 +30,7 @@ namespace Requestarr.Core.Portal
         Task<ServiceResult> ApproveLanguageAskAsync(int askId, Actor admin);
         Task<ServiceResult> DenyLanguageAskAsync(int askId, Actor admin);
         Task<ServiceResult> SwitchQualityAsync(int requestId, int qualityId, Actor admin);
-        Task<IReadOnlyList<Music.QualityRank>> QualitiesForAsync(int requestId);
+        Task<Music.QualityChoices> QualitiesForAsync(int requestId);
         Task<ServiceResult> ApproveQualityAskAsync(int askId, Actor admin);
         Task<ServiceResult> DenyQualityAskAsync(int askId, Actor admin);
 
@@ -123,7 +123,7 @@ namespace Requestarr.Core.Portal
 
         public Task<ServiceResult> SwitchQualityAsync(int requestId, int qualityId, Actor admin) => _qualitySwitches.AdminSwitchAsync(requestId, qualityId, admin, NameOf(admin));
 
-        public Task<IReadOnlyList<Music.QualityRank>> QualitiesForAsync(int requestId) => _qualitySwitches.QualitiesForAsync(requestId);
+        public Task<Music.QualityChoices> QualitiesForAsync(int requestId) => _qualitySwitches.QualitiesForAsync(requestId);
 
         public Task<ServiceResult> ApproveQualityAskAsync(int askId, Actor admin) => _qualitySwitches.ApproveAsync(askId, admin, NameOf(admin));
 

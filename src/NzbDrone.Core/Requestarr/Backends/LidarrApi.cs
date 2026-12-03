@@ -261,6 +261,9 @@ namespace Requestarr.Core.Backends
 
                 await Task.Delay(RefreshWaitMilliseconds);
             }
+
+            // Reading the albums now would miss the ones the refresh is still adding: the request fails, and Retry works.
+            throw new BackendException("Lidarr is still refreshing the artist; try again in a minute");
         }
 
         public async Task DeleteTrackFilesAsync(BackendSettings settings, int artistId)

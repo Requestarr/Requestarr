@@ -103,6 +103,24 @@ namespace Requestarr.Core.Test.Requests
         }
 
         [Test]
+        public async Task an_admins_switch_on_a_waiting_request_goes_by_the_artist_lidarr_has()
+        {
+            // The request waits (nothing sent, so it has no library ID) and says Standard; Lidarr's artist is on Lossless.
+            Lidarr.ArtistProfiles[ArtistInLidarr] = Lossless;
+            _alices.Status = RequestStatus.Pending;
+            _alices.ExternalItemId = null;
+            _alices.QualityProfileId = Standard;
+            RequestStore.Update(_alices);
+
+            var result = await Mocker.Resolve<IQualitySwitchService>().AdminSwitchAsync(_alices.Id, Standard, Requestarr.Core.Audit.Actor.System, "admin");
+
+            result.Success.Should().BeTrue(result.Message);
+            Lidarr.ArtistProfiles[ArtistInLidarr].Should().Be(Standard, "the artist's own profile is switched, not only the request's");
+            Lidarr.FilesDeleted.Should().Equal(ArtistInLidarr);
+            (await Mocker.Resolve<IQualitySwitchService>().QualitiesForAsync(_alices.Id)).Current.Should().Be(Standard);
+        }
+
+        [Test]
         public void lidarr_ranks_by_cutoff_then_by_the_best_quality_allowed()
         {
             var lossy = new QualityRank(3, "Standard", 10, 25);

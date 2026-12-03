@@ -51,6 +51,12 @@ namespace Requestarr.Core.Music
                 await _lidarr.RefreshArtistAsync(instance.Config, artistId);
                 albums = await _lidarr.GetAlbumsAsync(instance.Config, artistId);
 
+                // Every album asked for is in Lidarr's list now, or nothing is monitored: the request fails with a reason.
+                if (asked.Except(albums.Select(a => a.ForeignId), StringComparer.OrdinalIgnoreCase).Any())
+                {
+                    throw new BackendException("Lidarr hasn't listed every album asked for yet; try again in a minute");
+                }
+
                 var known = before.Select(a => a.Id).ToHashSet();
                 var brought = albums.Where(a => !known.Contains(a.Id) && a.Monitored && !asked.Contains(a.ForeignId)).Select(a => a.Id).ToList();
 

@@ -8,6 +8,9 @@ namespace Requestarr.Core.Music
     // upgrading once a file reaches it), Best where the best quality it allows sits. Higher is better.
     public record QualityRank(int Id, string Name, int Cutoff, int Best);
 
+    // The quality menu's choices, best first, and the one in use now (null when none can be told).
+    public record QualityChoices(IReadOnlyList<QualityRank> Ranks, int? Current);
+
     public enum QualityChange
     {
         Same,

@@ -33,9 +33,9 @@ namespace Requestarr.Core.Music
         // An admin's own switch of a request's artist, either way, with no ask.
         Task<ServiceResult> AdminSwitchAsync(int requestId, int qualityId, Actor admin, string adminName);
 
-        // The quality profiles a music request's Lidarr has, best first, for the web app's quality menu; none when it
-        // can't be read.
-        Task<IReadOnlyList<QualityRank>> QualitiesForAsync(int requestId);
+        // The quality profiles a music request's Lidarr has, best first, and the one it's on now (the artist's in Lidarr,
+        // else the request's, else the connection's), for the web app's quality menu; none when they can't be read.
+        Task<QualityChoices> QualitiesForAsync(int requestId);
 
         string AskerName(QualitySwitch ask);
     }
@@ -228,15 +228,8 @@ namespace Requestarr.Core.Music
                 return ServiceResult.Fail(DiscordText.RequestsPausedForNow(ContentType.Music));
             }
 
-            List<QualityRank> ranks;
-
-            try
+            if (await ReadAsync(instance, request) is not ({ } ranks, var artist))
             {
-                ranks = await _lidarr.GetQualityRanksAsync(instance.Config);
-            }
-            catch (BackendException ex)
-            {
-                _logger.Warn(ex, "Reading the quality profiles on {0} failed", instance.Name);
                 return ServiceResult.Fail(DiscordText.BackendUnavailable);
             }
 
@@ -245,8 +238,9 @@ namespace Requestarr.Core.Music
                 return ServiceResult.Fail(MusicText.QualityGone);
             }
 
-            // Not in Lidarr yet: the request goes in at this quality when it's sent.
-            if (request.ExternalItemId is not { } artistId)
+            // Lidarr doesn't have the artist yet (a request still waiting, say): it goes in at this quality when it's sent.
+            // Once Lidarr has it, the artist's own profile is the one to switch, whatever the request says.
+            if (artist?.LibraryId is not { } artistId)
             {
                 request.QualityProfileId = to.Id;
                 _requestStore.Update(request);
@@ -259,7 +253,7 @@ namespace Requestarr.Core.Music
                 return await ApproveAsync(waiting.Id, admin, adminName);
             }
 
-            var from = ranks.FirstOrDefault(r => r.Id == request.QualityProfileId);
+            var from = ranks.FirstOrDefault(r => r.Id == artist.QualityProfileId);
             var change = MusicQuality.Compare(from, to);
 
             if (change == QualityChange.Same)
@@ -270,23 +264,36 @@ namespace Requestarr.Core.Music
             return await ApplyAsync(new Target(instance, artistId, request.ArtistKey.Value, request.Label, to), change == QualityChange.Lower, admin, null);
         }
 
-        public async Task<IReadOnlyList<QualityRank>> QualitiesForAsync(int requestId)
+        public async Task<QualityChoices> QualitiesForAsync(int requestId)
         {
-            var instance = _requestStore.Find(requestId) is { ContentType: ContentType.Music } request ? _backends.Find(request.BackendId ?? 0) : null;
+            var request = _requestStore.Find(requestId);
+            var instance = request is { ContentType: ContentType.Music } ? _backends.Find(request.BackendId ?? 0) : null;
 
-            if (instance is not { Enable: true })
+            if (instance is not { Enable: true } || await ReadAsync(instance, request) is not ({ } ranks, var artist))
             {
-                return Array.Empty<QualityRank>();
+                return new QualityChoices(Array.Empty<QualityRank>(), null);
             }
 
+            var current = artist?.LibraryId.HasValue == true ? artist.QualityProfileId : request.QualityProfileId;
+            current ??= BackendService.ResolveProfile(ranks.Select(r => new NamedItem(r.Id, r.Name)).ToList(), instance.Config.QualityProfile)?.Id;
+
+            return new QualityChoices(ranks.OrderByDescending(r => r.Cutoff).ThenByDescending(r => r.Best).ToList(), current);
+        }
+
+        // Lidarr's quality profiles, and the request's artist as Lidarr has it (null when it has no such artist); null
+        // when Lidarr can't be read.
+        private async Task<(List<QualityRank> Ranks, MediaLookupResult Artist)?> ReadAsync(BackendInstance instance, Request request)
+        {
             try
             {
-                return (await _lidarr.GetQualityRanksAsync(instance.Config)).OrderByDescending(r => r.Cutoff).ThenByDescending(r => r.Best).ToList();
+                var ranks = await _lidarr.GetQualityRanksAsync(instance.Config);
+                var artist = request.MusicBrainzId == null ? null : await _lidarr.LookupArtistAsync(instance.Config, request.MusicBrainzId);
+                return (ranks, artist);
             }
             catch (BackendException ex)
             {
-                _logger.Warn(ex, "Reading the quality profiles on {0} failed", instance.Name);
-                return Array.Empty<QualityRank>();
+                _logger.Warn(ex, "Reading the quality profiles or the artist on {0} failed", instance.Name);
+                return null;
             }
         }
 
@@ -326,6 +333,11 @@ namespace Requestarr.Core.Music
             if (approved != null)
             {
                 await TellAskerAsync(approved, told);
+            }
+            else if (_asks.PendingFor(target.Instance.Id, target.ArtistKey) is { } waiting)
+            {
+                // A waiting ask was made against the quality the artist had: it's out of date now, so it closes.
+                await CloseAsync(waiting, $"{target.Artist}: switched to {name} before an admin decided");
             }
 
             _events.PublishEvent(new AdminQueueChangedEvent());
@@ -373,17 +385,17 @@ namespace Requestarr.Core.Music
 
             if (_asks.PendingForRequest(message.Model.Id) is { } ask)
             {
-                CloseAsync(ask).GetAwaiter().GetResult();
+                CloseAsync(ask, $"{ask.Title}: its request ended before an admin decided").GetAwaiter().GetResult();
             }
         }
 
-        private async Task CloseAsync(QualitySwitch ask)
+        private async Task CloseAsync(QualitySwitch ask, string why)
         {
             ask.Status = QualitySwitchStatus.Closed;
             ask.Decided = Clock();
             _asks.Update(ask);
 
-            _audit.Record(Actor.System, CloseAction, "title", $"music:{ask.ArtistKey}", $"{ask.Title}: its request ended before an admin decided");
+            _audit.Record(Actor.System, CloseAction, "title", $"music:{ask.ArtistKey}", why);
             await _requests.NotifyAsync(ask.UserId, MusicText.QualityAskClosedNotice(ask.Title, ask.QualityName));
             await EditCardAsync(ask);
             _events.PublishEvent(new AdminQueueChangedEvent());

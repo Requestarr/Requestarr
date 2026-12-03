@@ -13,6 +13,12 @@ interface QualityProfile {
   name: string;
 }
 
+// The artist's Lidarr's profiles, best first, and the one it's on now.
+interface QualityChoices {
+  qualities: QualityProfile[];
+  current: number | null;
+}
+
 interface QualityModalProps {
   requestId: number;
   title: string;
@@ -21,25 +27,30 @@ interface QualityModalProps {
 }
 
 // Change quality on a music request, as Sonarr's Edit Series picks a quality profile: the artist's Lidarr's profiles,
-// best first. Quality is the whole artist's, and a lower one deletes its files, as the help says.
+// best first, its own preselected. Quality is the whole artist's, and a lower one deletes its files, as the help says.
 function QualityModal(props: QualityModalProps) {
   const { requestId, title, onQuality, onClose } = props;
-  const { data } = usePortal<QualityProfile[]>(
-    `requests/${requestId}/qualities`
-  );
+  const { data } = usePortal<QualityChoices>(`requests/${requestId}/qualities`);
   const [picked, setPicked] = useState<number>();
-  const values = (data ?? []).map((q) => ({ key: q.id, value: q.name }));
-  const value = picked ?? values[0]?.key;
+  const values = (data?.qualities ?? []).map((q) => ({
+    key: q.id,
+    value: q.name,
+  }));
+  const current = data?.current ?? undefined;
+  const value = picked ?? current;
 
   const onChange = useCallback(
     ({ value: next }: { value: number }) => setPicked(next),
     []
   );
+  // Confirming the quality it's already on changes nothing, so it only closes.
   const onConfirm = useCallback(() => {
-    if (value !== undefined) {
+    if (value === undefined || value === current) {
+      onClose();
+    } else {
       onQuality(value);
     }
-  }, [value, onQuality]);
+  }, [value, current, onQuality, onClose]);
 
   return (
     <ConfirmModal
