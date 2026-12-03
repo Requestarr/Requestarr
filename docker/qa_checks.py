@@ -1001,6 +1001,8 @@ def run(args):
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out, exist_ok=True)
     suite_run = start_suite(commit) if only is None else None
+    # init first: it adds any key a newer secrets.env.example has (a new test app's), so the checks and lanes have it.
+    stack(["init"])
     env = dict(os.environ, **secrets_env())
     if only in (None, "live", "web") and not env.get("DISCORD_TEST_MEMBERS"):
         sys.exit("The live checks press buttons as a test member: set DISCORD_TEST_MEMBERS (in your shell or docker/secrets.env) first.")

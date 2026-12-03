@@ -151,6 +151,8 @@ function Build-Label([string]$sha) {
 
 # What the chosen stack uses: its Compose project, ports, and its own Discord bot (QA: DISCORD_*, dev: DEV_DISCORD_*).
 function Get-StackInfo([string]$which) {
+    # A secrets.env from before a new test app gets that app's key first, so every command can start the stack.
+    if (Test-Path $Secrets) { $null = Add-Missing-Keys }
     $s = Read-Secrets
     switch ($which) {
         'qa' {
@@ -253,14 +255,14 @@ function New-Key($rng) {
 }
 
 function Init {
+    if (Test-Path $Secrets) {
+        if (-not (Add-Missing-Keys)) { Write-Host 'secrets.env already exists, leaving it as is' }
+        return
+    }
+
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     # UTF-8 without a byte order mark, like dev.sh writes it.
     $utf8 = New-Object System.Text.UTF8Encoding $false
-
-    if (Test-Path $Secrets) {
-        Add-Missing-Keys $rng $utf8
-        return
-    }
 
     $lines = foreach ($line in Get-Content $Template) {
         if ($line -match '^([A-Z0-9_]+)=GENERATE$') { "$($Matches[1])=$(New-Key $rng)" } else { $line }
@@ -271,23 +273,25 @@ function Init {
 }
 
 # A generated key the template has and an older secrets.env doesn't (a test app added later) is added with a new value.
-# Nothing already in the file changes, and no value is printed.
-function Add-Missing-Keys($rng, $utf8) {
+# Nothing already in the file changes, and no value is printed. True when it added one.
+function Add-Missing-Keys {
     $have = (Read-Secrets).Keys
     $missing = @(foreach ($line in Get-Content $Template) {
         if ($line -match '^([A-Z0-9_]+)=GENERATE$' -and $have -notcontains $Matches[1]) { $Matches[1] }
     })
 
     if (-not $missing.Count) {
-        Write-Host 'secrets.env already exists, leaving it as is'
-        return
+        return $false
     }
 
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $utf8 = New-Object System.Text.UTF8Encoding $false
     $text = [System.IO.File]::ReadAllText($Secrets)
     $start = if ($text.Length -and -not $text.EndsWith("`n")) { "`n" } else { '' }
     $added = ($missing | ForEach-Object { "$_=$(New-Key $rng)" }) -join "`n"
     [System.IO.File]::AppendAllText($Secrets, "$start$added`n", $utf8)
     Write-Host "Added to docker\secrets.env: $($missing -join ', ')"
+    return $true
 }
 
 # Prints one status line (HTTP code and chosen JSON fields); returns $true for HTTP 200.

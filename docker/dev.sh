@@ -60,7 +60,7 @@ random_hex() {
 }
 
 # A generated key the template has and an older secrets.env doesn't (a test app added later) is added with a new value.
-# Nothing already in the file changes, and no value is printed.
+# Nothing already in the file changes, and no value is printed. Fails (status 1) when there was none to add.
 add_missing_keys() {
     local missing=() line key
     while IFS= read -r line || [ -n "$line" ]; do
@@ -71,8 +71,7 @@ add_missing_keys() {
     done < "$TEMPLATE"
 
     if [ ${#missing[@]} -eq 0 ]; then
-        echo "secrets.env already exists, leaving it as is"
-        return
+        return 1
     fi
 
     if [ -n "$(tail -c1 "$SECRETS")" ]; then echo >> "$SECRETS"; fi
@@ -82,7 +81,7 @@ add_missing_keys() {
 
 init() {
     if [ -f "$SECRETS" ]; then
-        add_missing_keys
+        add_missing_keys || echo "secrets.env already exists, leaving it as is"
         return
     fi
 
@@ -100,6 +99,8 @@ init() {
 # Reads secrets.env and sets what the chosen stack uses: its Compose project, ports, and its own Discord bot.
 prepare() {
     [ -f "$SECRETS" ] || die "docker/secrets.env is missing: run docker/dev.sh init (or up) first."
+    # A secrets.env from before a new test app gets that app's key first, so every command can start the stack.
+    add_missing_keys || true
     # Set in the environment, it wins over secrets.env (as in dev.ps1).
     local auth_required="${DEV_AUTH_REQUIRED:-}"
     set -a
