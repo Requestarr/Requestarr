@@ -28,7 +28,7 @@ namespace Requestarr.Core.Backends
         };
     }
 
-    // What a Sonarr or Radarr is for: a request goes to the instance whose purpose matches what is asked for
+    // What a Sonarr, Radarr or Lidarr is for: a request goes to the instance whose purpose matches what is asked for
     // (BackendService.ForRequest), never by member. Everything ("All other shows", "All other movies"; stored under its
     // first name): whatever no other purpose claims, one per type, and while none has it those requests are paused.
     // Anime: Sonarr only, anime shows. Nothing: an extra instance no new request goes to.
@@ -78,7 +78,7 @@ namespace Requestarr.Core.Backends
         public bool IsDeleted => Deleted.HasValue;
     }
 
-    // A Sonarr or Radarr connection's settings, as Servarr provider settings: each field's label and help are its
+    // A Sonarr, Radarr or Lidarr connection's settings, as Servarr provider settings: each field's label and help are its
     // translations (Backend and the field's name), shown by Servarr's provider forms from the schema. The choices of
     // profile, root folder, series type and default anime language come from the media manager itself (its provider actions).
     public class BackendSettings : IProviderConfig
@@ -165,6 +165,11 @@ namespace Requestarr.Core.Backends
 
         [FieldDefinition(14, Label = "BackendSubIgnored", HelpText = "BackendSubIgnoredHelpText", Type = FieldType.Tag, Section = MediaManagerActions.AnimeSection, Advanced = true)]
         public IEnumerable<string> SubIgnored { get; set; }
+
+        // Lidarr only: the metadata profile new artists get, by name. Its release kinds are the server's default: members
+        // get those without approval (ReleaseKinds). Empty: Lidarr's Standard profile, else its first.
+        [FieldDefinition(15, Label = "BackendMetadataProfile", HelpText = "BackendMetadataProfileHelpText", Type = FieldType.Select, SelectOptionsProviderAction = MediaManagerActions.MetadataProfiles, Section = MediaManagerActions.LidarrSection)]
+        public string MetadataProfile { get; set; }
 
         // Checked when it's saved, with its connection tested (InstanceSettingsService), as the settings pages did.
         public NzbDroneValidationResult Validate() => new();

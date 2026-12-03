@@ -199,7 +199,7 @@ namespace Requestarr.Core.Availability
         }
 
         private IEnumerable<BackendInstance> WebhookInstances() =>
-            _backends.All().Where(b => b.Enable && b.Implementation is BackendImplementations.Sonarr or BackendImplementations.Radarr);
+            _backends.All().Where(b => b.Enable && _backends.ApiFor(b) != null);
 
         public async Task<WebhookOutcome> HandleWebhookAsync(int backendId, string token, string eventType, int? tvdbId, int? tmdbId)
         {

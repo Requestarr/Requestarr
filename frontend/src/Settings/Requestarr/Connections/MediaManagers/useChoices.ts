@@ -5,19 +5,24 @@ import { fetchOptions } from 'Store/Actions/providerOptionActions';
 import { setMediaManagerFieldValue } from 'Store/Actions/settingsActions';
 import { MediaManagerItem } from './mediaManagerSettings';
 
-// The provider actions behind the two lists that need the instance itself (MediaManagerActions on the server).
+// The provider actions behind the lists that need the instance itself (MediaManagerActions on the server): Lidarr
+// also has metadata profiles.
 const QUALITY_PROFILES = 'getQualityProfiles';
 const ROOT_FOLDERS = 'getRootFolders';
+const METADATA_PROFILES = 'getMetadataProfiles';
+const LIDARR = 'Lidarr';
 
 // Typing settles for this long before the lists load again.
 const LOAD_DELAY_MILLISECONDS = 600;
 
-// Sonarr's and Radarr's built-in quality profile, matched by name.
+// The apps' built-in quality profile, and Lidarr's built-in metadata profile (studio albums), matched by name.
 const ANY_PROFILE = 'any';
+const STANDARD_PROFILE = 'standard';
 
 interface ChoiceOption {
   value: string;
   name: string;
+  hint?: string;
 }
 
 interface ChoiceList {
@@ -55,17 +60,31 @@ const setFieldValue = setMediaManagerFieldValue as unknown as (change: {
   value: unknown;
 }) => { type: string };
 
-// The first choice to start a new instance with: the profile named Any (or the first when there's none), and the
-// root folder when there's only one, so the admin picks only where there's a real choice.
+// The choice named so, or the first when there's none.
+function namedOrFirst(items: ChoiceOption[], name: string) {
+  return (
+    items.find((option) => option.name.toLowerCase() === name) ?? items[0]
+  )?.value;
+}
+
+// The first choice to start a new instance with: the quality profile named Any and the metadata profile named
+// Standard (or the first when there's none), and the root folder when there's only one, so the admin picks only where
+// there's a real choice.
 function startingChoice(action: string, items: ChoiceOption[]) {
   if (action === QUALITY_PROFILES) {
-    return (
-      items.find((option) => option.name.toLowerCase() === ANY_PROFILE) ??
-      items[0]
-    )?.value;
+    return namedOrFirst(items, ANY_PROFILE);
+  }
+
+  if (action === METADATA_PROFILES) {
+    return namedOrFirst(items, STANDARD_PROFILE);
   }
 
   return items.length === 1 ? items[0].value : undefined;
+}
+
+// What the chosen metadata profile lets in, in plain words (the server's hint on its choice).
+export function kindsOf(list: ChoiceList | undefined, chosen: unknown) {
+  return list?.items.find((option) => option.value === chosen)?.hint;
 }
 
 // Fills an empty field of a new instance from its list once it loads. A value the admin chose, or a saved one, is
@@ -91,12 +110,13 @@ function usePrefill(item: MediaManagerItem, action: string, field: string) {
   return list;
 }
 
-// The two lists that need the instance, loaded as soon as the address and API key are filled in and again whenever
-// they change (not only when a list is opened), so a list that can't load says why straight away.
+// The lists that need the instance, loaded as soon as the address and API key are filled in and again whenever they
+// change (not only when a list is opened), so a list that can't load says why straight away.
 function useChoices(item: MediaManagerItem) {
   const dispatch = useDispatch();
   const url = fieldValue(item, 'url');
   const apiKey = fieldValue(item, 'apiKey');
+  const isLidarr = item.implementation.value === LIDARR;
   const key = useMemo(() => `${url ?? ''} ${apiKey ?? ''}`, [url, apiKey]);
 
   useEffect(() => {
@@ -104,8 +124,12 @@ function useChoices(item: MediaManagerItem) {
       return undefined;
     }
 
+    const actions = isLidarr
+      ? [QUALITY_PROFILES, ROOT_FOLDERS, METADATA_PROFILES]
+      : [QUALITY_PROFILES, ROOT_FOLDERS];
+
     const timer = setTimeout(() => {
-      [QUALITY_PROFILES, ROOT_FOLDERS].forEach((action) =>
+      actions.forEach((action) =>
         dispatch(
           fetchOptions({
             section: action,
@@ -119,11 +143,12 @@ function useChoices(item: MediaManagerItem) {
 
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the address and key decide what the lists hold
-  }, [dispatch, key]);
+  }, [dispatch, key, isLidarr]);
 
   return {
     profiles: usePrefill(item, QUALITY_PROFILES, 'qualityProfile'),
     folders: usePrefill(item, ROOT_FOLDERS, 'rootFolder'),
+    metadataProfiles: usePrefill(item, METADATA_PROFILES, 'metadataProfile'),
   };
 }
 

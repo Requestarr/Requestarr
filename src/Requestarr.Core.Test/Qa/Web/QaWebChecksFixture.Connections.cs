@@ -8,9 +8,9 @@ using NUnit.Framework;
 
 namespace Requestarr.Core.Test.Qa.Web
 {
-    // A Sonarr or Radarr's edit window, on the throwaway Requestarr the run starts beside the dev stack (dev's connections
-    // come from its provisioning file and can't be changed): two Sonarrs, one for all other shows and one for anime, and a
-    // Radarr, saved in its web app against the dev stack's test Sonarr and Radarr.
+    // A Sonarr, Radarr or Lidarr's edit window, on the throwaway Requestarr the run starts beside the dev stack (dev's
+    // connections come from its provisioning file and can't be changed): two Sonarrs, one for all other shows and one for
+    // anime, a Radarr and a Lidarr, saved in its web app against the dev stack's test Sonarr, Radarr and Lidarr.
     public partial class QaWebChecksFixture
     {
         private const string ThrowawayContainer = "requestarr-dev-throwaway";
@@ -57,6 +57,19 @@ namespace Requestarr.Core.Test.Qa.Web
             ("Default access for new members", "What someone you add gets for this type. You can change it for each person later."),
         };
 
+        private static readonly (string Label, string Help)[] LidarrWords =
+        {
+            ("Name", "What admins see on cards and requests. No two share a name."),
+            ("Use this Lidarr", "Off: no new requests are sent here. Requests it already handled keep their history."),
+            ("Address", "Not localhost: inside Requestarr's container, that means Requestarr itself."),
+            ("Address for links", "Leave it empty if it's the same as the address above."),
+            ("API key", "From Lidarr's Settings, then General."),
+            ("Quality profile", "The profile new requests are added with. The list loads once the address and API key work."),
+            ("Root folder", "Where new requests are saved. The list loads once the address and API key work."),
+            ("Default access for new members", "What someone you add gets for this type. You can change it for each person later."),
+            ("Metadata profile", "The release kinds members get without approval. Members get studio albums without approval."),
+        };
+
         private static string ThrowawayUrl => Environment.GetEnvironmentVariable("QA_CHECKS_THROWAWAY_URL")?.TrimEnd('/');
 
         // Each window's labels and help, footer and Updates line; Test All Connections when every connection passes and
@@ -68,6 +81,7 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.GoAsync($"{ThrowawayUrl}/settings/connections");
             await browser.WaitForAsync("!!window.Requestarr?.apiKey");
             await AddConnectionsAsync(browser, check);
+            await NewLidarrAsync(browser, check);
             await DefaultLanguageAsync(browser, check);
 
             foreach (var theme in Themes)
@@ -76,6 +90,7 @@ namespace Requestarr.Core.Test.Qa.Web
                 await OpenConnectionsAsync(browser);
                 await EditWindowWordsAsync(browser, check, theme, "Sonarr", SonarrWords);
                 await EditWindowWordsAsync(browser, check, theme, "Radarr", RadarrWords);
+                await EditWindowWordsAsync(browser, check, theme, "Lidarr", LidarrWords);
             }
 
             await TestAllAsync(browser, check);
@@ -98,6 +113,34 @@ namespace Requestarr.Core.Test.Qa.Web
                 $"await add('Radarr', 'Radarr', 'http://radarr-test:7878', {radarrKey}, 0)]; }})()");
             check.Saw($"throwaway Requestarr: saved {string.Join(", ", added)}");
             added.Should().OnlyContain(a => a.EndsWith(": 201", StringComparison.Ordinal), "each connection saves against the test Sonarr and Radarr");
+        }
+
+        // A Lidarr added as an admin adds one: the address and API key typed in, then the metadata profile named Standard
+        // chosen for them, with what it lets in, and saved. The key is shown as dots in the screenshot.
+        private static async Task NewLidarrAsync(HeadlessBrowser browser, WebCheck check)
+        {
+            const string Input = "document.querySelector('[class*=\"ModalBody\"] input[name=\"{0}\"]')";
+            const string Group = "[...document.querySelectorAll('[class*=\"ModalBody\"] [class*=\"FormGroup-group\"]')].find(g => g.innerText.trim().startsWith('Metadata profile'))";
+            await OpenConnectionsAsync(browser);
+            await browser.RunAsync("document.querySelector('[class*=\"ConnectionCard-addConnection\"]').click()");
+            await browser.WaitForAsync("[...document.querySelectorAll('[class*=\"AddConnectionModal-choice\"]')].some(c => c.innerText.trim().startsWith('Lidarr'))");
+            check.Saw($"the Add window's Lidarr choice: {await browser.EvalAsync<string>("[...document.querySelectorAll('[class*=\"AddConnectionModal-choice\"]')].find(c => c.innerText.trim().startsWith('Lidarr')).innerText.replace(/\\s+/g, ' ')")}");
+            await browser.RunAsync("[...document.querySelectorAll('[class*=\"AddConnectionModal-choice\"]')].find(c => c.innerText.trim().startsWith('Lidarr')).click()");
+            await browser.WaitForAsync($"!!{string.Format(Input, "url")}");
+            await TypeAsync(browser, string.Format(Input, "name"), "Lidarr");
+            await TypeAsync(browser, string.Format(Input, "url"), "http://lidarr-test:8686");
+            await TypeAsync(browser, string.Format(Input, "apiKey"), Environment.GetEnvironmentVariable("LIDARR_TEST_API_KEY"));
+            await browser.RunAsync($"{string.Format(Input, "apiKey")}.style.webkitTextSecurity = 'disc'");
+            await browser.WaitForAsync($"{Group}?.innerText.includes('Members get studio albums without approval.')", TimeSpan.FromMinutes(1));
+            var group = await browser.EvalAsync<string>($"{Group}.innerText.replace(/\\s+/g, ' ').trim()");
+            check.Saw($"a new Lidarr's window, address and key typed in: {group}");
+            await check.ShotAsync(browser, "lidarr-new-window");
+            group.Should().StartWith("Metadata profile Standard", "a new Lidarr starts on Lidarr's Standard profile");
+
+            await AnswerAsync(browser, "Save", true);
+            await browser.WaitForAsync("!document.querySelector('[class*=\"ModalFooter-modalFooter\"]')", TimeSpan.FromMinutes(1));
+            await browser.WaitForAsync($"!!{CardNamed("Lidarr")}");
+            check.Saw("saved: the Lidarr card is on Connections");
         }
 
         // A new Sonarr's Default language: the value the form starts on and its list's order, read from the web app's own
@@ -168,8 +211,11 @@ namespace Requestarr.Core.Test.Qa.Web
                 groups.Should().Contain(g => g.StartsWith(label + " ", StringComparison.Ordinal) && g.Contains(help), $"the {name} window's {label} reads as reviewed");
             }
 
-            var other = name == "Sonarr" ? "Radarr" : "Sonarr";
-            all.Should().NotContain(other, "a window names only its own app").And.NotContain("Sonarr and Radarr").And.NotContain("Sonarr or Radarr");
+            foreach (var other in new[] { "Sonarr", "Radarr", "Lidarr" }.Where(app => app != name))
+            {
+                all.Should().NotContain(other, "a window names only its own app");
+            }
+
             footer.Should().Equal("Delete", "the Show Advanced gear", "Test", "Cancel", "Save");
             updates.Should().MatchRegex(@"^Updates: (right away|every \d+ minutes, (because|until|as) .+)$", "it says right away or on a timer, with its reason");
 
@@ -187,7 +233,7 @@ namespace Requestarr.Core.Test.Qa.Web
             var passed = await browser.EvalAsync<string>(AlertText);
             check.Saw($"Test All Connections: {passed}");
             await check.ShotAsync(browser, "test-all-passed");
-            passed.Should().NotContain("Sonarr").And.NotContain("Radarr");
+            passed.Should().NotContainAny("Sonarr", "Radarr", "Lidarr");
 
             Docker("network", "disconnect", DevNetwork, ThrowawayContainer);
 
@@ -200,7 +246,7 @@ namespace Requestarr.Core.Test.Qa.Web
                 check.Saw($"Test All Connections, cut off: {string.Join(" | ", failed)}");
                 await check.ShotAsync(browser, "test-all-failed");
                 failed.Should().NotBeEmpty();
-                failed.Should().OnlyContain(f => new[] { "Sonarr: ", "Sonarr (Anime): ", "Radarr: " }.Any(n => f.StartsWith(n, StringComparison.Ordinal)) && f.Length > f.IndexOf(": ", StringComparison.Ordinal) + 2,
+                failed.Should().OnlyContain(f => new[] { "Sonarr: ", "Sonarr (Anime): ", "Radarr: ", "Lidarr: " }.Any(n => f.StartsWith(n, StringComparison.Ordinal)) && f.Length > f.IndexOf(": ", StringComparison.Ordinal) + 2,
                     "each failing connection is named by its card, with its reason");
             }
             finally

@@ -96,6 +96,7 @@ mediaServers:
         [TestCase("discord:\n  guildId: not-a-snowflake", "*discord.guildId must be a Discord ID*")]
         [TestCase("backends:\n  sonarr:\n    - name: A\n      url: sonarr:8989\n      apiKey: k", "*url must be an absolute http or https URL*")]
         [TestCase("backends:\n  radarr:\n    - name: A\n      url: http://a\n      apiKey: k\n      seriesType: anime", "*seriesType only applies to sonarr*")]
+        [TestCase("backends:\n  sonarr:\n    - name: A\n      url: http://a\n      apiKey: k\n      metadataProfile: Standard", "*metadataProfile only applies to lidarr*")]
         [TestCase("backends:\n  sonarr:\n    - name: Same\n      url: http://a\n      apiKey: k\n  radarr:\n    - name: same\n      url: http://b\n      apiKey: k", "*'Same' is used more than once*")]
         [TestCase("backends:\n  radarr:\n    - name: A\n      url: http://a\n      apiKey: k\n      defaultAccess: always", "*defaultAccess must be one of: off, approval, auto*")]
         [TestCase("version: 2", "*version 2 is not supported*")]

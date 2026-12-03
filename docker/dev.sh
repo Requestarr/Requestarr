@@ -11,11 +11,11 @@
 #                                                 QA server, wipe its database and test backends, then start it again from
 #                                                 qa (fast votes off). --stopped leaves it stopped. reset-uat still works
 #   docker/dev.sh reset-dev [--stopped]           the same for the dev stack and the dev server (for live tests: --stopped)
-#   docker/dev.sh reset-test-backends             wipe the stack's Sonarr/Radarr test instances back to empty
+#   docker/dev.sh reset-test-backends             wipe the stack's Sonarr/Radarr/Lidarr test instances back to empty
 #   docker/dev.sh init                            create docker/secrets.env from the template (run by `up`)
 #   docker/dev.sh logs [service]                  follow logs
-#   docker/dev.sh stop-backend sonarr|radarr      stop only that test instance (Requestarr alerts after 3 minutes)
-#   docker/dev.sh start-backend sonarr|radarr     start it again (Requestarr says it's back)
+#   docker/dev.sh stop-backend sonarr|radarr|lidarr   stop only that test instance (Requestarr alerts after 3 minutes)
+#   docker/dev.sh start-backend sonarr|radarr|lidarr  start it again (Requestarr says it's back)
 #   docker/dev.sh fake-download movie "<title>"   make a title in the test Radarr look downloaded, like a real import
 #   docker/dev.sh fake-download tv "<title>" <n>  the same for season n in the test Sonarr
 #   docker/dev.sh fake-download blackhole on|off  folders in the test Sonarr for a Torrent Blackhole download client
@@ -59,9 +59,30 @@ random_hex() {
     od -An -tx1 -N16 /dev/urandom | tr -d ' \n'
 }
 
+# A generated key the template has and an older secrets.env doesn't (a test app added later) is added with a new value.
+# Nothing already in the file changes, and no value is printed.
+add_missing_keys() {
+    local missing=() line key
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [[ "$line" =~ ^([A-Z0-9_]+)=GENERATE$ ]]; then
+            key="${BASH_REMATCH[1]}"
+            grep -q "^$key=" "$SECRETS" || missing+=("$key")
+        fi
+    done < "$TEMPLATE"
+
+    if [ ${#missing[@]} -eq 0 ]; then
+        echo "secrets.env already exists, leaving it as is"
+        return
+    fi
+
+    if [ -n "$(tail -c1 "$SECRETS")" ]; then echo >> "$SECRETS"; fi
+    for key in "${missing[@]}"; do echo "$key=$(random_hex)" >> "$SECRETS"; done
+    echo "Added to docker/secrets.env: ${missing[*]}"
+}
+
 init() {
     if [ -f "$SECRETS" ]; then
-        echo "secrets.env already exists, leaving it as is"
+        add_missing_keys
         return
     fi
 
@@ -92,6 +113,7 @@ prepare() {
             STACK_REQUESTARR_PORT="${REQUESTARR_PORT:-29797}"
             STACK_SONARR_TEST_PORT="${SONARR_TEST_PORT:-28989}"
             STACK_RADARR_TEST_PORT="${RADARR_TEST_PORT:-27878}"
+            STACK_LIDARR_TEST_PORT="${LIDARR_TEST_PORT:-28686}"
             STACK_DISCORD_BOT_TOKEN="${DISCORD_BOT_TOKEN:-}"
             STACK_DISCORD_APPLICATION_ID="${DISCORD_APPLICATION_ID:-}"
             STACK_DISCORD_GUILD_ID="${DISCORD_TEST_GUILD_ID:-}"
@@ -104,6 +126,7 @@ prepare() {
             STACK_REQUESTARR_PORT="${DEV_REQUESTARR_PORT:-39797}"
             STACK_SONARR_TEST_PORT="${DEV_SONARR_TEST_PORT:-38989}"
             STACK_RADARR_TEST_PORT="${DEV_RADARR_TEST_PORT:-37878}"
+            STACK_LIDARR_TEST_PORT="${DEV_LIDARR_TEST_PORT:-38686}"
             STACK_DISCORD_BOT_TOKEN="${DEV_DISCORD_BOT_TOKEN:-}"
             STACK_DISCORD_APPLICATION_ID="${DEV_DISCORD_APPLICATION_ID:-}"
             STACK_DISCORD_GUILD_ID="${DEV_DISCORD_GUILD_ID:-}"
@@ -119,7 +142,7 @@ prepare() {
     REQUESTARR_STACK="$STACK"
     # Set when the stack is built (build_image), the only time Requestarr's container is recreated.
     REQUESTARR_STAGED_VERSIONS=""
-    export REQUESTARR_STACK STACK_REQUESTARR_PORT STACK_SONARR_TEST_PORT STACK_RADARR_TEST_PORT \
+    export REQUESTARR_STACK STACK_REQUESTARR_PORT STACK_SONARR_TEST_PORT STACK_RADARR_TEST_PORT STACK_LIDARR_TEST_PORT \
         STACK_DISCORD_BOT_TOKEN STACK_DISCORD_APPLICATION_ID STACK_DISCORD_GUILD_ID STACK_DISCORD_ADMIN_ROLE_ID \
         STACK_GITHUB_ISSUES_TOKEN STACK_AUTH_REQUIRED REQUESTARR_STAGED_VERSIONS
 }
@@ -198,6 +221,7 @@ check() {
     local rq="http://localhost:$STACK_REQUESTARR_PORT"
     local sonarr="http://localhost:$STACK_SONARR_TEST_PORT"
     local radarr="http://localhost:$STACK_RADARR_TEST_PORT"
+    local lidarr="http://localhost:$STACK_LIDARR_TEST_PORT"
     local ok=0
 
     echo "== $STACK_NAME stack (Compose project $PROJECT)"
@@ -221,6 +245,8 @@ check() {
     status_line "sonarr-test rootfolder" "$sonarr/api/v3/rootfolder" "$SONARR_TEST_API_KEY" "path,accessible" || ok=1
     status_line "radarr-test system/status" "$radarr/api/v3/system/status" "$RADARR_TEST_API_KEY" "appName,version,authentication" || ok=1
     status_line "radarr-test rootfolder" "$radarr/api/v3/rootfolder" "$RADARR_TEST_API_KEY" "path,accessible" || ok=1
+    status_line "lidarr-test system/status" "$lidarr/api/v1/system/status" "$LIDARR_TEST_API_KEY" "appName,version,authentication" || ok=1
+    status_line "lidarr-test rootfolder" "$lidarr/api/v1/rootfolder" "$LIDARR_TEST_API_KEY" "path,accessible" || ok=1
     echo
     if [ "$ok" = 0 ]; then echo "CHECK PASSED ($STACK_NAME stack)"; else echo "CHECK FAILED ($STACK_NAME stack)"; fi
     return "$ok"
@@ -244,9 +270,9 @@ stacks() {
 }
 
 reset_test_backends() {
-    compose rm -sf sonarr-test radarr-test test-backends-init
-    docker volume rm "${PROJECT}_sonarr-test-config" "${PROJECT}_radarr-test-config" "${PROJECT}_test-media" 2>/dev/null || true
-    compose up -d --wait sonarr-test radarr-test test-backends-init
+    compose rm -sf sonarr-test radarr-test lidarr-test test-backends-init
+    docker volume rm "${PROJECT}_sonarr-test-config" "${PROJECT}_radarr-test-config" "${PROJECT}_lidarr-test-config" "${PROJECT}_test-media" 2>/dev/null || true
+    compose up -d --wait sonarr-test radarr-test lidarr-test test-backends-init
     echo "Test backends reset to empty ($STACK_NAME stack)"
 }
 
@@ -273,7 +299,8 @@ backend_service() {
     case "${1:-}" in
         sonarr) echo sonarr-test ;;
         radarr) echo radarr-test ;;
-        *) die "say which test instance: sonarr or radarr" ;;
+        lidarr) echo lidarr-test ;;
+        *) die "say which test instance: sonarr, radarr or lidarr" ;;
     esac
 }
 

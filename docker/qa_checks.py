@@ -178,10 +178,10 @@ EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminReques
                "LiveBadEpisodeFixture", "LiveDeletedTitleFixture"}
 LANE_PREFIX = "lane%d-"
 LANE_PROJECT = "requestarr-dev-lane%d"
-# Lane N's test Radarr and Sonarr are on these ports plus N (the dev stack's are 37878 and 38989).
-LANE_PORTS = (37880, 38990)
-TEST_BACKENDS = ["sonarr-test", "radarr-test", "test-backends-init"]
-TEST_BACKEND_VOLUMES = ["sonarr-test-config", "radarr-test-config", "test-media"]
+# Lane N's test Radarr, Sonarr and Lidarr are on these ports plus N (the dev stack's are 37878, 38989 and 38686).
+LANE_PORTS = (37880, 38990, 38690)
+TEST_BACKENDS = ["sonarr-test", "radarr-test", "lidarr-test", "test-backends-init"]
+TEST_BACKEND_VOLUMES = ["sonarr-test-config", "radarr-test-config", "lidarr-test-config", "test-media"]
 COMPOSE = os.path.join(HERE, "compose.yaml")
 # Discord takes one sign-in of a bot per 5 seconds, and sign-ins that come faster are refused and tried again: started
 # together, the lanes' checks and the dev stack's bot kept each other out for over a minute. So the checks that sign the
@@ -619,10 +619,11 @@ def run_live(out, env, commit, web_done):
 
 
 def lane_env(number, live_env):
-    """A lane's checks: its prefix on every Discord name, and its own test Sonarr and Radarr."""
-    radarr, sonarr = (port + number for port in LANE_PORTS)
+    """A lane's checks: its prefix on every Discord name, and its own test Sonarr, Radarr and Lidarr."""
+    radarr, sonarr, lidarr = (port + number for port in LANE_PORTS)
     return dict(live_env, QA_CHECKS_LANE=LANE_PREFIX % number, LIVE_COMPOSE_PROJECT=LANE_PROJECT % number,
-                DEV_RADARR_TEST_PORT=str(radarr), DEV_SONARR_TEST_PORT=str(sonarr), LIVE_PYTHON=sys.executable)
+                DEV_RADARR_TEST_PORT=str(radarr), DEV_SONARR_TEST_PORT=str(sonarr), DEV_LIDARR_TEST_PORT=str(lidarr),
+                LIVE_PYTHON=sys.executable)
 
 
 def run_lane(number, fixtures, out, live_env, web_done, bots):
@@ -666,7 +667,8 @@ def lane_compose_env(env):
     """compose.yaml's variables for a lane: its ports. A lane's Requestarr is never started, so it gets port 0 unless env
     names one (the run's second Requestarr does)."""
     variables = dict({"STACK_REQUESTARR_PORT": "0"}, **env)
-    variables.update(REQUESTARR_STACK="dev", STACK_RADARR_TEST_PORT=env["DEV_RADARR_TEST_PORT"], STACK_SONARR_TEST_PORT=env["DEV_SONARR_TEST_PORT"])
+    variables.update(REQUESTARR_STACK="dev", STACK_RADARR_TEST_PORT=env["DEV_RADARR_TEST_PORT"], STACK_SONARR_TEST_PORT=env["DEV_SONARR_TEST_PORT"],
+                     STACK_LIDARR_TEST_PORT=env["DEV_LIDARR_TEST_PORT"])
     return variables
 
 
@@ -1324,7 +1326,7 @@ def self_test():
     results = {r["name"]: r for r in results_for(items, web, live)}
     failed = apply_overrides([dict(results["Build number"])], {"Build number": "the logo is on black"})[0]
     lanes = [lane_env(n, {}) for n in range(1, len(LIVE_LANES) + 1)]
-    lane_ports = {lane[port] for lane in lanes for port in ("DEV_RADARR_TEST_PORT", "DEV_SONARR_TEST_PORT")}
+    lane_ports = {lane[port] for lane in lanes for port in ("DEV_RADARR_TEST_PORT", "DEV_SONARR_TEST_PORT", "DEV_LIDARR_TEST_PORT")}
     with_series = seeded_and_cleaned({"id": 17, "titleSlug": "severance", "title": "Severance", "year": 2022, "overview": "Work.",
                                       "tvdbId": CHECK_SERIES_TVDB, "added": True})
     expected = [
@@ -1364,7 +1366,7 @@ def self_test():
         ("the second Requestarr keeps its port", lane_compose_env(fresh_env({"DEV_DISCORD_BOT_TOKEN": "t", "DEV_DISCORD_GUILD_ID": "1"}, "p"))["STACK_REQUESTARR_PORT"] == FRESH_PORT
          and lane_compose_env(lanes[0])["STACK_REQUESTARR_PORT"] == "0"),
         ("each lane its own names, project and ports", lanes[2]["QA_CHECKS_LANE"] == "lane3-" and lanes[2]["LIVE_COMPOSE_PROJECT"] == "requestarr-dev-lane3"
-         and len(lane_ports | {"37878", "38989"}) == 2 * len(LIVE_LANES) + 2),
+         and len(lane_ports | {"37878", "38989", "38686"}) == 3 * len(LIVE_LANES) + 3),
         ("the checks' requests seeded", seeded_and_cleaned()[0] == 10),
         ("two Dub requests with the follower's ask to switch to Sub waiting", seeded_and_cleaned()[4]["asks"] ==
          [(SEED_TITLE + name, DUB, SUB, 0, SEED_FOLLOWER) for name, _ in ANIME_ASKS]),

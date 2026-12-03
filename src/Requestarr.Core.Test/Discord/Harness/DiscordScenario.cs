@@ -31,6 +31,7 @@ namespace Requestarr.Core.Test.Discord.Harness
         protected FakeDiscordGuild Discord { get; private set; }
         protected FakeRadarr Radarr { get; private set; }
         protected FakeSonarr Sonarr { get; private set; }
+        protected FakeLidarr Lidarr { get; private set; }
         protected FakeTmdb Tmdb { get; set; }
         protected TmdbSettingsStore TmdbKey { get; set; }
         protected InteractionHarness Harness { get; private set; }
@@ -144,13 +145,16 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<ITmdbClient>(Tmdb);
         }
 
-        // Fake Radarr / Sonarr by default; live fixtures override with the real APIs.
+        // Fake Radarr / Sonarr by default, and a fake Lidarr no instance uses until a scenario connects one; live fixtures
+        // override with the real APIs.
         protected virtual void UseBackends()
         {
             Radarr = new FakeRadarr();
             Sonarr = new FakeSonarr();
+            Lidarr = new FakeLidarr();
             Mocker.SetConstant<IRadarrApi>(Radarr);
             Mocker.SetConstant<ISonarrApi>(Sonarr);
+            Mocker.SetConstant<ILidarrApi>(Lidarr);
             Mocker.SetConstant<IBackendService>(Mocker.Resolve<BackendService>());
             Mocker.Resolve<IBackendService>().SyncFromProvisioning(new BackendsProvisioning
             {

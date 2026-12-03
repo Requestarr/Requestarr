@@ -50,6 +50,19 @@ namespace Requestarr.Core.Test.MediaManagers
         }
 
         [Test]
+        public void provisioning_connects_a_lidarr_with_its_metadata_profile_for_music()
+        {
+            Backends.SyncFromProvisioning(new BackendsProvisioning
+            {
+                Lidarr = new List<BackendInstanceProvisioning> { new() { Name = "Lidarr", Url = "http://l", ApiKey = "k", MetadataProfile = " Standard " } }
+            });
+
+            Backends.Default(ContentType.Music).Name.Should().Be("Lidarr");
+            Instance("Lidarr").Config.MetadataProfile.Should().Be("Standard");
+            Backends.ApiFor(Instance("Lidarr")).Should().BeSameAs(Lidarr);
+        }
+
+        [Test]
         public void default_instance_is_the_marked_one_else_the_first()
         {
             Backends.Default(ContentType.Movie).Name.Should().Be("Radarr");

@@ -320,7 +320,8 @@ namespace Requestarr.Core.Provisioning
             var counts = new (string Type, int Count)[]
                 {
                     ("sonarr", backends.Sonarr.Count),
-                    ("radarr", backends.Radarr.Count)
+                    ("radarr", backends.Radarr.Count),
+                    ("lidarr", backends.Lidarr.Count)
                 }
                 .Where(c => c.Count > 0)
                 .Select(c => $"{c.Type} x{c.Count}")
@@ -333,11 +334,6 @@ namespace Requestarr.Core.Provisioning
         private static List<string> Deferred(ProvisioningDocument document)
         {
             var deferred = new List<string>();
-
-            if (document.Backends != null && document.Backends.Lidarr.Any())
-            {
-                deferred.Add($"backends (lidarr x{document.Backends.Lidarr.Count})");
-            }
 
             if (document.MediaServers != null)
             {

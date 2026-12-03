@@ -99,7 +99,7 @@ namespace Requestarr.Core.Backends
 
         public async Task CheckAllAsync()
         {
-            foreach (var instance in _repository.All().Where(b => b.Enable && b.Implementation is BackendImplementations.Sonarr or BackendImplementations.Radarr))
+            foreach (var instance in _repository.All().Where(b => b.Enable && b.Implementation is BackendImplementations.Sonarr or BackendImplementations.Radarr or BackendImplementations.Lidarr))
             {
                 await CheckAsync(instance);
             }

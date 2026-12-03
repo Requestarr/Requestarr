@@ -63,7 +63,11 @@ export function useMediaManagerSettings(id?: number): MediaManagerSettings {
 }
 
 // Sonarr's and Radarr's usual ports, for the address's example.
-const PORTS: Record<string, number> = { Sonarr: 8989, Radarr: 7878 };
+const PORTS: Record<string, number> = {
+  Sonarr: 8989,
+  Radarr: 7878,
+  Lidarr: 8686,
+};
 
 export function portOf(app: string) {
   return PORTS[app] ?? 8989;

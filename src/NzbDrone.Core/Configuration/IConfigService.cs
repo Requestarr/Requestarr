@@ -43,6 +43,7 @@ namespace NzbDrone.Core.Configuration
         // through Requestarr.Core.Admin.NoAllOtherSource
         string TvAllOtherMissingSince { get; set; }
         string MovieAllOtherMissingSince { get; set; }
+        string MusicAllOtherMissingSince { get; set; }
 
         // The changelog entries this server has posted in its what's new cards (their IDs, comma-separated); read through
         // Requestarr.Core.Announcements.AnnouncementService

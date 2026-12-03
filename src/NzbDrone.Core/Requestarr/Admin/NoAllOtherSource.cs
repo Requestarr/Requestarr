@@ -14,7 +14,7 @@ namespace Requestarr.Core.Admin
     // one is set to take them. Key "n2": content type 2, TV. Since: when it started, kept across restarts.
     public class NoAllOtherSource : IAdminQueueSource, IHandle<BackendsCheckedEvent>
     {
-        private static readonly ContentType[] Types = { ContentType.Tv, ContentType.Movie };
+        private static readonly ContentType[] Types = { ContentType.Tv, ContentType.Movie, ContentType.Music };
 
         private readonly IBackendService _backends;
         private readonly IConfigService _config;
@@ -74,7 +74,12 @@ namespace Requestarr.Core.Admin
 
         private DateTime? Since(ContentType type)
         {
-            var stored = type == ContentType.Movie ? _config.MovieAllOtherMissingSince : _config.TvAllOtherMissingSince;
+            var stored = type switch
+            {
+                ContentType.Movie => _config.MovieAllOtherMissingSince,
+                ContentType.Music => _config.MusicAllOtherMissingSince,
+                _ => _config.TvAllOtherMissingSince
+            };
 
             return string.IsNullOrEmpty(stored) ? null : DateTime.Parse(stored, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
         }
@@ -83,13 +88,17 @@ namespace Requestarr.Core.Admin
         {
             var value = since?.ToString("o", CultureInfo.InvariantCulture);
 
-            if (type == ContentType.Movie)
+            switch (type)
             {
-                _config.MovieAllOtherMissingSince = value;
-            }
-            else
-            {
-                _config.TvAllOtherMissingSince = value;
+                case ContentType.Movie:
+                    _config.MovieAllOtherMissingSince = value;
+                    break;
+                case ContentType.Music:
+                    _config.MusicAllOtherMissingSince = value;
+                    break;
+                default:
+                    _config.TvAllOtherMissingSince = value;
+                    break;
             }
         }
     }

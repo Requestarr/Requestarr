@@ -9,18 +9,20 @@ using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Backends.MediaManagers
 {
-    // The provider actions a media manager's settings ask for their choices, and the sections of Sonarr-only fields.
+    // The provider actions a media manager's settings ask for their choices, and the sections of fields for one app.
     public static class MediaManagerActions
     {
         public const string QualityProfiles = "getQualityProfiles";
         public const string RootFolders = "getRootFolders";
         public const string SeriesTypes = "getSeriesTypes";
         public const string AnimeLanguages = "getAnimeLanguages";
+        public const string MetadataProfiles = "getMetadataProfiles";
         public const string SonarrSection = "sonarr";
         public const string AnimeSection = "anime";
+        public const string LidarrSection = "lidarr";
     }
 
-    // A media manager Requestarr sends requests to: Sonarr for shows, Radarr for movies, as Servarr providers, as
+    // A media manager Requestarr sends requests to: Sonarr for shows, Radarr for movies, Lidarr for music, as Servarr providers, as
     // Prowlarr's applications are (Applications/IApplication).
     public interface IMediaManager : IProvider
     {
@@ -28,7 +30,7 @@ namespace Requestarr.Core.Backends.MediaManagers
 
     // What every media manager does, as Prowlarr's ApplicationBase: its default settings, testing the connection and
     // listing its choices, both through the settings rules the pages used (InstanceSettingsService). A provider's
-    // Implementation is its class name, Sonarr or Radarr, the instance's type as Requestarr stored it.
+    // Implementation is its class name, Sonarr, Radarr or Lidarr, the instance's type as Requestarr stored it.
     public abstract class MediaManagerBase : IMediaManager
     {
         private static readonly string[] SeriesTypeChoices = { "standard", "anime", "daily" };
@@ -89,6 +91,7 @@ namespace Requestarr.Core.Backends.MediaManagers
             MediaManagerActions.RootFolders => Options(Reached().RootFolders.Select(f => (f, f))),
             MediaManagerActions.SeriesTypes => Options(SeriesTypeChoices.Select(t => (t, char.ToUpperInvariant(t[0]) + t[1..]))),
             MediaManagerActions.AnimeLanguages => Options(AnimeLanguageChoices),
+            MediaManagerActions.MetadataProfiles => HintedOptions(Reached().MetadataProfiles.Select(p => (p.Name, p.Name, p.Kinds))),
             _ => null
         };
 
@@ -118,5 +121,9 @@ namespace Requestarr.Core.Backends.MediaManagers
         // A select's choices in the shape Servarr's provider forms read.
         private static object Options(IEnumerable<(string Value, string Name)> choices) =>
             new { options = choices.Select(c => new { value = c.Value, name = c.Name }).ToList() };
+
+        // The same with a hint beside each choice's name, as Servarr's select shows it.
+        private static object HintedOptions(IEnumerable<(string Value, string Name, string Hint)> choices) =>
+            new { options = choices.Select(c => new { value = c.Value, name = c.Name, hint = c.Hint }).ToList() };
     }
 }

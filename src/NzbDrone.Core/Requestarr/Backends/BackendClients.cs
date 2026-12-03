@@ -53,7 +53,11 @@ namespace Requestarr.Core.Backends
 
     // A title in an instance's library, for removals (search it, and see what is on disk).
     // TV: Seasons are the show's seasons, SeasonsWithFiles those with at least one episode file.
-    public record LibraryTitle(int Id, string Title, int? Year, int? TmdbId, int? TvdbId, bool HasFile, IReadOnlyList<int> Seasons, IReadOnlyList<int> SeasonsWithFiles, string PosterUrl);
+    public record LibraryTitle(int Id, string Title, int? Year, int? TmdbId, int? TvdbId, bool HasFile, IReadOnlyList<int> Seasons, IReadOnlyList<int> SeasonsWithFiles, string PosterUrl)
+    {
+        // Music: the artist's MusicBrainz ID.
+        public string MusicBrainzId { get; init; }
+    }
 
     // What EnsureWebhookAsync did to Requestarr's webhook connection on an instance.
     public enum WebhookChange
@@ -78,6 +82,9 @@ namespace Requestarr.Core.Backends
         public int? TmdbId { get; set; }
         public int? TvdbId { get; set; }
         public string ImdbId { get; set; }
+
+        // Music: the artist's MusicBrainz ID, which Lidarr calls its foreign ID.
+        public string MusicBrainzId { get; set; }
 
         // Set when the title is already in the instance's library.
         public int? LibraryId { get; set; }
@@ -233,7 +240,7 @@ namespace Requestarr.Core.Backends
         Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId);
     }
 
-    // Shared v3 API plumbing (Sonarr 4 and Radarr 5 both use /api/v3).
+    // Shared API plumbing: Sonarr 4 and Radarr 5 use /api/v3, Lidarr /api/v1 (ApiVersion).
     public abstract class ArrApiBase : IBackendApi
     {
         private readonly IHttpClient _httpClient;
@@ -275,15 +282,22 @@ namespace Requestarr.Core.Backends
 
         // The events that can change a request: grabbed, imported, upgraded, and a download that
         // needs a person ("manual interaction required"). Flags an instance's version lacks are skipped.
-        private static readonly string[] WebhookEvents = { "onGrab", "onDownload", "onUpgrade", "onImportComplete", "onManualInteractionRequired" };
+        private static readonly string[] DownloadEvents = { "onGrab", "onDownload", "onUpgrade", "onImportComplete", "onManualInteractionRequired" };
+
+        protected virtual string ApiVersion => "v3";
+
+        protected virtual IReadOnlyCollection<string> WebhookEvents => DownloadEvents;
 
         protected abstract string ItemResource { get; }
 
         protected abstract string QueueItemParameter { get; }
 
+        // What each queue entry includes about the part of the title it's for: Sonarr's episode, Lidarr's album.
+        protected virtual (string Key, object Value) QueueDetail => ("includeEpisode", true);
+
         public async Task<List<QueueEntry>> GetQueueAsync(BackendSettings settings, int itemId)
         {
-            var records = await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "queue/details", (QueueItemParameter, itemId), ("includeEpisode", true));
+            var records = await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "queue/details", (QueueItemParameter, itemId), QueueDetail);
 
             return (records ?? new List<Newtonsoft.Json.Linq.JObject>()).Select(r => new QueueEntry(
                 (int?)r["seasonNumber"] ?? (int?)r["episode"]?["seasonNumber"],
@@ -422,7 +436,7 @@ namespace Requestarr.Core.Backends
 
         protected abstract MediaLookupResult ItemOf(Newtonsoft.Json.Linq.JObject item);
 
-        // Radarr: addImportExclusion, Sonarr: addImportListExclusion; both false.
+        // Radarr: addImportExclusion, Sonarr and Lidarr: addImportListExclusion; always false.
         public Task DeleteItemAsync(BackendSettings settings, int itemId) =>
             SendAsync(settings, $"{ItemResource}/{itemId}", null, System.Net.Http.HttpMethod.Delete, ("deleteFiles", "true"), (ExclusionParameter, "false"));
 
@@ -536,9 +550,9 @@ namespace Requestarr.Core.Backends
             }
         }
 
-        private static HttpRequestBuilder Builder(BackendSettings settings, string resource)
+        private HttpRequestBuilder Builder(BackendSettings settings, string resource)
         {
-            return new HttpRequestBuilder(settings.Url.TrimEnd('/') + "/api/v3/")
+            return new HttpRequestBuilder($"{settings.Url.TrimEnd('/')}/api/{ApiVersion}/")
                 .Resource(resource)
                 .SetHeader("X-Api-Key", settings.ApiKey)
                 .Accept(HttpAccept.Json);

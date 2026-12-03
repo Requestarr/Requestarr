@@ -1191,7 +1191,12 @@ namespace Requestarr.Core.Discord
             $"{Label(type)} requests are paused for now. The admin knows, and they'll work again once it's sorted.";
 
         // The purpose that takes a type's requests no other instance is for, in the web app's words.
-        public static string AllOtherLabel(ContentType type) => type == ContentType.Movie ? "All other movies" : "All other shows";
+        public static string AllOtherLabel(ContentType type) => type switch
+        {
+            ContentType.Movie => "All other movies",
+            ContentType.Music => "All other music",
+            _ => "All other shows"
+        };
 
         public static string NoAllOtherWaiting(ContentType type) =>
             $"⏸️ **No {Backends.BackendImplementations.ForContentType(type)} takes {AllOtherLabel(type).ToLowerInvariant()}**, so those requests are paused. " +

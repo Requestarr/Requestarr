@@ -353,6 +353,11 @@ namespace Requestarr.Core.Provisioning
                 }
             }
 
+            if (instance.MetadataProfile.IsNotNullOrWhiteSpace() && type != "lidarr")
+            {
+                yield return $"{label}: metadataProfile only applies to lidarr";
+            }
+
             if (instance.Anime != null && AnimeProblem(type, instance.Anime) is { } problem)
             {
                 yield return $"{label}: {problem}";

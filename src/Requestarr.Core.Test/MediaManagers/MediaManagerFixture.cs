@@ -26,17 +26,19 @@ namespace Requestarr.Core.Test.MediaManagers
             _stored = new List<BackendInstance>
             {
                 new() { Id = 1, Name = "Sonarr", Implementation = BackendImplementations.Sonarr, Settings = new BackendSettings { Url = "http://sonarr:8989", ApiKey = "key" } },
-                new() { Id = 2, Name = "Lidarr", Implementation = BackendImplementations.Lidarr, Settings = new BackendSettings { Url = "http://lidarr:8686" } }
+                new() { Id = 2, Name = "Readarr", Implementation = "Readarr", Settings = new BackendSettings { Url = "http://readarr:8787" } }
             };
 
             var instances = Mocker.GetMock<IInstanceSettingsService>().Object;
             var repository = Mocker.GetMock<IBackendRepository>().Object;
             var sonarr = new Sonarr(instances, repository);
             var radarr = new Radarr(instances, repository);
+            var lidarr = new Lidarr(instances, repository);
 
-            Mocker.SetConstant<IEnumerable<IMediaManager>>(new IMediaManager[] { sonarr, radarr });
+            Mocker.SetConstant<IEnumerable<IMediaManager>>(new IMediaManager[] { sonarr, radarr, lidarr });
             Mocker.GetMock<IServiceProvider>().Setup(c => c.GetService(typeof(Sonarr))).Returns(sonarr);
             Mocker.GetMock<IServiceProvider>().Setup(c => c.GetService(typeof(Radarr))).Returns(radarr);
+            Mocker.GetMock<IServiceProvider>().Setup(c => c.GetService(typeof(Lidarr))).Returns(lidarr);
             Mocker.GetMock<IBackendRepository>().Setup(r => r.All()).Returns(() => _stored);
             Mocker.GetMock<IBackendRepository>().Setup(r => r.Get(It.IsAny<int>())).Returns((int id) => _stored.Single(i => i.Id == id));
             Mocker.GetMock<IBackendRepository>().Setup(r => r.Find(It.IsAny<int>())).Returns((int id) => _stored.SingleOrDefault(i => i.Id == id));
@@ -103,6 +105,23 @@ namespace Requestarr.Core.Test.MediaManagers
             Action change = () => Subject.Update(Form(1));
 
             change.Should().Throw<ValidationException>().Which.Errors.Single().ErrorMessage.Should().Be("Give the instance a name no other instance has.");
+        }
+
+        [Test]
+        public void should_offer_lidarrs_metadata_profiles_with_the_kinds_each_lets_in()
+        {
+            Mocker.GetMock<IInstanceSettingsService>()
+                  .Setup(s => s.TestAsync(null, It.IsAny<InstanceInput>()))
+                  .ReturnsAsync(new InstanceTestResult(null, new[] { "Any" }, Array.Empty<string>())
+                  {
+                      MetadataProfiles = new[] { new MetadataProfileChoice("Standard", "studio albums") }
+                  });
+
+            var lidarr = new BackendInstance { Name = "Lidarr", Implementation = BackendImplementations.Lidarr, Settings = new BackendSettings { Url = "http://lidarr:8686", ApiKey = "key" } };
+
+            var profiles = Subject.RequestAction(lidarr, MediaManagerActions.MetadataProfiles, NoQuery);
+
+            JsonSerializer.Serialize(profiles).Should().Be("{\"options\":[{\"value\":\"Standard\",\"name\":\"Standard\",\"hint\":\"studio albums\"}]}");
         }
 
         [Test]
