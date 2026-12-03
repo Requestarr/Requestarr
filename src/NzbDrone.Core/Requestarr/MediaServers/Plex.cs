@@ -100,8 +100,15 @@ namespace Requestarr.Core.MediaServers
                 : new { authToken = token };
         }
 
-        private IReadOnlyList<PlexServerChoice> Servers() =>
-            string.IsNullOrWhiteSpace(Settings.AuthToken) ? throw new MediaServerException(MediaServerText.SignInFirst) : _plexTv.Servers(Settings.AuthToken);
+        private IReadOnlyList<PlexServerChoice> Servers()
+        {
+            if (string.IsNullOrWhiteSpace(Settings.AuthToken))
+            {
+                throw new MediaServerException(MediaServerText.SignInFirst);
+            }
+
+            return _plexTv.Servers(Settings.AuthToken);
+        }
 
         private static string Query(IDictionary<string, string> query, string key) =>
             query != null && query.TryGetValue(key, out var value) ? value : null;

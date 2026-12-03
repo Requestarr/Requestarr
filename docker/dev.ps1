@@ -176,6 +176,8 @@ function Get-StackInfo([string]$which) {
             }
         }
         'dev' {
+            $plexPort = Value $s 'DEV_PLEX_TEST_PORT' '33400'
+            $plexTvPort = Value $s 'DEV_PLEX_TV_TEST_PORT' '33401'
             return @{
                 Name = 'Dev'; Project = 'requestarr-dev'; Secrets = $s
                 Env = @{
@@ -191,6 +193,12 @@ function Get-StackInfo([string]$which) {
                     STACK_GITHUB_ISSUES_TOKEN = $s['DEV_GITHUB_ISSUES_TOKEN']
                     # DEV_AUTH_REQUIRED=enabled (in the environment or secrets.env) tries signing in and out on dev.
                     STACK_AUTH_REQUIRED = $(if ($env:DEV_AUTH_REQUIRED) { $env:DEV_AUTH_REQUIRED } else { Value $s 'DEV_AUTH_REQUIRED' 'disabledForLocalAddresses' })
+                    # Dev only: the test Plex and the plex.tv stand-in (compose.yaml's plex profile), which Requestarr signs in to.
+                    COMPOSE_PROFILES = 'plex'
+                    STACK_PLEX_TEST_PORT = $plexPort
+                    STACK_PLEX_TV_TEST_PORT = $plexTvPort
+                    STACK_PLEX_TV_URL = 'http://plex-tv-test:8080'
+                    STACK_PLEX_SIGN_IN_URL = "http://localhost:$plexTvPort"
                 }
             }
         }

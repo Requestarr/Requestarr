@@ -1,3 +1,5 @@
+using System.Net;
+
 namespace Requestarr.Core.MediaServers
 {
     // What a media server connection says to the admin, in plain words.
@@ -19,7 +21,9 @@ namespace Requestarr.Core.MediaServers
         public static string PlexTvUnreachable(string reason) => $"Requestarr couldn't reach Plex's account service: {reason}";
 
         public static string PlexServerRefused(string url, int status) =>
-            status == 401 ? $"The Plex server at {url} didn't accept the sign-in. Sign in again with the account that owns it." : $"The Plex server at {url} refused the request ({status}).";
+            status == (int)HttpStatusCode.Unauthorized
+                ? $"The Plex server at {url} didn't accept the sign-in. Sign in again with the account that owns it."
+                : $"The Plex server at {url} refused the request ({status}).";
 
         public static string PlexServerUnreachable(string url, string reason) => $"Requestarr couldn't reach Plex at {url}: {reason}";
 

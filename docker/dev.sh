@@ -121,6 +121,7 @@ prepare() {
             STACK_DISCORD_ADMIN_ROLE_ID="${DISCORD_ADMIN_ROLE_ID:-}"
             STACK_GITHUB_ISSUES_TOKEN="${GITHUB_ISSUES_TOKEN:-}"
             STACK_AUTH_REQUIRED="enabled"
+            COMPOSE_PROFILES=""
             ;;
         dev)
             STACK_NAME="Dev"
@@ -135,6 +136,12 @@ prepare() {
             STACK_GITHUB_ISSUES_TOKEN="${DEV_GITHUB_ISSUES_TOKEN:-}"
             # DEV_AUTH_REQUIRED=enabled tries signing in and out on dev.
             STACK_AUTH_REQUIRED="${auth_required:-${DEV_AUTH_REQUIRED:-disabledForLocalAddresses}}"
+            # Dev only: the test Plex and the plex.tv stand-in (compose.yaml's plex profile), which Requestarr signs in to.
+            COMPOSE_PROFILES="plex"
+            STACK_PLEX_TEST_PORT="${DEV_PLEX_TEST_PORT:-33400}"
+            STACK_PLEX_TV_TEST_PORT="${DEV_PLEX_TV_TEST_PORT:-33401}"
+            STACK_PLEX_TV_URL="http://plex-tv-test:8080"
+            STACK_PLEX_SIGN_IN_URL="http://localhost:$STACK_PLEX_TV_TEST_PORT"
             ;;
         *) die "--stack is qa or dev (got '$STACK')" ;;
     esac
@@ -145,7 +152,10 @@ prepare() {
     REQUESTARR_STAGED_VERSIONS=""
     export REQUESTARR_STACK STACK_REQUESTARR_PORT STACK_SONARR_TEST_PORT STACK_RADARR_TEST_PORT STACK_LIDARR_TEST_PORT \
         STACK_DISCORD_BOT_TOKEN STACK_DISCORD_APPLICATION_ID STACK_DISCORD_GUILD_ID STACK_DISCORD_ADMIN_ROLE_ID \
-        STACK_GITHUB_ISSUES_TOKEN STACK_AUTH_REQUIRED REQUESTARR_STAGED_VERSIONS
+        STACK_GITHUB_ISSUES_TOKEN STACK_AUTH_REQUIRED REQUESTARR_STAGED_VERSIONS COMPOSE_PROFILES
+    if [ "$STACK" = dev ]; then
+        export STACK_PLEX_TEST_PORT STACK_PLEX_TV_TEST_PORT STACK_PLEX_TV_URL STACK_PLEX_SIGN_IN_URL
+    fi
 }
 
 # QA only: the versions staging has (what was last published for it, staged-versions.py), which QA's what's-new
