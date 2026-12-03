@@ -101,7 +101,8 @@ namespace Requestarr.Core.Portal
                 .Select(Instance)
                 .ToList();
 
-        public IReadOnlyList<ContentType> Types() => ContentTypes.Offered;
+        // Music only once a Lidarr has connected: with none, the web app shows no music anywhere.
+        public IReadOnlyList<ContentType> Types() => ContentTypes.Offered.Where(t => t != ContentType.Music || _backends.EverConnected(t)).ToList();
 
         public IReadOnlyList<PortalVersion> Changes() =>
             _announcements.VersionNotes().Select(n => new PortalVersion(n.Shown, DayOf(n.Version), Changes(n.Version.Users), Changes(n.Version.Admins))).ToList();

@@ -80,6 +80,9 @@ export interface PortalRequest {
 
   // A member's ask to lower its artist's quality, while one waits.
   qualityAskId: number | null;
+
+  // Music: the albums asked for, by name, or all of them; null for other types, whose seasons say it.
+  parts?: string | null;
 }
 
 export interface PortalEvent {
@@ -93,6 +96,9 @@ export interface PortalRemoval {
   id: number;
   status: string;
   seasons: number[];
+
+  // Music: the albums it takes, by name; null for the whole title and for other types.
+  parts?: string | null;
   created: string;
   closed: string | null;
   startedBy: string | null;
@@ -115,6 +121,9 @@ export interface PortalRequestDetail {
   decisionReason: string | null;
   progressDetail: string | null;
   availableSeasons: number[];
+
+  // Music: the albums there so far, by name.
+  availableParts?: string | null;
   posterUrl: string | null;
   latestRemoval: PortalRemoval | null;
   timeline: PortalEvent[];

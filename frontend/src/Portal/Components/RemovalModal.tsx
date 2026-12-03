@@ -12,6 +12,9 @@ interface RemovalModalProps {
 
   // Sonarr and Radarr don't have the title: see RemovalStart.
   isRecordOnly: boolean;
+
+  // Music: the whole artist only here; Discord's removal card chooses albums by name.
+  isWholeOnly?: boolean;
   onStart: (seasons: number[], force: boolean) => void;
   onClose: () => void;
 }
@@ -19,7 +22,7 @@ interface RemovalModalProps {
 // Start removal on a request's title: what it covers, then Start removal (Force asks once more). Each opening starts
 // empty.
 function RemovalModal(props: RemovalModalProps) {
-  const { isOpen, title, isRecordOnly, onStart, onClose } = props;
+  const { isOpen, title, isRecordOnly, isWholeOnly, onStart, onClose } = props;
 
   return (
     <Modal isOpen={isOpen} onModalClose={onClose}>
@@ -27,7 +30,11 @@ function RemovalModal(props: RemovalModalProps) {
         <ModalHeader>{actionHeading('remove', title)}</ModalHeader>
         <ModalBody>
           {isOpen && (
-            <RemovalStart isRecordOnly={isRecordOnly} onStart={onStart} />
+            <RemovalStart
+              isRecordOnly={isRecordOnly}
+              isWholeOnly={isWholeOnly}
+              onStart={onStart}
+            />
           )}
         </ModalBody>
       </ModalContent>

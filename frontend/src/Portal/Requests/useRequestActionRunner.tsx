@@ -64,6 +64,38 @@ interface Asking {
   dialog: RequestDialog;
 }
 
+type Answer = (to: string, body?: unknown, isForce?: boolean) => void;
+
+// What each dialog's answer sends, for the request it asked about.
+function useDialogAnswers(asking: Asking | undefined, answer: Answer) {
+  const path = `requests/${asking?.request.id}`;
+  const onReason = useCallback(
+    (which: 'deny' | 'cancel', reason: string) =>
+      answer(`${path}/${which}`, { reason }),
+    [answer, path]
+  );
+  const onSeasons = useCallback(
+    (seasons: number[], future: boolean) =>
+      answer(`${path}/seasons`, { seasons, all: false, future }),
+    [answer, path]
+  );
+  const onRemove = useCallback(
+    (seasons: number[], force: boolean) =>
+      answer(`${path}/removal`, { seasons, force }, force),
+    [answer, path]
+  );
+  const onQuality = useCallback(
+    (id: number) => answer(`${path}/quality`, { qualityProfileId: id }),
+    [answer, path]
+  );
+  const onForce = useCallback(
+    () => answer(`removals/${asking?.request.removalId}/force`, {}, true),
+    [answer, asking]
+  );
+
+  return { onReason, onSeasons, onRemove, onQuality, onForce };
+}
+
 // Runs any of a request's actions by name, as its page and its row in a list offer them (the request's own list, from
 // the same rules), asking first where Discord asks. One runner serves a whole list: its dialogs are
 // for the request acted on last; onDone follows every action. onRequestGone: where to go when a forced removal of a
@@ -89,7 +121,6 @@ function useRequestActionRunner(
   const action = usePortalAction(afterAction);
   const { act } = action;
   const [asking, setAsking] = useState<Asking>();
-  const path = `requests/${asking?.request.id}`;
 
   const run = useCallback(
     (request: PortalRequest, name: string) => {
@@ -111,29 +142,7 @@ function useRequestActionRunner(
     },
     [act, asking]
   );
-  const onReason = useCallback(
-    (which: 'deny' | 'cancel', reason: string) =>
-      answer(`${path}/${which}`, { reason }),
-    [answer, path]
-  );
-  const onSeasons = useCallback(
-    (seasons: number[], future: boolean) =>
-      answer(`${path}/seasons`, { seasons, all: false, future }),
-    [answer, path]
-  );
-  const onRemove = useCallback(
-    (seasons: number[], force: boolean) =>
-      answer(`${path}/removal`, { seasons, force }, force),
-    [answer, path]
-  );
-  const onQuality = useCallback(
-    (id: number) => answer(`${path}/quality`, { qualityProfileId: id }),
-    [answer, path]
-  );
-  const onForce = useCallback(
-    () => answer(`removals/${asking?.request.removalId}/force`, {}, true),
-    [answer, asking]
-  );
+  const answers = useDialogAnswers(asking, answer);
 
   const dialogs = (
     <RequestActionDialogs
@@ -142,11 +151,8 @@ function useRequestActionRunner(
       requestId={asking?.request.id}
       title={asking ? titleText(asking.request) : ''}
       isRecordOnly={asking?.request.status === 'notInLibrary'}
-      onReason={onReason}
-      onSeasons={onSeasons}
-      onRemove={onRemove}
-      onQuality={onQuality}
-      onForce={onForce}
+      isWholeOnly={asking?.request.contentType === 'music'}
+      {...answers}
       onClose={onClose}
     />
   );

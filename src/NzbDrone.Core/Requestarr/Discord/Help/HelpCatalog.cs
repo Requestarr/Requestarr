@@ -105,7 +105,8 @@ namespace Requestarr.Core.Discord.Help
                              $"The card also has a quality to pick. {MusicText.PerArtist}\n" +
                              $"For an artist the server has already, pick another quality on its card. A higher one switches at once: **{MusicText.SwitchQualityLabel}**. " +
                              $"A lower one needs an admin (**{MusicText.AskQualityLabel}**), because everyone on the artist gets it and its files are downloaded again." +
-                             OutsideDefault
+                             OutsideDefault +
+                             $"\nRemoving works as for shows: **{DiscordText.RemoveRequestLabel}** asks to remove the whole artist or some of its albums, and everyone who can listen to it gets a **Still listening?** message."
             },
             new HelpTopic
             {
@@ -262,10 +263,10 @@ namespace Requestarr.Core.Discord.Help
                 Key = "removing",
                 Title = "Removing titles",
                 Summary = "Votes, Force, and the settings",
-                Intro = _ => $"**{DiscordText.DeleteLabel}** on a downloaded title's feed card, or **{DiscordText.RemoveTitleLabel}** on the panel (it searches every connected library, including titles nobody requested here), starts a removal of the whole title or chosen seasons. " +
+                Intro = v => $"**{DiscordText.DeleteLabel}** on a downloaded title's feed card, or **{DiscordText.RemoveTitleLabel}** on the panel (it searches every connected library, including titles nobody requested here), starts a removal of the whole title or chosen seasons{(v.Types.Contains(ContentType.Music) ? " (or an artist's albums)" : string.Empty)}. " +
                              $"A title someone requested asks them first (silence counts as yes after the requester window, with a reminder); otherwise it goes straight to a vote of everyone with access, and any one **{DiscordText.RemovalKeepLabel}** keeps it. Nothing changes during a vote. " +
                              $"**{DiscordText.ForceRemovalLabel}** deletes at any stage (it asks first, and is audited); **{DiscordText.DropRemovalLabel}** leaves it. A requester's No, a vote kept by keeps, and a removal waiting on its requester show in `/admin requests`, where you see who pressed Keep it. " +
-                             "Removing deletes the files and the title from the app that has it without adding it to the exclusion list; seasons have their files deleted and are unmonitored. " +
+                             $"Removing deletes the files and the title from the app that has it without adding it to the exclusion list; {(v.Types.Contains(ContentType.Music) ? "seasons and albums" : "seasons")} have their files deleted and are unmonitored. " +
                              $"Settings (days): vote {Removals.RemovalSettings.DefaultVoteDays}, requester answer {Removals.RemovalSettings.DefaultRequesterTimeoutDays}, reminder on day {Removals.RemovalSettings.DefaultReminderDay} by default; set them under `removal:` in provisioning.",
                 Buttons = new[] { PanelButtons.RemoveTitle }
             },

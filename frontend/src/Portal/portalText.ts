@@ -1,4 +1,5 @@
 import moment from 'moment';
+import { icons } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import {
   AccessState,
@@ -149,6 +150,20 @@ export function seasonsText(seasons: number[]) {
   return seasons.length === 1
     ? translate('PortalSeason', { season: seasons[0] })
     : translate('PortalSeasonsList', { seasons: seasons.join(', ') });
+}
+
+// What a request or removal covers: an artist's albums by name, else a show's seasons.
+export function partsText(item: { parts?: string | null; seasons: number[] }) {
+  return item.parts ?? seasonsText(item.seasons);
+}
+
+// The icon for a type, as Sonarr's and Lidarr's own pages use.
+export function contentTypeIcon(contentType: ContentType) {
+  if (contentType === 'tv') {
+    return icons.TV;
+  }
+
+  return contentType === 'music' ? icons.AUDIO : icons.FILM;
 }
 
 // Requestarr answers in Discord's words, with Discord's markup: bold, mentions and times. In the web app those are

@@ -22,6 +22,10 @@ namespace Requestarr.Core.Portal
 
         // A member's ask to lower its artist's quality, waiting for an admin, which approveQuality and denyQuality act on.
         public int? QualityAskId { get; init; }
+
+        // Music: the albums asked for, by name, or all of them (Seasons holds Requestarr's numbers for them); null for
+        // other types, whose seasons say it.
+        public string Parts { get; init; }
     }
 
     // A follower on a request's own page, with when they followed it.
@@ -38,7 +42,11 @@ namespace Requestarr.Core.Portal
     // Keeps: the members who pressed Keep it on its vote. IsOpen: an admin can still force or drop it. RecordOnly: Sonarr
     // and Radarr don't have the title, so passing drops the request from Requestarr's lists and nothing is deleted.
     public record PortalRemoval(int Id, RemovalStatus Status, IReadOnlyList<int> Seasons, DateTime Created, DateTime? Closed, string StartedBy, string ClosedBy,
-                                IReadOnlyList<string> Keeps, bool IsOpen, bool RecordOnly);
+                                IReadOnlyList<string> Keeps, bool IsOpen, bool RecordOnly)
+    {
+        // Music: the albums it takes, by name; null for the whole title and for other types.
+        public string Parts { get; init; }
+    }
 
     // An open removal of a title nobody requested through Requestarr, which has no request page: its own feed card in
     // Discord.
@@ -51,7 +59,11 @@ namespace Requestarr.Core.Portal
     // Followers: everyone following it with when they followed, earliest first; the list views show only a count.
     public record PortalRequestDetail(PortalRequest Request, string DecisionReason, string ProgressDetail, IReadOnlyList<int> AvailableSeasons, string PosterUrl,
                                       PortalRemoval LatestRemoval, IReadOnlyList<PortalEvent> Timeline, IReadOnlyList<string> Actions, string HistoryTrimmedAfter,
-                                      IReadOnlyList<PortalFollower> Followers, string AppliedFix);
+                                      IReadOnlyList<PortalFollower> Followers, string AppliedFix)
+    {
+        // Music: the albums there so far, by name (AvailableSeasons holds Requestarr's numbers for them).
+        public string AvailableParts { get; init; }
+    }
 
     // A member's access to one content type: its level and their limit (requests per so many days).
     public record PortalAccess(ContentType ContentType, AccessState State, int? QuotaLimit, int? QuotaDays);
