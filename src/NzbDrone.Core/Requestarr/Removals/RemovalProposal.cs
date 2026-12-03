@@ -40,7 +40,8 @@ namespace Requestarr.Core.Removals
 
         // A season or album scope in a custom ID: "all", or "1.2.3". Albums go by Requestarr's numbers for them, which run
         // into the thousands: in base 36, all the same width with no dots, behind a "b" and that width ("b3a1kb2c" is two
-        // numbers of three digits), so a whole menu's worth fits Discord's 100 characters.
+        // numbers of three digits). A whole menu's worth fits Discord's 100 characters up to 46655; past that the menu
+        // takes fewer at once (MostThatFit).
         private const string Base36Prefix = "b";
         private const string Base36Digits = "0123456789abcdefghijklmnopqrstuvwxyz";
         private const int LongestPlainNumber = 99;
@@ -61,6 +62,21 @@ namespace Requestarr.Core.Removals
 
             var width = ToBase36(ordered[^1]).Length;
             return $"{Base36Prefix}{width}{string.Concat(ordered.Select(s => ToBase36(s).PadLeft(width, '0')))}";
+        }
+
+        // How many of these parts can be chosen together and still fit in so many characters: the longest of them, as many
+        // as fit (at least one, which always does).
+        public static int MostThatFit(IReadOnlyCollection<int> parts, int room)
+        {
+            var longestFirst = parts.OrderByDescending(p => p).ToList();
+            var count = longestFirst.Count;
+
+            while (count > 1 && Encode(longestFirst.Take(count).ToList()).Length > room)
+            {
+                count--;
+            }
+
+            return count;
         }
 
         public static List<int> Decode(string scope)

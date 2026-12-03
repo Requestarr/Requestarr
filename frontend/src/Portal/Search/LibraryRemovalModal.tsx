@@ -6,7 +6,7 @@ import ModalContent from 'Components/Modal/ModalContent';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import { kinds } from 'Helpers/Props';
 import RemovalStart from '../Components/RemovalStart';
-import { plainText, seasonsText } from '../portalText';
+import { partsText, plainText } from '../portalText';
 import { PortalLibraryTitle } from '../PortalTypes';
 import { actionHeading } from '../Requests/ActionButton';
 import usePortalAction from '../usePortalAction';
@@ -37,7 +37,7 @@ function LibraryRemovalContent({
       }),
     [act, title]
   );
-  const about = [title.instance, seasonsText(title.seasons)];
+  const about = [title.instance, partsText(title)];
 
   return (
     <ModalContent onModalClose={onClose}>
@@ -47,7 +47,11 @@ function LibraryRemovalContent({
       <ModalBody>
         <p className={styles.muted}>{about.filter(Boolean).join(' · ')}</p>
         {!outcome?.isDone && (
-          <RemovalStart isForce={isForce} onStart={onStart} />
+          <RemovalStart
+            isForce={isForce}
+            isWholeOnly={title.isWholeOnly}
+            onStart={onStart}
+          />
         )}
         {outcome && (
           <Alert kind={outcome.isDone ? kinds.SUCCESS : kinds.DANGER}>

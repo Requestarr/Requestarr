@@ -78,5 +78,20 @@ namespace Requestarr.Core.Test.Removals
             RemovalRoutes.Decode(scope).Should().Equal(albums);
             RemovalRoutes.Decode("1.2.3").Should().Equal(1, 2, 3);
         }
+
+        // Past 46655 an album's number takes four base-36 digits: the menu then lets fewer be chosen at once, so whatever is
+        // chosen still fits.
+        [Test]
+        public void the_menu_takes_only_as_many_albums_as_fit_in_a_button()
+        {
+            var albums = Enumerable.Range(50000, 24).ToList();
+            var prefix = $"{RemovalRoutes.AdminForceYes}:12:12345:";
+            var most = RemovalRoutes.MostThatFit(albums, 100 - prefix.Length);
+
+            most.Should().BeLessThan(24);
+            $"{prefix}{RemovalRoutes.Encode(albums.TakeLast(most).ToList())}".Length.Should().BeLessOrEqualTo(100);
+            $"{prefix}{RemovalRoutes.Encode(albums.TakeLast(most + 1).ToList())}".Length.Should().BeGreaterThan(100);
+            RemovalRoutes.MostThatFit(Enumerable.Range(40000, 24).ToList(), 100 - prefix.Length).Should().Be(24);
+        }
     }
 }

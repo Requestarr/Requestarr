@@ -295,6 +295,9 @@ export interface PortalLibraryTitle {
   label: string;
   seasons: number[];
   poster: string | null;
+  // An artist: its albums with files by name, and removed only whole here.
+  parts: string | null;
+  isWholeOnly: boolean;
 }
 
 // A changelog line and its group, as Sonarr's System, Updates page groups them.
