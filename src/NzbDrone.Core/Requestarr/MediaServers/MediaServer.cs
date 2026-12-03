@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using FluentValidation.Results;
 using NzbDrone.Core.ThingiProvider;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.MediaServers
 {
@@ -16,11 +17,22 @@ namespace Requestarr.Core.MediaServers
         public const string Libraries = "getLibraries";
     }
 
+    // One of a media server's libraries: the server's key for it and its name.
+    public record MediaServerLibrary(string Key, string Title);
+
     // A media server members are shared libraries on: Plex now, Jellyfin later, as Servarr providers. Everything
-    // Requestarr does with one goes through this interface, so the pages and the wording stay the same for each.
+    // Requestarr does with one goes through this interface, so the pages and the wording stay the same for each. A
+    // failure is a MediaServerException saying why in the admin's words.
     public interface IMediaServer : IProvider
     {
         MediaServerProvider Provider { get; }
+
+        // The libraries that hold any of these, as the admin mapped them.
+        IReadOnlyList<MediaServerLibrary> LibrariesFor(IReadOnlyCollection<ContentType> types);
+
+        // Shares exactly these libraries with the member's account on the server, inviting it when it has no share yet
+        // (shareId null), or stops sharing when there are none. The share's id on the server, null once nothing is shared.
+        string Share(string username, string shareId, IReadOnlyCollection<string> libraries);
     }
 
     // What every media server does, as the media managers' MediaManagerBase: its default settings and its settings typed.
@@ -51,6 +63,10 @@ namespace Requestarr.Core.MediaServers
         public abstract ValidationResult Test();
 
         public abstract object RequestAction(string stage, IDictionary<string, string> query);
+
+        public abstract IReadOnlyList<MediaServerLibrary> LibrariesFor(IReadOnlyCollection<ContentType> types);
+
+        public abstract string Share(string username, string shareId, IReadOnlyCollection<string> libraries);
 
         // A test that failed, under the field it's about.
         protected static ValidationResult Failed(string field, string problem) =>

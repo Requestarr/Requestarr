@@ -1,6 +1,11 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Net;
+using System.Net.Http;
+using System.Text;
 using FluentAssertions;
 using Moq;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using NzbDrone.Common.Http;
 using NzbDrone.Core.Configuration;
@@ -15,6 +20,20 @@ namespace Requestarr.Core.Test.MediaServers
         private void Answer(string content) =>
             Mocker.GetMock<IHttpClient>().Setup(h => h.Execute(It.IsAny<HttpRequest>()))
                 .Returns((HttpRequest r) => new HttpResponse(r, new HttpHeader(), new CookieCollection(), content, 0, HttpStatusCode.OK));
+
+        private const string Shares = "<MediaContainer><SharedServer id=\"41\" username=\"Alice\" email=\"alice@example.com\" /></MediaContainer>";
+
+        private readonly List<HttpRequest> _sent = new();
+
+        // Each request answered by the first rule its method and address match: (method, address ends with, status, content).
+        private void Answers(params (HttpMethod Method, string Path, HttpStatusCode Status, string Content)[] rules) =>
+            Mocker.GetMock<IHttpClient>().Setup(h => h.Execute(It.IsAny<HttpRequest>()))
+                .Returns((HttpRequest r) =>
+                {
+                    _sent.Add(r);
+                    var rule = rules.First(a => a.Method == r.Method && r.Url.FullUri.EndsWith(a.Path));
+                    return new HttpResponse(r, new HttpHeader(), new CookieCollection(), rule.Content, 0, rule.Status);
+                });
 
         [SetUp]
         public void Setup()
@@ -44,6 +63,55 @@ namespace Requestarr.Core.Test.MediaServers
 
             Answer("""{"id":7,"code":"c","authToken":"tok"}""");
             Subject.TokenFor(7).Should().Be("tok");
+        }
+
+        [Test]
+        public void numbers_the_libraries_by_the_servers_own_keys()
+        {
+            Answer("<MediaContainer><Server><Section id=\"1001\" key=\"1\" /><Section id=\"1002\" key=\"2\" /></Server></MediaContainer>");
+
+            Subject.SectionIds("token", "abc").Should().Equal(new Dictionary<string, int> { ["1"] = 1001, ["2"] = 1002 });
+        }
+
+        [Test]
+        public void invites_an_account_not_shared_yet_and_finds_its_share()
+        {
+            var listed = 0;
+            Mocker.GetMock<IHttpClient>().Setup(h => h.Execute(It.IsAny<HttpRequest>()))
+                .Returns((HttpRequest r) =>
+                {
+                    _sent.Add(r);
+                    var content = r.Method == HttpMethod.Get && listed++ > 0 ? Shares : "<MediaContainer />";
+                    return new HttpResponse(r, new HttpHeader(), new CookieCollection(), content, 0, HttpStatusCode.OK);
+                });
+
+            Subject.Invite("token", "abc", "alice", new[] { 1001 }).Should().Be("41");
+
+            var invite = _sent.Single(r => r.Method == HttpMethod.Post);
+            invite.Url.FullUri.Should().EndWith("/api/servers/abc/shared_servers");
+            invite.Headers.ContentType.Should().Be("application/json");
+            var body = JObject.Parse(Encoding.UTF8.GetString(invite.ContentData));
+            ((string)body["shared_server"]["invited_email"]).Should().Be("alice");
+            body["shared_server"]["library_section_ids"].ToObject<int[]>().Should().Equal(1001);
+        }
+
+        [Test]
+        public void an_account_already_shared_keeps_its_share_brought_up_to_date()
+        {
+            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, Shares), (HttpMethod.Put, "/shared_servers/41", HttpStatusCode.OK, ""));
+
+            Subject.Invite("token", "abc", "alice@example.com", new[] { 1001, 1002 }).Should().Be("41");
+
+            _sent.Should().NotContain(r => r.Method == HttpMethod.Post);
+        }
+
+        [Test]
+        public void a_share_the_member_left_is_reported_gone_and_ending_it_again_is_fine()
+        {
+            Answers((HttpMethod.Put, "/shared_servers/41", HttpStatusCode.NotFound, ""), (HttpMethod.Delete, "/shared_servers/41", HttpStatusCode.NotFound, ""));
+
+            Subject.UpdateShare("token", "abc", "41", new[] { 1001 }).Should().BeFalse();
+            Subject.Invoking(t => t.Unshare("token", "abc", "41")).Should().NotThrow();
         }
 
         [TestCase("<html>Down for maintenance</html>")]

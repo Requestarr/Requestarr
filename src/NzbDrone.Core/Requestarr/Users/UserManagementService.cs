@@ -522,6 +522,7 @@ namespace Requestarr.Core.Users
             Link(user, provider, username.Trim());
             _audit.Record(actor, "mediaserver.link", "user", user.Id.ToString(), $"{provider} {username.Trim()}");
             _panels.RefreshUserPanelAsync(user).GetAwaiter().GetResult();
+            _events.PublishEvent(new MediaServerLinkedEvent(user.Id));
 
             return ServiceResult.Ok(DiscordText.MediaServerLinked(user.DisplayName, provider, username.Trim()));
         }
@@ -594,6 +595,12 @@ namespace Requestarr.Core.Users
 
             _audit.Record(admin, approve ? "mediaserver.approve" : "mediaserver.deny", "mediaserver-request", request.Id.ToString(), $"{request.Provider} {request.Username}");
 
+            // The share follows the link, after the member has heard it was approved.
+            if (approve)
+            {
+                _events.PublishEvent(new MediaServerLinkedEvent(user.Id));
+            }
+
             return ServiceResult.Ok(approve
                 ? DiscordText.AccessRequestApproved(user.DisplayName, request.Provider, request.Username, adminName)
                 : DiscordText.AccessRequestDenied(user.DisplayName, request.Provider, request.Username, adminName));
@@ -614,9 +621,9 @@ namespace Requestarr.Core.Users
 
         private void Link(RequestarrUser user, MediaServerProvider provider, string username)
         {
+            // A share already made stays on the account: sharing moves it if this is another account.
             var account = _accounts.Find(user.Id, provider) ?? new MediaServerAccount { UserId = user.Id, Provider = provider, Added = DateTime.UtcNow };
             account.Username = username;
-            account.ShareStatus = ShareStatus.None;
             _accounts.Upsert(account);
         }
 

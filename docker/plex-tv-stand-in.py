@@ -8,8 +8,13 @@ answers only the calls Requestarr makes, in plex.tv's shapes:
     GET  /api/v2/pins/<id>         the PIN, with its token once the sign-in page approved it
     GET  /auth#?code=..&forwardUrl=..   the sign-in page: approves the PIN and sends the browser back
     GET  /api/v2/resources         the signed-in account's servers: the test Plex, at its address on the stack
+    GET  /api/servers/<id>         the test Plex's libraries, numbered for sharing (XML, as plex.tv answers)
+    GET  /api/servers/<id>/shared_servers          who the test Plex is shared with, and which libraries (XML)
+    POST /api/servers/<id>/shared_servers          invites an account to libraries
+    PUT/DELETE /api/servers/<id>/shared_servers/<share>   changes or ends a share
 
-/stand-in/ready answers once the test Plex is up and has its libraries. At start it gives the test Plex (never claimed,
+/stand-in/shares reads back what's shared ({"shares": [{"id", "username", "libraries": [titles]}]}), so checks can see
+what Requestarr did; DELETE on it ends every share. /stand-in/ready answers once the test Plex is up and has its libraries. At start it gives the test Plex (never claimed,
 so it lets the stack's containers in by address) its libraries, one per test media folder, unless they're there.
 
 Only for the dev stack: it signs anyone in, and every token it hands out is its own.
@@ -23,6 +28,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from xml.etree import ElementTree
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 8080
@@ -39,9 +45,13 @@ LIBRARIES = [
 START_TRIES = 60
 START_WAIT_SECONDS = 3
 
+# plex.tv numbers a server's libraries for sharing apart from the server's own keys; the stand-in does too.
+SECTION_ID_BASE = 1000
+
 pins = {}
 tokens = set()
-state = {"ready": False, "machine": None}
+shares = {}
+state = {"ready": False, "machine": None, "shares_made": 0}
 lock = threading.Lock()
 
 
@@ -79,6 +89,38 @@ def set_up_plex():
     print("plex.tv stand-in ready", flush=True)
 
 
+def sections():
+    directories = plex("/library/sections")["MediaContainer"].get("Directory", [])
+    return [(SECTION_ID_BASE + int(d["key"]), d["key"], d["title"], d["type"]) for d in directories]
+
+
+def section_titles(ids):
+    titles = {section_id: title for section_id, _, title, _ in sections()}
+    return [titles[i] for i in ids if i in titles]
+
+
+def xml_answer(element):
+    return ElementTree.tostring(element, encoding="unicode")
+
+
+def server_xml():
+    container = ElementTree.Element("MediaContainer")
+    server = ElementTree.SubElement(container, "Server", name=SERVER_NAME, machineIdentifier=state["machine"])
+    for section_id, key, title, kind in sections():
+        ElementTree.SubElement(server, "Section", id=str(section_id), key=key, title=title, type=kind)
+    return xml_answer(container)
+
+
+def shares_xml():
+    container = ElementTree.Element("MediaContainer")
+    for share in shares.values():
+        shared = ElementTree.SubElement(container, "SharedServer", id=share["id"], username=share["username"],
+                                        email=share["email"], accepted="0")
+        for section_id in share["sections"]:
+            ElementTree.SubElement(shared, "Section", id=str(section_id), shared="1")
+    return xml_answer(container)
+
+
 SIGN_IN_PAGE = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Plex sign-in (dev stand-in)</title></head>
 <body><p>Signing in to the dev stack's test Plex...</p>
@@ -104,6 +146,42 @@ class StandIn(BaseHTTPRequestHandler):
     def signed_in(self):
         return self.headers.get("X-Plex-Token") in tokens
 
+    def body(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(length) or b"{}")
+
+    def sharing_path(self):
+        # /api/servers/<machine>[/shared_servers[/<share>]], for the test Plex only: its parts after the machine id.
+        parts = urllib.parse.urlparse(self.path).path.strip("/").split("/")
+        if parts[:2] != ["api", "servers"] or len(parts) < 3 or parts[2] != state["machine"]:
+            return None
+        return parts[3:]
+
+    def share_call(self, update):
+        # PUT and DELETE on one share: 404 when it's gone, as plex.tv answers.
+        rest = self.sharing_path()
+        if not self.signed_in():
+            return self.answer(401, {})
+        if rest is None or len(rest) != 2 or rest[0] != "shared_servers":
+            return self.answer(404, {})
+        with lock:
+            share = shares.get(rest[1])
+            if share is None:
+                return self.answer(404, {})
+            update(share)
+        return self.answer(200, {})
+
+    def do_PUT(self):
+        ids = self.body().get("shared_server", {}).get("library_section_ids", [])
+        return self.share_call(lambda share: share.update(sections=[int(i) for i in ids]))
+
+    def do_DELETE(self):
+        if urllib.parse.urlparse(self.path).path == "/stand-in/shares":
+            with lock:
+                shares.clear()
+            return self.answer(204, {})
+        return self.share_call(lambda share: shares.pop(share["id"]))
+
     def do_POST(self):
         path = urllib.parse.urlparse(self.path)
         if path.path == "/api/v2/pins":
@@ -119,7 +197,23 @@ class StandIn(BaseHTTPRequestHandler):
                     pin["authToken"] = "stand-in-" + secrets.token_hex(8)
                     tokens.add(pin["authToken"])
             return self.answer(204 if pin else 404, {})
+        if self.sharing_path() == ["shared_servers"]:
+            return self.invite()
         return self.answer(404, {})
+
+    def invite(self):
+        if not self.signed_in():
+            return self.answer(401, {})
+        shared = self.body().get("shared_server", {})
+        invited = shared.get("invited_email", "")
+        with lock:
+            state["shares_made"] += 1
+            share_id = str(state["shares_made"])
+            shares[share_id] = {"id": share_id, "username": "" if "@" in invited else invited,
+                                "email": invited if "@" in invited else "",
+                                "sections": [int(i) for i in shared.get("library_section_ids", [])]}
+        print("Shared the test Plex with %s" % invited, flush=True)
+        return self.answer(200, {})
 
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
@@ -130,6 +224,20 @@ class StandIn(BaseHTTPRequestHandler):
         if path.startswith("/api/v2/pins/"):
             pin = pins.get(int(path.rsplit("/", 1)[1]) if path.rsplit("/", 1)[1].isdigit() else -1)
             return self.answer(200, pin) if pin else self.answer(404, {})
+        if path == "/stand-in/shares":
+            with lock:
+                listed = [{"id": s["id"], "username": s["username"] or s["email"],
+                           "libraries": section_titles(s["sections"])} for s in shares.values()]
+            return self.answer(200, {"shares": listed})
+        rest = self.sharing_path()
+        if rest is not None:
+            if not self.signed_in():
+                return self.answer(401, {})
+            if rest == []:
+                return self.answer(200, server_xml(), "application/xml")
+            if rest == ["shared_servers"]:
+                with lock:
+                    return self.answer(200, shares_xml(), "application/xml")
         if path == "/api/v2/resources":
             if not self.signed_in():
                 return self.answer(401, {})

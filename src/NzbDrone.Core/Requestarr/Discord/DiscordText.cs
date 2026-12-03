@@ -109,7 +109,17 @@ namespace Requestarr.Core.Discord
             $"**Media server access request: denied** by {admin}\n{name} asked for {provider} access as `{username}`.";
 
         public static string AccessRequestApprovedUser(MediaServerProvider provider, string username) =>
-            $"Your {provider} access request for `{username}` was approved. Your account is linked; the server invite follows in a later release.";
+            $"Your {provider} access request for `{username}` was approved, and your account is linked.";
+
+        // Sharing a member's libraries on the media server (MediaServers.MediaServerSharing).
+        public static string MediaServerInviteSent(MediaServerProvider provider, string username, IReadOnlyCollection<string> libraries) =>
+            $"**{provider} invite sent** to `{username}`, for {string.Join(", ", libraries)}. Accept it in {provider} to see these libraries there.";
+
+        public static string MediaServerInviteAdminNotice(string name, MediaServerProvider provider, string username, IReadOnlyCollection<string> libraries) =>
+            $"**{name}**: {provider} invite sent to `{username}`, for {string.Join(", ", libraries)}.";
+
+        public static string MediaServerShareFailedAdminNotice(string name, MediaServerProvider provider, string reason) =>
+            $"**{name}**: Requestarr couldn't update their {provider} libraries. {reason} It tries again every 15 minutes.";
 
         public static string AccessRequestDeniedUser(MediaServerProvider provider) => $"Your {provider} access request was declined by the admin.";
 
