@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Plex sharing follows access:** approving a Link Plex request shares every library of a type the member can request. Changing their access, suspending, restoring or removing them updates the share. A failed update is retried every 15 minutes, and you're told once.

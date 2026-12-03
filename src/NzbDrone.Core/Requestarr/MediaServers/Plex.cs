@@ -72,6 +72,45 @@ namespace Requestarr.Core.MediaServers
             }
         }
 
+        public override IReadOnlyList<MediaServerLibrary> LibrariesFor(IReadOnlyCollection<ContentType> types) =>
+            (Settings.Libraries ?? new List<PlexLibrary>())
+                .Where(l => l.Type is { } type && types.Contains(type))
+                .Select(l => new MediaServerLibrary(l.Key, l.Title))
+                .ToList();
+
+        // Plex shares through the admin's account on plex.tv, which numbers the libraries its own way.
+        public override string Share(string username, string shareId, IReadOnlyCollection<string> libraries)
+        {
+            var sections = SectionsFor(libraries);
+
+            // Nothing to share, or none of it on the server any more (plex.tv may read an empty list as every library).
+            if (sections.Count == 0)
+            {
+                if (shareId != null)
+                {
+                    _plexTv.Unshare(Settings.AuthToken, Settings.ServerId, shareId);
+                }
+
+                return null;
+            }
+
+            return shareId != null && _plexTv.UpdateShare(Settings.AuthToken, Settings.ServerId, shareId, sections)
+                ? shareId
+                : _plexTv.Invite(Settings.AuthToken, Settings.ServerId, username, sections);
+        }
+
+        private List<int> SectionsFor(IReadOnlyCollection<string> libraries)
+        {
+            if (libraries.Count == 0)
+            {
+                return new List<int>();
+            }
+
+            var ids = _plexTv.SectionIds(Settings.AuthToken, Settings.ServerId);
+
+            return libraries.Where(ids.ContainsKey).Select(key => ids[key]).ToList();
+        }
+
         // The address the settings give, or the one Plex's account service knows for the server picked.
         public string AddressOf(PlexSettings settings)
         {

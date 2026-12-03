@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using FluentAssertions;
+using Moq;
+using NUnit.Framework;
+using NzbDrone.Core.Datastore.Events;
+using Requestarr.Core.Audit;
+using Requestarr.Core.Discord;
+using Requestarr.Core.Discord.Gateway;
+using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.MediaServers;
+using Requestarr.Core.Test.Framework;
+using Requestarr.Core.Users;
+using Requestarr.Test.Common;
+
+namespace Requestarr.Core.Test.MediaServers
+{
+    [TestFixture]
+    public class MediaServerSharingFixture : CoreTest<MediaServerSharing>
+    {
+        private const int UserId = 7;
+        private const ulong MemberChannel = 555;
+        private const ulong AdminChannel = 999;
+        private const string ShareId = "share-1";
+
+        private static readonly (MediaServerLibrary Library, ContentType Type)[] Mapped =
+        {
+            (new MediaServerLibrary("1", "Movies"), ContentType.Movie),
+            (new MediaServerLibrary("2", "TV Shows"), ContentType.Tv),
+            (new MediaServerLibrary("3", "Anime"), ContentType.Tv),
+            (new MediaServerLibrary("4", "Music"), ContentType.Music)
+        };
+
+        private RequestarrUser _user;
+        private MediaServerAccount _account;
+        private List<UserMediaAccess> _access;
+        private Mock<IMediaServer> _server;
+
+        [SetUp]
+        public void Setup()
+        {
+            _user = new RequestarrUser { Id = UserId, DisplayName = "Alice", Status = UserStatus.Active, PrivateChannelId = MemberChannel.ToString() };
+            _account = new MediaServerAccount { Id = 3, UserId = UserId, Provider = MediaServerProvider.Plex, Username = "alice" };
+            _access = new List<UserMediaAccess>
+            {
+                new() { UserId = UserId, ContentType = ContentType.Movie, State = AccessState.AutoApprove },
+                new() { UserId = UserId, ContentType = ContentType.Tv, State = AccessState.NeedsApproval },
+                new() { UserId = UserId, ContentType = ContentType.Music, State = AccessState.Off }
+            };
+
+            _server = new Mock<IMediaServer>();
+            _server.SetupGet(s => s.Provider).Returns(MediaServerProvider.Plex);
+            _server.Setup(s => s.LibrariesFor(It.IsAny<IReadOnlyCollection<ContentType>>()))
+                .Returns<IReadOnlyCollection<ContentType>>(types => Mapped.Where(m => types.Contains(m.Type)).Select(m => m.Library).ToList());
+            _server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()))
+                .Returns<string, string, IReadOnlyCollection<string>>((_, shareId, libraries) => libraries.Count == 0 ? null : shareId ?? ShareId);
+
+            var plex = new MediaServerDefinition { Id = 1, Name = "Plex", Implementation = "Plex" };
+            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition> { plex });
+            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.GetInstance(plex)).Returns(_server.Object);
+
+            Mocker.GetMock<IRequestarrUserRepository>().Setup(r => r.Find(UserId)).Returns(() => _user);
+            Mocker.GetMock<IUserMediaAccessRepository>().Setup(r => r.GetForUser(UserId)).Returns(() => _access);
+            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.GetForUser(UserId)).Returns(() => new List<MediaServerAccount> { _account });
+            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.All()).Returns(() => new List<MediaServerAccount> { _account });
+            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.WithShareErrors())
+                .Returns(() => _account.ShareError == null ? new List<MediaServerAccount>() : new List<MediaServerAccount> { _account });
+            Mocker.GetMock<IGuildSetupService>().Setup(g => g.GetConfig()).Returns(new DiscordGuildConfig { AdminChannelId = AdminChannel.ToString() });
+            Subject.QuietPeriod = TimeSpan.Zero;
+        }
+
+        [Test]
+        public void a_linked_member_is_invited_to_every_library_their_access_allows()
+        {
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            _server.Verify(s => s.Share("alice", null, Keys("1", "2", "3")), Times.Once());
+            _account.RemoteShareId.Should().Be(ShareId);
+            _account.SharedWith.Should().Be("alice");
+            _account.SharedLibraries.Should().Equal("1", "2", "3");
+            _account.ShareStatus.Should().Be(ShareStatus.Invited);
+
+            Posted(MemberChannel).Should().ContainSingle().Which.Should().Contain("Movies, TV Shows, Anime").And.Contain("Accept it in Plex");
+            Posted(AdminChannel).Should().ContainSingle().Which.Should().Contain("**Alice**: Plex invite sent to `alice`");
+            Audited(MediaServerSharing.InviteAction).Should().Be("Plex alice: Movies, TV Shows, Anime");
+        }
+
+        [Test]
+        public void a_share_already_up_to_date_is_left_alone()
+        {
+            Shared("1", "2", "3");
+
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
+            Mocker.GetMock<IMediaServerAccountRepository>().Verify(r => r.SetFields(It.IsAny<MediaServerAccount>(), It.IsAny<System.Linq.Expressions.Expression<Func<MediaServerAccount, object>>[]>()), Times.Never());
+        }
+
+        [Test]
+        public void a_type_turned_off_is_unshared_and_the_rest_stays()
+        {
+            Shared("1", "2", "3");
+            _access.Single(a => a.ContentType == ContentType.Tv).State = AccessState.Off;
+
+            Subject.HandleAsync(new ModelEvent<UserMediaAccess>(_access[1], ModelAction.Updated));
+
+            _server.Verify(s => s.Share("alice", ShareId, Keys("1")), Times.Once());
+            _account.SharedLibraries.Should().Equal("1");
+            Audited(MediaServerSharing.ShareAction).Should().Be("Plex alice: Movies");
+            Posted(MemberChannel).Should().BeEmpty();
+        }
+
+        [Test]
+        public void suspending_unshares_everything_and_restoring_invites_again()
+        {
+            Shared("1", "2", "3");
+
+            _user.Status = UserStatus.Suspended;
+            Subject.SyncAsync(UserId).GetAwaiter().GetResult();
+
+            _server.Verify(s => s.Share("alice", ShareId, Keys()), Times.Once());
+            _account.RemoteShareId.Should().BeNull();
+            _account.ShareStatus.Should().Be(ShareStatus.Revoked);
+            Audited(MediaServerSharing.UnshareAction).Should().Be("Plex alice");
+
+            _user.Status = UserStatus.Active;
+            Subject.SyncAsync(UserId).GetAwaiter().GetResult();
+
+            _server.Verify(s => s.Share("alice", null, Keys("1", "2", "3")), Times.Once());
+            _account.ShareStatus.Should().Be(ShareStatus.Invited);
+            Posted(MemberChannel).Should().ContainSingle();
+        }
+
+        [Test]
+        public void a_removed_member_is_unshared_and_their_link_is_kept()
+        {
+            Shared("1", "2", "3");
+            _user.Status = UserStatus.Removed;
+
+            Subject.SyncAsync(UserId).GetAwaiter().GetResult();
+
+            _server.Verify(s => s.Share("alice", ShareId, Keys()), Times.Once());
+            _account.Username.Should().Be("alice");
+            _account.ShareStatus.Should().Be(ShareStatus.Revoked);
+            Mocker.GetMock<IMediaServerAccountRepository>().Verify(r => r.Delete(It.IsAny<MediaServerAccount>()), Times.Never());
+        }
+
+        [Test]
+        public void relinking_to_another_account_ends_the_old_share_and_invites_the_new_one()
+        {
+            Shared("1", "2", "3");
+            _account.Username = "bob";
+
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            _server.Verify(s => s.Share("alice", ShareId, Keys()), Times.Once());
+            _server.Verify(s => s.Share("bob", null, Keys("1", "2", "3")), Times.Once());
+            _account.SharedWith.Should().Be("bob");
+            Posted(MemberChannel).Should().ContainSingle().Which.Should().Contain("`bob`");
+        }
+
+        [Test]
+        public void a_member_who_left_the_share_is_invited_again_and_told()
+        {
+            Shared("1", "2", "3");
+            _access.Single(a => a.ContentType == ContentType.Tv).State = AccessState.Off;
+            _server.Setup(s => s.Share("alice", ShareId, It.IsAny<IReadOnlyCollection<string>>())).Returns("share-2");
+
+            Subject.HandleAsync(new ModelEvent<UserMediaAccess>(_access[1], ModelAction.Updated));
+
+            _account.RemoteShareId.Should().Be("share-2");
+            Posted(MemberChannel).Should().ContainSingle().Which.Should().Contain("Accept it in Plex");
+            Audited(MediaServerSharing.InviteAction).Should().Be("Plex alice: Movies");
+        }
+
+        [Test]
+        public void changes_close_together_are_followed_once_they_settle()
+        {
+            Subject.QuietPeriod = TimeSpan.FromMilliseconds(500);
+
+            var first = Task.Run(() => Subject.HandleAsync(new ModelEvent<UserMediaAccess>(_access[0], ModelAction.Updated)));
+            Thread.Sleep(100);
+            var second = Task.Run(() => Subject.HandleAsync(new ModelEvent<UserMediaAccess>(_access[1], ModelAction.Updated)));
+            Task.WaitAll(first, second);
+
+            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Once());
+        }
+
+        [Test]
+        public void a_member_without_a_linked_account_is_never_synced()
+        {
+            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.GetForUser(UserId)).Returns(new List<MediaServerAccount>());
+
+            Subject.HandleAsync(new ModelEvent<RequestarrUser>(_user, ModelAction.Updated));
+
+            Mocker.GetMock<IRequestarrUserRepository>().Verify(r => r.Find(UserId), Times.Never());
+        }
+
+        [Test]
+        public void a_failed_update_is_kept_told_once_and_tried_again()
+        {
+            _server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()))
+                .Throws(new MediaServerException("Plex's account service refused the request (500)."));
+
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+            Subject.Execute(new MediaServerShareCheckCommand());
+
+            _account.ShareError.Should().Contain("refused");
+            Posted(AdminChannel).Should().ContainSingle().Which.Should().Contain("tries again every 15 minutes");
+            Audited(MediaServerSharing.FailedAction).Should().Contain("refused");
+
+            _server.Setup(s => s.Share("alice", null, It.IsAny<IReadOnlyCollection<string>>())).Returns(ShareId);
+            Subject.Execute(new MediaServerShareCheckCommand());
+
+            _account.ShareError.Should().BeNull();
+            _account.RemoteShareId.Should().Be(ShareId);
+            ExceptionVerification.ExpectedWarns(2);
+        }
+
+        [Test]
+        public void without_a_media_server_connected_nothing_is_shared()
+        {
+            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition>());
+
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
+            _account.ShareStatus.Should().Be(ShareStatus.None);
+        }
+
+        private static IReadOnlyCollection<string> Keys(params string[] keys) =>
+            It.Is<IReadOnlyCollection<string>>(l => l.SequenceEqual(keys));
+
+        private void Shared(params string[] keys)
+        {
+            _account.RemoteShareId = ShareId;
+            _account.SharedWith = _account.Username;
+            _account.SharedLibraries = keys.ToList();
+            _account.ShareStatus = ShareStatus.Invited;
+        }
+
+        private List<string> Posted(ulong channel) =>
+            Mocker.GetMock<IDiscordGuildGateway>().Invocations
+                .Where(i => i.Method.Name == nameof(IDiscordGuildGateway.SendMessageAsync) && (ulong)i.Arguments[0] == channel)
+                .Select(i => ((InteractionReply)i.Arguments[1]).Content)
+                .ToList();
+
+        private string Audited(string action) =>
+            Mocker.GetMock<IAuditService>().Invocations
+                .Where(i => i.Method.Name == nameof(IAuditService.Record) && (string)i.Arguments[1] == action)
+                .Select(i => (string)i.Arguments[4])
+                .LastOrDefault() ?? throw new InvalidOperationException($"{action} wasn't audited");
+    }
+}

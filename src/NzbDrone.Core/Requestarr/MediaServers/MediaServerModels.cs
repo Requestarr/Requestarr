@@ -35,6 +35,15 @@ namespace Requestarr.Core.MediaServers
         public string Username { get; set; }
         public ShareStatus ShareStatus { get; set; }
         public DateTime Added { get; set; }
+
+        // The share on the media server (null while nothing is shared), the account it went to (a relink to another
+        // account moves it) and the libraries it holds, by the server's keys.
+        public string RemoteShareId { get; set; }
+        public string SharedWith { get; set; }
+        public List<string> SharedLibraries { get; set; } = new();
+
+        // Why the last update of the share failed; set until one goes through (MediaServerSharing tries again).
+        public string ShareError { get; set; }
     }
 
     public class MediaServerAccessRequest : ModelBase
@@ -52,6 +61,7 @@ namespace Requestarr.Core.MediaServers
     {
         MediaServerAccount Find(int userId, MediaServerProvider provider);
         List<MediaServerAccount> GetForUser(int userId);
+        List<MediaServerAccount> WithShareErrors();
     }
 
     public class MediaServerAccountRepository : BasicRepository<MediaServerAccount>, IMediaServerAccountRepository
@@ -69,6 +79,11 @@ namespace Requestarr.Core.MediaServers
         public List<MediaServerAccount> GetForUser(int userId)
         {
             return Query(a => a.UserId == userId);
+        }
+
+        public List<MediaServerAccount> WithShareErrors()
+        {
+            return Query(a => a.ShareError != null);
         }
     }
 

@@ -118,6 +118,13 @@ namespace NzbDrone.Core.Jobs
                         TypeName = typeof(Requestarr.Core.BadEpisodes.EpisodeFlagCheckCommand).FullName
                     },
 
+                    // Requestarr: media server shares whose last update failed, tried again.
+                    new ScheduledTask
+                    {
+                        Interval = 15,
+                        TypeName = typeof(Requestarr.Core.MediaServers.MediaServerShareCheckCommand).FullName
+                    },
+
                     new ScheduledTask
                     {
                         Interval = GetBackupInterval(),

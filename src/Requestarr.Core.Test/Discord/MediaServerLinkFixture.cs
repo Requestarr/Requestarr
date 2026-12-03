@@ -9,7 +9,7 @@ using Requestarr.Core.Test.Discord.Harness;
 namespace Requestarr.Core.Test.Discord
 {
     // Media server linking: the admin links a Plex username; a user asks for a link and the admin approves or denies
-    // it from the admin channel (approving links the account; no invite is sent).
+    // it from the admin channel. Approving links the account; the share and its invite follow (MediaServerSharingFixture).
     [TestFixture]
     public class MediaServerLinkFixture : DiscordScenario
     {

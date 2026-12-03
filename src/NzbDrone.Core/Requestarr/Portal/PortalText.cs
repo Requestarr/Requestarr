@@ -82,7 +82,11 @@ namespace Requestarr.Core.Portal
             ["instance.change"] = "Instance changed",
             ["mediaserver.connect"] = "Media server connected",
             ["mediaserver.change"] = "Media server changed",
-            ["mediaserver.disconnect"] = "Media server disconnected"
+            ["mediaserver.disconnect"] = "Media server disconnected",
+            ["mediaserver.invite"] = "Media server invite sent",
+            ["mediaserver.share"] = "Media server libraries changed",
+            ["mediaserver.unshare"] = "Media server libraries unshared",
+            ["mediaserver.share.failed"] = "Media server share couldn't be updated"
         };
 
         // Details recorded before they were written for people, and raw values some still carry: the log keeps what

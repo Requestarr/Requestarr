@@ -1,0 +1,330 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using NLog;
+using NzbDrone.Common.Messaging;
+using NzbDrone.Core.Datastore.Events;
+using NzbDrone.Core.Messaging.Commands;
+using NzbDrone.Core.Messaging.Events;
+using NzbDrone.Core.ThingiProvider.Events;
+using Requestarr.Core.Audit;
+using Requestarr.Core.Backends;
+using Requestarr.Core.Discord;
+using Requestarr.Core.Discord.Gateway;
+using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Users;
+
+namespace Requestarr.Core.MediaServers
+{
+    // A member's media server account was linked, or relinked to another account: their share follows.
+    public class MediaServerLinkedEvent : IEvent
+    {
+        public MediaServerLinkedEvent(int userId)
+        {
+            UserId = userId;
+        }
+
+        public int UserId { get; }
+    }
+
+    // The scheduled retry of the shares whose last update failed.
+    public class MediaServerShareCheckCommand : Command
+    {
+        public override bool SendUpdatesToClient => false;
+    }
+
+    // Keeps each linked member's share on the media server in step with them: every library of a type their access allows
+    // (needs approval or automatic) while they're active, nothing while they're suspended or removed. It follows every
+    // change to a member, their access, their link or the library mapping. A failed update never holds up the change that
+    // caused it: it's logged, kept on the account and tried again by the scheduled check.
+    public interface IMediaServerSharing
+    {
+        Task SyncAsync(int userId);
+    }
+
+    public class MediaServerSharing : IMediaServerSharing,
+                                      IHandleAsync<ModelEvent<UserMediaAccess>>,
+                                      IHandleAsync<ModelEvent<RequestarrUser>>,
+                                      IHandleAsync<MediaServerLinkedEvent>,
+                                      IHandleAsync<ProviderAddedEvent<IMediaServer>>,
+                                      IHandleAsync<ProviderUpdatedEvent<IMediaServer>>,
+                                      IExecute<MediaServerShareCheckCommand>
+    {
+        public const string InviteAction = "mediaserver.invite";
+        public const string ShareAction = "mediaserver.share";
+        public const string UnshareAction = "mediaserver.unshare";
+        public const string FailedAction = "mediaserver.share.failed";
+
+        // One update at a time, so two changes close together never invite the same account twice.
+        private readonly SemaphoreSlim _lock = new(1, 1);
+
+        // The latest change to each member still settling, numbered in the order they came.
+        private readonly ConcurrentDictionary<int, long> _settling = new();
+
+        private readonly IMediaServerAccountRepository _accounts;
+        private readonly IRequestarrUserRepository _users;
+        private readonly IUserMediaAccessRepository _access;
+        private readonly IMediaServerFactory _servers;
+        private readonly IBackendService _backends;
+        private readonly IDiscordGuildGateway _gateway;
+        private readonly IGuildSetupService _guildSetup;
+        private readonly IAuditService _audit;
+        private readonly Logger _logger;
+        private long _changes;
+
+        public MediaServerSharing(IMediaServerAccountRepository accounts,
+                                  IRequestarrUserRepository users,
+                                  IUserMediaAccessRepository access,
+                                  IMediaServerFactory servers,
+                                  IBackendService backends,
+                                  IDiscordGuildGateway gateway,
+                                  IGuildSetupService guildSetup,
+                                  IAuditService audit,
+                                  Logger logger)
+        {
+            _accounts = accounts;
+            _users = users;
+            _access = access;
+            _servers = servers;
+            _backends = backends;
+            _gateway = gateway;
+            _guildSetup = guildSetup;
+            _audit = audit;
+            _logger = logger;
+        }
+
+        // Changes to one member come in bursts (a save in the web app sets each type's access in turn): the share follows
+        // once they've settled, so a passing state, every type off for a moment, never ends a share the member accepted.
+        public TimeSpan QuietPeriod { get; set; } = TimeSpan.FromSeconds(5);
+
+        public async Task SyncAsync(int userId)
+        {
+            await _lock.WaitAsync();
+
+            try
+            {
+                if (_users.Find(userId) is not { } user)
+                {
+                    return;
+                }
+
+                foreach (var account in _accounts.GetForUser(userId))
+                {
+                    await SyncAccountAsync(user, account);
+                }
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
+
+        public void HandleAsync(ModelEvent<UserMediaAccess> message) => Sync(message.Model?.UserId);
+
+        public void HandleAsync(ModelEvent<RequestarrUser> message) => Sync(message.Model?.Id);
+
+        public void HandleAsync(MediaServerLinkedEvent message) => Sync(message.UserId);
+
+        // A media server connected, or its library mapping changed: everyone linked to it.
+        public void HandleAsync(ProviderAddedEvent<IMediaServer> message) => SyncAll(_accounts.All());
+
+        public void HandleAsync(ProviderUpdatedEvent<IMediaServer> message) => SyncAll(_accounts.All());
+
+        public void Execute(MediaServerShareCheckCommand message) => SyncAll(_accounts.WithShareErrors());
+
+        private void Sync(int? userId)
+        {
+            // Most saved members have no media server account: they never wait for the lock.
+            if (userId is not { } id || !_accounts.GetForUser(id).Any())
+            {
+                return;
+            }
+
+            var change = Interlocked.Increment(ref _changes);
+            _settling[id] = change;
+            Thread.Sleep(QuietPeriod);
+
+            // A later change to the same member syncs instead.
+            if (_settling.TryRemove(new KeyValuePair<int, long>(id, change)))
+            {
+                SyncAsync(id).GetAwaiter().GetResult();
+            }
+        }
+
+        private void SyncAll(IEnumerable<MediaServerAccount> accounts)
+        {
+            foreach (var userId in accounts.Select(a => a.UserId).Distinct().ToList())
+            {
+                SyncAsync(userId).GetAwaiter().GetResult();
+            }
+        }
+
+        private async Task SyncAccountAsync(RequestarrUser user, MediaServerAccount account)
+        {
+            // Nothing connected for this account (an install without Plex, or Plex turned off): nothing to share.
+            if (ServerFor(account.Provider) is not { } server)
+            {
+                return;
+            }
+
+            var wanted = Wanted(user, server);
+            var keys = wanted.Select(l => l.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
+
+            if (IsUpToDate(account, keys))
+            {
+                return;
+            }
+
+            var wasShared = account.RemoteShareId != null;
+            bool invited;
+
+            try
+            {
+                invited = Apply(server, account, keys);
+            }
+            catch (MediaServerException ex)
+            {
+                await FailedAsync(user, account, ex);
+                return;
+            }
+
+            _audit.Record(Actor.System, AuditAction(invited, wasShared && account.RemoteShareId == null), "user", user.Id.ToString(), Detail(account, wanted));
+
+            if (invited)
+            {
+                await ToldInvitedAsync(user, account, wanted);
+            }
+        }
+
+        private IMediaServer ServerFor(MediaServerProvider provider) =>
+            _servers.All()
+                .Where(d => d.Enable)
+                .Select(d => _servers.GetInstance(d))
+                .FirstOrDefault(s => s.Provider == provider);
+
+        // Every library of a type the member's access allows, while they're active; none otherwise.
+        private IReadOnlyList<MediaServerLibrary> Wanted(RequestarrUser user, IMediaServer server)
+        {
+            if (user.Status != UserStatus.Active)
+            {
+                return Array.Empty<MediaServerLibrary>();
+            }
+
+            var access = _access.GetForUser(user.Id);
+            var allowed = ContentTypes.Offered
+                .Where(type => (access.FirstOrDefault(a => a.ContentType == type)?.State ?? _backends.DefaultAccess(type)) != AccessState.Off)
+                .ToList();
+
+            return server.LibrariesFor(allowed);
+        }
+
+        private static bool IsUpToDate(MediaServerAccount account, List<string> keys)
+        {
+            var shared = keys.Count == 0
+                ? account.RemoteShareId == null
+                : account.RemoteShareId != null && account.SharedWith == account.Username;
+
+            return shared && account.ShareError == null && (account.SharedLibraries ?? new List<string>()).SequenceEqual(keys);
+        }
+
+        // Brings the share on the server to these libraries; true when that took a new invite.
+        private bool Apply(IMediaServer server, MediaServerAccount account, List<string> keys)
+        {
+            var wasShared = account.RemoteShareId != null;
+
+            // Relinked to another account: the old account's share ends before the new one's starts.
+            if (wasShared && account.SharedWith != account.Username)
+            {
+                server.Share(account.SharedWith, account.RemoteShareId, Array.Empty<string>());
+                account.RemoteShareId = null;
+            }
+
+            var previous = account.RemoteShareId;
+
+            account.RemoteShareId = server.Share(account.Username, previous, keys);
+
+            // A new share is a new invite, including one sent again because the member left the old share.
+            var invited = account.RemoteShareId != null && account.RemoteShareId != previous;
+            account.SharedWith = account.RemoteShareId == null ? null : account.Username;
+            account.SharedLibraries = keys;
+            account.ShareError = null;
+
+            if (invited)
+            {
+                account.ShareStatus = ShareStatus.Invited;
+            }
+            else if (wasShared && account.RemoteShareId == null)
+            {
+                account.ShareStatus = ShareStatus.Revoked;
+            }
+
+            SaveShare(account);
+
+            return invited;
+        }
+
+        // The admins hear about the first failure in a row only; the scheduled check keeps trying.
+        private async Task FailedAsync(RequestarrUser user, MediaServerAccount account, MediaServerException ex)
+        {
+            _logger.Warn(ex, "Could not update {0}'s {1} share; trying again later", user.DisplayName, account.Provider);
+
+            var first = account.ShareError == null;
+            account.ShareError = ex.Message;
+            SaveShare(account);
+
+            if (first)
+            {
+                _audit.Record(Actor.System, FailedAction, "user", user.Id.ToString(), $"{account.Provider} {account.Username}: {ex.Message}");
+                await PostAsync(_guildSetup.GetConfig()?.AdminChannelId, DiscordText.MediaServerShareFailedAdminNotice(user.DisplayName, account.Provider, ex.Message));
+            }
+        }
+
+        // The member in their channel (what to do next), the admins in the admin channel: an account event, never the feed.
+        private async Task ToldInvitedAsync(RequestarrUser user, MediaServerAccount account, IReadOnlyList<MediaServerLibrary> libraries)
+        {
+            var titles = libraries.Select(l => l.Title).ToList();
+
+            await PostAsync(user.PrivateChannelId, DiscordText.MediaServerInviteSent(account.Provider, account.Username, titles));
+            await PostAsync(_guildSetup.GetConfig()?.AdminChannelId, DiscordText.MediaServerInviteAdminNotice(user.DisplayName, account.Provider, account.Username, titles));
+        }
+
+        private async Task PostAsync(string channelId, string text)
+        {
+            if (!ulong.TryParse(channelId, out var channel))
+            {
+                return;
+            }
+
+            try
+            {
+                await _gateway.SendMessageAsync(channel, new InteractionReply { Content = text });
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "Could not post a media server share notice in channel {0}", channel);
+            }
+        }
+
+        // Only the share's fields: an admin may be relinking the account meanwhile, and its name is theirs to save.
+        private void SaveShare(MediaServerAccount account) =>
+            _accounts.SetFields(account, a => a.RemoteShareId, a => a.SharedWith, a => a.SharedLibraries, a => a.ShareError, a => a.ShareStatus);
+
+        private static string AuditAction(bool invited, bool unshared)
+        {
+            if (unshared)
+            {
+                return UnshareAction;
+            }
+
+            return invited ? InviteAction : ShareAction;
+        }
+
+        private static string Detail(MediaServerAccount account, IReadOnlyList<MediaServerLibrary> libraries) =>
+            libraries.Count == 0
+                ? $"{account.Provider} {account.Username}"
+                : $"{account.Provider} {account.Username}: {string.Join(", ", libraries.Select(l => l.Title))}";
+    }
+}

@@ -1,10 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Xml;
+using System.Xml.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NzbDrone.Common.EnvironmentInfo;
 using NzbDrone.Common.Http;
+using NzbDrone.Common.Serializer;
 using NzbDrone.Core.Configuration;
 
 namespace Requestarr.Core.MediaServers
@@ -27,6 +32,17 @@ namespace Requestarr.Core.MediaServers
         // The token once the admin finished signing in; null until then.
         string TokenFor(int pinId);
         IReadOnlyList<PlexServerChoice> Servers(string token);
+
+        // The server's libraries as plex.tv numbers them for sharing, by the server's own key for each.
+        IReadOnlyDictionary<string, int> SectionIds(string token, string serverId);
+
+        // Invites the Plex account (username or email) to these libraries; the share's id.
+        string Invite(string token, string serverId, string username, IReadOnlyCollection<int> sectionIds);
+
+        // Shares exactly these libraries on an existing share; false when the share is gone (the member left it).
+        bool UpdateShare(string token, string serverId, string shareId, IReadOnlyCollection<int> sectionIds);
+
+        void Unshare(string token, string serverId, string shareId);
     }
 
     public class PlexTv : IPlexTv
@@ -36,6 +52,9 @@ namespace Requestarr.Core.MediaServers
         private const string PlexAddress = "https://plex.tv";
         private const string PlexSignInAddress = "https://app.plex.tv";
         private const string Product = "Requestarr";
+
+        // The sharing calls answer in XML whatever is asked for; asking for it keeps that plain.
+        private static readonly HttpAccept Xml = new("application/xml");
 
         private readonly IHttpClient _http;
         private readonly IConfigService _config;
@@ -77,6 +96,72 @@ namespace Requestarr.Core.MediaServers
                 .ToList());
         }
 
+        // plex.tv's sharing calls (the ones Plex's web app makes) answer in XML.
+        public IReadOnlyDictionary<string, int> SectionIds(string token, string serverId) =>
+            ReadXml(XmlRequest($"api/servers/{serverId}", token), xml => xml.Descendants("Section")
+                .ToDictionary(s => (string)s.Attribute("key"), s => (int)s.Attribute("id")));
+
+        public string Invite(string token, string serverId, string username, IReadOnlyCollection<int> sectionIds)
+        {
+            // An account the server is already shared with (the admin shared it in Plex, say) keeps that share, brought up
+            // to date, rather than a second invite.
+            if (FindShare(token, serverId, username) is { } existing && UpdateShare(token, serverId, existing, sectionIds))
+            {
+                return existing;
+            }
+
+            var body = new
+            {
+                server_id = serverId,
+                shared_server = new { library_section_ids = sectionIds, invited_email = username },
+                sharing_settings = new { }
+            };
+            Send(WithJson(Builder($"api/servers/{serverId}/shared_servers", token).Build(), HttpMethod.Post, body));
+
+            return FindShare(token, serverId, username) ?? throw new MediaServerException(MediaServerText.PlexTvAnsweredOddly);
+        }
+
+        public bool UpdateShare(string token, string serverId, string shareId, IReadOnlyCollection<int> sectionIds)
+        {
+            var body = new { server_id = serverId, shared_server = new { library_section_ids = sectionIds } };
+            var request = WithJson(Builder($"api/servers/{serverId}/shared_servers/{shareId}", token).Build(), HttpMethod.Put, body);
+            request.SuppressHttpErrorStatusCodes = new[] { HttpStatusCode.NotFound };
+
+            return Send(request).StatusCode != HttpStatusCode.NotFound;
+        }
+
+        public void Unshare(string token, string serverId, string shareId)
+        {
+            var request = Builder($"api/servers/{serverId}/shared_servers/{shareId}", token).Build();
+            request.Method = HttpMethod.Delete;
+
+            // Already gone is what was wanted.
+            request.SuppressHttpErrorStatusCodes = new[] { HttpStatusCode.NotFound };
+            Send(request);
+        }
+
+        // The account's share of the server, found by the name or email it went to (plex.tv lists both); null when none.
+        private string FindShare(string token, string serverId, string username) =>
+            ReadXml(XmlRequest($"api/servers/{serverId}/shared_servers", token), xml => xml.Descendants("SharedServer")
+                .Where(s => Is(s, "username", username) || Is(s, "email", username))
+                .Select(s => (string)s.Attribute("id"))
+                .LastOrDefault());
+
+        private HttpRequest XmlRequest(string resource, string token) =>
+            Builder(resource, token).Accept(Xml).Build();
+
+        private static HttpRequest WithJson(HttpRequest request, HttpMethod method, object body)
+        {
+            request.Method = method;
+            request.Headers.ContentType = "application/json";
+            request.SetContent(Json.ToJson(body));
+
+            return request;
+        }
+
+        private static bool Is(XElement share, string attribute, string username) =>
+            string.Equals((string)share.Attribute(attribute), username, StringComparison.OrdinalIgnoreCase);
+
         // A local connection first (Requestarr usually runs beside the server), never Plex's relay.
         private static string AddressOf(JToken resource) =>
             (resource["connections"] ?? new JArray())
@@ -95,6 +180,20 @@ namespace Requestarr.Core.MediaServers
                 return read(JToken.Parse(content));
             }
             catch (Exception ex) when (ex is JsonException or FormatException or InvalidCastException or ArgumentException)
+            {
+                throw new MediaServerException(MediaServerText.PlexTvAnsweredOddly, ex);
+            }
+        }
+
+        private T ReadXml<T>(HttpRequest request, Func<XDocument, T> read)
+        {
+            var content = Send(request).Content;
+
+            try
+            {
+                return read(XDocument.Parse(content));
+            }
+            catch (Exception ex) when (ex is XmlException or FormatException or ArgumentException)
             {
                 throw new MediaServerException(MediaServerText.PlexTvAnsweredOddly, ex);
             }
