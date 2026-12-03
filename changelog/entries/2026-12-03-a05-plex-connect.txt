@@ -1,3 +1,3 @@
 audience: admins
 kind: new
-line: **Connecting Plex:** Connections now has Plex under Media servers. Sign in with Plex in your browser and pick your server; no token to copy. Test checks Requestarr can reach it.
+line: **Connecting Plex:** Connections now has Plex under Media servers. Sign in with Plex in your browser and pick your server; no token to copy. Then say which libraries hold movies, TV or music, or keep one out. Test checks Requestarr can reach it.

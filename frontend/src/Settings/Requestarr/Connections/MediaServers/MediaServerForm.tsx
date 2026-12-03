@@ -12,6 +12,7 @@ import {
   setMediaServerValue,
 } from 'Store/Actions/settingsActions';
 import translate from 'Utilities/String/translate';
+import MediaServerLibraries from './MediaServerLibraries';
 import {
   MEDIA_SERVERS_SECTION,
   MediaServerSettings,
@@ -36,7 +37,7 @@ const setFieldValue = setMediaServerFieldValue as unknown as (
 ) => { type: string };
 
 // A media server's settings, as Prowlarr's application modal shows them: its name, then its provider fields from the
-// schema (for Plex: Sign in with Plex, the server, its address under Show Advanced).
+// schema (for Plex: Sign in with Plex, the server, its address under Show Advanced), then what each library holds.
 function MediaServerForm({ settings }: { settings: MediaServerSettings }) {
   const dispatch = useDispatch();
   const advancedSettings = useSelector(
@@ -80,6 +81,8 @@ function MediaServerForm({ settings }: { settings: MediaServerSettings }) {
           onChange={onFieldChange}
         />
       ))}
+
+      <MediaServerLibraries item={item} />
     </Form>
   );
 }

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using FluentValidation;
 using FluentValidation.Results;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.MediaServers
 {
@@ -61,6 +62,7 @@ namespace Requestarr.Core.MediaServers
                     MediaServerActions.StartSignIn => StartSignIn(Query(query, "callbackUrl")),
                     MediaServerActions.FinishSignIn => FinishSignIn(Query(query, "pinId")),
                     MediaServerActions.Servers => Options(Servers().Select(s => (s.Id, s.Name, s.Address))),
+                    MediaServerActions.Libraries => new { options = Libraries() },
                     _ => null
                 };
             }
@@ -110,10 +112,38 @@ namespace Requestarr.Core.MediaServers
             return _plexTv.Servers(Settings.AuthToken);
         }
 
+        // The server's libraries as they are now, each with what the admin said it holds, or a first guess from Plex's
+        // kind for it for one not seen before (movies, shows, music; nothing for the rest, such as photos).
+        private IReadOnlyList<PlexLibrary> Libraries()
+        {
+            if (string.IsNullOrWhiteSpace(Settings.ServerId))
+            {
+                throw new MediaServerException(MediaServerText.PickServer);
+            }
+
+            var saved = (Settings.Libraries ?? new List<PlexLibrary>()).ToDictionary(l => l.Key);
+
+            return _server.Sections(AddressOf(Settings), Settings.AuthToken)
+                .Select(s => new PlexLibrary { Key = s.Key, Title = s.Title, Type = saved.TryGetValue(s.Key, out var known) ? known.Type : Guess(s.Kind) })
+                .ToList();
+        }
+
+        private static ContentType? Guess(string kind) => kind switch
+        {
+            "movie" => ContentType.Movie,
+            "show" => ContentType.Tv,
+            "artist" => ContentType.Music,
+            _ => null
+        };
+
         private static string Query(IDictionary<string, string> query, string key) =>
             query != null && query.TryGetValue(key, out var value) ? value : null;
 
-        private static string FieldOf(string stage) =>
-            stage == MediaServerActions.Servers ? nameof(PlexSettings.ServerId) : nameof(PlexSettings.SignIn);
+        private static string FieldOf(string stage) => stage switch
+        {
+            MediaServerActions.Servers => nameof(PlexSettings.ServerId),
+            MediaServerActions.Libraries => nameof(PlexSettings.Libraries),
+            _ => nameof(PlexSettings.SignIn)
+        };
     }
 }
