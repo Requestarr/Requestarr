@@ -102,6 +102,8 @@ CHECKS = {
     "web app requestrr import": Check("web", "import_preview", "web-app"),
     "live portal actions": Check("live", "LivePortalActionsFixture", "admin", ("[access]", "[request]", "[requests]", "[removal]")),
     "live plex sharing": Check("live", "LivePlexSharingFixture", "admin", ("[invite]", "[access]", "[suspend]", "[remove]")),
+    "live plex.tv sharing": Check("live", "LivePlexTvSharingFixture", "admin", ("[plex]", "[invite]", "[access]", "[suspend]", "[remove]")),
+    "live plex.tv stand-in": Check("live", "LivePlexTvStandInFixture", "admin", ("[compare]",)),
     "live member renames": Check("live", "LiveMemberRenamesFixture", "admin", ("[stored]", "[history]", "[search]", "[channel]", "[portal]")),
     "live member channels": Check("live", "LiveDiscordFixture", "admin", ("[add]", "[permissions]", "[move]", "[group]")),
     "live shared library": Check("live", "LiveRemovalFixture", "admin", ("[shared]",)),
@@ -163,8 +165,10 @@ GH_WAIT_SECONDS = 30
 # nickname and roles every lane sees. Balanced by how long each check took with all lanes running (seconds).
 LIVE_LANES = [
     # Version words finds the lane's admin and announcements channels the QA check's setup made.
-    # Plex sharing uses the dev stack's test Plex and its plex.tv stand-in, which only the dev stack has.
-    ["LiveQaFixture", "LiveVersionWordsFixture", "LiveMemberRenamesFixture", "LivePlexSharingFixture"],  # 260, 10, 35, 55 (after the web checks)
+    # The Plex checks use the dev stack's test Plex and its plex.tv stand-in, which only the dev stack has, and real plex.tv
+    # with the throwaway Plex test accounts, one after another (they share the test member's Plex account).
+    ["LiveQaFixture", "LiveVersionWordsFixture", "LiveMemberRenamesFixture", "LivePlexSharingFixture", "LivePlexTvStandInFixture",
+     "LivePlexTvSharingFixture"],  # 260, 10, 35, 55, 35, 120 (after the web checks)
     ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture"],  # 265, 115, 20
     ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture", "LiveImportRoleFixture"],  # about 100, 135, 145, 35
     ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture",
@@ -176,7 +180,8 @@ LIVE_LANES = [
 LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # The checks that use no test Sonarr or Radarr (a lane of only these gets none), and those that add titles to them, so
 # they start with them empty (some checks leave their titles there on purpose).
-NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFixture", "LiveImportRoleFixture", "LivePlexSharingFixture"}
+NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFixture", "LiveImportRoleFixture", "LivePlexSharingFixture",
+               "LivePlexTvStandInFixture", "LivePlexTvSharingFixture"}
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
                "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
@@ -190,9 +195,9 @@ TEST_BACKEND_VOLUMES = ["sonarr-test-config", "radarr-test-config", "lidarr-test
 COMPOSE = os.path.join(HERE, "compose.yaml")
 # Discord takes one sign-in of a bot per 5 seconds, and sign-ins that come faster are refused and tried again: started
 # together, the lanes' checks and the dev stack's bot kept each other out for over a minute. So the checks that sign the
-# bot in start this far apart, across every lane. These four use a stand-in for Discord.
+# bot in start this far apart, across every lane. These use a stand-in for Discord, or no bot at all.
 SIGN_IN_APART_SECONDS = 8
-NO_SIGN_IN = {"LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveMusicFixture"}
+NO_SIGN_IN = {"LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveMusicFixture", "LivePlexTvStandInFixture"}
 # And at most this many hold the bot at once: each sets the server up when it starts, and with more Discord's limits on
 # one server's channels and messages slowed them past their timeouts. A lane's first check makes its whole layout of
 # channels, groups and roles, so those start further apart still.
@@ -201,9 +206,9 @@ LAYOUT_APART_SECONDS = 25
 # Signed in with a bot of their own that makes no layout: hidden channels of their own.
 NO_LAYOUT = NO_SIGN_IN | {"LiveImportAlertsFixture", "LiveImportHistoryFixture", "LiveImportRoleFixture"}
 # Checks that wait for the web checks to end: renaming the test member makes the dev stack's Requestarr, there for the
-# web checks, rename them in its own data, which the web checks show; Plex sharing needs the dev stack's test Plex, which
+# web checks, rename them in its own data, which the web checks show; the Plex checks need the dev stack's test Plex, which
 # the web checks bring up again at the commit.
-AFTER_WEB = {"LiveMemberRenamesFixture", "LivePlexSharingFixture"}
+AFTER_WEB = {"LiveMemberRenamesFixture", "LivePlexSharingFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture"}
 # The web checks that need a Requestarr just set up (FRESH_WEB) run on a second one beside the dev stack, at the same time
 # as the others: compose.yaml's stack under the project of the lane after the live checks', with that lane's prefix on
 # its Discord names, the dev bot, and a port of its own.

@@ -53,7 +53,7 @@ namespace Requestarr.Core.Test.Releases
         {
             var tests = Directory.GetFiles(RepoFiles.Path("src", "Requestarr.Core.Test"), "*.cs", SearchOption.AllDirectories);
             var source = tests.ToDictionary(f => f, File.ReadAllText);
-            var qa = new Regex(@"GetEnvironmentVariable\(""(DISCORD_BOT_TOKEN|DISCORD_APPLICATION_ID|DISCORD_TEST_GUILD_ID|DISCORD_ADMIN_ROLE_ID|RADARR_TEST_PORT|SONARR_TEST_PORT)""\)");
+            var qa = new Regex(@"GetEnvironmentVariable\(""(DISCORD_BOT_TOKEN|DISCORD_APPLICATION_ID|DISCORD_TEST_GUILD_ID|DISCORD_ADMIN_ROLE_ID|RADARR_TEST_PORT|SONARR_TEST_PORT|PLEX_TEST_PORT)""\)");
 
             tests.Where(f => qa.IsMatch(source[f])).Select(Path.GetFileName).Should().BeEmpty("the QA server and stack are the owner's; live checks use LiveDev");
 

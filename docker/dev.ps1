@@ -21,6 +21,9 @@
 #   .\docker\dev.ps1 fake-download blackhole on|off   folders in the test Sonarr for a Torrent Blackhole download client
 #   .\docker\dev.ps1 fast-votes on|off|status        test timings for removal votes (vote 5 min, answer 5, reminder at 3)
 #   .\docker\dev.ps1 qa-gate [--json]                 is the QA checklist complete (or without owner items), with no bug report from QA open? (exit 0: clear)
+#   .\docker\dev.ps1 plex-sign-in [--owner-email <a> --member-email <a>]   sign in the two throwaway Plex test accounts
+#                                                    (Plex's link and code, once each), then claim the stack's test Plex
+#   .\docker\dev.ps1 plex-status                     which Plex test accounts are signed in (no values printed)
 #
 # Needs Docker Desktop and Git, and Python 3 for check, the resets and fake-download. Secret values are
 # read from docker\secrets.env and never printed. If PowerShell says running scripts is disabled, run once:
@@ -172,7 +175,11 @@ function Get-StackInfo([string]$which) {
                     STACK_AUTH_REQUIRED = 'enabled'
                     # Set when the stack is built (Build-Image), the only time Requestarr's container is recreated.
                     REQUESTARR_STAGED_VERSIONS = ''
+                    # The test Plex (compose.yaml's plex profile), claimed by the test server owner; Requestarr uses real plex.tv.
+                    COMPOSE_PROFILES = 'plex'
+                    STACK_PLEX_TEST_PORT = (Value $s 'PLEX_TEST_PORT' '23400')
                 }
+                PlexName = 'Requestarr QA test Plex'
             }
         }
         'dev' {
@@ -193,13 +200,14 @@ function Get-StackInfo([string]$which) {
                     STACK_GITHUB_ISSUES_TOKEN = $s['DEV_GITHUB_ISSUES_TOKEN']
                     # DEV_AUTH_REQUIRED=enabled (in the environment or secrets.env) tries signing in and out on dev.
                     STACK_AUTH_REQUIRED = $(if ($env:DEV_AUTH_REQUIRED) { $env:DEV_AUTH_REQUIRED } else { Value $s 'DEV_AUTH_REQUIRED' 'disabledForLocalAddresses' })
-                    # Dev only: the test Plex and the plex.tv stand-in (compose.yaml's plex profile), which Requestarr signs in to.
-                    COMPOSE_PROFILES = 'plex'
+                    # The test Plex, and (dev only) the plex.tv stand-in Requestarr signs in to (compose.yaml's plex profiles).
+                    COMPOSE_PROFILES = 'plex,plex-stand-in'
                     STACK_PLEX_TEST_PORT = $plexPort
                     STACK_PLEX_TV_TEST_PORT = $plexTvPort
                     STACK_PLEX_TV_URL = 'http://plex-tv-test:8080'
                     STACK_PLEX_SIGN_IN_URL = "http://localhost:$plexTvPort"
                 }
+                PlexName = 'Requestarr Dev test Plex'
             }
         }
         default { Fail "-Stack is qa or dev (got '$which')" }
@@ -214,6 +222,15 @@ function Compose {
         docker compose -p $info.Project -f (Join-Path $Dir 'compose.yaml') --env-file $Secrets @composeArgs
     }
     if ($LASTEXITCODE -ne 0) { Fail "docker compose $($args -join ' ') failed (exit $LASTEXITCODE)" }
+}
+
+# The stack's test Plex claimed by the throwaway test server owner, under the stack's name, with its test libraries
+# (plex-test-accounts.py). Does nothing until that account is signed in (plex-sign-in); never stops the stack starting.
+function Claim-Plex {
+    $info = $script:Info
+    if (-not (Get-Python -Optional)) { return }
+    $vars = @{ PLEX_TEST_URL = "http://localhost:$($info.Env.STACK_PLEX_TEST_PORT)"; PLEX_TEST_SERVER_NAME = $info.PlexName; SECRETS_FILE = $Secrets }
+    $null = With-Env $vars { Invoke-Python @((Join-Path $Dir 'plex-test-accounts.py'), 'claim') }
 }
 
 # Builds requestarr:<stack> from the stack's branch as it is on GitHub (origin/qa or origin/dev), or from -Ref:
@@ -429,6 +446,7 @@ function Reset-Stack([string]$mode) {
 
     Build-Image
     Compose up -d --wait
+    Claim-Plex
     Check
     Write-Host "$($info.Name) reset: clean and ready (fast votes off). The bot recreates #requestarr-admin and its panel on start."
 }
@@ -497,6 +515,7 @@ switch ($Command) {
         $script:Info = Get-StackInfo $Stack
         Build-Image
         Compose up -d --wait
+        Claim-Plex
         Check
     }
     'check' { Require-Docker; $script:Info = Get-StackInfo $Stack; Check }
@@ -533,6 +552,17 @@ switch ($Command) {
         if ($code -ne 0) { exit $code }
     }
     'fast-votes' { Require-Docker; $script:Info = Get-StackInfo $Stack; Fast-Votes (First-Rest) }
+    'plex-sign-in' {
+        Require-Docker
+        $script:Info = Get-StackInfo $Stack
+        $code = With-Env @{ SECRETS_FILE = $Secrets } { Invoke-Python (@((Join-Path $Dir 'plex-test-accounts.py'), 'sign-in') + $Rest) }
+        if ($code -ne 0) { exit $code }
+        Claim-Plex
+    }
+    'plex-status' {
+        $code = With-Env @{ SECRETS_FILE = $Secrets } { Invoke-Python @((Join-Path $Dir 'plex-test-accounts.py'), 'status') }
+        exit $code
+    }
     'qa-gate' {
         $script:Info = Get-StackInfo $Stack
         $vars = @{ QA_GATE_URL = "http://localhost:$($script:Info.Env.STACK_REQUESTARR_PORT)"; REQUESTARR_API_KEY = $script:Info.Secrets['REQUESTARR_API_KEY'] }
@@ -540,7 +570,7 @@ switch ($Command) {
         exit $code
     }
     default {
-        Get-Content $PSCommandPath | Select-Object -Skip 1 -First 26 | ForEach-Object { $_ -replace '^# ?', '' }
+        Get-Content $PSCommandPath | Select-Object -Skip 1 -First 29 | ForEach-Object { $_ -replace '^# ?', '' }
         exit 1
     }
 }

@@ -21,6 +21,9 @@
 #   docker/dev.sh fake-download blackhole on|off  folders in the test Sonarr for a Torrent Blackhole download client
 #   docker/dev.sh fast-votes on|off|status        test timings for removal votes (vote 5 min, answer 5, reminder at 3)
 #   docker/dev.sh qa-gate [--json]                 is the QA checklist complete (or without owner items), with no bug report from QA open? (exit 0: clear)
+#   docker/dev.sh plex-sign-in [--owner-email <a> --member-email <a>]   sign in the two throwaway Plex test accounts
+#                                                 (Plex's link and code, once each), then claim the stack's test Plex
+#   docker/dev.sh plex-status                      which Plex test accounts are signed in (no values printed)
 #
 # On Windows, docker/dev.ps1 does the same from PowerShell. Secret values are read from docker/secrets.env
 # and never printed.
@@ -121,7 +124,10 @@ prepare() {
             STACK_DISCORD_ADMIN_ROLE_ID="${DISCORD_ADMIN_ROLE_ID:-}"
             STACK_GITHUB_ISSUES_TOKEN="${GITHUB_ISSUES_TOKEN:-}"
             STACK_AUTH_REQUIRED="enabled"
-            COMPOSE_PROFILES=""
+            # The test Plex (compose.yaml's plex profile), claimed by the test server owner; Requestarr uses real plex.tv.
+            COMPOSE_PROFILES="plex"
+            STACK_PLEX_TEST_PORT="${PLEX_TEST_PORT:-23400}"
+            STACK_PLEX_NAME="Requestarr QA test Plex"
             ;;
         dev)
             STACK_NAME="Dev"
@@ -136,8 +142,9 @@ prepare() {
             STACK_GITHUB_ISSUES_TOKEN="${DEV_GITHUB_ISSUES_TOKEN:-}"
             # DEV_AUTH_REQUIRED=enabled tries signing in and out on dev.
             STACK_AUTH_REQUIRED="${auth_required:-${DEV_AUTH_REQUIRED:-disabledForLocalAddresses}}"
-            # Dev only: the test Plex and the plex.tv stand-in (compose.yaml's plex profile), which Requestarr signs in to.
-            COMPOSE_PROFILES="plex"
+            # The test Plex, and (dev only) the plex.tv stand-in Requestarr signs in to (compose.yaml's plex profiles).
+            COMPOSE_PROFILES="plex,plex-stand-in"
+            STACK_PLEX_NAME="Requestarr Dev test Plex"
             STACK_PLEX_TEST_PORT="${DEV_PLEX_TEST_PORT:-33400}"
             STACK_PLEX_TV_TEST_PORT="${DEV_PLEX_TV_TEST_PORT:-33401}"
             STACK_PLEX_TV_URL="http://plex-tv-test:8080"
@@ -152,9 +159,9 @@ prepare() {
     REQUESTARR_STAGED_VERSIONS=""
     export REQUESTARR_STACK STACK_REQUESTARR_PORT STACK_SONARR_TEST_PORT STACK_RADARR_TEST_PORT STACK_LIDARR_TEST_PORT \
         STACK_DISCORD_BOT_TOKEN STACK_DISCORD_APPLICATION_ID STACK_DISCORD_GUILD_ID STACK_DISCORD_ADMIN_ROLE_ID \
-        STACK_GITHUB_ISSUES_TOKEN STACK_AUTH_REQUIRED REQUESTARR_STAGED_VERSIONS COMPOSE_PROFILES
+        STACK_GITHUB_ISSUES_TOKEN STACK_AUTH_REQUIRED REQUESTARR_STAGED_VERSIONS COMPOSE_PROFILES STACK_PLEX_TEST_PORT
     if [ "$STACK" = dev ]; then
-        export STACK_PLEX_TEST_PORT STACK_PLEX_TV_TEST_PORT STACK_PLEX_TV_URL STACK_PLEX_SIGN_IN_URL
+        export STACK_PLEX_TV_TEST_PORT STACK_PLEX_TV_URL STACK_PLEX_SIGN_IN_URL
     fi
 }
 
@@ -163,6 +170,13 @@ prepare() {
 staged_versions() {
     [ "$STACK" = qa ] || return 0
     python -I "$DIR/staged-versions.py" || true
+}
+
+# The stack's test Plex claimed by the throwaway test server owner, under the stack's name, with its test libraries
+# (plex-test-accounts.py). Does nothing until that account is signed in (plex-sign-in); never stops the stack starting.
+claim_plex() {
+    PLEX_TEST_URL="http://localhost:$STACK_PLEX_TEST_PORT" PLEX_TEST_SERVER_NAME="$STACK_PLEX_NAME" SECRETS_FILE="$SECRETS" \
+        python -I "$DIR/plex-test-accounts.py" claim || true
 }
 
 compose() {
@@ -302,6 +316,7 @@ reset_stack() {
 
     build_image
     compose up -d --wait
+    claim_plex
     check
     echo "$STACK_NAME reset: clean and ready (fast votes off). The bot recreates #requestarr-admin and its panel on start."
 }
@@ -365,6 +380,7 @@ case "${1:-}" in
         prepare
         build_image
         compose up -d --wait
+        claim_plex
         check
         ;;
     check) prepare; check ;;
@@ -393,13 +409,20 @@ case "${1:-}" in
             python -I "$DIR/fake-download.py" "$@"
         ;;
     fast-votes) prepare; fast_votes "${2:-}" ;;
+    plex-sign-in)
+        shift
+        prepare
+        SECRETS_FILE="$SECRETS" python -I "$DIR/plex-test-accounts.py" sign-in "$@"
+        claim_plex
+        ;;
+    plex-status) SECRETS_FILE="$SECRETS" python -I "$DIR/plex-test-accounts.py" status ;;
     qa-gate)
         shift
         prepare
         QA_GATE_URL="http://localhost:$STACK_REQUESTARR_PORT" python -I "$DIR/qa-gate.py" "$@"
         ;;
     *)
-        sed -n '2,25p' "$0"
+        sed -n '2,28p' "$0"
         exit 1
         ;;
 esac

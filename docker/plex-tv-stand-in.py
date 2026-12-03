@@ -10,13 +10,16 @@ answers only the calls Requestarr makes, in plex.tv's shapes:
     GET  /api/v2/resources         the signed-in account's servers: the test Plex, at its address on the stack
     GET  /api/servers/<id>         the test Plex's libraries, numbered for sharing (XML, as plex.tv answers)
     GET  /api/servers/<id>/shared_servers          who the test Plex is shared with, and which libraries (XML)
-    POST /api/servers/<id>/shared_servers          invites an account to libraries
+    POST /api/servers/<id>/shared_servers          invites an account to libraries; answers with the new share (XML)
     PUT/DELETE /api/servers/<id>/shared_servers/<share>   changes or ends a share
 
 /stand-in/shares reads back what's shared ({"shares": [{"id", "username", "libraries": [titles]}]}), so checks can see
 what Requestarr did; DELETE on it ends every share. /stand-in/ready answers once the test Plex is up and has its
-libraries. At start it gives the test Plex (never claimed, so it lets the stack's containers in by address) its
-libraries, one per test media folder, unless they're there.
+libraries. At start it gives the test Plex its libraries, one per test media folder, unless they're there (the test Plex
+lets the stack's containers in by address, claimed or not), and answers with the test Plex's own name.
+
+The live plex.tv stand-in check (LivePlexTvStandInFixture) makes each of these calls to real plex.tv too, as the
+throwaway test server owner, and fails when an answer here has a field plex.tv's doesn't, so the stand-in can't drift.
 
 Only for the dev stack: it signs anyone in, and every token it hands out is its own. It knows its tokens by their
 start, so a connection saved before the stand-in restarted still works.
@@ -36,6 +39,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = 8080
 PLEX_HOST = os.environ.get("PLEX_TEST_HOST", "plex-test")
 PLEX_PORT = 32400
+# The test Plex's name until it answers with its own (the one the test server owner's claim gave it, plex-test-accounts.py).
 SERVER_NAME = "Requestarr test Plex"
 # The test Plex's libraries: name, Plex's kind, agent, scanner, folder (test-backends-init.sh makes the folders).
 LIBRARIES = [
@@ -54,7 +58,7 @@ TOKEN_START = "stand-in-"
 
 pins = {}
 shares = {}
-state = {"ready": False, "machine": None, "shares_made": 0}
+state = {"ready": False, "machine": None, "name": SERVER_NAME, "shares_made": 0}
 lock = threading.Lock()
 
 
@@ -75,6 +79,7 @@ def set_up_plex():
     for _ in range(START_TRIES):
         try:
             state["machine"] = plex("/identity")["MediaContainer"]["machineIdentifier"]
+            state["name"] = plex("/")["MediaContainer"].get("friendlyName") or SERVER_NAME
             break
         except (OSError, urllib.error.URLError, KeyError, ValueError):
             time.sleep(START_WAIT_SECONDS)
@@ -108,19 +113,24 @@ def xml_answer(element):
 
 def server_xml():
     container = ElementTree.Element("MediaContainer")
-    server = ElementTree.SubElement(container, "Server", name=SERVER_NAME, machineIdentifier=state["machine"])
+    server = ElementTree.SubElement(container, "Server", name=state["name"], machineIdentifier=state["machine"])
     for section_id, key, title, kind in sections():
         ElementTree.SubElement(server, "Section", id=str(section_id), key=key, title=title, type=kind)
     return xml_answer(container)
 
 
+def share_xml(container, share):
+    # As plex.tv lists a share: when it was invited (never accepted here), and each library it shares.
+    shared = ElementTree.SubElement(container, "SharedServer", id=share["id"], username=share["username"],
+                                    email=share["email"], invitedAt=str(share["invited"]))
+    for section_id in share["sections"]:
+        ElementTree.SubElement(shared, "Section", id=str(section_id), shared="1")
+
+
 def shares_xml():
     container = ElementTree.Element("MediaContainer")
     for share in shares.values():
-        shared = ElementTree.SubElement(container, "SharedServer", id=share["id"], username=share["username"],
-                                        email=share["email"], accepted="0")
-        for section_id in share["sections"]:
-            ElementTree.SubElement(shared, "Section", id=str(section_id), shared="1")
+        share_xml(container, share)
     return xml_answer(container)
 
 
@@ -211,11 +221,15 @@ class StandIn(BaseHTTPRequestHandler):
         with lock:
             state["shares_made"] += 1
             share_id = str(state["shares_made"])
-            shares[share_id] = {"id": share_id, "username": "" if "@" in invited else invited,
-                                "email": invited if "@" in invited else "",
-                                "sections": [int(i) for i in shared.get("library_section_ids", [])]}
+            share = {"id": share_id, "username": "" if "@" in invited else invited,
+                     "email": invited if "@" in invited else "", "invited": int(time.time()),
+                     "sections": [int(i) for i in shared.get("library_section_ids", [])]}
+            shares[share_id] = share
         print("Shared the test Plex with %s" % invited, flush=True)
-        return self.answer(200, {})
+        # plex.tv answers an invite with the new share.
+        container = ElementTree.Element("MediaContainer")
+        share_xml(container, share)
+        return self.answer(200, xml_answer(container), "application/xml")
 
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
@@ -244,7 +258,7 @@ class StandIn(BaseHTTPRequestHandler):
             if not self.signed_in():
                 return self.answer(401, {})
             return self.answer(200, [{
-                "name": SERVER_NAME, "clientIdentifier": state["machine"], "provides": "server", "owned": True,
+                "name": state["name"], "clientIdentifier": state["machine"], "provides": "server", "owned": True,
                 "connections": [{"uri": plex_address(), "local": True, "relay": False}],
             }])
         return self.answer(404, {})

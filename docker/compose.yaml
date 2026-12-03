@@ -130,9 +130,10 @@ services:
       retries: 10
     restart: unless-stopped
 
-  # Dev only (the plex profile, which dev.ps1 and dev.sh turn on for the dev stack): a real Plex Media Server, never
-  # claimed. It lets the stack's containers in without an account when they use its address (ALLOWED_NETWORKS), and
-  # reads the test media the test Sonarr, Radarr and Lidarr fill.
+  # A real Plex Media Server (the plex profile, which dev.ps1 and dev.sh turn on for both stacks), claimed by the
+  # throwaway test server owner's Plex account once it's signed in (plex-test-accounts.py claim, after every up), under
+  # the stack's own name. It lets the stack's containers in without an account when they use its address
+  # (ALLOWED_NETWORKS), and reads the test media the test Sonarr, Radarr and Lidarr fill.
   plex-test:
     profiles: [plex]
     image: ${PLEX_TEST_IMAGE:-plexinc/pms-docker:latest}
@@ -152,10 +153,11 @@ services:
       retries: 10
     restart: unless-stopped
 
-  # Dev only: a stand-in for Plex's account service (plex.tv), which signs the admin in, lists the test Plex and records
-  # its shares (docker/plex-tv-stand-in.py). It gives the test Plex its libraries at start.
+  # Dev only (the plex-stand-in profile): a stand-in for Plex's account service (plex.tv), which signs the admin in,
+  # lists the test Plex and records its shares (docker/plex-tv-stand-in.py), for the fast checks. It gives the test Plex
+  # its libraries at start. The live plex.tv check uses real plex.tv instead.
   plex-tv-test:
-    profiles: [plex]
+    profiles: [plex-stand-in]
     image: ${PYTHON_IMAGE:-python:3-alpine}
     command: ["python", "-u", "/plex-tv-stand-in.py"]
     environment:

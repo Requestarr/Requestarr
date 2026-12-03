@@ -471,8 +471,8 @@ Ports come in one band per environment, so the first digit says which one you're
 | Sonarr (test) | http://localhost:28989 | http://localhost:38989 | root folder `/data/tv`, no login (localhost-bound) |
 | Radarr (test) | http://localhost:27878 | http://localhost:37878 | root folder `/data/movies`, no login (localhost-bound) |
 | Lidarr (test) | http://localhost:28686 | http://localhost:38686 | root folder `/data/music`, no login (localhost-bound) |
-| Plex (test) | none | http://localhost:33400 | dev only: a real Plex Media Server, never claimed; its libraries are the test Sonarr's, Radarr's and Lidarr's folders |
-| plex.tv stand-in | none | http://localhost:33401 | dev only: plays Plex's account service, so Plex sign-in, the server list and sharing work without a Plex account; `/stand-in/shares` lists the shares it holds |
+| Plex (test) | http://localhost:23400 | http://localhost:33400 | a real Plex Media Server, claimed by the throwaway test server owner's Plex account (see Plex test accounts below) as "Requestarr QA test Plex" or "Requestarr Dev test Plex"; its libraries are the test Sonarr's, Radarr's and Lidarr's folders |
+| plex.tv stand-in | none | http://localhost:33401 | dev only: plays Plex's account service, so Plex sign-in, the server list and sharing work without a Plex account, for the fast checks; `/stand-in/shares` lists the shares it holds. QA's Requestarr uses real plex.tv |
 
 Other commands:
 
@@ -484,6 +484,7 @@ Other commands:
 - `down`: stops the stack; data is kept. `up` starts it again.
 - `logs requestarr`: follows the Requestarr logs (Ctrl+C to stop).
 - `init`: creates `docker/secrets.env` (see Secrets below); `up` runs it.
+- `plex-sign-in`: signs in the two throwaway Plex test accounts (see Plex test accounts below), then claims the stack's test Plex. `plex-status` says which are signed in.
 
 ### Helpers for testing by hand
 
@@ -506,6 +507,20 @@ Host ports can be changed in `docker/secrets.env`: `REQUESTARR_PORT`, `SONARR_TE
 ### Secrets
 
 `init`, which `up` runs, creates `docker/secrets.env` from `docker/secrets.env.example`. It generates random local test keys (and adds any a newer `secrets.env.example` has, to an existing file, without showing them) and leaves the Discord and Plex values for you to fill in: `DISCORD_BOT_TOKEN`, `DISCORD_APPLICATION_ID` and `DISCORD_TEST_GUILD_ID` for the QA server's bot, and `DEV_DISCORD_BOT_TOKEN`, `DEV_DISCORD_APPLICATION_ID` and `DEV_DISCORD_GUILD_ID` for the dev server's bot (a separate bot application, invited only to the dev server). `docker/secrets.env` is gitignored. Never commit real values, and never put them in code, docs, or comms.
+
+### Plex test accounts
+
+The live plex.tv check runs Plex sharing against real plex.tv, with two free throwaway Plex accounts made only for it: a **test server owner**, whose account claims each stack's test Plex, and a **test member**, who gets the invite, accepts it and reads back what they see. Never use a real Plex account for either.
+
+Sign them in once, with Plex's own sign-in (nobody types a token or password):
+
+```powershell
+.\docker\dev.ps1 -Stack dev plex-sign-in --owner-email <test owner's email> --member-email <test member's email>
+```
+
+For each account in turn it shows `https://plex.tv/link` and a code: open the link in a private window, signed in to Plex as that account, and enter the code. The tokens go into `docker/secrets.env` (`PLEX_TEST_OWNER_TOKEN`, `PLEX_TEST_MEMBER_TOKEN`) and are never printed. The emails are recorded the first time, and a later sign-in as any other Plex account is refused, so a real account can't be stored by mistake. An account still signed in is skipped, so running it again only asks for what's missing.
+
+Once the test server owner is signed in, `up`, `reset-qa` and `reset-dev` claim the stack's test Plex for that account (each stack's under its own name) and give it its test libraries. Before that, the test Plex runs unclaimed and only the stand-in checks use it.
 
 ## Provisioning file
 
