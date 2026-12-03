@@ -12,15 +12,20 @@ const EVERYTHING = 0;
 const ANIME = 1;
 const NOTHING = 2;
 
-const RADARR = 'Radarr';
+// Each type's words for its other requests, by app: shows unless it's another app's.
+const ALL_OTHER_LABEL: Record<string, string> = {
+  Radarr: 'InstancePurposeLabelAllOtherMovies',
+  Lidarr: 'InstancePurposeLabelAllOtherMusic',
+};
+const ALL_OTHER_STOPS: Record<string, string> = {
+  Radarr: 'InstanceAllOtherStopsMovies',
+  Lidarr: 'InstanceAllOtherStopsMusic',
+};
 
-// Each purpose's words: the one for whatever no other instance takes is said by what it takes, shows or movies.
+// Each purpose's words: the one for whatever no other instance takes is said by what it takes, shows, movies or music.
 function purposeWords(app: string): Record<number, string> {
   return {
-    [EVERYTHING]:
-      app === RADARR
-        ? 'InstancePurposeLabelAllOtherMovies'
-        : 'InstancePurposeLabelAllOtherShows',
+    [EVERYTHING]: ALL_OTHER_LABEL[app] ?? 'InstancePurposeLabelAllOtherShows',
     [ANIME]: 'InstancePurposeLabelAnime',
     [NOTHING]: 'InstancePurposeLabelNothing',
   };
@@ -132,12 +137,9 @@ export function purposeChoices<T extends { value: number; name?: string }>(
 
 // The warning that a type's other requests stop until another instance is set to take them.
 export function allOtherStopsText(app: string) {
-  return translate(
-    app === RADARR
-      ? 'InstanceAllOtherStopsMovies'
-      : 'InstanceAllOtherStopsShows',
-    { app }
-  );
+  return translate(ALL_OTHER_STOPS[app] ?? 'InstanceAllOtherStopsShows', {
+    app,
+  });
 }
 
 // What the confirm says before a save leaves the type with nothing for its other requests: the saved instance takes

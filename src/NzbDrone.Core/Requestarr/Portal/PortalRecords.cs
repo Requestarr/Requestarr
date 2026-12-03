@@ -96,7 +96,7 @@ namespace Requestarr.Core.Portal
 
         public IReadOnlyList<PortalInstance> Instances() =>
             _backends.All()
-                .Where(b => b.Implementation is BackendImplementations.Sonarr or BackendImplementations.Radarr)
+                .Where(b => b.Implementation is BackendImplementations.Sonarr or BackendImplementations.Radarr or BackendImplementations.Lidarr)
                 .OrderBy(b => b.Name)
                 .Select(Instance)
                 .ToList();

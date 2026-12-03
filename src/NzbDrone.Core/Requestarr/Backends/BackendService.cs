@@ -8,6 +8,7 @@ using NzbDrone.Common.Messaging;
 using NzbDrone.Core.HealthCheck;
 using NzbDrone.Core.Localization;
 using NzbDrone.Core.Messaging.Events;
+using Requestarr.Core.Music;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Users;
 
@@ -15,9 +16,12 @@ namespace Requestarr.Core.Backends
 {
     public record BackendCheckResult(int BackendId, string Name, bool Ok, string Error, int? QualityProfileId);
 
-    // What an instance offers a request (its quality profiles and root folders), or why it can't be used.
+    // What an instance offers a request (its quality profiles and root folders, and Lidarr's metadata profiles), or why
+    // it can't be used.
     public record BackendProbe(string Error, IReadOnlyList<NamedItem> QualityProfiles, IReadOnlyList<string> RootFolders)
     {
+        public IReadOnlyList<MetadataProfileInfo> MetadataProfiles { get; init; } = Array.Empty<MetadataProfileInfo>();
+
         public static BackendProbe Failed(string error) => new(error, Array.Empty<NamedItem>(), Array.Empty<string>());
     }
 
@@ -68,21 +72,24 @@ namespace Requestarr.Core.Backends
         public static readonly IReadOnlyDictionary<string, int> MinimumMajorVersion = new Dictionary<string, int>
         {
             { BackendImplementations.Sonarr, 4 },
-            { BackendImplementations.Radarr, 5 }
+            { BackendImplementations.Radarr, 5 },
+            { BackendImplementations.Lidarr, 2 }
         };
 
         private readonly IBackendRepository _repository;
         private readonly IRadarrApi _radarr;
         private readonly ISonarrApi _sonarr;
+        private readonly ILidarrApi _lidarr;
         private readonly IEventAggregator _eventAggregator;
         private readonly Logger _logger;
         private readonly ConcurrentDictionary<int, BackendCheckResult> _results = new();
 
-        public BackendService(IBackendRepository repository, IRadarrApi radarr, ISonarrApi sonarr, IEventAggregator eventAggregator, Logger logger)
+        public BackendService(IBackendRepository repository, IRadarrApi radarr, ISonarrApi sonarr, ILidarrApi lidarr, IEventAggregator eventAggregator, Logger logger)
         {
             _repository = repository;
             _radarr = radarr;
             _sonarr = sonarr;
+            _lidarr = lidarr;
             _eventAggregator = eventAggregator;
             _logger = logger;
         }
@@ -142,6 +149,7 @@ namespace Requestarr.Core.Backends
         {
             BackendImplementations.Radarr => _radarr,
             BackendImplementations.Sonarr => _sonarr,
+            BackendImplementations.Lidarr => _lidarr,
             _ => null
         };
 
@@ -152,6 +160,7 @@ namespace Requestarr.Core.Backends
             var listed = new List<(string Implementation, BackendInstanceProvisioning Instance, InstancePurpose Purpose)>();
             listed.AddRange(WithPurposes(BackendImplementations.Sonarr, backends?.Sonarr));
             listed.AddRange(WithPurposes(BackendImplementations.Radarr, backends?.Radarr));
+            listed.AddRange(WithPurposes(BackendImplementations.Lidarr, backends?.Lidarr));
 
             var existing = _repository.All().ToList();
 
@@ -170,6 +179,7 @@ namespace Requestarr.Core.Backends
                     QualityProfile = entry.QualityProfile,
                     RootFolder = entry.RootFolder,
                     SeriesType = entry.SeriesType,
+                    MetadataProfile = string.IsNullOrWhiteSpace(entry.MetadataProfile) ? null : entry.MetadataProfile.Trim(),
                     Purpose = purpose,
                     PollingOnly = entry.PollingOnly,
                     DefaultAccess = Discord.Handlers.HandlerSupport.ParseLevel(entry.DefaultAccess?.Trim()) ?? AccessState.AutoApprove,
@@ -184,8 +194,7 @@ namespace Requestarr.Core.Backends
                 _repository.Upsert(instance);
             }
 
-            foreach (var stale in existing.Where(b => b.Implementation != BackendImplementations.Lidarr &&
-                                                      !listed.Any(l => string.Equals(l.Instance.Name, b.Name, StringComparison.OrdinalIgnoreCase)) && b.Enable))
+            foreach (var stale in existing.Where(b => !listed.Any(l => string.Equals(l.Instance.Name, b.Name, StringComparison.OrdinalIgnoreCase)) && b.Enable))
             {
                 stale.Enable = false;
                 _repository.Update(stale);
@@ -210,7 +219,7 @@ namespace Requestarr.Core.Backends
             _eventAggregator.PublishEvent(new BackendsCheckedEvent());
         }
 
-        // Connection, version, quality profile, root folder, and (Sonarr) series type.
+        // Connection, version, quality profile, root folder, and (Lidarr) metadata profile.
         public async Task<BackendCheckResult> CheckAsync(BackendInstance instance)
         {
             BackendCheckResult result;
@@ -232,6 +241,10 @@ namespace Requestarr.Core.Backends
                 else if (root == null || !probe.RootFolders.Any(r => SamePath(r, root)))
                 {
                     result = Fail(instance, $"root folder '{root}' not found (available: {string.Join(", ", probe.RootFolders)})");
+                }
+                else if (instance.Implementation == BackendImplementations.Lidarr && ResolveMetadataProfile(probe.MetadataProfiles, instance.Config.MetadataProfile) == null)
+                {
+                    result = Fail(instance, $"metadata profile '{instance.Config.MetadataProfile}' not found (available: {string.Join(", ", probe.MetadataProfiles.Select(p => p.Name))})");
                 }
                 else
                 {
@@ -273,7 +286,10 @@ namespace Requestarr.Core.Backends
                 return BackendProbe.Failed($"{implementation} {status.Version} is not supported; version {minimum} or later is required");
             }
 
-            return new BackendProbe(null, await api.GetQualityProfilesAsync(settings), await api.GetRootFoldersAsync(settings));
+            return new BackendProbe(null, await api.GetQualityProfilesAsync(settings), await api.GetRootFoldersAsync(settings))
+            {
+                MetadataProfiles = implementation == BackendImplementations.Lidarr ? await _lidarr.GetMetadataProfilesAsync(settings) : Array.Empty<MetadataProfileInfo>()
+            };
         }
 
         public bool EverConnected(ContentType type)
@@ -328,6 +344,18 @@ namespace Requestarr.Core.Backends
             if (string.IsNullOrWhiteSpace(wanted))
             {
                 return profiles.Count > 0 ? profiles[0] : null;
+            }
+
+            return profiles.FirstOrDefault(p => string.Equals(p.Name, wanted, StringComparison.OrdinalIgnoreCase)) ??
+                   (int.TryParse(wanted, out var id) ? profiles.FirstOrDefault(p => p.Id == id) : null);
+        }
+
+        // A Lidarr's metadata profile, by name or ID; one not chosen is Lidarr's Standard profile, else its first.
+        public static MetadataProfileInfo ResolveMetadataProfile(IReadOnlyList<MetadataProfileInfo> profiles, string wanted)
+        {
+            if (string.IsNullOrWhiteSpace(wanted))
+            {
+                return profiles.FirstOrDefault(p => string.Equals(p.Name, ReleaseKinds.StandardProfile, StringComparison.OrdinalIgnoreCase)) ?? (profiles.Count > 0 ? profiles[0] : null);
             }
 
             return profiles.FirstOrDefault(p => string.Equals(p.Name, wanted, StringComparison.OrdinalIgnoreCase)) ??

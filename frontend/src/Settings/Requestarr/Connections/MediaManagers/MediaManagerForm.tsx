@@ -23,7 +23,7 @@ import {
   portOf,
 } from './mediaManagerSettings';
 import { PURPOSE_FIELD, purposeChoices, usePurpose } from './purpose';
-import useChoices, { problemOf } from './useChoices';
+import useChoices, { kindsOf, problemOf } from './useChoices';
 
 export {
   MEDIA_MANAGERS_SECTION,
@@ -31,10 +31,12 @@ export {
 } from './mediaManagerSettings';
 
 // The schema's sections (MediaManagerActions on the server): Sonarr's own fields (series type and the default anime
-// language) and the anime ones.
+// language), the anime ones, and Lidarr's own (its metadata profile).
 const SONARR_SECTION = 'sonarr';
 const ANIME_SECTION = 'anime';
+const LIDARR_SECTION = 'lidarr';
 const SONARR = 'Sonarr';
+const LIDARR = 'Lidarr';
 
 interface SettingChange {
   name: string;
@@ -125,6 +127,15 @@ function loadErrors(
   };
 }
 
+// The chosen metadata profile's kinds in plain words, under its help: what members get without approval.
+function kindsText(choices: Choices, chosen: unknown) {
+  const kinds = kindsOf(choices.metadataProfiles, chosen);
+
+  return kinds
+    ? { helpTexts: [translate('InstanceMetadataProfileKinds', { kinds })] }
+    : {};
+}
+
 // What a field shows under it, in its own column: why its list couldn't load and a link to the instance's page the
 // list comes from (Servarr's help link), or the link a request's Open button will make.
 function fieldExtras(field: Field, { item, app, choices }: FieldExtrasProps) {
@@ -137,6 +148,16 @@ function fieldExtras(field: Field, { item, app, choices }: FieldExtrasProps) {
           'settings/profiles',
           translate('InstanceOpenProfiles', { app })
         ),
+      };
+    case 'metadataProfile':
+      return {
+        ...loadErrors(field, choices.metadataProfiles, item),
+        ...pageLink(
+          item,
+          'settings/profiles',
+          translate('InstanceOpenProfiles', { app })
+        ),
+        ...kindsText(choices, field.value),
       };
     case 'rootFolder':
       return {
@@ -210,9 +231,10 @@ interface MediaManagerFormProps {
   isReadOnly: boolean;
 }
 
-// A Sonarr or Radarr's settings, as Prowlarr's application modal shows them: how its downloads reach Requestarr, its
-// name, whether it's in use (a saved one only: a new one is), then its provider fields from the schema, Sonarr's own
-// and its anime settings only for Sonarr. Advanced fields stay in their place, shown by Show Advanced in the footer.
+// A Sonarr, Radarr or Lidarr's settings, as Prowlarr's application modal shows them: how its downloads reach Requestarr,
+// its name, whether it's in use (a saved one only: a new one is), then its provider fields from the schema, Sonarr's
+// own and its anime settings only for Sonarr, Lidarr's own only for Lidarr. Advanced fields stay in their place, shown
+// by Show Advanced in the footer.
 function MediaManagerForm({ settings, isReadOnly }: MediaManagerFormProps) {
   const dispatch = useDispatch();
   const { item, validationErrors, validationWarnings } = settings;
@@ -279,6 +301,7 @@ function MediaManagerForm({ settings, isReadOnly }: MediaManagerFormProps) {
 
       {fieldsIn(undefined)}
       {app === SONARR && fieldsIn(SONARR_SECTION)}
+      {app === LIDARR && fieldsIn(LIDARR_SECTION)}
 
       {app === SONARR && (
         <FieldSet legend={translate('InstanceAnime')}>

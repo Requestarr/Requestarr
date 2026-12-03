@@ -6,24 +6,31 @@ using Requestarr.Core.Anime;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
+using Requestarr.Core.Music;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Settings
 {
-    // A Sonarr or Radarr as the settings pages edit it. ApiKey left empty on a change keeps the saved one; the anime
+    // A Sonarr, Radarr or Lidarr as the settings pages edit it. ApiKey left empty on a change keeps the saved one; the anime
     // terms are comma-separated, empty for Requestarr's defaults. BrowserUrl: optional, where an admin's browser reaches
     // it, for links to its pages. Purpose: what it's for (InstancePurpose). DefaultAccess: what a new member gets for its
-    // type (Needs approval when left out, as before the setting existed).
+    // type (Needs approval when left out, as before the setting existed). MetadataProfile: Lidarr only.
     public record InstanceInput(string Implementation, string Name, string Url, string ApiKey, string QualityProfile, string RootFolder, string SeriesType,
                                 InstancePurpose Purpose, bool Enabled, bool PollingOnly, bool AnimeEnabled, string AnimeLanguage,
                                 string DubRequired, string DubIgnored, string SubRequired, string SubIgnored, string BrowserUrl = null,
-                                AccessState DefaultAccess = AccessState.NeedsApproval);
+                                AccessState DefaultAccess = AccessState.NeedsApproval, string MetadataProfile = null);
 
     // The API key is never shown back, only whether one is saved.
     public record InstanceView(int Id, InstanceInput Settings, bool ApiKeySet);
 
-    public record InstanceTestResult(string Problem, IReadOnlyList<string> QualityProfiles, IReadOnlyList<string> RootFolders);
+    public record InstanceTestResult(string Problem, IReadOnlyList<string> QualityProfiles, IReadOnlyList<string> RootFolders)
+    {
+        // Lidarr's metadata profiles, each with the release kinds it lets in, in plain words.
+        public IReadOnlyList<MetadataProfileChoice> MetadataProfiles { get; init; } = Array.Empty<MetadataProfileChoice>();
+    }
+
+    public record MetadataProfileChoice(string Name, string Kinds);
 
     public record InstanceSaveResult(InstanceView Instance, string Problem);
 
@@ -37,7 +44,7 @@ namespace Requestarr.Core.Settings
         Task<InstanceSaveResult> SaveAsync(int? id, InstanceInput input, Actor actor);
     }
 
-    // Sonarr and Radarr instances for beta and production, where there is no provisioning file. Deleting one keeps its
+    // Sonarr, Radarr and Lidarr instances for beta and production, where there is no provisioning file. Deleting one keeps its
     // history (InstanceDeletion); turning one off pauses it.
     public class InstanceSettingsService : IInstanceSettingsService
     {
@@ -46,7 +53,7 @@ namespace Requestarr.Core.Settings
 
         private const string ApiKeyLabel = "API key";
 
-        private static readonly string[] Implementations = { BackendImplementations.Sonarr, BackendImplementations.Radarr };
+        private static readonly string[] Implementations = { BackendImplementations.Sonarr, BackendImplementations.Radarr, BackendImplementations.Lidarr };
 
         private readonly IBackendService _backends;
         private readonly IBackendRepository _repository;
@@ -83,7 +90,10 @@ namespace Requestarr.Core.Settings
             try
             {
                 var probe = await _backends.ProbeAsync(input.Implementation, settings);
-                return new InstanceTestResult(probe.Error, probe.QualityProfiles.Select(p => p.Name).ToList(), probe.RootFolders);
+                return new InstanceTestResult(probe.Error, probe.QualityProfiles.Select(p => p.Name).ToList(), probe.RootFolders)
+                {
+                    MetadataProfiles = probe.MetadataProfiles.Select(p => new MetadataProfileChoice(p.Name, ReleaseKinds.Describe(p))).ToList()
+                };
             }
             catch (Exception ex)
             {
@@ -247,6 +257,7 @@ namespace Requestarr.Core.Settings
                 ("quality profile", Shown(settings.QualityProfile)),
                 ("root folder", Shown(settings.RootFolder)),
                 ("series type", Shown(settings.SeriesType)),
+                ("metadata profile", Shown(settings.MetadataProfile)),
                 ("for", Words(instance)),
                 ("in use", OnOff(instance.Enable)),
                 ("polling only", OnOff(settings.PollingOnly)),
@@ -261,6 +272,7 @@ namespace Requestarr.Core.Settings
         private static BackendSettings Settings(InstanceInput input, BackendSettings saved)
         {
             var sonarr = input.Implementation == BackendImplementations.Sonarr;
+            var lidarr = input.Implementation == BackendImplementations.Lidarr;
 
             return new BackendSettings
             {
@@ -270,6 +282,7 @@ namespace Requestarr.Core.Settings
                 QualityProfile = Blank(input.QualityProfile),
                 RootFolder = Blank(input.RootFolder),
                 SeriesType = sonarr ? Blank(input.SeriesType) : null,
+                MetadataProfile = lidarr ? Blank(input.MetadataProfile) : null,
                 Purpose = input.Purpose,
                 PollingOnly = input.PollingOnly,
                 DefaultAccess = input.DefaultAccess,
@@ -323,7 +336,8 @@ namespace Requestarr.Core.Settings
                 Terms(settings.SubRequired),
                 Terms(settings.SubIgnored),
                 settings.BrowserUrl,
-                settings.DefaultAccess);
+                settings.DefaultAccess,
+                settings.MetadataProfile);
         }
 
         public static string Terms(IEnumerable<string> terms) => terms == null ? string.Empty : string.Join(", ", terms);

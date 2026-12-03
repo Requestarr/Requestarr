@@ -99,6 +99,15 @@ backends:
       qualityProfile: HD-1080p
       rootFolder: /data/movies
       purpose: everything
+  lidarr:
+    - name: Lidarr (test)
+      url: http://lidarr-test:8686
+      browserUrl: ${LIDARR_TEST_BROWSER_URL:-}
+      apiKey: ${LIDARR_TEST_API_KEY}
+      qualityProfile: Standard
+      metadataProfile: Standard
+      rootFolder: /data/music
+      purpose: everything
 
 mediaServers:
   plex: []

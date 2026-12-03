@@ -212,6 +212,10 @@ namespace Requestarr.Core.Provisioning
 
         // Sonarr only: standard | anime | daily
         public string SeriesType { get; set; }
+
+        // Lidarr only: the metadata profile new artists get, by name; its release kinds need no approval. Optional:
+        // Lidarr's Standard profile when left out.
+        public string MetadataProfile { get; set; }
         public List<string> Tags { get; set; } = new();
 
         // Sonarr only: anime sub/dub. Optional; on with the defaults when left out.

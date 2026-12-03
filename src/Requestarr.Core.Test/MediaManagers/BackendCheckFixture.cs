@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
 using NzbDrone.Core.HealthCheck;
 using Requestarr.Core.Backends;
+using Requestarr.Core.Provisioning;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Test.Common;
 
@@ -68,6 +70,36 @@ namespace Requestarr.Core.Test.MediaManagers
             ErrorOf("Radarr").Should().Contain("root folder '/data/media' not found");
 
             ExceptionVerification.IgnoreWarns();
+        }
+
+        // A Lidarr is checked like the others, and its metadata profile must exist too: none chosen is Lidarr's Standard.
+        [TestCase(null, null)]
+        [TestCase("Standard", null)]
+        [TestCase("Live only", "metadata profile 'Live only' not found (available: Standard, None)")]
+        public async Task check_should_find_lidarrs_metadata_profile(string chosen, string error)
+        {
+            Backends.SyncFromProvisioning(new BackendsProvisioning
+            {
+                Lidarr = new List<BackendInstanceProvisioning>
+                {
+                    new() { Name = "Lidarr", Url = "http://lidarr:8686", ApiKey = "k", QualityProfile = "Standard", MetadataProfile = chosen, RootFolder = "/data/music" }
+                }
+            });
+
+            await Backends.CheckAllAsync();
+
+            ErrorOf("Lidarr").Should().Be(error);
+            ExceptionVerification.IgnoreWarns();
+        }
+
+        [Test]
+        public void a_lidarr_without_its_metadata_profile_chosen_uses_the_one_named_standard_else_the_first()
+        {
+            var first = Lidarr.MetadataProfiles[1];
+
+            BackendService.ResolveMetadataProfile(Lidarr.MetadataProfiles, null).Name.Should().Be("Standard");
+            BackendService.ResolveMetadataProfile(new[] { first }, " ").Should().Be(first);
+            BackendService.ResolveMetadataProfile(Lidarr.MetadataProfiles, "2").Should().Be(first);
         }
     }
 }

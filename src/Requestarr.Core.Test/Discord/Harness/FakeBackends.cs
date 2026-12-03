@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Metadata;
+using Requestarr.Core.Music;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Test.Discord.Harness
@@ -141,7 +142,12 @@ namespace Requestarr.Core.Test.Discord.Harness
             return copy;
         }
 
-        private static string Key(MediaLookupResult item) => item.TvdbId.HasValue ? $"tv{item.TvdbId}" : $"movie{item.TmdbId}";
+        private static string Key(MediaLookupResult item) => item switch
+        {
+            { TvdbId: { } tvdbId } => $"tv{tvdbId}",
+            { MusicBrainzId: { } musicBrainzId } => $"music{musicBrainzId}",
+            _ => $"movie{item.TmdbId}"
+        };
 
         protected virtual void OnAdded(int libraryId, string seriesType, IReadOnlyCollection<int> tags)
         {
@@ -201,6 +207,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             TmdbId = item.TmdbId,
             TvdbId = item.TvdbId,
             ImdbId = item.ImdbId,
+            MusicBrainzId = item.MusicBrainzId,
             LibraryId = item.LibraryId,
             Seasons = item.Seasons.ToList(),
             HasSpecials = item.HasSpecials,
@@ -274,6 +281,32 @@ namespace Requestarr.Core.Test.Discord.Harness
             Files.Add(movieId);
             Queues.Remove(movieId);
         }
+    }
+
+    // In-memory Lidarr: artists, Lidarr's own quality profiles and root folder, and its metadata profiles (Standard lets in
+    // studio albums only, as Lidarr's does).
+    public class FakeLidarr : FakeArr, ILidarrApi
+    {
+        public FakeLidarr()
+        {
+            AppName = "Lidarr";
+            Version = new Version(3, 1, 6);
+            Profiles.Clear();
+            Profiles.AddRange(new NamedItem[] { new(1, "Any"), new(2, "Lossless"), new(3, "Standard") });
+            RootFolders.Clear();
+            RootFolders.Add("/data/music");
+        }
+
+        public List<MetadataProfileInfo> MetadataProfiles { get; } = new()
+        {
+            new(1, "Standard", new[] { "Album" }, new[] { ReleaseKinds.Studio }, new[] { ReleaseKinds.Official }),
+            new(2, "None", Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>())
+        };
+
+        public Task<List<MetadataProfileInfo>> GetMetadataProfilesAsync(BackendSettings settings) => Run(() => MetadataProfiles.ToList());
+
+        protected override LibraryTitle TitleOf(MediaLookupResult item, int libraryId) =>
+            new(libraryId, item.Title, null, null, null, item.HasFile, Array.Empty<int>(), Array.Empty<int>(), item.PosterUrl) { MusicBrainzId = item.MusicBrainzId };
     }
 
     // The Movie Database stand-in: cast per (type, TMDB ID), and a record of calls.

@@ -5,6 +5,7 @@ import { InstanceUpdates, MediaManagerItem } from './mediaManagerSettings';
 const EXAMPLE_SLUG: Record<string, string> = {
   Sonarr: 'series/the-office',
   Radarr: 'movie/the-matrix',
+  Lidarr: 'artist/a74b1b7f-71a5-4011-9441-d0b5e4122711',
 };
 
 function fieldValue(item: MediaManagerItem, name: string) {

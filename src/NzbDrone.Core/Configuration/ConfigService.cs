@@ -210,6 +210,12 @@ namespace NzbDrone.Core.Configuration
             set { SetValue("MovieAllOtherMissingSince", value ?? string.Empty); }
         }
 
+        public string MusicAllOtherMissingSince
+        {
+            get { return GetValue("MusicAllOtherMissingSince"); }
+            set { SetValue("MusicAllOtherMissingSince", value ?? string.Empty); }
+        }
+
         public string ChangelogPostedEntries
         {
             get { return GetValue("ChangelogPostedEntries"); }

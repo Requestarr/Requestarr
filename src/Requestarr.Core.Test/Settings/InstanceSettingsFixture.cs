@@ -119,6 +119,16 @@ namespace Requestarr.Core.Test.Settings
         }
 
         [Test]
+        public async Task should_save_a_lidarr_with_its_metadata_profile_and_never_one_on_another_app()
+        {
+            var lidarr = Input("Lidarr", "http://lidarr:8686", "key", implementation: BackendImplementations.Lidarr) with { MetadataProfile = "Standard" };
+            var sonarr = Input("Sonarr 4K", "http://sonarr4k:8989", "key") with { MetadataProfile = "Standard" };
+
+            (await Subject.SaveAsync(null, lidarr, Admin)).Instance.Settings.MetadataProfile.Should().Be("Standard");
+            (await Subject.SaveAsync(null, sonarr, Admin)).Instance.Settings.MetadataProfile.Should().BeNull();
+        }
+
+        [Test]
         public async Task should_keep_the_saved_api_key_when_none_is_given()
         {
             await Subject.SaveAsync(1, Input("Sonarr", "http://sonarr:8989", isDefault: true), Admin);

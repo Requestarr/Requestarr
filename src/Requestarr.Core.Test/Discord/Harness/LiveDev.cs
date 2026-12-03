@@ -5,10 +5,10 @@ using Requestarr.Core.Discord;
 namespace Requestarr.Core.Test.Discord.Harness
 {
     // Every live check runs in the dev environment only: the dev Discord server and its bot (DEV_DISCORD_* in
-    // docker/secrets.env) and the dev stack's test Sonarr and Radarr (docker\dev.ps1 -Stack dev). The QA server and
+    // docker/secrets.env) and the dev stack's test Sonarr, Radarr and Lidarr (docker\dev.ps1 -Stack dev). The QA server and
     // the QA stack (DISCORD_*, the default ports) are the owner's manual QA and are never touched by automated
     // testing; no live fixture reads their variables (ReleaseFlowFixture checks). In the automated run (docker/qa_checks.py)
-    // each lane of live checks has a test Sonarr and Radarr of its own: LIVE_COMPOSE_PROJECT and the DEV_*_TEST_PORT
+    // each lane of live checks has a test Sonarr, Radarr and Lidarr of its own: LIVE_COMPOSE_PROJECT and the DEV_*_TEST_PORT
     // variables name them.
     public static class LiveDev
     {
@@ -37,6 +37,8 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         public static string SonarrContainer => ComposeProject + "-sonarr-test-1";
 
+        public static string LidarrContainer => ComposeProject + "-lidarr-test-1";
+
         // Ready means the server set up: channels, roles, commands and panels. Discord limits how fast one server gets
         // new channels, and in the automated run every lane and the dev stack set theirs up at once.
         public static readonly TimeSpan ReadyTimeout = TimeSpan.FromMinutes(3);
@@ -52,6 +54,10 @@ namespace Requestarr.Core.Test.Discord.Harness
         public static string RadarrKey => Environment.GetEnvironmentVariable("RADARR_TEST_API_KEY");
 
         public static string SonarrKey => Environment.GetEnvironmentVariable("SONARR_TEST_API_KEY");
+
+        public static string LidarrUrl => $"http://localhost:{Environment.GetEnvironmentVariable("DEV_LIDARR_TEST_PORT") ?? "38686"}";
+
+        public static string LidarrKey => Environment.GetEnvironmentVariable("LIDARR_TEST_API_KEY");
 
         public static DiscordSettings Settings() => new()
         {

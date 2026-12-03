@@ -11,11 +11,11 @@
 #                                                    server, wipe its database and test backends, then start it again from
 #                                                    qa (fast votes off). --stopped leaves it stopped. reset-uat still works
 #   .\docker\dev.ps1 reset-dev [--stopped]           the same for the dev stack and the dev server (live tests: --stopped)
-#   .\docker\dev.ps1 reset-test-backends             wipe the stack's Sonarr/Radarr test instances back to empty
-#   .\docker\dev.ps1 init                            create docker\secrets.env from the template (run by up)
+#   .\docker\dev.ps1 reset-test-backends             wipe the stack's Sonarr/Radarr/Lidarr test instances back to empty
+#   .\docker\dev.ps1 init                            create docker\secrets.env from the template, or add keys it lacks (run by up)
 #   .\docker\dev.ps1 logs [service]                  follow logs
-#   .\docker\dev.ps1 stop-backend sonarr|radarr      stop only that test instance (Requestarr alerts after 3 minutes)
-#   .\docker\dev.ps1 start-backend sonarr|radarr     start it again (Requestarr says it's back)
+#   .\docker\dev.ps1 stop-backend sonarr|radarr|lidarr   stop only that test instance (Requestarr alerts after 3 minutes)
+#   .\docker\dev.ps1 start-backend sonarr|radarr|lidarr  start it again (Requestarr says it's back)
 #   .\docker\dev.ps1 fake-download movie "<title>"   make a title in the test Radarr look downloaded, like a real import
 #   .\docker\dev.ps1 fake-download tv "<title>" <season>   the same for a season in the test Sonarr
 #   .\docker\dev.ps1 fake-download blackhole on|off   folders in the test Sonarr for a Torrent Blackhole download client
@@ -151,6 +151,8 @@ function Build-Label([string]$sha) {
 
 # What the chosen stack uses: its Compose project, ports, and its own Discord bot (QA: DISCORD_*, dev: DEV_DISCORD_*).
 function Get-StackInfo([string]$which) {
+    # A secrets.env from before a new test app gets that app's key first, so every command can start the stack.
+    if (Test-Path $Secrets) { $null = Add-Missing-Keys }
     $s = Read-Secrets
     switch ($which) {
         'qa' {
@@ -161,6 +163,7 @@ function Get-StackInfo([string]$which) {
                     STACK_REQUESTARR_PORT = (Value $s 'REQUESTARR_PORT' '29797')
                     STACK_SONARR_TEST_PORT = (Value $s 'SONARR_TEST_PORT' '28989')
                     STACK_RADARR_TEST_PORT = (Value $s 'RADARR_TEST_PORT' '27878')
+                    STACK_LIDARR_TEST_PORT = (Value $s 'LIDARR_TEST_PORT' '28686')
                     STACK_DISCORD_BOT_TOKEN = $s['DISCORD_BOT_TOKEN']
                     STACK_DISCORD_APPLICATION_ID = $s['DISCORD_APPLICATION_ID']
                     STACK_DISCORD_GUILD_ID = $s['DISCORD_TEST_GUILD_ID']
@@ -180,6 +183,7 @@ function Get-StackInfo([string]$which) {
                     STACK_REQUESTARR_PORT = (Value $s 'DEV_REQUESTARR_PORT' '39797')
                     STACK_SONARR_TEST_PORT = (Value $s 'DEV_SONARR_TEST_PORT' '38989')
                     STACK_RADARR_TEST_PORT = (Value $s 'DEV_RADARR_TEST_PORT' '37878')
+                    STACK_LIDARR_TEST_PORT = (Value $s 'DEV_LIDARR_TEST_PORT' '38686')
                     STACK_DISCORD_BOT_TOKEN = $s['DEV_DISCORD_BOT_TOKEN']
                     STACK_DISCORD_APPLICATION_ID = $s['DEV_DISCORD_APPLICATION_ID']
                     STACK_DISCORD_GUILD_ID = $s['DEV_DISCORD_GUILD_ID']
@@ -244,26 +248,50 @@ function Build-Image {
     if ($code -ne 0) { Fail 'the image build failed' }
 }
 
+function New-Key($rng) {
+    $bytes = New-Object byte[] 16
+    $rng.GetBytes($bytes)
+    return ($bytes | ForEach-Object { $_.ToString('x2') }) -join ''
+}
+
 function Init {
     if (Test-Path $Secrets) {
-        Write-Host 'secrets.env already exists, leaving it as is'
+        if (-not (Add-Missing-Keys)) { Write-Host 'secrets.env already exists, leaving it as is' }
         return
     }
 
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    # UTF-8 without a byte order mark, like dev.sh writes it.
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+
     $lines = foreach ($line in Get-Content $Template) {
-        if ($line -match '^([A-Z0-9_]+)=GENERATE$') {
-            $bytes = New-Object byte[] 16
-            $rng.GetBytes($bytes)
-            "$($Matches[1])=$(($bytes | ForEach-Object { $_.ToString('x2') }) -join '')"
-        } else {
-            $line
-        }
+        if ($line -match '^([A-Z0-9_]+)=GENERATE$') { "$($Matches[1])=$(New-Key $rng)" } else { $line }
     }
 
-    # UTF-8 without a byte order mark, like dev.sh writes it.
-    [System.IO.File]::WriteAllLines($Secrets, [string[]]$lines, (New-Object System.Text.UTF8Encoding $false))
+    [System.IO.File]::WriteAllLines($Secrets, [string[]]$lines, $utf8)
     Write-Host 'Created docker\secrets.env with generated local test keys (gitignored)'
+}
+
+# A generated key the template has and an older secrets.env doesn't (a test app added later) is added with a new value.
+# Nothing already in the file changes, and no value is printed. True when it added one.
+function Add-Missing-Keys {
+    $have = (Read-Secrets).Keys
+    $missing = @(foreach ($line in Get-Content $Template) {
+        if ($line -match '^([A-Z0-9_]+)=GENERATE$' -and $have -notcontains $Matches[1]) { $Matches[1] }
+    })
+
+    if (-not $missing.Count) {
+        return $false
+    }
+
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    $text = [System.IO.File]::ReadAllText($Secrets)
+    $start = if ($text.Length -and -not $text.EndsWith("`n")) { "`n" } else { '' }
+    $added = ($missing | ForEach-Object { "$_=$(New-Key $rng)" }) -join "`n"
+    [System.IO.File]::AppendAllText($Secrets, "$start$added`n", $utf8)
+    Write-Host "Added to docker\secrets.env: $($missing -join ', ')"
+    return $true
 }
 
 # Prints one status line (HTTP code and chosen JSON fields); returns $true for HTTP 200.
@@ -314,6 +342,7 @@ function Check {
     $rq = "http://localhost:$($info.Env.STACK_REQUESTARR_PORT)"
     $sonarr = "http://localhost:$($info.Env.STACK_SONARR_TEST_PORT)"
     $radarr = "http://localhost:$($info.Env.STACK_RADARR_TEST_PORT)"
+    $lidarr = "http://localhost:$($info.Env.STACK_LIDARR_TEST_PORT)"
     $ok = $true
 
     Write-Host "== $($info.Name) stack (Compose project $($info.Project))"
@@ -343,6 +372,8 @@ function Check {
     $ok = (Status-Line 'sonarr-test rootfolder' "$sonarr/api/v3/rootfolder" $s['SONARR_TEST_API_KEY'] @('path', 'accessible')) -and $ok
     $ok = (Status-Line 'radarr-test system/status' "$radarr/api/v3/system/status" $s['RADARR_TEST_API_KEY'] @('appName', 'version', 'authentication')) -and $ok
     $ok = (Status-Line 'radarr-test rootfolder' "$radarr/api/v3/rootfolder" $s['RADARR_TEST_API_KEY'] @('path', 'accessible')) -and $ok
+    $ok = (Status-Line 'lidarr-test system/status' "$lidarr/api/v1/system/status" $s['LIDARR_TEST_API_KEY'] @('appName', 'version', 'authentication')) -and $ok
+    $ok = (Status-Line 'lidarr-test rootfolder' "$lidarr/api/v1/rootfolder" $s['LIDARR_TEST_API_KEY'] @('path', 'accessible')) -and $ok
     Write-Host ''
 
     if ($ok) { Write-Host "CHECK PASSED ($($info.Name) stack)" } else { Write-Host "CHECK FAILED ($($info.Name) stack)"; exit 1 }
@@ -364,9 +395,9 @@ function Stacks {
 
 function Reset-Test-Backends {
     $project = $script:Info.Project
-    Compose rm -sf sonarr-test radarr-test test-backends-init
-    docker volume rm "${project}_sonarr-test-config" "${project}_radarr-test-config" "${project}_test-media" 2>$null | Out-Null
-    Compose up -d --wait sonarr-test radarr-test test-backends-init
+    Compose rm -sf sonarr-test radarr-test lidarr-test test-backends-init
+    docker volume rm "${project}_sonarr-test-config" "${project}_radarr-test-config" "${project}_lidarr-test-config" "${project}_test-media" 2>$null | Out-Null
+    Compose up -d --wait sonarr-test radarr-test lidarr-test test-backends-init
     Write-Host "Test backends reset to empty ($($script:Info.Name) stack)"
 }
 
@@ -398,7 +429,8 @@ function Backend-Service([string]$which) {
     switch ($which) {
         'sonarr' { return 'sonarr-test' }
         'radarr' { return 'radarr-test' }
-        default { Fail 'say which test instance: sonarr or radarr' }
+        'lidarr' { return 'lidarr-test' }
+        default { Fail 'say which test instance: sonarr, radarr or lidarr' }
     }
 }
 

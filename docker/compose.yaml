@@ -31,8 +31,10 @@ services:
       REQUESTARR_API_KEY: ${REQUESTARR_API_KEY}
       SONARR_TEST_API_KEY: ${SONARR_TEST_API_KEY}
       RADARR_TEST_API_KEY: ${RADARR_TEST_API_KEY}
+      LIDARR_TEST_API_KEY: ${LIDARR_TEST_API_KEY}
       SONARR_TEST_BROWSER_URL: http://localhost:${STACK_SONARR_TEST_PORT}
       RADARR_TEST_BROWSER_URL: http://localhost:${STACK_RADARR_TEST_PORT}
+      LIDARR_TEST_BROWSER_URL: http://localhost:${STACK_LIDARR_TEST_PORT}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       # This stack's bot and server only (QA: DISCORD_*, dev: DEV_DISCORD_* in secrets.env).
       DISCORD_BOT_TOKEN: ${STACK_DISCORD_BOT_TOKEN:-}
@@ -101,6 +103,29 @@ services:
       retries: 10
     restart: unless-stopped
 
+  lidarr-test:
+    image: ${LIDARR_TEST_IMAGE:-lscr.io/linuxserver/lidarr:latest}
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+      LIDARR__AUTH__APIKEY: ${LIDARR_TEST_API_KEY:?run docker/dev.sh init}
+      LIDARR__AUTH__METHOD: External
+      LIDARR__AUTH__REQUIRED: DisabledForLocalAddresses
+      LIDARR__LOG__ANALYTICSENABLED: "false"
+    volumes:
+      - lidarr-test-config:/config
+      - test-media:/data
+    ports:
+      - "127.0.0.1:${STACK_LIDARR_TEST_PORT:?run through docker/dev.ps1 or docker/dev.sh}:8686"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8686/ping"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
+    restart: unless-stopped
+
   # Creates the media folders and registers them as root folders, then stays up
   # (healthy) so `docker compose up --wait` and depends_on can rely on it.
   test-backends-init:
@@ -109,6 +134,7 @@ services:
     environment:
       SONARR_TEST_API_KEY: ${SONARR_TEST_API_KEY}
       RADARR_TEST_API_KEY: ${RADARR_TEST_API_KEY}
+      LIDARR_TEST_API_KEY: ${LIDARR_TEST_API_KEY}
     volumes:
       - test-media:/data
       - ./test-backends-init.sh:/test-backends-init.sh:ro
@@ -117,6 +143,8 @@ services:
       sonarr-test:
         condition: service_healthy
       radarr-test:
+        condition: service_healthy
+      lidarr-test:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "test", "-f", "/tmp/ready"]
@@ -129,4 +157,5 @@ volumes:
   requestarr-config:
   sonarr-test-config:
   radarr-test-config:
+  lidarr-test-config:
   test-media:

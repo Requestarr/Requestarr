@@ -215,6 +215,7 @@ backends:
 | `qualityProfile` | no | Defaults to the instance's first profile. |
 | `rootFolder` | no | Defaults to the instance's first root folder. |
 | `seriesType` | no | Sonarr only. Applied to every series this instance gets from Requestarr. |
+| `metadataProfile` | no | Lidarr only: the metadata profile's name (or ID). The release kinds it allows are what members get without approval (section 7). Defaults to the profile named Standard, else the first. |
 | `purpose` | no | What the instance is for (section 4.4): `everything` (**All other shows** or **All other movies** in the web app: whatever no other instance takes), `anime` (Sonarr only: anime shows) or `nothing` (an extra no new request goes to). One instance per purpose per type. The older `default: true` still reads as `everything`. On a server set up in the web app, it's **What this Sonarr is for** (or Radarr) on the instance, shown once a type has more than one. |
 | `enabled` | no | `false` keeps the instance but stops using it. |
 | `pollingOnly` | no | `true`: no webhook on this instance; downloads are found by the backup poll only (section 4.9). |
@@ -870,7 +871,23 @@ _Coming in Phase 3:_ Plex token and library-to-content-type mapping.
 
 ## 7. Lidarr (optional)
 
-_Coming in Phase 2._
+Requestarr sends music requests to Lidarr (**Lidarr 2 or later**). Connect it like Sonarr and Radarr: in the web app under **Settings → Connections** (the plus card, then **Lidarr**), or in `provisioning.yml`:
+
+```yaml
+backends:
+  lidarr:
+    - name: Lidarr
+      url: http://lidarr:8686
+      apiKey: ${LIDARR_API_KEY}     # Lidarr's Settings, then General
+      qualityProfile: Lossless
+      metadataProfile: Standard     # the kinds members get without approval
+      rootFolder: /music
+      purpose: everything
+```
+
+Its edit window has the same fields as a Radarr's, plus **Metadata profile**. Its choices start filled in the same way, and the metadata profile starts on the one named **Standard** when Lidarr has one (studio albums only, as Lidarr ships it).
+
+**The metadata profile is the server's default release kinds.** Lidarr's metadata profiles say which kinds of release (albums, EPs, singles; studio, live, compilation; official or bootleg) an artist's album list takes. The one you choose is what members get without an admin's approval; its help line says it in words ("Members get studio albums without approval."). Change the profile in Lidarr, or choose another one here, to change it. With several Lidarrs, each request follows the one it goes to (section 4.4).
 
 ## Developing Requestarr
 
