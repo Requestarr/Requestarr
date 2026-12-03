@@ -218,6 +218,7 @@ namespace Requestarr.Core.Test.Portal
             Mocker.SetConstant<IOutageRepository>(Mocker.Resolve<OutageRepository>());
             Mocker.SetConstant<IAccessRequestRepository>(Mocker.Resolve<AccessRequestRepository>());
             Mocker.SetConstant<Requestarr.Core.Anime.ILanguageSwitchRepository>(Mocker.Resolve<Requestarr.Core.Anime.LanguageSwitchRepository>());
+            Mocker.SetConstant<Requestarr.Core.Music.IQualitySwitchRepository>(Mocker.Resolve<Requestarr.Core.Music.QualitySwitchRepository>());
             Mocker.SetConstant<IWelcomeGuardRepository>(Mocker.Resolve<WelcomeGuardRepository>());
         }
 

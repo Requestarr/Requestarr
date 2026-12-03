@@ -77,6 +77,9 @@ export interface PortalRequest {
   actions: string[];
   removalId: number | null;
   languageAskId: number | null;
+
+  // A member's ask to lower its artist's quality, while one waits.
+  qualityAskId: number | null;
 }
 
 export interface PortalEvent {

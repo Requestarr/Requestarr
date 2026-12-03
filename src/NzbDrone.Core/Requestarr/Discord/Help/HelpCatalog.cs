@@ -102,7 +102,10 @@ namespace Requestarr.Core.Discord.Help
                 Intro = _ => $"Search for an artist. **{MusicText.AllAlbums}** asks for everything the server keeps for that artist, and new releases as they come out.\n" +
                              $"**{MusicText.ChooseAlbumsLabel}** lists the artist's releases one kind at a time (studio albums, live albums, EPs and so on). Pick from as many kinds as you like, then press **{DiscordText.ContinueLabel}**. " +
                              $"Requestarr says what you chose in plain words; press **{DiscordText.RequestLabel}** to send it or **{DiscordText.BackLabel}** to change it.\n" +
-                             $"The card also has a quality to pick. {MusicText.PerArtist}"
+                             $"The card also has a quality to pick. {MusicText.PerArtist}\n" +
+                             $"For an artist the server has already, pick another quality on its card. A higher one switches at once: **{MusicText.SwitchQualityLabel}**. " +
+                             $"A lower one needs an admin (**{MusicText.AskQualityLabel}**), because everyone on the artist gets it and its files are downloaded again." +
+                             OutsideDefault
             },
             new HelpTopic
             {
@@ -412,6 +415,9 @@ namespace Requestarr.Core.Discord.Help
         };
 
         // How to search a type by ID in /request.
+        // Albums of a kind the server doesn't keep by default wait for an admin, as the picker says.
+        private const string OutsideDefault = "\nReleases of a kind the server doesn't keep by default (live albums, say) need an admin's approval; the album list marks them.";
+
         private static string IdHint(ContentType type) => type switch
         {
             ContentType.Tv => "`tvdb:12345` for TV",

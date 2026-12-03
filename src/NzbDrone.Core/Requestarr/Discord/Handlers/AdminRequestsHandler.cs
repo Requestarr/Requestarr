@@ -43,6 +43,8 @@ namespace Requestarr.Core.Discord.Handlers
         private readonly IAccessRequestRepository _welcomeRequests;
         private readonly ILanguageSwitchRepository _languageAsks;
         private readonly ILanguageSwitchService _languageSwitches;
+        private readonly Music.IQualitySwitchRepository _qualityAsks;
+        private readonly Music.IQualitySwitchService _qualitySwitches;
 
         public AdminRequestsHandler(ICallerResolver callers,
                                     IAdminQueue queue,
@@ -57,8 +59,12 @@ namespace Requestarr.Core.Discord.Handlers
                                     IRemovalService removals,
                                     IAccessRequestRepository welcomeRequests,
                                     ILanguageSwitchRepository languageAsks,
-                                    ILanguageSwitchService languageSwitches)
+                                    ILanguageSwitchService languageSwitches,
+                                    Music.IQualitySwitchRepository qualityAsks,
+                                    Music.IQualitySwitchService qualitySwitches)
         {
+            _qualityAsks = qualityAsks;
+            _qualitySwitches = qualitySwitches;
             _languageAsks = languageAsks;
             _languageSwitches = languageSwitches;
             _removals = removals;
@@ -203,6 +209,10 @@ namespace Requestarr.Core.Discord.Handlers
                     return await _languageSwitches.ApproveAsync(id, actor, adminName);
                 case "lang-d":
                     return await _languageSwitches.DenyAsync(id, actor, adminName);
+                case "qual-a":
+                    return await _qualitySwitches.ApproveAsync(id, actor, adminName);
+                case "qual-d":
+                    return await _qualitySwitches.DenyAsync(id, actor, adminName);
                 case "check":
                 {
                     var instance = _backends.Find(id);
@@ -312,6 +322,10 @@ namespace Requestarr.Core.Discord.Handlers
 
                 case 'l':
                     DescribeLanguageSwitch(item.Id, at, lines, reply);
+                    break;
+
+                case 'q':
+                    DescribeQualitySwitch(item.Id, at, lines, reply);
                     break;
 
                 // Approve… and Deny are the card's own buttons (AccessRequestHandler): the chooser opens privately.
@@ -426,6 +440,18 @@ namespace Requestarr.Core.Discord.Handlers
             reply.Embeds.Add(new InteractionEmbed { Title = ask.Label, ThumbnailUrl = ask.PosterUrl, Color = RequestCards.PendingColor });
             reply.Buttons.Add(ActionButton("lang-a", at, DiscordText.ApproveLabel, ButtonStyle.Success));
             reply.Buttons.Add(ActionButton("lang-d", at, DiscordText.DenyLabel, ButtonStyle.Danger));
+        }
+
+        // An ask to lower an artist's quality: who asks for what, what it costs, the artist, Approve and Deny.
+        private void DescribeQualitySwitch(int id, string at, List<string> lines, InteractionReply reply)
+        {
+            var ask = _qualityAsks.Find(id);
+
+            lines.Add(MusicText.QualityAskWaitingSince(ask, _qualitySwitches.AskerName(ask), _backends.Find(ask.BackendId)?.Name));
+            lines.AddRange(MusicText.LowerQualityWarnings(ask.QualityName).Skip(1));
+            reply.Embeds.Add(new InteractionEmbed { Title = ask.Title, ThumbnailUrl = ask.PosterUrl, Color = RequestCards.PendingColor });
+            reply.Buttons.Add(ActionButton("qual-a", at, DiscordText.ApproveLabel, ButtonStyle.Success));
+            reply.Buttons.Add(ActionButton("qual-d", at, DiscordText.DenyLabel, ButtonStyle.Danger));
         }
 
         private static InteractionButton ActionButton(string action, string at, string label, ButtonStyle style) =>

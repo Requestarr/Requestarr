@@ -10,6 +10,12 @@ namespace Requestarr.Core.Music
     // approval, and anything else waits for an admin.
     public record MetadataProfileInfo(int Id, string Name, IReadOnlyList<string> PrimaryTypes, IReadOnlyList<string> SecondaryTypes, IReadOnlyList<string> Statuses);
 
+    // Release kinds by Lidarr's names, as a profile lists them: primary types, secondary types and release statuses.
+    public record ReleaseKindSet(IReadOnlyList<string> PrimaryTypes, IReadOnlyList<string> SecondaryTypes, IReadOnlyList<string> Statuses)
+    {
+        public bool IsEmpty => PrimaryTypes.Count == 0 && SecondaryTypes.Count == 0 && Statuses.Count == 0;
+    }
+
     // Release kinds in the words members and admins read.
     public static class ReleaseKinds
     {
@@ -94,6 +100,32 @@ namespace Requestarr.Core.Music
 
             return status == null ? kind : $"{status} {kind}";
         }
+
+        // What the profile would have to let in as well to take these albums: the least change that does.
+        public static ReleaseKindSet Missing(MetadataProfileInfo profile, IReadOnlyCollection<MusicAlbum> albums) => new(
+            albums.Select(a => a.PrimaryType).Where(t => t != null && !Has(profile.PrimaryTypes, t)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            albums.SelectMany(SecondaryOf).Where(t => !Has(profile.SecondaryTypes, t)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            albums.Where(a => a.Statuses.Any() && !a.Statuses.Any(s => Has(profile.Statuses, s))).Select(a => a.Statuses[0]).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+
+        // The profile with these kinds let in too, named after it: "Standard + live".
+        public static MetadataProfileInfo Widen(MetadataProfileInfo profile, ReleaseKindSet kinds)
+        {
+            var added = kinds.SecondaryTypes.Select(t => Word(SecondaryWords, t))
+                .Concat(kinds.PrimaryTypes.Select(t => Word(PrimaryWords, t)))
+                .Concat(kinds.Statuses.Select(s => Word(StatusWords, s)));
+
+            return new MetadataProfileInfo(0,
+                $"{profile.Name} + {List(added)}",
+                profile.PrimaryTypes.Concat(kinds.PrimaryTypes).ToList(),
+                profile.SecondaryTypes.Concat(kinds.SecondaryTypes).ToList(),
+                profile.Statuses.Concat(kinds.Statuses).ToList());
+        }
+
+        // Two profiles let in the same kinds, whatever they're called.
+        public static bool Same(MetadataProfileInfo a, MetadataProfileInfo b) =>
+            SameNames(a.PrimaryTypes, b.PrimaryTypes) && SameNames(a.SecondaryTypes, b.SecondaryTypes) && SameNames(a.Statuses, b.Statuses);
+
+        private static bool SameNames(IEnumerable<string> a, IEnumerable<string> b) => new HashSet<string>(a, StringComparer.OrdinalIgnoreCase).SetEquals(b);
 
         // The secondary types an album has, a release with none being a studio one.
         private static IReadOnlyList<string> SecondaryOf(MusicAlbum album) => album.SecondaryTypes.Any() ? album.SecondaryTypes : new[] { Studio };

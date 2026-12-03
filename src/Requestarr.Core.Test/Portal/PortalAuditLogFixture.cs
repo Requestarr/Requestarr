@@ -38,6 +38,7 @@ namespace Requestarr.Core.Test.Portal
             Mocker.SetConstant<IRemovalFlagRepository>(Mocker.Resolve<RemovalFlagRepository>());
             Mocker.SetConstant<IAccessRequestRepository>(Mocker.Resolve<AccessRequestRepository>());
             Mocker.SetConstant<Requestarr.Core.Anime.ILanguageSwitchRepository>(Mocker.Resolve<Requestarr.Core.Anime.LanguageSwitchRepository>());
+            Mocker.SetConstant<Requestarr.Core.Music.IQualitySwitchRepository>(Mocker.Resolve<Requestarr.Core.Music.QualitySwitchRepository>());
             Mocker.SetConstant<IPortalQueries>(Mocker.Resolve<PortalQueries>());
 
             _alice = Db.Insert(new RequestarrUser { DisplayName = "Alice", Status = UserStatus.Active, Added = Start });

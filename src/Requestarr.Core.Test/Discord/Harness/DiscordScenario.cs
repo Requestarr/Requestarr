@@ -82,10 +82,12 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<Requestarr.Core.Access.IAccessSettings>(Mocker.Resolve<Requestarr.Core.Access.AccessSettings>());
             Mocker.SetConstant<IOutageRepository>(Mocker.Resolve<OutageRepository>());
             Mocker.SetConstant<ILanguageSwitchRepository>(Mocker.Resolve<LanguageSwitchRepository>());
+            Mocker.SetConstant<Requestarr.Core.Music.IQualitySwitchRepository>(Mocker.Resolve<Requestarr.Core.Music.QualitySwitchRepository>());
             ConnectedMediaServers = new FakeMediaServers();
             Mocker.SetConstant<IMediaServerConnections>(ConnectedMediaServers);
             UseBackends();
             Mocker.SetConstant<Requestarr.Core.Music.IMusicCatalog>(Mocker.Resolve<Requestarr.Core.Music.MusicCatalog>());
+            Mocker.SetConstant<Requestarr.Core.Music.IMusicSender>(Mocker.Resolve<Requestarr.Core.Music.MusicSender>());
 
             // As on startup: instances that answer count as connected (users see their content types).
             Mocker.Resolve<IBackendService>().CheckAllAsync().GetAwaiter().GetResult();
@@ -101,7 +103,8 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<Requestarr.Core.Admin.RemovalSource>(),
                 Mocker.Resolve<Requestarr.Core.Admin.AccessRequestSource>(),
                 Mocker.Resolve<Requestarr.Core.Admin.NoAllOtherSource>(),
-                Mocker.Resolve<Requestarr.Core.Admin.LanguageSwitchSource>()
+                Mocker.Resolve<Requestarr.Core.Admin.LanguageSwitchSource>(),
+                Mocker.Resolve<Requestarr.Core.Admin.QualitySwitchSource>()
             }));
             Mocker.SetConstant<Requestarr.Core.Announcements.IAnnouncementService>(Mocker.Resolve<Requestarr.Core.Announcements.AnnouncementService>());
             Mocker.SetConstant<IConnectionMonitor>(Mocker.Resolve<ConnectionMonitor>());
@@ -113,6 +116,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
             Mocker.SetConstant<IRequestService>(Mocker.Resolve<RequestService>());
             Mocker.SetConstant<ILanguageSwitchService>(Mocker.Resolve<LanguageSwitchService>());
+            Mocker.SetConstant<Requestarr.Core.Music.IQualitySwitchService>(Mocker.Resolve<Requestarr.Core.Music.QualitySwitchService>());
             Mocker.SetConstant<Requestarr.Core.Removals.IRemovalService>(Mocker.Resolve<Requestarr.Core.Removals.RemovalService>());
             Mocker.SetConstant<IAvailabilitySettingsStore>(new AvailabilitySettingsStore());
             Mocker.SetConstant<Requestarr.Core.BadEpisodes.IEpisodeFlagRepository>(Mocker.Resolve<Requestarr.Core.BadEpisodes.EpisodeFlagRepository>());
@@ -137,7 +141,8 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<WelcomeHandler>(),
                 Mocker.Resolve<AccessRequestHandler>(),
                 Mocker.Resolve<VersionCardHandler>(),
-                Mocker.Resolve<LanguageSwitchHandler>());
+                Mocker.Resolve<LanguageSwitchHandler>(),
+                Mocker.Resolve<QualitySwitchHandler>());
         }
 
         // Fake The Movie Database (no key) by default; live fixtures may use the real client.

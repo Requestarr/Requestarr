@@ -204,6 +204,13 @@ namespace Requestarr.Core.Requests
             {
                 lines.Add(StateLine(state));
                 buttons.AddRange(RequestedButtons(type, state, externalId));
+                (menu, var switchButton, var qualityLines) = MusicCards.ActiveQuality(state);
+                lines.AddRange(qualityLines);
+
+                if (switchButton != null)
+                {
+                    buttons.Add(switchButton);
+                }
             }
             else if (state.IsMusic)
             {

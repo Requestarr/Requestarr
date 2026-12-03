@@ -29,6 +29,10 @@ namespace Requestarr.Core.Portal
         Task<ServiceResult> SwitchLanguageAsync(int requestId, AnimeLanguage language, Actor admin);
         Task<ServiceResult> ApproveLanguageAskAsync(int askId, Actor admin);
         Task<ServiceResult> DenyLanguageAskAsync(int askId, Actor admin);
+        Task<ServiceResult> SwitchQualityAsync(int requestId, int qualityId, Actor admin);
+        Task<IReadOnlyList<Music.QualityRank>> QualitiesForAsync(int requestId);
+        Task<ServiceResult> ApproveQualityAskAsync(int askId, Actor admin);
+        Task<ServiceResult> DenyQualityAskAsync(int askId, Actor admin);
 
         // Seasons empty: the whole title. Force deletes now instead of asking the requester or holding a vote. A request
         // Sonarr and Radarr don't have (history) runs the same removal on its record: passing drops it from the lists.
@@ -56,14 +60,21 @@ namespace Requestarr.Core.Portal
         private readonly IBackendService _backends;
         private readonly IConnectionMonitor _monitor;
         private readonly ILanguageSwitchService _languageSwitches;
+        private readonly Music.IQualitySwitchService _qualitySwitches;
 
-        public PortalActions(IRequestService requests, IRemovalService removals, IBackendService backends, IConnectionMonitor monitor, ILanguageSwitchService languageSwitches)
+        public PortalActions(IRequestService requests,
+                             IRemovalService removals,
+                             IBackendService backends,
+                             IConnectionMonitor monitor,
+                             ILanguageSwitchService languageSwitches,
+                             Music.IQualitySwitchService qualitySwitches)
         {
             _requests = requests;
             _removals = removals;
             _backends = backends;
             _monitor = monitor;
             _languageSwitches = languageSwitches;
+            _qualitySwitches = qualitySwitches;
         }
 
         public Task<ServiceResult> ApproveAsync(int requestId, Actor admin) => _requests.ApproveAsync(requestId, admin, NameOf(admin));
@@ -109,6 +120,14 @@ namespace Requestarr.Core.Portal
         public Task<ServiceResult> ApproveLanguageAskAsync(int askId, Actor admin) => _languageSwitches.ApproveAsync(askId, admin, NameOf(admin));
 
         public Task<ServiceResult> DenyLanguageAskAsync(int askId, Actor admin) => _languageSwitches.DenyAsync(askId, admin, NameOf(admin));
+
+        public Task<ServiceResult> SwitchQualityAsync(int requestId, int qualityId, Actor admin) => _qualitySwitches.AdminSwitchAsync(requestId, qualityId, admin, NameOf(admin));
+
+        public Task<IReadOnlyList<Music.QualityRank>> QualitiesForAsync(int requestId) => _qualitySwitches.QualitiesForAsync(requestId);
+
+        public Task<ServiceResult> ApproveQualityAskAsync(int askId, Actor admin) => _qualitySwitches.ApproveAsync(askId, admin, NameOf(admin));
+
+        public Task<ServiceResult> DenyQualityAskAsync(int askId, Actor admin) => _qualitySwitches.DenyAsync(askId, admin, NameOf(admin));
 
         public async Task<ServiceResult> StartRemovalAsync(int requestId, IReadOnlyCollection<int> seasons, bool force, Actor admin)
         {

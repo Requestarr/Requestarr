@@ -1,0 +1,3 @@
+audience: users
+kind: new
+line: **Music quality:** on an artist the server already has, pick another quality on its card. A higher one switches at once and everyone on the artist is told; a lower one needs an admin, because the artist's files are downloaded again.

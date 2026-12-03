@@ -1,0 +1,3 @@
+audience: users
+kind: new
+line: **Live albums and other extras:** albums of a kind the server doesn't keep by default, such as live albums or bootlegs, wait for an admin's approval. Once approved, only the albums you asked for are downloaded.

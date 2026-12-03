@@ -69,6 +69,7 @@ interface ItemActionsProps {
 const DECIDED_AT: Record<string, string> = {
   mediaServerLink: 'media-links',
   languageSwitch: 'language-asks',
+  qualitySwitch: 'quality-asks',
 };
 
 // The actions an item has right here, as its card in the admin channel does: a media server link request and an ask to

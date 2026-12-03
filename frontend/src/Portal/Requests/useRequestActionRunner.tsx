@@ -26,14 +26,38 @@ const LANGUAGE_ASK_AT_ONCE: Record<string, string> = {
   denySwitch: 'deny',
 };
 
+// A member's ask to lower an artist's quality, decided at once as its card in Discord is.
+const QUALITY_ASK_AT_ONCE: Record<string, string> = {
+  approveQuality: 'approve',
+  denyQuality: 'deny',
+};
+
 // Actions that ask something first, and the dialog that asks.
 const ASKING: Record<string, RequestDialog> = {
+  changeQuality: 'quality',
   deny: 'deny',
   cancel: 'cancel',
   addSeasons: 'seasons',
   remove: 'remove',
   forceRemoval: 'force',
 };
+
+// Where an action done at once goes: a removal's, an ask's, or the request's own.
+function atOncePath(request: PortalRequest, name: string) {
+  if (REMOVAL_AT_ONCE[name]) {
+    return `removals/${request.removalId}/${REMOVAL_AT_ONCE[name]}`;
+  }
+
+  if (QUALITY_ASK_AT_ONCE[name]) {
+    return `quality-asks/${request.qualityAskId}/${QUALITY_ASK_AT_ONCE[name]}`;
+  }
+
+  if (LANGUAGE_ASK_AT_ONCE[name]) {
+    return `language-asks/${request.languageAskId}/${LANGUAGE_ASK_AT_ONCE[name]}`;
+  }
+
+  return `requests/${request.id}/${AT_ONCE[name]}`;
+}
 
 interface Asking {
   request: PortalRequest;
@@ -71,19 +95,12 @@ function useRequestActionRunner(
     (request: PortalRequest, name: string) => {
       if (ASKING[name]) {
         setAsking({ request, dialog: ASKING[name] });
-      } else if (REMOVAL_AT_ONCE[name]) {
-        act(`removals/${request.removalId}/${REMOVAL_AT_ONCE[name]}`);
-      } else if (LANGUAGE_ASK_AT_ONCE[name]) {
-        act(
-          `language-asks/${request.languageAskId}/${LANGUAGE_ASK_AT_ONCE[name]}`
-        );
       } else {
-        act(`requests/${request.id}/${AT_ONCE[name]}`);
+        act(atOncePath(request, name));
       }
     },
     [act]
   );
-
   const onClose = useCallback(() => setAsking(undefined), []);
   const answer = useCallback(
     (to: string, body?: unknown, isForce = false) => {
@@ -108,6 +125,10 @@ function useRequestActionRunner(
       answer(`${path}/removal`, { seasons, force }, force),
     [answer, path]
   );
+  const onQuality = useCallback(
+    (id: number) => answer(`${path}/quality`, { qualityProfileId: id }),
+    [answer, path]
+  );
   const onForce = useCallback(
     () => answer(`removals/${asking?.request.removalId}/force`, {}, true),
     [answer, asking]
@@ -117,11 +138,13 @@ function useRequestActionRunner(
     <RequestActionDialogs
       key={asking?.request.id ?? 'none'}
       dialog={asking?.dialog}
+      requestId={asking?.request.id}
       title={asking ? titleText(asking.request) : ''}
       isRecordOnly={asking?.request.status === 'notInLibrary'}
       onReason={onReason}
       onSeasons={onSeasons}
       onRemove={onRemove}
+      onQuality={onQuality}
       onForce={onForce}
       onClose={onClose}
     />

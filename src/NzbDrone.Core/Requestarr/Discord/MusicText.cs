@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.Music;
 using Requestarr.Core.Requests;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Discord
 {
@@ -65,6 +66,91 @@ namespace Requestarr.Core.Discord
 
         // An album in the picker's albums menu: its title, and its year and kind under it.
         public static string AlbumHint(MusicAlbum album) => album.Year.HasValue ? $"{album.Year} · {ReleaseKinds.KindOf(album)}" : ReleaseKinds.KindOf(album);
+
+        // Why a music request waits for an admin when it asks for albums of a kind outside the server's default ones, after
+        // the lead given: "Live albums need an admin's approval here." Nothing for any other request.
+        public static string OutsideDefaultNote(Request request, string lead)
+        {
+            var kinds = request.ContentType == ContentType.Music
+                ? request.Albums.Where(a => a.Extra && request.Seasons.Contains(a.Key)).Select(a => Plural(a.Kind)).Distinct().ToList()
+                : new List<string>();
+
+            return kinds.Any() ? $"{lead}{FirstUpper(Names(kinds))} need an admin's approval here." : string.Empty;
+        }
+
+        // Switching an artist's quality: a higher one goes ahead, a lower one waits for an admin and says what it costs.
+        public const string SwitchQualityLabel = "Switch quality";
+        public const string AskQualityLabel = "Ask an admin";
+        public const string QualityGone = "That quality isn't there any more. Pick another.";
+        public const string QualityAskNotFound = "That ask to switch an artist's quality is gone.";
+
+        public static string HigherQuality(string name) =>
+            $"**{name}** is higher than the artist has now: it switches without approval, its files are replaced with better ones as they're found, and everyone on the artist is told.";
+
+        public static IEnumerable<string> LowerQualityWarnings(string name) => new[]
+        {
+            $"**{name}** is lower than the artist has now, so an admin has to approve it. If they do:",
+            "• everyone who follows this artist gets the lower quality too;",
+            "• the artist's current files are deleted to free their space, and downloaded again;",
+            "• going back up later means downloading everything again."
+        };
+
+        public static string QualityAskWaiting(string name, string by) => $"{by} asked to switch the artist to **{name}**; an admin is deciding.";
+
+        public static string QualityAlreadySet(string artist, string name) => $"{artist} is already **{name}**.";
+
+        public static string QualitySameRank(string artist, string name, string current) =>
+            $"**{name}** is the same quality as {artist}'s **{current}**, so nothing changes.";
+
+        public static string NotInLibraryYet(string artist) => $"{artist} isn't in the library yet, so it gets the quality chosen on its request.";
+
+        public static string QualityAsked(string artist, string name) =>
+            $"Asked the admins to switch {artist} to **{name}**. You'll hear here when they decide.";
+
+        public static string QualityAskAlreadyWaiting(string artist, string name) =>
+            $"An admin is already deciding on switching {artist} to **{name}**.";
+
+        public static string QualityAskAlreadyDecided(QualitySwitch ask) =>
+            $"The ask to switch {ask.Title} to **{ask.QualityName}** was already {ask.Status.ToString().ToLowerInvariant()}.";
+
+        // The ask's card in the admin channel, and the walk's line for it.
+        public static string QualityAskCard(QualitySwitch ask, string asker, string instance) =>
+            $"🎚️ **Quality switch** · {asker} asks to switch {ask.Title} on {instance} from {ask.FromName} to **{ask.QualityName}**, a lower quality. " +
+            "If you approve, everyone on the artist gets it, its current files are deleted to free their space and downloaded again, and going back up means downloading everything again.";
+
+        public static string QualityAskDecidedCard(QualitySwitch ask, string asker, string by) => ask.Status switch
+        {
+            QualitySwitchStatus.Approved => $"✅ **Switched** · {ask.Title} is now **{ask.QualityName}**, as {asker} asked · by {by}",
+            QualitySwitchStatus.Denied => $"⛔ **Not switched** · {asker}'s ask to switch {ask.Title} to **{ask.QualityName}** was denied · by {by}",
+            _ => $"⏹️ **Closed** · {asker}'s ask to switch {ask.Title} to **{ask.QualityName}** ended with its request"
+        };
+
+        public static string QualityAskWaitingSince(QualitySwitch ask, string asker, string instance) =>
+            $"{asker} asks to switch {ask.Title} on {instance} from {ask.FromName} to **{ask.QualityName}**, since {DiscordText.DiscordTimestamp(ask.Asked)}.";
+
+        // What whoever switched is told.
+        public static string QualitySwitched(string artist, string name, string instance) =>
+            $"{artist} on {instance} is now **{name}**. Everyone on it was told.";
+
+        public static string QualityAskDenied(QualitySwitch ask, string asker) =>
+            $"{ask.Title} stays {ask.FromName}. {asker} was told their ask to switch it to **{ask.QualityName}** was denied.";
+
+        public static string QualityKept(string artist, string name) => $"{artist} will go in as **{name}** when its request is sent.";
+
+        // What members are told: everyone on the artist, and whoever asked.
+        public static string QualityRaisedNote(string name) => $"🎚️ The artist is now **{name}**: its files will be replaced with better ones as they're found.";
+
+        public static string QualityRaisedNotice(string artist, string name) => $"🎚️ {artist} is now **{name}**: its files will be replaced with better ones as they're found.";
+
+        public static string QualityLoweredNote(string name) => $"🎚️ The artist is now **{name}**, a lower quality: its files were deleted and are being downloaded again.";
+
+        public static string QualityLoweredNotice(string artist, string name) =>
+            $"🎚️ {artist} is now **{name}**, a lower quality: its files were deleted and are being downloaded again.";
+
+        public static string QualityAskDeniedNotice(string artist, string name) => $"An admin decided {artist} stays as it is, so it won't switch to **{name}**.";
+
+        public static string QualityAskClosedNotice(string artist, string name) =>
+            $"Your ask to switch {artist} to **{name}** is closed: its request ended before an admin decided.";
 
         // At most five names, then how many more.
         private static string Names(IReadOnlyList<string> names)

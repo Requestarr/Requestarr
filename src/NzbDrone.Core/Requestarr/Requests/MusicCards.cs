@@ -24,7 +24,12 @@ namespace Requestarr.Core.Requests
         public const string Confirm = "req-mu-ok";
         public const string Back = "req-mu-back";
 
-        public static readonly IReadOnlyList<string> Buttons = new[] { All, Choose, Page, Review, Confirm, Back };
+        // Switching the quality of an artist Lidarr has, and an admin deciding a member's ask to lower it.
+        public const string Switch = "req-mu-sw";
+        public const string ApproveQuality = "req-mu-qa";
+        public const string DenyQuality = "req-mu-qd";
+
+        public static readonly IReadOnlyList<string> Buttons = new[] { All, Choose, Page, Review, Confirm, Back, Switch };
         public static readonly IReadOnlyList<string> Menus = new[] { Quality, Kind, Pick };
     }
 
@@ -61,6 +66,7 @@ namespace Requestarr.Core.Requests
                 lines.Add(MusicText.InLibrary);
             }
 
+            lines.AddRange(QualityLines(state));
             lines.Add(MusicText.PerArtist);
 
             var buttons = new List<InteractionButton>
@@ -75,6 +81,67 @@ namespace Requestarr.Core.Requests
             }
 
             return (QualityMenu(state, key, quality), buttons, lines);
+        }
+
+        // On a request for an artist Lidarr has: the quality menu, and Switch quality (higher) or Ask an admin (lower) once
+        // another quality is picked. An ask waiting for an admin is shown instead.
+        public static (InteractionSelectMenu Menu, InteractionButton Button, List<string> Lines) ActiveQuality(TitleState state)
+        {
+            if (!state.IsMusic || !state.Item.LibraryId.HasValue || !state.QualityRanks.Any())
+            {
+                return (null, null, new List<string>());
+            }
+
+            if (state.QualityAsk != null)
+            {
+                return (null, null, new List<string> { MusicText.QualityAskWaiting(state.QualityAsk.QualityName, state.QualityAskBy) });
+            }
+
+            var key = state.Item.ArtistKey.Value;
+            var quality = state.Quality ?? 0;
+            var change = ChosenChange(state);
+            var lines = QualityLines(state).Append(MusicText.PerArtist).ToList();
+
+            return (QualityMenu(state, key, quality), change == QualityChange.Same ? null : SwitchButton(key, quality, change), lines);
+        }
+
+        private static InteractionButton SwitchButton(int key, int quality, QualityChange change)
+        {
+            var higher = change == QualityChange.Higher;
+
+            return new InteractionButton
+            {
+                CustomId = $"{MusicRoutes.Switch}:{key}:{quality}",
+                Label = higher ? MusicText.SwitchQualityLabel : MusicText.AskQualityLabel,
+                Style = higher ? ButtonStyle.Success : ButtonStyle.Primary
+            };
+        }
+
+        // Which way the quality picked goes from the artist's own: Same for an artist Lidarr doesn't have yet.
+        public static QualityChange ChosenChange(TitleState state)
+        {
+            if (!state.Item.LibraryId.HasValue)
+            {
+                return QualityChange.Same;
+            }
+
+            var from = state.QualityRanks.FirstOrDefault(r => r.Id == state.Item.QualityProfileId);
+            var to = state.QualityRanks.FirstOrDefault(r => r.Id == state.Quality);
+
+            return MusicQuality.Compare(from, to);
+        }
+
+        // What picking another quality means: a higher one goes ahead, a lower one needs an admin and costs a download.
+        private static IEnumerable<string> QualityLines(TitleState state)
+        {
+            var name = state.Qualities.FirstOrDefault(q => q.Id == state.Quality)?.Name;
+
+            return ChosenChange(state) switch
+            {
+                QualityChange.Higher => new[] { MusicText.HigherQuality(name) },
+                QualityChange.Lower => MusicText.LowerQualityWarnings(name),
+                _ => Array.Empty<string>()
+            };
         }
 
         // The quality profiles to pick from, the chosen one shown as picked and the artist's own (in the library) marked.
