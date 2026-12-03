@@ -154,7 +154,7 @@ What's there:
 - **Requests, Members and Queue:** every request, every member, and what waits on an admin, with everything an admin does in Discord's admin channels: approve, deny, cancel, add seasons, start, force or drop a removal, add a member, change their access and limits, suspend, unsuspend, remove, link Plex. Discord's messages change as if it had been done there.
 - **Access requests, Outages and Audit log:** people asking to join or paused, what can't be reached now and past outages, and everything Requestarr recorded, by member, title, action and day. The audit log keeps an entry for 1 year by default (Settings, Requests, **Keep the audit log for**: 90 days, 6 months, 1 year, 2 years or forever; `auditLog.keepFor` in `provisioning.yml`). Older entries are removed once a day, and that is recorded too; requests, members, removals and renames (which the header search uses to find a name someone had before) stay. Histories, timelines and Settings, then Changes, show what the log still keeps, and a page whose older history was removed says so.
 - **The search in the header** (press `/`): a request by title, a member by name or Discord username.
-- **Settings:** Connections (what Requestarr connects to, as cards: the Discord bot, Sonarr and Radarr, and later Plex and Jellyfin) and Requests (Requestarr's own settings); Changes (every change to them); General and UI; and Setup (the first-run setup).
+- **Settings:** Connections (what Requestarr connects to, as cards: the Discord bot, Sonarr, Radarr and Lidarr, Plex, and later Jellyfin) and Requests (Requestarr's own settings); Changes (every change to them); General and UI; and Setup (the first-run setup).
 - **System:** Status, Tasks, Backup, Updates, What's new (each version's changes), Events, and Log Files.
 
 ### 3.6 Updating
@@ -678,7 +678,7 @@ removal:
 
 For every command and button, see the [command reference](commands.md).
 
-Users can also ask for media server access themselves with the **Link Plex** button on their panel (only while a Plex server is connected; see 5.5). An Approve / Deny card then appears in the admin channel, and their member card shows the same choice. Approving links the account and removes the Link Plex button from their panel. Plex invites are sent automatically in a later release.
+Users can also ask for media server access themselves with the **Link Plex** button on their panel (only while a Plex server is connected; see 5.5). An Approve / Deny card then appears in the admin channel, and their member card shows the same choice. Approving links the account, sends them a Plex invite to the libraries their access covers (section 6), and removes the Link Plex button from their panel.
 
 ### 5.11 When someone leaves the server
 
@@ -867,7 +867,22 @@ a server kicked the bot, its card says Not reachable: press it, then **Reconnect
 
 ## 6. Connect Plex (optional)
 
-_Coming in Phase 3:_ Plex token and library-to-content-type mapping.
+Connect Plex to have Requestarr share your libraries with members: each linked member is invited to the libraries their access covers, and the share follows them from then on.
+
+**Connecting.** In the web app, open **Settings → Connections**, press the plus card under **Media servers**, then **Plex**. Press **Sign in with Plex**: Plex's own sign-in page opens in your browser, and once you approve, Requestarr has its sign-in; there's no token to copy. Pick your server (only servers you own are listed, since only a server's owner can share it). **Address**, under the Show Advanced gear, is optional: leave it empty to use the one Plex gives, or type the address Requestarr reaches your server at. **Test** checks Requestarr reaches that server and that it's the one you picked.
+
+**Libraries.** The window lists your server's libraries, each with what it holds: **Movies**, **TV**, **Music** or **Not shared**. Each starts on a guess from its Plex type; change any, then **Save**. A library marked Not shared is never shared by Requestarr.
+
+**Sharing.** When you approve a member's **Link Plex** request (or link their account from their member card), Requestarr sends them a Plex invite to every library whose type their access allows (needs approval or automatic), and tells them in their channel to accept it in Plex. The admin channel gets a note, and the audit log records it. From then on the share follows the member:
+
+- Turning a type's access off unshares its libraries; turning it back on shares them again.
+- Suspending a member unshares everything; unsuspending shares it again.
+- Removing a member unshares everything. Their link stays on their page's history.
+- Changing a library's type in the Plex window updates every linked member.
+
+If Plex can't be reached or refuses a change, the change to the member still goes through. The admin channel is told once, and Requestarr tries again every 15 minutes until the share matches.
+
+Disconnecting Plex in Requestarr leaves the shares already on Plex as they are; remove them in Plex if you want them gone.
 
 ## 7. Lidarr (optional)
 
