@@ -1,13 +1,16 @@
+using System.Collections.Generic;
 using FluentValidation;
 using NzbDrone.Core.Annotations;
 using NzbDrone.Core.ThingiProvider;
 using NzbDrone.Core.Validation;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.MediaServers
 {
     // A Plex connection's settings, as Servarr provider settings: each field's label and help are its translations. The
     // admin signs in with Plex in their browser (the sign-in button, Sonarr's "Authenticate with Plex.tv"), which fills in
-    // the hidden sign-in; then picks one of their own servers, whose address is filled in from Plex when left empty.
+    // the hidden sign-in; then picks one of their own servers, reached at the address Plex gives for it unless one is typed, and
+    // says what each of its libraries holds.
     public class PlexSettings : IProviderConfig
     {
         // The button's action, as Sonarr's PlexServerSettings.SignIn: Servarr's OAuth input runs it.
@@ -26,6 +29,10 @@ namespace Requestarr.Core.MediaServers
         [FieldDefinition(3, Label = "PlexAddress", HelpText = "PlexAddressHelpText", Type = FieldType.Url, Advanced = true)]
         public string Url { get; set; }
 
+        // What each library holds, set in the edit window's Libraries section (its own field, so hidden here).
+        [FieldDefinition(4, Label = "PlexLibraries", Type = FieldType.Textbox, Hidden = HiddenType.Hidden)]
+        public List<PlexLibrary> Libraries { get; set; } = new();
+
         private static readonly PlexSettingsValidator Validator = new();
 
         // Checked on every save, even one that skips the test: without a sign-in and a server there's nothing to share.
@@ -39,5 +46,14 @@ namespace Requestarr.Core.MediaServers
             RuleFor(s => s.AuthToken).NotEmpty().WithMessage(MediaServerText.SignInFirst).OverridePropertyName(nameof(PlexSettings.SignIn));
             RuleFor(s => s.ServerId).NotEmpty().WithMessage(MediaServerText.PickServer);
         }
+    }
+
+    // One of the server's libraries and what it holds: movies, TV or music, which members with access to that get shared,
+    // or nothing (Type null), which nobody is shared through Requestarr. Several libraries can hold the same.
+    public class PlexLibrary
+    {
+        public string Key { get; set; }
+        public string Title { get; set; }
+        public ContentType? Type { get; set; }
     }
 }

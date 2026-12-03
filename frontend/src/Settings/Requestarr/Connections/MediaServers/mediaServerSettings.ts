@@ -14,7 +14,7 @@ interface Setting<T> {
   warnings: object[];
 }
 
-interface MediaServerItem {
+export interface MediaServerItem {
   id?: Setting<number>;
   name: Setting<string>;
   enable: Setting<boolean>;

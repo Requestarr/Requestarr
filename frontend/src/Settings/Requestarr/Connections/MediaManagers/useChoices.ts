@@ -33,7 +33,9 @@ interface ChoiceList {
 }
 
 // Why a list couldn't load, as the server said it (the address, a network name, the API key), or nothing.
-export function problemOf(list?: ChoiceList): string | undefined {
+export function problemOf(
+  list?: Pick<ChoiceList, 'error' | 'isFetching'>
+): string | undefined {
   const answer = list?.error?.responseJSON;
 
   if (!list?.error || list.isFetching) {

@@ -13,6 +13,7 @@ namespace Requestarr.Core.MediaServers
         public const string StartSignIn = "startOAuth";
         public const string FinishSignIn = "getOAuthToken";
         public const string Servers = "getServers";
+        public const string Libraries = "getLibraries";
     }
 
     // A media server members are shared libraries on: Plex now, Jellyfin later, as Servarr providers. Everything

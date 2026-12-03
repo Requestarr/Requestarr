@@ -112,7 +112,10 @@ namespace Requestarr.Http.ClientSchema
             foreach (var property in GetProperties(type))
             {
                 var propertyInfo = property.Item1;
-                if (propertyInfo.PropertyType.IsSimpleType())
+
+                // Requestarr: a list is one field whatever it holds (a Plex connection's libraries are objects); only a
+                // single object is a group of nested fields.
+                if (propertyInfo.PropertyType.IsSimpleType() || IsList(propertyInfo.PropertyType))
                 {
                     var fieldAttribute = property.Item2;
 
@@ -336,6 +339,9 @@ namespace Requestarr.Http.ClientSchema
                 };
             }
         }
+
+        private static bool IsList(Type type) =>
+            type.IsGenericType && (type.GetGenericTypeDefinition() == typeof(List<>) || type.GetGenericTypeDefinition() == typeof(IEnumerable<>));
 
         private static string GetCamelCaseName(string name)
         {

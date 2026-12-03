@@ -8,6 +8,7 @@ using NUnit.Framework;
 using Requestarr.Core.Audit;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Test.Framework;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Test.MediaServers
 {
@@ -132,6 +133,34 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.GetMock<IPlexTv>().Setup(t => t.Servers("token")).Throws(new MediaServerException(MediaServerText.PlexTvAnsweredOddly));
 
             Subject.Test().Errors.Single().ErrorMessage.Should().Be(MediaServerText.PlexTvAnsweredOddly);
+        }
+
+        [Test]
+        public void the_libraries_are_the_servers_with_what_the_admin_said_each_holds_or_a_first_guess()
+        {
+            _settings.Libraries = new List<PlexLibrary> { new() { Key = "2", Title = "TV Shows", Type = null } };
+            Mocker.GetMock<IPlexServerApi>().Setup(s => s.Sections(Address, "token")).Returns(new[]
+            {
+                new PlexSection("1", "Movies", "movie"),
+                new PlexSection("2", "TV Shows", "show"),
+                new PlexSection("3", "Anime", "show"),
+                new PlexSection("4", "Music", "artist"),
+                new PlexSection("5", "Photos", "photo")
+            });
+
+            var libraries = Subject.RequestAction(MediaServerActions.Libraries, new Dictionary<string, string>());
+
+            libraries.Should().BeEquivalentTo(new
+            {
+                options = new[]
+                {
+                    new PlexLibrary { Key = "1", Title = "Movies", Type = ContentType.Movie },
+                    new PlexLibrary { Key = "2", Title = "TV Shows", Type = null },
+                    new PlexLibrary { Key = "3", Title = "Anime", Type = ContentType.Tv },
+                    new PlexLibrary { Key = "4", Title = "Music", Type = ContentType.Music },
+                    new PlexLibrary { Key = "5", Title = "Photos", Type = null }
+                }
+            });
         }
 
         [Test]
