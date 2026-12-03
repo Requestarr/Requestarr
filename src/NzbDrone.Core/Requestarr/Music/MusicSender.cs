@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -31,7 +32,9 @@ namespace Requestarr.Core.Music
         public async Task<int> SendAsync(Request request, BackendInstance instance, MediaLookupResult item, int qualityId, string root)
         {
             var asked = request.AllSeasons ? new List<string>() : request.Albums.Select(a => a.ForeignId).ToList();
-            var profileId = item.LibraryId.HasValue ? item.MetadataProfileId ?? (await _catalog.DefaultKindsAsync(instance)).Id : (await _catalog.DefaultKindsAsync(instance)).Id;
+
+            // An artist Lidarr has starts from its own metadata profile; a new one from the server's default kinds.
+            var profileId = item.LibraryId.HasValue && item.MetadataProfileId is { } own ? own : (await _catalog.DefaultKindsAsync(instance)).Id;
             var widened = await ProfileForAsync(instance, item, profileId, asked);
 
             if (item.LibraryId is not { } artistId)
@@ -90,7 +93,7 @@ namespace Requestarr.Core.Music
         // Lidarr refuses a second profile by a name it has.
         private static string Unique(string name, IReadOnlyCollection<MetadataProfileInfo> profiles)
         {
-            var taken = profiles.Select(p => p.Name).ToHashSet(System.StringComparer.OrdinalIgnoreCase);
+            var taken = profiles.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var unique = name;
 
             for (var n = 2; taken.Contains(unique); n++)

@@ -48,12 +48,12 @@ function atOncePath(request: PortalRequest, name: string) {
     return `removals/${request.removalId}/${REMOVAL_AT_ONCE[name]}`;
   }
 
-  if (QUALITY_ASK_AT_ONCE[name]) {
-    return `quality-asks/${request.qualityAskId}/${QUALITY_ASK_AT_ONCE[name]}`;
-  }
-
   if (LANGUAGE_ASK_AT_ONCE[name]) {
     return `language-asks/${request.languageAskId}/${LANGUAGE_ASK_AT_ONCE[name]}`;
+  }
+
+  if (QUALITY_ASK_AT_ONCE[name]) {
+    return `quality-asks/${request.qualityAskId}/${QUALITY_ASK_AT_ONCE[name]}`;
   }
 
   return `requests/${request.id}/${AT_ONCE[name]}`;
@@ -101,6 +101,7 @@ function useRequestActionRunner(
     },
     [act]
   );
+
   const onClose = useCallback(() => setAsking(undefined), []);
   const answer = useCallback(
     (to: string, body?: unknown, isForce = false) => {

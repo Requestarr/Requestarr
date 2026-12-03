@@ -285,11 +285,12 @@ namespace Requestarr.Core.Portal
             removals.Where(p => p.IsOpen).MaxBy(p => p.Id) ?? removals.MaxBy(p => p.Id);
 
         // The feed card's rules (RequestCards, RequestService): one place decides each, Discord and the portal ask it. A
-        // member's ask to switch the language is approved or denied; with none waiting, an admin can switch it.
+        // member's ask to switch the language is approved or denied; with none waiting, an admin can switch it. So is an ask
+        // to lower an artist's quality, and an admin can change an open music request's quality any time.
         private static List<string> Actions(Request request, RemovalProposal removal, PendingSwitches asks)
         {
             var actions = new List<string>();
-            var ask = asks.Language.GetValueOrDefault(request.Id);
+            var languageAsk = asks.Language.GetValueOrDefault(request.Id);
             var qualityAsk = asks.Quality.GetValueOrDefault(request.Id);
             var trouble = TroubleSource.InTrouble(request);
 
@@ -299,8 +300,8 @@ namespace Requestarr.Core.Portal
             Add(actions, trouble && request.Status == RequestStatus.Approved && request.ExternalItemId.HasValue, "searchAgain");
             Add(actions, request.Status == RequestStatus.Failed, "retry");
             Add(actions, request is { ContentType: ContentType.Tv, IsActive: true }, "addSeasons");
-            Add(actions, ask != null, "approveSwitch", "denySwitch");
-            Add(actions, ask == null && RequestCards.CanSwitchLanguage(request), request.Language == AnimeLanguage.Dub ? "switchToSub" : "switchToDub");
+            Add(actions, languageAsk != null, "approveSwitch", "denySwitch");
+            Add(actions, languageAsk == null && RequestCards.CanSwitchLanguage(request), request.Language == AnimeLanguage.Dub ? "switchToSub" : "switchToDub");
             Add(actions, qualityAsk != null, "approveQuality", "denyQuality");
             Add(actions, request is { ContentType: ContentType.Music, IsActive: true }, "changeQuality");
             Add(actions, removal?.IsOpen == true && removal.Status != RemovalStatus.DeleteByHand, "forceRemoval", "dropRemoval");

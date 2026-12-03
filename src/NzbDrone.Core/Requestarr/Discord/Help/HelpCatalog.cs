@@ -414,10 +414,10 @@ namespace Requestarr.Core.Discord.Help
             _ => "user"
         };
 
-        // How to search a type by ID in /request.
         // Albums of a kind the server doesn't keep by default wait for an admin, as the picker says.
         private const string OutsideDefault = "\nReleases of a kind the server doesn't keep by default (live albums, say) need an admin's approval; the album list marks them.";
 
+        // How to search a type by ID in /request.
         private static string IdHint(ContentType type) => type switch
         {
             ContentType.Tv => "`tvdb:12345` for TV",

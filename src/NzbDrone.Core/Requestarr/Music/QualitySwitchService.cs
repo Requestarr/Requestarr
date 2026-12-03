@@ -126,7 +126,7 @@ namespace Requestarr.Core.Music
                 return MusicText.QualityGone;
             }
 
-            return from?.Id == to.Id || from == null ? MusicText.QualityAlreadySet(artist, to.Name) : MusicText.QualitySameRank(artist, to.Name, from.Name);
+            return from == null || from.Id == to.Id ? MusicText.QualityAlreadySet(artist, to.Name) : MusicText.QualitySameRank(artist, to.Name, from.Name);
         }
 
         private async Task<ServiceResult> AskAsync(RequestCaller caller, TitleState state, Target target, QualityRank from)
@@ -317,26 +317,32 @@ namespace Requestarr.Core.Music
             }
 
             var name = target.Quality.Name;
-            var told = await _requests.ApplyQualityAsync(target.Instance,
-                                                          target.ArtistKey,
-                                                          target.Quality.Id,
-                                                          lower ? MusicText.QualityLoweredNotice(target.Artist, name) : MusicText.QualityRaisedNotice(target.Artist, name),
-                                                          lower ? MusicText.QualityLoweredNote(name) : MusicText.QualityRaisedNote(name));
+            var (notice, note) = lower
+                ? (MusicText.QualityLoweredNotice(target.Artist, name), MusicText.QualityLoweredNote(name))
+                : (MusicText.QualityRaisedNotice(target.Artist, name), MusicText.QualityRaisedNote(name));
+            var told = await _requests.ApplyQualityAsync(target.Instance, target.ArtistKey, target.Quality.Id, notice, note);
             _audit.Record(actor, SwitchAction, "title", $"music:{target.ArtistKey}", $"{target.Artist} on {target.Instance.Name} now {name}{(lower ? ", files deleted" : string.Empty)}");
 
             if (approved != null)
             {
-                if (!told.Contains(approved.UserId))
-                {
-                    await _requests.NotifyAsync(approved.UserId, MusicText.QualityLoweredNotice(target.Artist, name));
-                }
-
-                await EditCardAsync(approved);
+                await TellAskerAsync(approved, told);
             }
 
             _events.PublishEvent(new AdminQueueChangedEvent());
 
             return ServiceResult.Ok(MusicText.QualitySwitched(target.Artist, name, target.Instance.Name));
+        }
+
+        // Whoever asked hears it unless their request's message already said so; the ask's card says it's switched. Only a
+        // lower quality is ever asked for.
+        private async Task TellAskerAsync(QualitySwitch ask, IReadOnlyCollection<int> told)
+        {
+            if (!told.Contains(ask.UserId))
+            {
+                await _requests.NotifyAsync(ask.UserId, MusicText.QualityLoweredNotice(ask.Title, ask.QualityName));
+            }
+
+            await EditCardAsync(ask);
         }
 
         private void Decide(QualitySwitch ask, QualitySwitchStatus status, Actor admin, string adminName)
