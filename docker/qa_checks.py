@@ -101,6 +101,7 @@ CHECKS = {
     "web app live updates": Check("web", "live_updates", "web-app"),
     "web app requestrr import": Check("web", "import_preview", "web-app"),
     "live portal actions": Check("live", "LivePortalActionsFixture", "admin", ("[access]", "[request]", "[requests]", "[removal]")),
+    "live plex sharing": Check("live", "LivePlexSharingFixture", "admin", ("[invite]", "[access]", "[suspend]", "[remove]")),
     "live member renames": Check("live", "LiveMemberRenamesFixture", "admin", ("[stored]", "[history]", "[search]", "[channel]", "[portal]")),
     "live member channels": Check("live", "LiveDiscordFixture", "admin", ("[add]", "[permissions]", "[move]", "[group]")),
     "live shared library": Check("live", "LiveRemovalFixture", "admin", ("[shared]",)),
@@ -162,7 +163,8 @@ GH_WAIT_SECONDS = 30
 # nickname and roles every lane sees. Balanced by how long each check took with all lanes running (seconds).
 LIVE_LANES = [
     # Version words finds the lane's admin and announcements channels the QA check's setup made.
-    ["LiveQaFixture", "LiveVersionWordsFixture", "LiveMemberRenamesFixture"],  # 260, 10, 35 (after the web checks)
+    # Plex sharing uses the dev stack's test Plex and its plex.tv stand-in, which only the dev stack has.
+    ["LiveQaFixture", "LiveVersionWordsFixture", "LiveMemberRenamesFixture", "LivePlexSharingFixture"],  # 260, 10, 35, 55 (after the web checks)
     ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture"],  # 265, 115, 20
     ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture", "LiveImportRoleFixture"],  # about 100, 135, 145, 35
     ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture",
@@ -174,7 +176,7 @@ LIVE_LANES = [
 LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # The checks that use no test Sonarr or Radarr (a lane of only these gets none), and those that add titles to them, so
 # they start with them empty (some checks leave their titles there on purpose).
-NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFixture", "LiveImportRoleFixture"}
+NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFixture", "LiveImportRoleFixture", "LivePlexSharingFixture"}
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
                "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
@@ -199,8 +201,9 @@ LAYOUT_APART_SECONDS = 25
 # Signed in with a bot of their own that makes no layout: hidden channels of their own.
 NO_LAYOUT = NO_SIGN_IN | {"LiveImportAlertsFixture", "LiveImportHistoryFixture", "LiveImportRoleFixture"}
 # Checks that wait for the web checks to end: renaming the test member makes the dev stack's Requestarr, there for the
-# web checks, rename them in its own data, which the web checks show.
-AFTER_WEB = {"LiveMemberRenamesFixture"}
+# web checks, rename them in its own data, which the web checks show; Plex sharing needs the dev stack's test Plex, which
+# the web checks bring up again at the commit.
+AFTER_WEB = {"LiveMemberRenamesFixture", "LivePlexSharingFixture"}
 # The web checks that need a Requestarr just set up (FRESH_WEB) run on a second one beside the dev stack, at the same time
 # as the others: compose.yaml's stack under the project of the lane after the live checks', with that lane's prefix on
 # its Discord names, the dev bot, and a port of its own.

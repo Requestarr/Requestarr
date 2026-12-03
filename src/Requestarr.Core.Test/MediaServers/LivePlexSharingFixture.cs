@@ -168,12 +168,13 @@ namespace Requestarr.Core.Test.MediaServers
             IUserManagementService users = null;
             IPanelService panels = null;
             IAccessRequestService access = null;
+            Requestarr.Core.Requests.IRequestFeed feed = null;
             var host = new DiscordClientHost(settings,
                 new Lazy<IInteractionDispatcher>(() => null),
                 new Lazy<IGuildSetupService>(() => guildSetup),
                 new Lazy<IUserManagementService>(() => users),
                 new Lazy<IPanelService>(() => panels),
-                new Lazy<Requestarr.Core.Requests.IRequestFeed>(() => null),
+                new Lazy<Requestarr.Core.Requests.IRequestFeed>(() => feed),
                 new Lazy<IAccessRequestService>(() => access),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
@@ -184,11 +185,16 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.SetConstant<IDiscordGuildGateway>(gateway);
             guildSetup = Mocker.Resolve<GuildSetupService>();
             Mocker.SetConstant(guildSetup);
+            feed = Mocker.Resolve<Requestarr.Core.Requests.RequestFeed>();
+            Mocker.SetConstant(feed);
             Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
+            Mocker.SetConstant<Requestarr.Core.Admin.IAdminQueue>(new Requestarr.Core.Admin.AdminQueue(new Requestarr.Core.Admin.IAdminQueueSource[] { Mocker.Resolve<Requestarr.Core.Admin.PendingRequestsSource>(), Mocker.Resolve<Requestarr.Core.Admin.TroubleSource>() }));
+            Mocker.SetConstant<IConnectionMonitor>(Mocker.Resolve<ConnectionMonitor>());
             panels = Mocker.Resolve<PanelService>();
             Mocker.SetConstant(panels);
             users = Mocker.Resolve<UserManagementService>();
             Mocker.SetConstant(users);
+            Mocker.SetConstant<Requestarr.Core.Requests.IRequestService>(Mocker.Resolve<Requestarr.Core.Requests.RequestService>());
             access = Mocker.Resolve<AccessRequestService>();
             Mocker.SetConstant(access);
             ForwardToSharing(Mocker.Resolve<MediaServerSharing>());
@@ -251,6 +257,9 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.SetConstant<IAuditService>(Mocker.Resolve<AuditService>());
             Mocker.SetConstant<IDiscordGuildConfigRepository>(Mocker.Resolve<DiscordGuildConfigRepository>());
             Mocker.SetConstant<IBackendRepository>(Mocker.Resolve<BackendRepository>());
+            Mocker.SetConstant<Requestarr.Core.Requests.IRequestRepository>(Mocker.Resolve<Requestarr.Core.Requests.RequestRepository>());
+            Mocker.SetConstant<Requestarr.Core.Requests.IRequestSubscriberRepository>(Mocker.Resolve<Requestarr.Core.Requests.RequestSubscriberRepository>());
+            Mocker.SetConstant<IOutageRepository>(Mocker.Resolve<OutageRepository>());
             Mocker.SetConstant<IAccessRequestRepository>(Mocker.Resolve<AccessRequestRepository>());
             Mocker.SetConstant<IWelcomeGuardRepository>(Mocker.Resolve<WelcomeGuardRepository>());
         }
