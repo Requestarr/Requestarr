@@ -27,6 +27,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Live albums and other extras:** albums of a kind the server doesn't keep by default, such as live albums or bootlegs, wait for an admin's approval. Once approved, only the albums you asked for are downloaded.
 - **Music quality:** on an artist the server already has, pick another quality on its card. A higher one switches at once and everyone on the artist is told; a lower one needs an admin, because the artist's files are downloaded again.
 - **Removing music:** an artist you asked for can be put to a vote like a show: the whole artist, or just some of its albums. Everyone who can listen to it gets to keep it.
+- **Plex invites:** once an admin approves your Link Plex request, you get a Plex invite to the libraries your access covers, and a message in your channel saying so. Accept it in Plex to see them.
 
 #### Fixed
 - **Titles deleted from the library:** asking for a show or movie that was deleted from the library outside Requestarr now makes a new request that gets it again, instead of joining the old one. Its requester and followers are told once that it was removed.
@@ -49,6 +50,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Music from Requestrr:** importing Requestrr's history now brings in its artist requests too, as requests for all of the artist's albums, from the Lidarr that has the artist.
 - **Music in the web app:** music requests show their albums by name and a music count, and Remove a title covers artists. Music shows up only once a Lidarr has connected.
 - **Connecting Plex:** Connections now has Plex under Media servers: sign in with Plex in your browser and pick your server, with no token to copy. Then say which libraries hold movies, TV or music, or keep one out. Test checks Requestarr can reach it.
+- **Plex sharing follows access:** approving a Link Plex request shares every library of a type the member can request. Changing their access, suspending, restoring or removing them updates the share. A failed update is retried every 15 minutes, and you're told once.
 
 #### Changed
 - **Default anime language:** each Sonarr has a Default language, Dub or Sub, beside Series type, in place of the rule for two people wanting different versions. New connections start on Dub; a saved rule became Sub where sub won, otherwise Dub.
