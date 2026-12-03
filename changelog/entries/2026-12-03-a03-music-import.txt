@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Music from Requestrr:** importing Requestrr's history now brings in its artist requests too, as requests for all of the artist's albums, from the Lidarr that has the artist.

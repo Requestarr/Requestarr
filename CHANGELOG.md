@@ -26,6 +26,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Music requests:** where the server has a Lidarr, /request offers Music. Find an artist, then ask for all their albums, new releases included, or choose albums one kind of release at a time. Pick a quality on the card too; it applies to the whole artist.
 - **Live albums and other extras:** albums of a kind the server doesn't keep by default, such as live albums or bootlegs, wait for an admin's approval. Once approved, only the albums you asked for are downloaded.
 - **Music quality:** on an artist the server already has, pick another quality on its card. A higher one switches at once and everyone on the artist is told; a lower one needs an admin, because the artist's files are downloaded again.
+- **Removing music:** an artist you asked for can be put to a vote like a show: the whole artist, or just some of its albums. Everyone who can listen to it gets to keep it.
 
 #### Fixed
 - **Titles deleted from the library:** asking for a show or movie that was deleted from the library outside Requestarr now makes a new request that gets it again, instead of joining the old one. Its requester and followers are told once that it was removed.
@@ -45,6 +46,8 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Import by role:** Import from Requestrr now lists the old server's roles beside its channels. Ticking a role brings in everyone holding it as imported, not onboarded, even people who never asked for anything, so you can onboard them later.
 - **Lidarr for music:** you can connect a Lidarr under Settings, Connections, the same way as the apps you already have. Its metadata profile decides which kinds of release members get without approval. The profile named Standard is chosen for you.
 - **Music approvals:** music requests say which kinds of release need your approval, and approving lets in only the albums asked for. Asks to lower an artist's quality wait in the queue with what it costs, and a music request's page can change its quality.
+- **Music from Requestrr:** importing Requestrr's history now brings in its artist requests too, as requests for all of the artist's albums, from the Lidarr that has the artist.
+- **Music in the web app:** music requests show their albums by name and a music count, and Remove a title covers artists. Music shows up only once a Lidarr has connected.
 
 #### Changed
 - **Default anime language:** each Sonarr has a Default language, Dub or Sub, beside Series type, in place of the rule for two people wanting different versions. New connections start on Dub; a saved rule became Sub where sub won, otherwise Dub.
