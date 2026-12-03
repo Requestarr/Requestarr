@@ -116,9 +116,31 @@ namespace Requestarr.Core.MediaServers
                 shared_server = new { library_section_ids = sectionIds, invited_email = username },
                 sharing_settings = new { }
             };
-            Send(WithJson(Builder($"api/servers/{serverId}/shared_servers", token).Build(), HttpMethod.Post, body));
+            var invite = WithJson(XmlRequest($"api/servers/{serverId}/shared_servers", token), HttpMethod.Post, body);
 
-            return FindShare(token, serverId, username) ?? throw new MediaServerException(MediaServerText.PlexTvAnsweredOddly);
+            // plex.tv answers with the new share. An invite still waiting for the account may not be listed under its
+            // name yet, so the answer's id is the one to keep; the list is only asked when the answer has none.
+            return ShareIdIn(Send(invite).Content)
+                ?? FindShare(token, serverId, username)
+                ?? throw new MediaServerException(MediaServerText.PlexTvAnsweredOddly);
+        }
+
+        // The share an invite's answer names, or null when it names none.
+        private static string ShareIdIn(string answer)
+        {
+            if (string.IsNullOrWhiteSpace(answer))
+            {
+                return null;
+            }
+
+            try
+            {
+                return XDocument.Parse(answer).Descendants("SharedServer").Select(s => (string)s.Attribute("id")).FirstOrDefault(id => !string.IsNullOrEmpty(id));
+            }
+            catch (XmlException)
+            {
+                return null;
+            }
         }
 
         public bool UpdateShare(string token, string serverId, string shareId, IReadOnlyCollection<int> sectionIds)

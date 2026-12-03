@@ -38,6 +38,7 @@ namespace Requestarr.Core.Test.MediaServers
         [SetUp]
         public void Setup()
         {
+            _sent.Clear();
             Mocker.GetMock<IConfigService>().SetupGet(c => c.PlexClientIdentifier).Returns("client");
             Subject.Variable = name => name == PlexTv.AddressVariable ? "http://stand-in:8080/" : null;
         }
@@ -93,6 +94,18 @@ namespace Requestarr.Core.Test.MediaServers
             var body = JObject.Parse(Encoding.UTF8.GetString(invite.ContentData));
             ((string)body["shared_server"]["invited_email"]).Should().Be("alice");
             body["shared_server"]["library_section_ids"].ToObject<int[]>().Should().Equal(1001);
+        }
+
+        [Test]
+        public void an_invite_still_waiting_for_the_account_keeps_the_share_plex_tv_answers_with()
+        {
+            // As plex.tv answers: the new share in the answer, while the list doesn't show it under the account's name yet.
+            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, "<MediaContainer />"),
+                (HttpMethod.Post, "/shared_servers", HttpStatusCode.OK, "<MediaContainer><SharedServer id=\"57\"><Section id=\"1001\" /></SharedServer></MediaContainer>"));
+
+            Subject.Invite("token", "abc", "alice", new[] { 1001 }).Should().Be("57");
+
+            _sent.Last().Headers.Accept.Should().Be("application/xml");
         }
 
         [Test]

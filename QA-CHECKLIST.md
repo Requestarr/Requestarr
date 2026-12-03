@@ -12,10 +12,10 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     3. Suspend them, then restore them.
     4. Remove them.
   - Expect:
-    - The invite shares every library their access allows; their channel says so.
-    - TV off leaves only the movie libraries shared.
-    - Suspended or removed, nothing is shared; restored, it's shared again.
-  - Checked automatically: the live plex sharing check.
+    - Their Plex invite shares every library their access allows; their channel says so.
+    - TV off leaves only the movie libraries in their Plex.
+    - Suspended or removed, their Plex shows nothing; restored, it's shared again.
+  - Checked automatically: the live plex.tv sharing check.
 - **Connecting a Lidarr**
   - Steps:
     1. In the web app, open Settings, then Connections.
