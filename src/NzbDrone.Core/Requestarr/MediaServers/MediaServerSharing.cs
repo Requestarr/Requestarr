@@ -171,8 +171,7 @@ namespace Requestarr.Core.MediaServers
                 return;
             }
 
-            var action = invited ? InviteAction : ShareAction;
-            _audit.Record(Actor.System, keys.Count == 0 && wasShared ? UnshareAction : action, "user", user.Id.ToString(), Detail(account, wanted));
+            _audit.Record(Actor.System, AuditAction(invited, wasShared && keys.Count == 0), "user", user.Id.ToString(), Detail(account, wanted));
 
             if (invited)
             {
@@ -284,6 +283,16 @@ namespace Requestarr.Core.MediaServers
             {
                 _logger.Warn(ex, "Could not post a media server share notice in channel {0}", channel);
             }
+        }
+
+        private static string AuditAction(bool invited, bool unshared)
+        {
+            if (unshared)
+            {
+                return UnshareAction;
+            }
+
+            return invited ? InviteAction : ShareAction;
         }
 
         private static string Detail(MediaServerAccount account, IReadOnlyList<MediaServerLibrary> libraries) =>

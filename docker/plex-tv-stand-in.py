@@ -14,8 +14,9 @@ answers only the calls Requestarr makes, in plex.tv's shapes:
     PUT/DELETE /api/servers/<id>/shared_servers/<share>   changes or ends a share
 
 /stand-in/shares reads back what's shared ({"shares": [{"id", "username", "libraries": [titles]}]}), so checks can see
-what Requestarr did; DELETE on it ends every share. /stand-in/ready answers once the test Plex is up and has its libraries. At start it gives the test Plex (never claimed,
-so it lets the stack's containers in by address) its libraries, one per test media folder, unless they're there.
+what Requestarr did; DELETE on it ends every share. /stand-in/ready answers once the test Plex is up and has its
+libraries. At start it gives the test Plex (never claimed, so it lets the stack's containers in by address) its
+libraries, one per test media folder, unless they're there.
 
 Only for the dev stack: it signs anyone in, and every token it hands out is its own. It knows its tokens by their
 start, so a connection saved before the stand-in restarted still works.
