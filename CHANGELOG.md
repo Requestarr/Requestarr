@@ -34,14 +34,14 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Choosing seasons on very long shows:** picking scattered seasons on a show with dozens of seasons could quietly drop some picks. Every season you pick is now kept.
 
 #### Changed
-- **Anime language:** new anime requests get the server's default language, Dub or Sub, so there's nothing to pick and no version to keep when two people differ. The request message says which one it got.
+- **Anime language:** new anime requests get the server's default language, Dub or Sub, unless an admin chose one for that show, so there's nothing to pick and no version to keep when two people differ. The request message says which one it got.
 
 ### For admins
 
 #### New
 - **Bad episodes in the admin feed:** when a member replaces a bad episode, the admin feed shows a card with who flagged it, the episode, the reason and how the replacement ended. It happens at once, with nothing for you to approve, and the audit log records it.
 - **Language switches wait for you:** a member's ask to switch a show's language waits in the admin queue and the web app's Queue. Approving changes it in the app that downloads it, even for a show added moments before, and tells everyone on it. One whose request ends first closes by itself.
-- **Switch a show's language yourself:** Switch to Dub or Sub is on a request's card in the admin feed and in its page's toolbar in the web app.
+- **Switch a show's language yourself:** Switch to Dub or Sub is on a request's card in the admin feed. In the web app, a show's page has Edit, where its language follows its Sonarr's default or is set for that show.
 - **Shows followed from a flag:** a member who flags an episode of a show nobody requested follows it. The show joins your requests as not requested through Requestarr, and counts against nobody's limits.
 - **Channels in use:** near Discord's limit of 500 channels, onboarding in Discord and the web app's Onboard page show how many of them the server uses, such as 483 / 500.
 - **Import by role:** Import from Requestrr now lists the old server's roles beside its channels. Ticking a role brings in everyone holding it as imported, not onboarded, even people who never asked for anything, so you can onboard them later.
@@ -56,6 +56,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Default anime language:** each Sonarr has a Default language, Dub or Sub, beside Series type, in place of the rule for two people wanting different versions. New connections start on Dub; a saved rule became Sub where sub won, otherwise Dub.
 - **Room for more members:** members no longer get a Discord role of their own; their request channel names them instead, so a server fits about 470 members, not about 245. Members you have move over on the next start, and their old roles are removed.
 - **Request group names:** when the users group fills up, the next one is named for a place from fantasy or science fiction, such as "Requestarr Users · Rivendell", instead of a number. Groups you have keep their names.
+- **Series fixes moved:** fixes now come with Requestarr and can't be added or edited. Turn them on or off for the server in Settings, General, or for one title in its page's Edit window. Fixes you added keep working, shown read-only with a Remove.
 
 ## 0.7.0027 (2026-12-01), with 0.7.0009 to 0.7.0027
 

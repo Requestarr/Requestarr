@@ -13,6 +13,7 @@ using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Metadata;
 using Requestarr.Core.Music;
 using Requestarr.Core.SeriesFixes;
+using Requestarr.Core.TitleSettings;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Requests
@@ -38,11 +39,15 @@ namespace Requestarr.Core.Requests
         public AnimeConfig Anime { get; init; }
         public AnimeLanguage? Language { get; init; }
 
+        // Anime: the language a new request gets, the one an admin chose for the show (LanguageChoice) or the default.
+        public AnimeLanguage NewLanguage => LanguageChoice ?? Anime?.DefaultLanguage ?? AnimeLanguage.Dub;
+        public AnimeLanguage? LanguageChoice { get; init; }
+
         // A member's ask to switch its language, waiting for an admin, and who asked.
         public LanguageSwitch LanguageAsk { get; init; }
         public string LanguageAskBy { get; init; }
 
-        // A library series' fix applied while this request was made: its reason, for the new request's card.
+        // A library title's fix applied while this request was made: its reason, for the new request's card.
         public string AppliedFix { get; set; }
 
         // Music: the artist's albums as the album picker lists them, the kinds members get without approval, the
@@ -225,6 +230,7 @@ namespace Requestarr.Core.Requests
         private readonly ILanguageSwitchRepository _languageAsks;
         private readonly IQualitySwitchRepository _qualityAsks;
         private readonly ISeriesFixService _fixes;
+        private readonly ITitleSettingRepository _titleSettings;
         private readonly IUserIdentityRepository _identities;
         private readonly IRequestFeed _feed;
         private readonly Removals.IRemovalProposalRepository _removals;
@@ -250,6 +256,7 @@ namespace Requestarr.Core.Requests
                               ILanguageSwitchRepository languageAsks,
                               IQualitySwitchRepository qualityAsks,
                               ISeriesFixService fixes,
+                              ITitleSettingRepository titleSettings,
                               IUserIdentityRepository identities,
                               IRequestFeed feed,
                               Removals.IRemovalProposalRepository removals,
@@ -276,6 +283,7 @@ namespace Requestarr.Core.Requests
             _languageAsks = languageAsks;
             _qualityAsks = qualityAsks;
             _fixes = fixes;
+            _titleSettings = titleSettings;
             _identities = identities;
             _feed = feed;
             _events = events;
@@ -344,10 +352,12 @@ namespace Requestarr.Core.Requests
             var active = forTitle.FirstOrDefault(r => r.IsActive);
             var anime = type == ContentType.Tv && item.IsAnime ? _anime.ConfigFor(instance) : null;
             AnimeLanguage? language = null;
+            AnimeLanguage? choice = null;
             LanguageSwitch ask = null;
 
             if (anime is { Enabled: true })
             {
+                choice = _titleSettings.For(type, externalId).Language;
                 language = active?.Language ?? (item.LibraryId.HasValue ? _anime.LanguageOf(item.TagIds, await _anime.TagsAsync(instance)) : null);
                 ask = _languageAsks.PendingFor(instance.Id, externalId);
             }
@@ -382,6 +392,7 @@ namespace Requestarr.Core.Requests
                 LastDenied = active == null ? forTitle.FirstOrDefault(r => r.Status == RequestStatus.Denied) : null,
                 Anime = anime is { Enabled: true } ? anime : null,
                 Language = language,
+                LanguageChoice = choice,
                 LanguageAsk = ask,
                 LanguageAskBy = ask == null ? null : DisplayName(ask.UserId)
             });
@@ -486,7 +497,7 @@ namespace Requestarr.Core.Requests
 
             var state = detail.Value;
             seen.Value = state.Item;
-            await ApplyFixInLibraryAsync(state);
+            await ApplyFixInLibraryAsync(state, type);
 
             if (RequestCards.InLibraryAndDone(state))
             {
@@ -498,31 +509,34 @@ namespace Requestarr.Core.Requests
                 return await JoinActiveAsync(caller, state);
             }
 
-            // Anime: the instance's default language, whoever asks (a show already there keeps its own).
-            return await NewRequestAsync(caller, access, type, externalId, state, seasons, state.Anime?.DefaultLanguage);
+            // Anime: the language an admin chose for the show, else the instance's default, whoever asks (a show already
+            // there keeps its own).
+            return await NewRequestAsync(caller, access, type, externalId, state, seasons, state.Anime == null ? null : state.NewLanguage);
         }
 
-        // A listed series already in Sonarr gets its fix too, so it still applies; a request made now shows it.
-        private async Task ApplyFixInLibraryAsync(TitleState state)
+        // A title with a fix already in its app gets the fix too, so it still applies; a request made now shows it.
+        private async Task ApplyFixInLibraryAsync(TitleState state, ContentType type)
         {
-            if (state.Item.LibraryId is { } seriesId)
+            if (state.Item.LibraryId is { } itemId)
             {
-                state.AppliedFix = (await ApplyFixAsync(state.Instance, state.Item, seriesId))?.Fix.Reason;
+                state.AppliedFix = (await ApplyFixAsync(state.Instance, type, state.Item, itemId))?.Fix.Reason;
             }
         }
 
-        // Adds a listed library series' fix tag beside its own tags, and keeps the item's tags in step so a language
-        // switch after it doesn't drop the fix. A failure there never stops the request.
-        private async Task<AppliedFix> ApplyFixAsync(BackendInstance instance, MediaLookupResult item, int seriesId)
+        // Adds a library title's fix tag beside its own tags, and keeps the item's tags in step so a language switch after
+        // it doesn't drop the fix. A failure there never stops the request.
+        private async Task<AppliedFix> ApplyFixAsync(BackendInstance instance, ContentType type, MediaLookupResult item, int itemId)
         {
-            if (_fixes.For(item.TvdbId) == null)
+            var externalId = item.ExternalId(type);
+
+            if (_fixes.For(type, externalId) == null)
             {
                 return null;
             }
 
             try
             {
-                var applied = await _fixes.ApplyToLibraryAsync(instance, item.TvdbId, seriesId, item.TagIds?.ToList() ?? new List<int>());
+                var applied = await _fixes.ApplyToLibraryAsync(instance, type, externalId, itemId, item.TagIds?.ToList() ?? new List<int>());
 
                 if (applied != null && !item.TagIds.Contains(applied.TagId))
                 {
@@ -1564,7 +1578,7 @@ namespace Requestarr.Core.Requests
 
                 request.ExternalItemId = request.ContentType switch
                 {
-                    ContentType.Movie => await _radarr.AddMovieAsync(instance.Config, item, profile.Id, root),
+                    ContentType.Movie => await _radarr.AddMovieAsync(instance.Config, item, profile.Id, root, tags),
                     ContentType.Music => await _music.SendAsync(request, instance, item, profile.Id, root),
                     _ => await _sonarr.AddSeriesAsync(instance.Config, item, profile.Id, root, seriesType, request.Seasons, request.MonitorFutureSeasons, tags)
                 };
@@ -1583,7 +1597,7 @@ namespace Requestarr.Core.Requests
 
                 if (fix != null)
                 {
-                    _audit.Record(actor, "seriesfix.applied", "request", request.Id.ToString(), $"{fix.Fix.Series} on {instance.Name}: {fix.Fix.Reason}");
+                    _audit.Record(actor, "seriesfix.applied", "request", request.Id.ToString(), $"{fix.Fix.Title} on {instance.Name}: {fix.Fix.Reason}");
                 }
 
                 return (true, item);
@@ -1623,8 +1637,9 @@ namespace Requestarr.Core.Requests
             return profiles.FirstOrDefault(p => p.Id == wanted);
         }
 
-        // The tags a series goes in with: its anime language's, and its series fix's, built in Sonarr now. The request
-        // keeps the fix's reason for its card (cleared when it goes in without one, as on a Retry after turning it off).
+        // The tags a title goes in with: an anime show's language's, and its series fix's, built in its Sonarr or Radarr
+        // now. The request keeps the fix's reason for its card (cleared when it goes in without one, as on a Retry after
+        // turning it off).
         private async Task<(List<int> Tags, AppliedFix Fix)> TagsAsync(Request request, BackendInstance instance, MediaLookupResult item)
         {
             var tags = new List<int>();
@@ -1634,7 +1649,7 @@ namespace Requestarr.Core.Requests
                 tags.Add(animeTags.For(request.Language.Value));
             }
 
-            var fix = request.ContentType == ContentType.Tv ? await _fixes.BuildAsync(instance, item.TvdbId) : null;
+            var fix = await _fixes.BuildAsync(instance, request.ContentType, item.ExternalId(request.ContentType));
             request.AppliedFix = fix?.Fix.Reason;
 
             if (fix != null)
@@ -1645,14 +1660,14 @@ namespace Requestarr.Core.Requests
             return (tags, fix);
         }
 
-        // Someone added it to the instance since the request was made: it's there, and a listed series gets its fix.
+        // Someone added it to the instance since the request was made: it's there, and a title with a fix gets it.
         private async Task AlreadyThereAsync(Request request, BackendInstance instance, Actor actor)
         {
             _logger.Info("Request {0}: {1} already has it", request.Id, instance.Name);
 
-            if (request.ContentType == ContentType.Tv && await TryLookup(instance, request) is { LibraryId: { } seriesId } there)
+            if (request.ContentType != ContentType.Music && await TryLookup(instance, request) is { LibraryId: { } itemId } there)
             {
-                request.AppliedFix = (await ApplyFixAsync(instance, there, seriesId))?.Fix.Reason ?? request.AppliedFix;
+                request.AppliedFix = (await ApplyFixAsync(instance, request.ContentType, there, itemId))?.Fix.Reason ?? request.AppliedFix;
             }
 
             request.Status = RequestStatus.Available;

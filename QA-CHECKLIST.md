@@ -5,6 +5,39 @@ What the owner tests on the QA server, in Discord, before a build goes to stagin
 Every pull request adds its items under Unreleased, the way it adds its changelog lines. Each item is a bold name, numbered Steps (at most 5, one short action each), Expect bullets (at most 4, one thing to see each) and a line saying who checks it: the automated checks, naming the check that verifies it (run before every promotion to QA), or the owner, with the reason a person has to (it needs human eyes, the behavior wanted isn't settled, or the automated checks couldn't verify it). No sentence over 20 words and no item over 80; a longer item is two items. Unreleased is what to test since the last build the beta testers got: a change to something an Unreleased item already tests rewrites that item instead of adding another. The promotion to staging gives them the build's number. See docs/development.md#qa-checklist.
 
 ## Unreleased
+- **Series fixes setting**
+  - Steps:
+    1. In the web app, open Settings, then General.
+    2. Find Series fixes.
+  - Expect:
+    - Automatically apply series fixes, on.
+    - Its help says a title's own page can override it.
+  - Checked automatically: the web app general settings check.
+- **No series fixes on Connections**
+  - Steps:
+    1. In the web app, open Settings, then Connections.
+  - Expect:
+    - No Series fixes section.
+  - Checked automatically: the web app connection windows check.
+- **A title's series fix**
+  - Steps:
+    1. Request Pokémon (1997) in Discord.
+    2. Turn Automatically apply series fixes off, then on.
+    3. Open its page, press Edit, choose Off, then Save.
+  - Expect:
+    - Setting off removes its fix tag in Sonarr; on brings it back.
+    - Off on its page removes the tag, whatever the setting.
+    - The audit log records each change.
+  - Checked automatically: the live series fixes check.
+- **A show's language on its page**
+  - Steps:
+    1. Open an anime show's page in the web app.
+    2. Press Edit, choose Sub, then Save.
+    3. Press Edit, choose Follow the default, then Save.
+  - Expect:
+    - The show is Sub in Sonarr, then back to the default.
+    - The audit log records each change.
+  - Checked automatically: the live anime language check.
 - **Plex sharing follows access**
   - Steps:
     1. Approve a member's Link Plex request.
@@ -198,7 +231,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
   - Expect:
     - The request page offers Approve and Deny language switch.
     - Each decided row leaves the Queue.
-    - The denied request's toolbar offers Switch to Sub.
+    - The denied request's page offers its language under Edit, not in the toolbar.
     - The live anime language check covers the change in Sonarr.
   - Checked automatically: the web app request actions check.
 - **Switching a show yourself**

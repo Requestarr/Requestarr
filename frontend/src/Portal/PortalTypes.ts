@@ -131,6 +131,33 @@ export interface PortalRequestDetail {
   historyTrimmedAfter: string | null;
   followers: PortalFollower[];
   appliedFix: string | null;
+
+  // The title's own settings, for its Edit window: its series fix, and an anime show's Dub or Sub; null when it has none.
+  seriesFix: PortalSeriesFix | null;
+  language: PortalLanguage | null;
+}
+
+// A title's series fix: what it requires and keeps out, and why. choice: the admin's for the title, left out to
+// follow the server's setting (serverSetting); on: whether it's used now. added: an admin added it before fixes
+// shipped, so it can be removed.
+export interface PortalSeriesFix {
+  title: string;
+  mustContain: string[];
+  mustNotContain: string[];
+  reason: string;
+  choice?: boolean;
+  serverSetting: boolean;
+  on: boolean;
+  added: boolean;
+}
+
+export type AnimeLanguage = 'dub' | 'sub';
+
+// An anime show's language now, its Sonarr's default, and the admin's choice for the show (left out: the default).
+export interface PortalLanguage {
+  current: AnimeLanguage;
+  default: AnimeLanguage;
+  choice?: AnimeLanguage;
 }
 
 export interface PortalAccess {

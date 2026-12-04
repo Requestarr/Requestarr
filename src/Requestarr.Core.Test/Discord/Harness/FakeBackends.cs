@@ -230,7 +230,84 @@ namespace Requestarr.Core.Test.Discord.Harness
         };
     }
 
-    public class FakeRadarr : FakeArr, IRadarrApi
+    // Sonarr and Radarr: tags, release profiles and each library title's tags, as both keep them.
+    public abstract class FakeTaggedArr : FakeArr, IReleaseProfileApi
+    {
+        public List<NamedItem> Tags { get; } = new();
+        public List<ReleaseProfile> ReleaseProfiles { get; } = new();
+
+        // Each library title's tags, by its library ID.
+        public Dictionary<int, List<int>> SeriesTags { get; } = new();
+        public int Writes { get; private set; }
+
+        public Task<List<NamedItem>> GetTagsAsync(BackendSettings settings) => Run(() => Tags.ToList());
+
+        public Task<NamedItem> CreateTagAsync(BackendSettings settings, string label) => Run(() =>
+        {
+            var tag = new NamedItem(Tags.Select(t => t.Id).DefaultIfEmpty(0).Max() + 1, label);
+            Tags.Add(tag);
+            Writes++;
+            return tag;
+        });
+
+        public Task<List<ReleaseProfile>> GetReleaseProfilesAsync(BackendSettings settings) => Run(() => ReleaseProfiles.Select(Clone).ToList());
+
+        public Task<ReleaseProfile> SaveReleaseProfileAsync(BackendSettings settings, ReleaseProfile profile) => Run(() =>
+        {
+            var saved = Clone(profile);
+
+            if (saved.Id == 0)
+            {
+                saved.Id = ReleaseProfiles.Select(p => p.Id).DefaultIfEmpty(0).Max() + 1;
+            }
+
+            ReleaseProfiles.RemoveAll(p => p.Id == saved.Id);
+            ReleaseProfiles.Add(saved);
+            Writes++;
+            profile.Id = saved.Id;
+            return profile;
+        });
+
+        public Task<ItemTags> FindTaggedAsync(BackendSettings settings, int externalId) => Run(() =>
+        {
+            var id = CopyFor(settings, Catalog.FirstOrDefault(c => ExternalIdOf(c) == externalId))?.LibraryId;
+
+            return id.HasValue ? new ItemTags(id.Value, SeriesTags.GetValueOrDefault(id.Value)?.ToList() ?? new List<int>()) : null;
+        });
+
+        public Task SetTagsAsync(BackendSettings settings, int itemId, IReadOnlyCollection<int> tags) => Run(() =>
+        {
+            SeriesTags[itemId] = tags.ToList();
+            Writes++;
+            return true;
+        });
+
+        // The title's own ID in this app: its TheTVDB ID in Sonarr, its TMDB ID in Radarr.
+        protected abstract int? ExternalIdOf(MediaLookupResult item);
+
+        protected override void OnAdded(int libraryId, string seriesType, IReadOnlyCollection<int> tags)
+        {
+            SeriesTags[libraryId] = tags?.ToList() ?? new List<int>();
+        }
+
+        // A library title's tags on the lookup's answer, as Sonarr and Radarr give them.
+        protected MediaLookupResult WithTags(MediaLookupResult copy)
+        {
+            if (copy?.LibraryId != null)
+            {
+                copy.TagIds = SeriesTags.GetValueOrDefault(copy.LibraryId.Value)?.ToList() ?? new List<int>();
+            }
+
+            return copy;
+        }
+
+        private static ReleaseProfile Clone(ReleaseProfile p) => new()
+        {
+            Id = p.Id, Name = p.Name, Enabled = p.Enabled, Required = p.Required.ToList(), Ignored = p.Ignored.ToList(), IndexerId = p.IndexerId, Tags = p.Tags.ToList()
+        };
+    }
+
+    public class FakeRadarr : FakeTaggedArr, IRadarrApi
     {
         public FakeRadarr()
         {
@@ -250,10 +327,12 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term) =>
             Run(() => Catalog.Where(c => c.Title.Contains(term, StringComparison.OrdinalIgnoreCase)).Select(c => CopyFor(settings, c)).ToList());
 
-        public Task<MediaLookupResult> LookupTmdbAsync(BackendSettings settings, int tmdbId) => Run(() => CopyFor(settings, Catalog.FirstOrDefault(c => c.TmdbId == tmdbId)));
+        public Task<MediaLookupResult> LookupTmdbAsync(BackendSettings settings, int tmdbId) => Run(() => WithTags(CopyFor(settings, Catalog.FirstOrDefault(c => c.TmdbId == tmdbId))));
 
-        public Task<int> AddMovieAsync(BackendSettings settings, MediaLookupResult movie, int qualityProfileId, string rootFolder) =>
-            Run(() => Add(settings, movie, qualityProfileId, rootFolder, null, null, false));
+        public Task<int> AddMovieAsync(BackendSettings settings, MediaLookupResult movie, int qualityProfileId, string rootFolder, IReadOnlyCollection<int> tags = null) =>
+            Run(() => Add(settings, movie, qualityProfileId, rootFolder, null, null, false, tags));
+
+        protected override int? ExternalIdOf(MediaLookupResult item) => item?.TmdbId;
 
         // Library movies that have a file (imported), and ones removed from the library.
         public HashSet<int> Files { get; } = new();
@@ -502,7 +581,7 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Task<int?> YearAsync(ContentType type, int? tmdbId, int? tvdbId, CancellationToken cancellationToken) => Task.FromResult<int?>(null);
     }
 
-    public class FakeSonarr : FakeArr, ISonarrApi
+    public class FakeSonarr : FakeTaggedArr, ISonarrApi
     {
         public FakeSonarr()
         {
@@ -550,9 +629,8 @@ namespace Requestarr.Core.Test.Discord.Harness
                 copy.LibraryId = null;
             }
 
-            if (copy?.LibraryId != null)
+            if (WithTags(copy)?.LibraryId != null)
             {
-                copy.TagIds = SeriesTags.GetValueOrDefault(copy.LibraryId.Value)?.ToList() ?? new List<int>();
                 copy.SeriesType = SeriesTypes.GetValueOrDefault(copy.LibraryId.Value);
             }
 
@@ -562,54 +640,10 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Task<int> AddSeriesAsync(BackendSettings settings, MediaLookupResult series, int qualityProfileId, string rootFolder, string seriesType, IReadOnlyCollection<int> seasons, bool monitorFuture, IReadOnlyCollection<int> tags = null) =>
             Run(() => Add(settings, series, qualityProfileId, rootFolder, seriesType, seasons, monitorFuture, tags));
 
-        // Tags, release profiles and per-series tags / type, as Sonarr keeps them.
-        public List<NamedItem> Tags { get; } = new();
-        public List<ReleaseProfile> ReleaseProfiles { get; } = new();
-        public Dictionary<int, List<int>> SeriesTags { get; } = new();
+        // Each series' type, as Sonarr keeps it.
         public Dictionary<int, string> SeriesTypes { get; } = new();
-        public int Writes { get; private set; }
 
-        public Task<List<NamedItem>> GetTagsAsync(BackendSettings settings) => Run(() => Tags.ToList());
-
-        public Task<NamedItem> CreateTagAsync(BackendSettings settings, string label) => Run(() =>
-        {
-            var tag = new NamedItem(Tags.Select(t => t.Id).DefaultIfEmpty(0).Max() + 1, label);
-            Tags.Add(tag);
-            Writes++;
-            return tag;
-        });
-
-        public Task<List<ReleaseProfile>> GetReleaseProfilesAsync(BackendSettings settings) => Run(() => ReleaseProfiles.Select(Clone).ToList());
-
-        public Task<ReleaseProfile> SaveReleaseProfileAsync(BackendSettings settings, ReleaseProfile profile) => Run(() =>
-        {
-            var saved = Clone(profile);
-
-            if (saved.Id == 0)
-            {
-                saved.Id = ReleaseProfiles.Select(p => p.Id).DefaultIfEmpty(0).Max() + 1;
-            }
-
-            ReleaseProfiles.RemoveAll(p => p.Id == saved.Id);
-            ReleaseProfiles.Add(saved);
-            Writes++;
-            profile.Id = saved.Id;
-            return profile;
-        });
-
-        public Task<SeriesTags> FindSeriesAsync(BackendSettings settings, int tvdbId) => Run(() =>
-        {
-            var id = CopyFor(settings, Catalog.FirstOrDefault(c => c.TvdbId == tvdbId))?.LibraryId;
-
-            return id.HasValue ? new SeriesTags(id.Value, SeriesTags.GetValueOrDefault(id.Value)?.ToList() ?? new List<int>()) : null;
-        });
-
-        public Task SetSeriesTagsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> tags) => Run(() =>
-        {
-            SeriesTags[seriesId] = tags.ToList();
-            Writes++;
-            return true;
-        });
+        protected override int? ExternalIdOf(MediaLookupResult item) => item?.TvdbId;
 
         // Episodes per library series (aired or not, with a file or not), and seasons added later.
         public Dictionary<int, List<EpisodeInfo>> Episodes { get; } = new();
@@ -780,13 +814,8 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         protected override void OnAdded(int libraryId, string seriesType, IReadOnlyCollection<int> tags)
         {
-            SeriesTags[libraryId] = tags?.ToList() ?? new List<int>();
+            base.OnAdded(libraryId, seriesType, tags);
             SeriesTypes[libraryId] = seriesType;
         }
-
-        private static ReleaseProfile Clone(ReleaseProfile p) => new()
-        {
-            Id = p.Id, Name = p.Name, Enabled = p.Enabled, Required = p.Required.ToList(), Ignored = p.Ignored.ToList(), IndexerId = p.IndexerId, Tags = p.Tags.ToList()
-        };
     }
 }

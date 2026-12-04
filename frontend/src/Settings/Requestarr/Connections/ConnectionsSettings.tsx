@@ -18,7 +18,6 @@ import ConnectionsToolbar from './ConnectionsToolbar';
 import DiscordSection from './Discord/DiscordSection';
 import MediaManagersSection from './MediaManagers/MediaManagersSection';
 import { MediaServersSection } from './MediaServers/MediaServersSection';
-import SeriesFixesSection from './SeriesFixes/SeriesFixesSection';
 import WebhookAddressField from './WebhookAddressField';
 import styles from './Connections.css';
 
@@ -91,8 +90,6 @@ function ConnectionCards({
       )}
 
       <MediaManagersSection settings={settings} outcomes={outcomes} />
-
-      <SeriesFixesSection />
 
       <MediaServersSection />
 

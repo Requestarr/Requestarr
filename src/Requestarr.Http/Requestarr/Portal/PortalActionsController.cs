@@ -20,6 +20,11 @@ namespace Requestarr.Http.Portal
 
     public record QualityBody(int QualityProfileId);
 
+    // A title's own settings from its page: null follows the server's setting, or its Sonarr's default language.
+    public record SeriesFixBody(bool? On);
+
+    public record LanguageBody(AnimeLanguage? Language);
+
     // Add member: the people picked and what each of them gets.
     // PostHistory: whether their imported requests go out in their new channels; left out, as the server's setting says.
     public record OnboardBody(List<OnboardPerson> People, List<OnboardAccess> Access, bool? PostHistory = null);
@@ -71,11 +76,16 @@ namespace Requestarr.Http.Portal
         public Task<IActionResult> AddSeasons(int id, [FromBody] SeasonsBody body) =>
             body == null ? Missing() : Act(admin => _actions.AddSeasonsAsync(id, new SeasonChoice(body.All, body.Seasons ?? new List<int>(), body.Future), admin));
 
-        [HttpPost("/api/v1/portal/requests/{id:int}/switch-to-dub")]
-        public Task<IActionResult> SwitchToDub(int id) => Act(admin => _actions.SwitchLanguageAsync(id, AnimeLanguage.Dub, admin));
+        [HttpPost("/api/v1/portal/requests/{id:int}/series-fix")]
+        public Task<IActionResult> ChooseSeriesFix(int id, [FromBody] SeriesFixBody body) =>
+            body == null ? Missing() : Act(admin => _actions.ChooseSeriesFixAsync(id, body.On, admin));
 
-        [HttpPost("/api/v1/portal/requests/{id:int}/switch-to-sub")]
-        public Task<IActionResult> SwitchToSub(int id) => Act(admin => _actions.SwitchLanguageAsync(id, AnimeLanguage.Sub, admin));
+        [HttpPost("/api/v1/portal/requests/{id:int}/series-fix/remove")]
+        public Task<IActionResult> RemoveSeriesFix(int id) => Act(admin => _actions.RemoveSeriesFixAsync(id, admin));
+
+        [HttpPost("/api/v1/portal/requests/{id:int}/language")]
+        public Task<IActionResult> ChooseLanguage(int id, [FromBody] LanguageBody body) =>
+            body == null ? Missing() : Act(admin => _actions.ChooseLanguageAsync(id, body.Language, admin));
 
         [HttpPost("/api/v1/portal/language-asks/{id:int}/approve")]
         public Task<IActionResult> ApproveLanguageAsk(int id) => Act(admin => _actions.ApproveLanguageAskAsync(id, admin));

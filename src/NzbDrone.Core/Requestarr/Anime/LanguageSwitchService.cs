@@ -11,6 +11,7 @@ using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Requests;
+using Requestarr.Core.TitleSettings;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Anime
@@ -29,8 +30,12 @@ namespace Requestarr.Core.Anime
         // The show stays as it is; whoever asked is told.
         Task<ServiceResult> DenyAsync(int askId, Actor admin, string adminName);
 
-        // An admin's own switch of a request's show, with no ask.
+        // An admin's own switch of a request's show, with no ask. The language becomes the show's own choice.
         Task<ServiceResult> SwitchAsync(int requestId, AnimeLanguage language, Actor admin, string adminName);
+
+        // An admin's choice for a request's show, on its page in the web app: Dub or Sub whatever its Sonarr's default is,
+        // or null to follow the default. The show switches now when that changes its language.
+        Task<ServiceResult> ChooseAsync(int requestId, AnimeLanguage? language, Actor admin, string adminName);
 
         string AskerName(LanguageSwitch ask);
     }
@@ -41,10 +46,12 @@ namespace Requestarr.Core.Anime
         public const string SwitchAction = "anime.switch";
         public const string DenyAction = "anime.switch.deny";
         public const string CloseAction = "anime.switch.closed";
+        public const string ChoiceAction = "anime.language.choice";
 
         private readonly ILanguageSwitchRepository _asks;
         private readonly IRequestService _requests;
         private readonly IRequestRepository _requestStore;
+        private readonly ITitleSettingRepository _titleSettings;
         private readonly IAnimeService _anime;
         private readonly IBackendService _backends;
         private readonly IDiscordGuildGateway _gateway;
@@ -56,6 +63,7 @@ namespace Requestarr.Core.Anime
         public LanguageSwitchService(ILanguageSwitchRepository asks,
                                      IRequestService requests,
                                      IRequestRepository requestStore,
+                                     ITitleSettingRepository titleSettings,
                                      IAnimeService anime,
                                      IBackendService backends,
                                      IDiscordGuildGateway gateway,
@@ -67,6 +75,7 @@ namespace Requestarr.Core.Anime
             _asks = asks;
             _requests = requests;
             _requestStore = requestStore;
+            _titleSettings = titleSettings;
             _anime = anime;
             _backends = backends;
             _gateway = gateway;
@@ -220,6 +229,43 @@ namespace Requestarr.Core.Anime
             return await SwitchShowAsync(_backends.Find(backendId), request.TvdbId.Value, request.Label, language, admin, null);
         }
 
+        public async Task<ServiceResult> ChooseAsync(int requestId, AnimeLanguage? language, Actor admin, string adminName)
+        {
+            var request = _requestStore.Find(requestId);
+
+            if (request == null)
+            {
+                return ServiceResult.Fail(DiscordText.RequestNotFound);
+            }
+
+            if (!RequestCards.CanSwitchLanguage(request))
+            {
+                return ServiceResult.Fail(DiscordText.LanguageNotSet(request.Label));
+            }
+
+            var instance = _backends.Find(request.BackendId ?? 0);
+            var wanted = language ?? _anime.ConfigFor(instance).DefaultLanguage;
+
+            if (wanted != request.Language && await SwitchAsync(requestId, wanted, admin, adminName) is { Success: false } failed)
+            {
+                return failed;
+            }
+
+            Remember(request.TvdbId.Value, language);
+            var how = language.HasValue ? DiscordText.Label(language.Value) : $"following the default ({DiscordText.Label(wanted)})";
+            _audit.Record(admin, ChoiceAction, "title", $"tv:{request.TvdbId}", $"{request.Label}: {how}");
+
+            return ServiceResult.Ok($"{request.Label} is {how}.");
+        }
+
+        // The show's own language from now on: a new request for it gets this one, not the default.
+        private void Remember(int tvdbId, AnimeLanguage? language)
+        {
+            var setting = _titleSettings.For(ContentType.Tv, tvdbId);
+            setting.Language = language;
+            _titleSettings.Keep(setting);
+        }
+
         // The switch itself: Sonarr's tag first (found by TVDB ID, so a show added moments ago switches too), then every
         // request for the show and its people, the audit log, and the approved ask's asker. A show Sonarr doesn't have
         // switches only while a request for it is open (it's added in the new language); otherwise there's nothing to do.
@@ -253,6 +299,7 @@ namespace Requestarr.Core.Anime
             }
 
             var told = await _requests.ApplyLanguageAsync(instance, tvdbId, language);
+            Remember(tvdbId, language);
             _audit.Record(admin, SwitchAction, "title", $"tv:{tvdbId}", $"{label} on {instance.Name} now {DiscordText.Label(language)}");
 
             if (approved != null)

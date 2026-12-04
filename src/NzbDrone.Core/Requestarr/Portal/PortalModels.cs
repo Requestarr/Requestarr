@@ -53,8 +53,9 @@ namespace Requestarr.Core.Portal
     public record PortalTitleRemoval(string Title, PortalRemoval Removal);
 
     // Actions: what an admin can do to it now, as its feed card in Discord offers (approve, deny, available, cancel,
-    // searchAgain, retry, addSeasons, switchToDub or switchToSub, approveSwitch and denySwitch, remove, forceRemoval or
-    // deletedByHand, dropRemoval). HistoryTrimmedAfter: how long the audit log keeps
+    // searchAgain, retry, addSeasons, approveSwitch and denySwitch, remove, forceRemoval or deletedByHand, dropRemoval).
+    // SeriesFix and Language: the title's own settings, on its page's edit window (an anime show's Dub or Sub there
+    // replaces the feed card's switch). HistoryTrimmedAfter: how long the audit log keeps
     // an entry now ("1 year", or "forever" once trimmed before) when its first events were trimmed; otherwise null.
     // Followers: everyone following it with when they followed, earliest first; the list views show only a count.
     public record PortalRequestDetail(PortalRequest Request, string DecisionReason, string ProgressDetail, IReadOnlyList<int> AvailableSeasons, string PosterUrl,
@@ -63,7 +64,20 @@ namespace Requestarr.Core.Portal
     {
         // Music: the albums there so far, by name (AvailableSeasons holds Requestarr's numbers for them).
         public string AvailableParts { get; init; }
+
+        public PortalSeriesFix SeriesFix { get; init; }
+        public PortalLanguage Language { get; init; }
     }
+
+    // A title's series fix, read-only: what it requires and keeps out, and why. Choice: the admin's for the title, or
+    // null to follow the server's setting (ServerSetting); On: whether it's used now. Added: an admin added it in the app
+    // before fixes shipped, so it can be removed.
+    public record PortalSeriesFix(string Title, IReadOnlyList<string> MustContain, IReadOnlyList<string> MustNotContain, string Reason, bool? Choice,
+                                  bool ServerSetting, bool On, bool Added);
+
+    // An anime show's Dub or Sub: what it has now, its Sonarr's default, and the admin's choice for the show (null: it
+    // follows the default).
+    public record PortalLanguage(AnimeLanguage Current, AnimeLanguage Default, AnimeLanguage? Choice);
 
     // A member's access to one content type: its level and their limit (requests per so many days).
     public record PortalAccess(ContentType ContentType, AccessState State, int? QuotaLimit, int? QuotaDays);

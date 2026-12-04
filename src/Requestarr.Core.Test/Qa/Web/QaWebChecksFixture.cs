@@ -1019,7 +1019,22 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.WaitForAsync("document.querySelector('input[name=port]')");
             await QaLogoAsync(browser);
             await check.ShotAsync(browser, "dark");
+            await SeriesFixesSettingAsync(browser, check);
         });
+
+        // The server's switch for the fixes that come with Requestarr: on unless an admin turned it off, its help saying
+        // a title's page overrides it.
+        private static async Task SeriesFixesSettingAsync(HeadlessBrowser browser, WebCheck check)
+        {
+            const string label = "Automatically apply series fixes";
+            await browser.RunAsync("document.querySelector('input[name=autoApplySeriesFixes]').scrollIntoView({ block: 'center' })");
+            var setting = await GroupAsync(browser, label);
+            var isOn = await browser.EvalAsync<bool>("document.querySelector('input[name=autoApplySeriesFixes]').checked");
+            check.Saw($"{label}: on {isOn}; note \"{setting.Help}\".");
+            setting.ReadOnly.Should().BeFalse($"{label} is the admin's to change");
+            setting.Help.Should().Contain("A title's own page can override this");
+            await check.ShotAsync(browser, "series-fixes");
+        }
 
         [Test]
         public Task sign_in_page() => CheckAsync(nameof(sign_in_page), async (browser, check) =>

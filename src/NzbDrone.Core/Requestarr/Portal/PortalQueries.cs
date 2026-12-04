@@ -10,6 +10,8 @@ using Requestarr.Core.Discord;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
+using Requestarr.Core.SeriesFixes;
+using Requestarr.Core.TitleSettings;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Portal
@@ -51,6 +53,9 @@ namespace Requestarr.Core.Portal
         private readonly Music.IQualitySwitchRepository _qualityAsks;
         private readonly IAdminQueue _queue;
         private readonly IAuditSettings _auditSettings;
+        private readonly ISeriesFixService _fixes;
+        private readonly IAnimeService _anime;
+        private readonly ITitleSettingRepository _titleSettings;
 
         public PortalQueries(
             IRequestRepository requests,
@@ -68,7 +73,10 @@ namespace Requestarr.Core.Portal
             ILanguageSwitchRepository languageAsks,
             Music.IQualitySwitchRepository qualityAsks,
             IAdminQueue queue,
-            IAuditSettings auditSettings)
+            IAuditSettings auditSettings,
+            ISeriesFixService fixes,
+            IAnimeService anime,
+            ITitleSettingRepository titleSettings)
         {
             _requests = requests;
             _subscribers = subscribers;
@@ -86,6 +94,9 @@ namespace Requestarr.Core.Portal
             _qualityAsks = qualityAsks;
             _queue = queue;
             _auditSettings = auditSettings;
+            _fixes = fixes;
+            _anime = anime;
+            _titleSettings = titleSettings;
         }
 
         public IReadOnlyList<PortalRequest> Requests()
@@ -124,8 +135,27 @@ namespace Requestarr.Core.Portal
                 rows.FollowersOf(request),
                 request.AppliedFix)
             {
-                AvailableParts = request.ContentType == ContentType.Music && request.AvailableSeasons?.Count > 0 ? DiscordText.Capitalize(MusicText.Available(request)) : null
+                AvailableParts = request.ContentType == ContentType.Music && request.AvailableSeasons?.Count > 0 ? DiscordText.Capitalize(MusicText.Available(request)) : null,
+                SeriesFix = SeriesFixOf(request),
+                Language = LanguageOf(request)
             };
+        }
+
+        // The title's fix as its page shows it, or null when it has none.
+        private PortalSeriesFix SeriesFixOf(Request request) =>
+            _fixes.StateFor(request.ContentType, request.ExternalId) is { Fix: var fix } state
+                ? new PortalSeriesFix(fix.Title, fix.MustContain, fix.MustNotContain, fix.Reason, state.Choice, state.ServerSetting, state.On, fix.AddedId.HasValue)
+                : null;
+
+        // An anime show's language as its page shows it, while it can be switched (as its feed card could).
+        private PortalLanguage LanguageOf(Request request)
+        {
+            if (!RequestCards.CanSwitchLanguage(request) || _backends.Find(request.BackendId ?? 0) is not { } instance || _anime.ConfigFor(instance) is not { Enabled: true } anime)
+            {
+                return null;
+            }
+
+            return new PortalLanguage(request.Language.Value, anime.DefaultLanguage, _titleSettings.For(ContentType.Tv, request.TvdbId.Value)?.Language);
         }
 
         public IReadOnlyList<PortalMember> Members()
@@ -288,8 +318,9 @@ namespace Requestarr.Core.Portal
             removals.Where(p => p.IsOpen).MaxBy(p => p.Id) ?? removals.MaxBy(p => p.Id);
 
         // The feed card's rules (RequestCards, RequestService): one place decides each, Discord and the portal ask it. A
-        // member's ask to switch the language is approved or denied; with none waiting, an admin can switch it. So is an ask
-        // to lower an artist's quality, and an admin can change an open music request's quality any time.
+        // member's ask to switch the language is approved or denied (an admin's own Dub or Sub is on the page's edit
+        // window). So is an ask to lower an artist's quality, and an admin can change an open music request's quality any
+        // time.
         private static List<string> Actions(Request request, RemovalProposal removal, PendingSwitches asks)
         {
             var actions = new List<string>();
@@ -304,7 +335,6 @@ namespace Requestarr.Core.Portal
             Add(actions, request.Status == RequestStatus.Failed, "retry");
             Add(actions, request is { ContentType: ContentType.Tv, IsActive: true }, "addSeasons");
             Add(actions, languageAsk != null, "approveSwitch", "denySwitch");
-            Add(actions, languageAsk == null && RequestCards.CanSwitchLanguage(request), request.Language == AnimeLanguage.Dub ? "switchToSub" : "switchToDub");
             Add(actions, qualityAsk != null, "approveQuality", "denyQuality");
             Add(actions, request is { ContentType: ContentType.Music, IsActive: true }, "changeQuality");
             Add(actions, removal?.IsOpen == true && removal.Status != RemovalStatus.DeleteByHand, "forceRemoval", "dropRemoval");

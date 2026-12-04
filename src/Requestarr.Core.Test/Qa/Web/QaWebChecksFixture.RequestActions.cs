@@ -231,8 +231,8 @@ namespace Requestarr.Core.Test.Qa.Web
         // The run's two anime requests (docker/qa_checks.py, ANIME_ASKS), each with a member's ask to switch it from Dub to
         // Sub waiting. Their pages offer Approve and Deny language switch; each ask is a Queue row with Approve and Deny.
         // One is approved and the other denied from the Queue, and each ask's state is read back. Whether Sonarr's tag
-        // changes is the live anime language check's: these shows aren't in a Sonarr. Once denied, the page offers an
-        // admin's own Switch to Sub.
+        // changes is the live anime language check's: these shows aren't in a Sonarr. Once decided, the page offers the
+        // show's Dub or Sub in its Edit window, not in the toolbar.
         private static async Task LanguageSwitchesAsync(HeadlessBrowser browser, WebCheck check)
         {
             var ids = await PortalAsync<int[]>(browser, "requests", $"r => {JsonSerializer.Serialize(new[] { Marked + AnimeApprove, Marked + AnimeDeny })}.map(t => r.find(q => q.title === t && q.languageAskId !== null)?.id ?? 0)");
@@ -243,7 +243,7 @@ namespace Requestarr.Core.Test.Qa.Web
             await OpenRequestPageAsync(browser, approve);
             var before = await RequestToolbarAsync(browser);
             check.Saw($"request {approve}'s toolbar with an ask waiting: {string.Join(", ", before)}");
-            before.Should().Contain(new[] { "Approve language switch", "Deny language switch" }).And.NotContain("Switch to Sub", "the ask is decided instead");
+            before.Should().Contain(new[] { "Approve language switch", "Deny language switch" });
             await ShotBothAsync(browser, check, "language-ask-page");
 
             await DecideFromQueueAsync(browser, check, Marked + AnimeApprove, "Approve");
@@ -252,13 +252,13 @@ namespace Requestarr.Core.Test.Qa.Web
             var approved = await PortalAsync<string>(browser, $"requests/{approve}?sections=false", "d => JSON.stringify([d.request.languageAskId, d.request.actions])");
             var denied = await PortalAsync<string>(browser, $"requests/{deny}?sections=false", "d => JSON.stringify([d.request.languageAskId, d.request.actions])");
             check.Saw($"read back: approved request {approve} [ask, actions] {approved}; denied request {deny} {denied}");
-            approved.Should().StartWith("[null,").And.Contain("\"switchToDub\"", "approved: it's Sub now, so an admin's own switch goes back to Dub");
-            denied.Should().StartWith("[null,").And.Contain("\"switchToSub\"", "denied: it stays Dub");
+            approved.Should().StartWith("[null,").And.NotContain("\"approveSwitch\"", "approved: the ask is gone");
+            denied.Should().StartWith("[null,").And.NotContain("\"approveSwitch\"", "denied: the ask is gone");
 
             await OpenRequestPageAsync(browser, deny);
             var after = await RequestToolbarAsync(browser);
             check.Saw($"request {deny}'s toolbar once denied: {string.Join(", ", after)}");
-            after.Should().Contain("Switch to Sub").And.NotContain("Approve language switch");
+            after.Should().Contain("Edit").And.NotContain("Approve language switch").And.NotContain("Switch to Sub");
             await ShotBothAsync(browser, check, "language-switch-page");
         }
 

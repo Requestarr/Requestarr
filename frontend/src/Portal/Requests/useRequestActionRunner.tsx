@@ -10,8 +10,6 @@ const AT_ONCE: Record<string, string> = {
   available: 'available',
   searchAgain: 'search-again',
   retry: 'retry',
-  switchToDub: 'switch-to-dub',
-  switchToSub: 'switch-to-sub',
 };
 
 // An open removal's actions done at once, by the path after the removal's own.

@@ -11,10 +11,10 @@ namespace Requestarr.Core.Backends
 
     public record NamedItem(int Id, string Name);
 
-    // A library series' ID and its tags, as Sonarr holds them now.
-    public record SeriesTags(int Id, IReadOnlyList<int> Tags);
+    // A library title's ID and its tags, as its Sonarr or Radarr holds them now.
+    public record ItemTags(int Id, IReadOnlyList<int> Tags);
 
-    // A Sonarr release profile (v4: required / ignored are lists of terms).
+    // A Sonarr or Radarr release profile (required / ignored are lists of terms).
     public class ReleaseProfile
     {
         public int Id { get; set; }
@@ -125,7 +125,7 @@ namespace Requestarr.Core.Backends
         public List<string> Cast { get; set; } = new();
         public int? EpisodeCount { get; set; }
 
-        // TV: the series' tags and type on the instance (when it is in the library).
+        // The title's tags on the instance, and a series' type (when it is in the library).
         public List<int> TagIds { get; set; } = new();
         public string SeriesType { get; set; }
 
@@ -196,32 +196,36 @@ namespace Requestarr.Core.Backends
         Task DeleteItemAsync(BackendSettings settings, int itemId);
     }
 
-    public interface IRadarrApi : IBackendApi
+    // Tags and release profiles, which Sonarr and Radarr keep alike: what anime languages and series fixes are built with.
+    public interface IReleaseProfileApi
     {
-        Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term);
-        Task<MediaLookupResult> LookupTmdbAsync(BackendSettings settings, int tmdbId);
-        Task<int> AddMovieAsync(BackendSettings settings, MediaLookupResult movie, int qualityProfileId, string rootFolder);
-
-        // Whether the library movie has a file; null when it is no longer in the library.
-        Task<bool?> MovieHasFileAsync(BackendSettings settings, int movieId);
-    }
-
-    public interface ISonarrApi : IBackendApi
-    {
-        Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term);
-        Task<MediaLookupResult> LookupTvdbAsync(BackendSettings settings, int tvdbId);
-        Task<int> AddSeriesAsync(BackendSettings settings, MediaLookupResult series, int qualityProfileId, string rootFolder, string seriesType, IReadOnlyCollection<int> seasons, bool monitorFuture, IReadOnlyCollection<int> tags = null);
-
         Task<List<NamedItem>> GetTagsAsync(BackendSettings settings);
         Task<NamedItem> CreateTagAsync(BackendSettings settings, string label);
         Task<List<ReleaseProfile>> GetReleaseProfilesAsync(BackendSettings settings);
         Task<ReleaseProfile> SaveReleaseProfileAsync(BackendSettings settings, ReleaseProfile profile);
 
-        // A library series by its TVDB ID, read from Sonarr now; null when Sonarr doesn't have it.
-        Task<SeriesTags> FindSeriesAsync(BackendSettings settings, int tvdbId);
+        // A library title by its TheTVDB ID (Sonarr) or TMDB ID (Radarr), read from the app now; null when it hasn't it.
+        Task<ItemTags> FindTaggedAsync(BackendSettings settings, int externalId);
 
-        // Replaces a series' tags (the rest of the series is sent back unchanged).
-        Task SetSeriesTagsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> tags);
+        // Replaces a library title's tags (the rest of it is sent back unchanged).
+        Task SetTagsAsync(BackendSettings settings, int itemId, IReadOnlyCollection<int> tags);
+    }
+
+    public interface IRadarrApi : IBackendApi, IReleaseProfileApi
+    {
+        Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term);
+        Task<MediaLookupResult> LookupTmdbAsync(BackendSettings settings, int tmdbId);
+        Task<int> AddMovieAsync(BackendSettings settings, MediaLookupResult movie, int qualityProfileId, string rootFolder, IReadOnlyCollection<int> tags = null);
+
+        // Whether the library movie has a file; null when it is no longer in the library.
+        Task<bool?> MovieHasFileAsync(BackendSettings settings, int movieId);
+    }
+
+    public interface ISonarrApi : IBackendApi, IReleaseProfileApi
+    {
+        Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term);
+        Task<MediaLookupResult> LookupTvdbAsync(BackendSettings settings, int tvdbId);
+        Task<int> AddSeriesAsync(BackendSettings settings, MediaLookupResult series, int qualityProfileId, string rootFolder, string seriesType, IReadOnlyCollection<int> seasons, bool monitorFuture, IReadOnlyCollection<int> tags = null);
 
         // Every episode of a library series; null when it is no longer in the library.
         Task<List<EpisodeInfo>> GetEpisodesAsync(BackendSettings settings, int seriesId);
@@ -619,7 +623,78 @@ namespace Requestarr.Core.Backends
         }
     }
 
-    public class RadarrApi : ArrApiBase, IRadarrApi
+    // Sonarr and Radarr: tags and release profiles, kept alike by both.
+    public abstract class ReleaseProfileApiBase : ArrApiBase, IReleaseProfileApi
+    {
+        protected ReleaseProfileApiBase(IHttpClient httpClient)
+            : base(httpClient)
+        {
+        }
+
+        // The library's query parameter (and field) for a title's own ID: tvdbId in Sonarr, tmdbId in Radarr.
+        protected abstract string ExternalIdParameter { get; }
+
+        public async Task<List<NamedItem>> GetTagsAsync(BackendSettings settings) =>
+            ((await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "tag")) ?? new List<Newtonsoft.Json.Linq.JObject>())
+                .Select(t => new NamedItem((int)t["id"], (string)t["label"])).ToList();
+
+        public async Task<NamedItem> CreateTagAsync(BackendSettings settings, string label)
+        {
+            var created = Newtonsoft.Json.Linq.JObject.Parse(await PostAsync(settings, "tag", new { label }));
+            return new NamedItem((int)created["id"], (string)created["label"]);
+        }
+
+        public async Task<List<ReleaseProfile>> GetReleaseProfilesAsync(BackendSettings settings) =>
+            ((await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "releaseprofile")) ?? new List<Newtonsoft.Json.Linq.JObject>())
+                .Select(p => new ReleaseProfile
+                {
+                    Id = (int)p["id"],
+                    Name = (string)p["name"],
+                    Enabled = (bool?)p["enabled"] ?? true,
+                    Required = Terms(p["required"]),
+                    Ignored = Terms(p["ignored"]),
+                    IndexerId = (int?)p["indexerId"] ?? 0,
+                    Tags = p["tags"]?.Select(t => (int)t).ToList() ?? new List<int>()
+                }).ToList();
+
+        public async Task<ReleaseProfile> SaveReleaseProfileAsync(BackendSettings settings, ReleaseProfile profile)
+        {
+            var body = new { id = profile.Id, name = profile.Name, enabled = profile.Enabled, required = profile.Required, ignored = profile.Ignored, indexerId = profile.IndexerId, tags = profile.Tags };
+            var saved = Newtonsoft.Json.Linq.JObject.Parse(profile.Id > 0 ? await PutAsync(settings, $"releaseprofile/{profile.Id}", body) : await PostAsync(settings, "releaseprofile", body));
+
+            profile.Id = (int)saved["id"];
+            return profile;
+        }
+
+        public async Task<ItemTags> FindTaggedAsync(BackendSettings settings, int externalId)
+        {
+            var owned = (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, ItemResource, (ExternalIdParameter, externalId)))?.FirstOrDefault(s => (int?)s[ExternalIdParameter] == externalId);
+
+            if (owned == null || (int?)owned["id"] is not > 0)
+            {
+                return null;
+            }
+
+            return new ItemTags((int)owned["id"], owned["tags"]?.Select(t => (int)t).ToList() ?? new List<int>());
+        }
+
+        public async Task SetTagsAsync(BackendSettings settings, int itemId, IReadOnlyCollection<int> tags)
+        {
+            var item = await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"{ItemResource}/{itemId}");
+            item["tags"] = new Newtonsoft.Json.Linq.JArray(tags);
+            await PutAsync(settings, $"{ItemResource}/{itemId}", item);
+        }
+
+        // Sonarr 4 and Radarr return terms as a list; older payloads used one comma-separated string.
+        private static List<string> Terms(Newtonsoft.Json.Linq.JToken token) => token?.Type switch
+        {
+            Newtonsoft.Json.Linq.JTokenType.Array => token.Select(t => (string)t).Where(t => !string.IsNullOrWhiteSpace(t)).ToList(),
+            Newtonsoft.Json.Linq.JTokenType.String => ((string)token).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
+            _ => new List<string>()
+        };
+    }
+
+    public class RadarrApi : ReleaseProfileApiBase, IRadarrApi
     {
         public RadarrApi(IHttpClient httpClient)
             : base(httpClient)
@@ -627,6 +702,8 @@ namespace Requestarr.Core.Backends
         }
 
         protected override string ItemResource => "movie";
+
+        protected override string ExternalIdParameter => "tmdbId";
 
         protected override string QueueItemParameter => "movieId";
 
@@ -678,14 +755,16 @@ namespace Requestarr.Core.Backends
             {
                 movie.LibraryId = (int)owned["id"];
                 movie.HasFile = (bool?)owned["hasFile"] ?? false;
+                movie.TagIds = owned["tags"]?.Select(t => (int)t).ToList() ?? new List<int>();
             }
 
             return movie;
         }
 
-        public async Task<int> AddMovieAsync(BackendSettings settings, MediaLookupResult movie, int qualityProfileId, string rootFolder)
+        public async Task<int> AddMovieAsync(BackendSettings settings, MediaLookupResult movie, int qualityProfileId, string rootFolder, IReadOnlyCollection<int> tags = null)
         {
             var body = Newtonsoft.Json.Linq.JObject.Parse(movie.Raw);
+            body["tags"] = new Newtonsoft.Json.Linq.JArray(tags ?? Array.Empty<int>());
             body["qualityProfileId"] = qualityProfileId;
             body["rootFolderPath"] = rootFolder;
             body["monitored"] = true;
@@ -727,7 +806,7 @@ namespace Requestarr.Core.Backends
         }
     }
 
-    public class SonarrApi : ArrApiBase, ISonarrApi
+    public class SonarrApi : ReleaseProfileApiBase, ISonarrApi
     {
         public SonarrApi(IHttpClient httpClient)
             : base(httpClient)
@@ -735,6 +814,8 @@ namespace Requestarr.Core.Backends
         }
 
         protected override string ItemResource => "series";
+
+        protected override string ExternalIdParameter => "tvdbId";
 
         protected override string QueueItemParameter => "seriesId";
 
@@ -948,65 +1029,6 @@ namespace Requestarr.Core.Backends
             var response = Newtonsoft.Json.Linq.JObject.Parse(await PostAsync(settings, "series", body));
             return (int)response["id"];
         }
-
-        public async Task<List<NamedItem>> GetTagsAsync(BackendSettings settings) =>
-            ((await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "tag")) ?? new List<Newtonsoft.Json.Linq.JObject>())
-                .Select(t => new NamedItem((int)t["id"], (string)t["label"])).ToList();
-
-        public async Task<NamedItem> CreateTagAsync(BackendSettings settings, string label)
-        {
-            var created = Newtonsoft.Json.Linq.JObject.Parse(await PostAsync(settings, "tag", new { label }));
-            return new NamedItem((int)created["id"], (string)created["label"]);
-        }
-
-        public async Task<List<ReleaseProfile>> GetReleaseProfilesAsync(BackendSettings settings) =>
-            ((await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "releaseprofile")) ?? new List<Newtonsoft.Json.Linq.JObject>())
-                .Select(p => new ReleaseProfile
-                {
-                    Id = (int)p["id"],
-                    Name = (string)p["name"],
-                    Enabled = (bool?)p["enabled"] ?? true,
-                    Required = Terms(p["required"]),
-                    Ignored = Terms(p["ignored"]),
-                    IndexerId = (int?)p["indexerId"] ?? 0,
-                    Tags = p["tags"]?.Select(t => (int)t).ToList() ?? new List<int>()
-                }).ToList();
-
-        public async Task<ReleaseProfile> SaveReleaseProfileAsync(BackendSettings settings, ReleaseProfile profile)
-        {
-            var body = new { id = profile.Id, name = profile.Name, enabled = profile.Enabled, required = profile.Required, ignored = profile.Ignored, indexerId = profile.IndexerId, tags = profile.Tags };
-            var saved = Newtonsoft.Json.Linq.JObject.Parse(profile.Id > 0 ? await PutAsync(settings, $"releaseprofile/{profile.Id}", body) : await PostAsync(settings, "releaseprofile", body));
-
-            profile.Id = (int)saved["id"];
-            return profile;
-        }
-
-        public async Task<SeriesTags> FindSeriesAsync(BackendSettings settings, int tvdbId)
-        {
-            var owned = (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "series", ("tvdbId", tvdbId)))?.FirstOrDefault(s => (int?)s["tvdbId"] == tvdbId);
-
-            if (owned == null || (int?)owned["id"] is not > 0)
-            {
-                return null;
-            }
-
-            return new SeriesTags((int)owned["id"], owned["tags"]?.Select(t => (int)t).ToList() ?? new List<int>());
-        }
-
-        public async Task SetSeriesTagsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> tags)
-        {
-            var series = await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"series/{seriesId}");
-            series["tags"] = new Newtonsoft.Json.Linq.JArray(tags);
-            await PutAsync(settings, $"series/{seriesId}", series);
-        }
-
-        // Sonarr 4 returns terms as a list; older payloads used one comma-separated string.
-        private static List<string> Terms(Newtonsoft.Json.Linq.JToken token) => token?.Type switch
-        {
-            Newtonsoft.Json.Linq.JTokenType.Array => token.Select(t => (string)t).Where(t => !string.IsNullOrWhiteSpace(t)).ToList(),
-            Newtonsoft.Json.Linq.JTokenType.String => ((string)token).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
-            _ => new List<string>()
-        };
 
         private static MediaLookupResult Map(Newtonsoft.Json.Linq.JObject json)
         {

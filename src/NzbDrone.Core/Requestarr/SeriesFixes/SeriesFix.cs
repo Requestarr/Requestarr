@@ -1,33 +1,21 @@
 using System.Collections.Generic;
-using System.Linq;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Messaging.Events;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.SeriesFixes
 {
-    // A ready fix for a show Sonarr grabs wrong (a name clash pulls in another series' releases): release terms for that
-    // series alone, found by its TheTVDB ID, never its name. Nothing is built in Sonarr until the show is requested
-    // (SeriesFixService). Shipped fixes come with Requestarr and can be changed or turned off, never deleted, so an
-    // update doesn't bring a deleted one back.
-    public class SeriesFix : ModelBase
+    // A ready fix for a title its app grabs wrong (a name clash pulls in another title's releases): release terms for that
+    // title alone, found by its own ID (TheTVDB's for a show, TMDB's for a movie), never its name. Fixes ship with
+    // Requestarr (ShippedFixes); nothing is built in Sonarr or Radarr until a title with one is requested or switched on.
+    // AddedId: a fix an admin added in the app before fixes shipped, kept as it was (SeriesFix), which can be removed.
+    public record TitleFix(ContentType ContentType, int ExternalId, string Title, string ShortName, IReadOnlyList<string> MustContain, IReadOnlyList<string> MustNotContain, string Reason)
     {
-        public int TvdbId { get; set; }
+        public int? AddedId { get; init; }
 
-        // The show as admins know it, for the list and the Sonarr profile's name ("Requestarr fix: Pokémon (1997)").
-        public string Series { get; set; }
-
-        // The short name in the Sonarr tag: requestarr-fix-<ShortName>.
-        public string ShortName { get; set; }
-        public List<string> MustContain { get; set; } = new();
-        public List<string> MustNotContain { get; set; } = new();
-
-        // Why, in plain words: shown on the request card when the fix is applied.
-        public string Reason { get; set; }
-        public bool Enabled { get; set; } = true;
-        public bool Shipped { get; set; }
-
+        // The app's tag a title gets the fix with, and its release profile's name ("Requestarr fix: Pokémon (1997)").
         public string TagName => $"{SeriesFixNames.TagPrefix}{ShortName}";
-        public string ProfileName => $"{SeriesFixNames.ProfilePrefix}{Series}";
+        public string ProfileName => $"{SeriesFixNames.ProfilePrefix}{Title}";
     }
 
     public static class SeriesFixNames
@@ -37,9 +25,22 @@ namespace Requestarr.Core.SeriesFixes
         public const string ProfilePrefix = "Requestarr fix: ";
     }
 
+    // A show's fix an admin added in the app, before fixes shipped with Requestarr: still applied, shown on the show's
+    // page, and removable there; no new ones are made.
+    public class SeriesFix : ModelBase
+    {
+        public int TvdbId { get; set; }
+        public string Series { get; set; }
+        public string ShortName { get; set; }
+        public List<string> MustContain { get; set; } = new();
+        public List<string> MustNotContain { get; set; } = new();
+        public string Reason { get; set; }
+
+        public TitleFix ToFix() => new(ContentType.Tv, TvdbId, Series, ShortName, MustContain, MustNotContain, Reason) { AddedId = Id };
+    }
+
     public interface ISeriesFixRepository : IBasicRepository<SeriesFix>
     {
-        SeriesFix ForSeries(int tvdbId);
     }
 
     public class SeriesFixRepository : BasicRepository<SeriesFix>, ISeriesFixRepository
@@ -48,7 +49,5 @@ namespace Requestarr.Core.SeriesFixes
             : base(database, eventAggregator)
         {
         }
-
-        public SeriesFix ForSeries(int tvdbId) => Query(f => f.TvdbId == tvdbId).FirstOrDefault();
     }
 }

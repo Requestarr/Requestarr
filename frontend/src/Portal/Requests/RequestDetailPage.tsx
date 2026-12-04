@@ -12,6 +12,7 @@ import PageContentBody from 'Components/Page/PageContentBody';
 import PageToolbar from 'Components/Page/Toolbar/PageToolbar';
 import PageToolbarButton from 'Components/Page/Toolbar/PageToolbarButton';
 import PageToolbarSection from 'Components/Page/Toolbar/PageToolbarSection';
+import PageToolbarSeparator from 'Components/Page/Toolbar/PageToolbarSeparator';
 import Column from 'Components/Table/Column';
 import Tooltip from 'Components/Tooltip/Tooltip';
 import { icons, kinds, tooltipPositions } from 'Helpers/Props';
@@ -42,10 +43,12 @@ import {
   PortalRequestDetail,
 } from '../PortalTypes';
 import usePortal from '../usePortal';
+import EditTitleModal from './EditTitleModal';
 import FollowerRow from './FollowerRow';
 import { releaseText } from './RequestMedia';
 import RequestPoster from './RequestPoster';
 import { requestStatusKind } from './RequestStatusLabel';
+import { seriesFixText, showLanguageText } from './titleSettingsText';
 import useRequestActions from './useRequestActions';
 import styles from '../Portal.css';
 
@@ -162,8 +165,9 @@ function RequestLabels({ request }: { request: PortalRequest }) {
   );
 }
 
-// What the header doesn't say: progress, the decision's reason, the series fix it was added with, the seasons there,
-// and when it was decided and fulfilled; a row with nothing to show is left out.
+// What the header doesn't say: progress, the decision's reason, the title's series fix (or the one it was added with)
+// and an anime show's language, the seasons there, and when it was decided and fulfilled; a row with nothing to show
+// is left out.
 function moreRows(
   detail: PortalRequestDetail,
   dateText: (date: string | null) => string
@@ -172,7 +176,11 @@ function moreRows(
   const rows: [string, ReactNode][] = [
     ['PortalProgress', detail.progressDetail],
     ['PortalReason', detail.decisionReason],
-    ['PortalSeriesFix', detail.appliedFix],
+    [
+      'PortalSeriesFix',
+      detail.seriesFix ? seriesFixText(detail.seriesFix) : detail.appliedFix,
+    ],
+    ['PortalLanguage', detail.language && showLanguageText(detail.language)],
     request.contentType === 'music'
       ? ['PortalAlbumsThere', detail.availableParts]
       : ['PortalSeasonsThere', seasonsText(detail.availableSeasons)],
@@ -276,6 +284,37 @@ function RequestSections({ detail, round }: RequestDetailProps) {
   );
 }
 
+// Edit, as Sonarr main's SeriesDetails has it after a separator: the title's own settings, when it has any.
+function useEditTitle(detail: PortalRequestDetail, onDone: () => void) {
+  const [isOpen, setIsOpen] = useState(false);
+  const onOpen = useCallback(() => setIsOpen(true), []);
+  const onClose = useCallback(() => setIsOpen(false), []);
+
+  if (!detail.seriesFix && !detail.language) {
+    return { button: null, modal: null };
+  }
+
+  return {
+    button: [
+      <PageToolbarSeparator key="editSeparator" />,
+      <PageToolbarButton
+        key="edit"
+        label={translate('Edit')}
+        iconName={icons.EDIT}
+        onPress={onOpen}
+      />,
+    ],
+    modal: (
+      <EditTitleModal
+        isOpen={isOpen}
+        detail={detail}
+        onClose={onClose}
+        onDone={onDone}
+      />
+    ),
+  };
+}
+
 // The page once the request has arrived, as Sonarr main's SeriesDetails: its actions in the toolbar, then the header
 // and the sections.
 function RequestDetail({
@@ -285,6 +324,7 @@ function RequestDetail({
 }: RequestDetailProps & { onDone: () => void }) {
   const { request } = detail;
   const actions = useRequestActions(detail, onDone);
+  const edit = useEditTitle(detail, onDone);
 
   return (
     <>
@@ -292,6 +332,7 @@ function RequestDetail({
         <PageToolbarSection>
           {actions.buttons}
           {openInButton(request.media)}
+          {edit.button}
         </PageToolbarSection>
       </PageToolbar>
 
@@ -314,6 +355,7 @@ function RequestDetail({
       </PageContentBody>
 
       {actions.dialogs}
+      {edit.modal}
     </>
   );
 }

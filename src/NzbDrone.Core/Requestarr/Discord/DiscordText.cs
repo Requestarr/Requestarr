@@ -554,8 +554,9 @@ namespace Requestarr.Core.Discord
 
         public static string LanguageLine(AnimeLanguage language) => $"Language: **{Label(language)}** ({LanguageHint(language)})";
 
-        // A new anime request: the language it gets, the instance's default.
-        public static string DefaultLanguageLine(AnimeLanguage language) => $"{LanguageLine(language)}, the default here.";
+        // A new anime request: the language it gets, the one an admin chose for the show or else the instance's default.
+        public static string NewLanguageLine(AnimeLanguage language, bool chosen) =>
+            chosen ? $"{LanguageLine(language)}, chosen for this show." : $"{LanguageLine(language)}, the default here.";
 
         public static string CurrentlySetTo(AnimeLanguage language) => $"Set to **{Label(language)}** here.";
 
