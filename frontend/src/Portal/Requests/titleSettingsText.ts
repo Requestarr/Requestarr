@@ -31,7 +31,9 @@ function termsText(fix: PortalSeriesFix) {
 // The fix on the page's Details, read-only: its terms, why, and whether it's used and how that's set.
 export function seriesFixText(fix: PortalSeriesFix) {
   const state = translate(
-    fix.choice === null ? 'PortalSeriesFixFollowing' : 'PortalSeriesFixChosen',
+    fix.choice === undefined
+      ? 'PortalSeriesFixFollowing'
+      : 'PortalSeriesFixChosen',
     { state: onOffText(fix.on) }
   );
 

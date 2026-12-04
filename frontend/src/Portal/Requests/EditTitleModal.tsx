@@ -37,7 +37,7 @@ const OFF = 'off';
 type Change = [string, object];
 
 function fixValue(fix: PortalSeriesFix) {
-  if (fix.choice === null) {
+  if (fix.choice === undefined) {
     return FOLLOW;
   }
 
