@@ -95,7 +95,17 @@ namespace Requestarr.Core.Test.Qa.Web
 
             await TestAllAsync(browser, check);
             await AllOtherShowsWarningAsync(browser, check);
+            await NoSeriesFixesAsync(browser, check);
         });
+
+        // Series fixes come with Requestarr, set on Settings, General and on a title's page: Connections has no list.
+        private static async Task NoSeriesFixesAsync(HeadlessBrowser browser, WebCheck check)
+        {
+            await OpenConnectionsAsync(browser);
+            var sections = await browser.EvalAsync<string[]>("[...document.querySelectorAll('legend')].map(l => l.textContent.trim())");
+            check.Saw($"Connections' sections: {string.Join(", ", sections)}.");
+            sections.Should().NotContain(s => s.Contains("Series fix", StringComparison.OrdinalIgnoreCase));
+        }
 
         // Saved through the web app's own API, as its Save does, with the test Sonarr's and Radarr's keys (never written
         // to the evidence).
