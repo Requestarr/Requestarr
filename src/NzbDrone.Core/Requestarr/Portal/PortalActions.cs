@@ -7,6 +7,7 @@ using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
+using Requestarr.Core.SeriesFixes;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Portal
@@ -31,7 +32,12 @@ namespace Requestarr.Core.Portal
         Task<ServiceResult> AddSeasonsAsync(int requestId, SeasonChoice seasons, Actor admin);
 
         // An anime show's language: an admin's own switch from its request, and a member's ask approved or denied.
-        Task<ServiceResult> SwitchLanguageAsync(int requestId, AnimeLanguage language, Actor admin);
+        // The request's title's own settings, from its page's edit window: its series fix on, off or (null) following the
+        // server's setting; a fix an admin added before fixes shipped, removed; an anime show's Dub, Sub or (null) its
+        // Sonarr's default.
+        Task<ServiceResult> ChooseSeriesFixAsync(int requestId, bool? on, Actor admin);
+        Task<ServiceResult> RemoveSeriesFixAsync(int requestId, Actor admin);
+        Task<ServiceResult> ChooseLanguageAsync(int requestId, AnimeLanguage? language, Actor admin);
         Task<ServiceResult> ApproveLanguageAskAsync(int askId, Actor admin);
         Task<ServiceResult> DenyLanguageAskAsync(int askId, Actor admin);
         Task<ServiceResult> SwitchQualityAsync(int requestId, int qualityId, Actor admin);
@@ -66,13 +72,15 @@ namespace Requestarr.Core.Portal
         private readonly IConnectionMonitor _monitor;
         private readonly ILanguageSwitchService _languageSwitches;
         private readonly Music.IQualitySwitchService _qualitySwitches;
+        private readonly ISeriesFixService _fixes;
 
         public PortalActions(IRequestService requests,
                              IRemovalService removals,
                              IBackendService backends,
                              IConnectionMonitor monitor,
                              ILanguageSwitchService languageSwitches,
-                             Music.IQualitySwitchService qualitySwitches)
+                             Music.IQualitySwitchService qualitySwitches,
+                             ISeriesFixService fixes)
         {
             _requests = requests;
             _removals = removals;
@@ -80,6 +88,7 @@ namespace Requestarr.Core.Portal
             _monitor = monitor;
             _languageSwitches = languageSwitches;
             _qualitySwitches = qualitySwitches;
+            _fixes = fixes;
         }
 
         public Task<ServiceResult> ApproveAsync(int requestId, Actor admin) => _requests.ApproveAsync(requestId, admin, NameOf(admin));
@@ -120,7 +129,17 @@ namespace Requestarr.Core.Portal
             return await _requests.AddSeasonsAsync(requestId, null, true, admin, seasons);
         }
 
-        public Task<ServiceResult> SwitchLanguageAsync(int requestId, AnimeLanguage language, Actor admin) => _languageSwitches.SwitchAsync(requestId, language, admin, NameOf(admin));
+        public Task<ServiceResult> ChooseSeriesFixAsync(int requestId, bool? on, Actor admin) =>
+            ForTitle(requestId, (type, id) => _fixes.ChooseAsync(type, id, on, admin));
+
+        public Task<ServiceResult> RemoveSeriesFixAsync(int requestId, Actor admin) =>
+            ForTitle(requestId, (type, id) => _fixes.RemoveAddedAsync(type, id, admin));
+
+        public Task<ServiceResult> ChooseLanguageAsync(int requestId, AnimeLanguage? language, Actor admin) =>
+            _languageSwitches.ChooseAsync(requestId, language, admin, NameOf(admin));
+
+        private Task<ServiceResult> ForTitle(int requestId, System.Func<ContentType, int, Task<ServiceResult>> act) =>
+            _requests.Find(requestId) is { ExternalId: { } id } request ? act(request.ContentType, id) : Task.FromResult(ServiceResult.Fail(DiscordText.RequestNotFound));
 
         public Task<ServiceResult> ApproveLanguageAskAsync(int askId, Actor admin) => _languageSwitches.ApproveAsync(askId, admin, NameOf(admin));
 

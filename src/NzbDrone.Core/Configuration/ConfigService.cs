@@ -101,6 +101,13 @@ namespace NzbDrone.Core.Configuration
             set { SetValue("ImportPostFeed", value); }
         }
 
+        // Requestarr: series fixes that ship with it are used for every title that has one, unless an admin set the title.
+        public bool AutoApplySeriesFixes
+        {
+            get { return GetValueBoolean("AutoApplySeriesFixes", true); }
+            set { SetValue("AutoApplySeriesFixes", value); }
+        }
+
         public bool OnboardPostHistory
         {
             get { return GetValueBoolean("OnboardPostHistory", false); }

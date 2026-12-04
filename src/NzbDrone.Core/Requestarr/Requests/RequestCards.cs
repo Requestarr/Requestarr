@@ -257,7 +257,7 @@ namespace Requestarr.Core.Requests
 
             if (type == ContentType.Tv && state.Anime != null)
             {
-                yield return DiscordText.DefaultLanguageLine(state.Anime.DefaultLanguage);
+                yield return DiscordText.NewLanguageLine(state.NewLanguage, state.LanguageChoice.HasValue);
             }
         }
 
@@ -326,7 +326,7 @@ namespace Requestarr.Core.Requests
 
             if (state.Anime != null)
             {
-                lines.Insert(1, DiscordText.DefaultLanguageLine(state.Anime.DefaultLanguage));
+                lines.Insert(1, DiscordText.NewLanguageLine(state.NewLanguage, state.LanguageChoice.HasValue));
             }
 
             if (pages > 1)
@@ -395,7 +395,7 @@ namespace Requestarr.Core.Requests
         public static InteractionReply Confirm(TitleState state, SeasonChoice choice)
         {
             var tvdbId = state.Item.TvdbId.Value;
-            var languageLine = state.Anime != null ? "\n" + DiscordText.DefaultLanguageLine(state.Anime.DefaultLanguage) : string.Empty;
+            var languageLine = state.Anime != null ? "\n" + DiscordText.NewLanguageLine(state.NewLanguage, state.LanguageChoice.HasValue) : string.Empty;
 
             return new InteractionReply
             {

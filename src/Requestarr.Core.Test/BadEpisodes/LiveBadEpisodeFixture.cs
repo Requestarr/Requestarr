@@ -386,7 +386,7 @@ namespace Requestarr.Core.Test.BadEpisodes
             var user = Mocker.Resolve<IUserManagementService>().FindByDiscordId(member.Id);
             var caller = new RequestCaller(user, false, Actor.Discord(member.Id, member.Username, user.Id), member.Username);
             var result = await Mocker.Resolve<IRequestService>().RequestAsync(caller, ContentType.Tv, BreakingBad, new SeasonChoice(false, new[] { Season }, false));
-            var series = await Mocker.Resolve<ISonarrApi>().FindSeriesAsync(sonarr.Config, BreakingBad);
+            var series = await Mocker.Resolve<ISonarrApi>().FindTaggedAsync(sonarr.Config, BreakingBad);
 
             if (series != null)
             {

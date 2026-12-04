@@ -23,8 +23,6 @@ const ICONS: Record<string, IconDefinition> = {
   searchAgain: icons.SEARCH,
   retry: icons.REFRESH,
   addSeasons: icons.ADD,
-  switchToDub: icons.TRANSLATE,
-  switchToSub: icons.TRANSLATE,
   approveSwitch: icons.CHECK,
   denySwitch: icons.CLOSE,
   changeQuality: icons.EDIT,

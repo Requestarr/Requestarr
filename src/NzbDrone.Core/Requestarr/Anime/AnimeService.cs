@@ -175,13 +175,13 @@ namespace Requestarr.Core.Anime
         {
             var tags = await TagsAsync(instance) ?? throw new BackendException($"sub/dub is off on {instance.Name}");
 
-            if (await _sonarr.FindSeriesAsync(instance.Config, tvdbId) is not { } series)
+            if (await _sonarr.FindTaggedAsync(instance.Config, tvdbId) is not { } series)
             {
                 return false;
             }
 
             var next = series.Tags.Where(t => t != tags.Dub && t != tags.Sub).Append(tags.For(language)).ToList();
-            await _sonarr.SetSeriesTagsAsync(instance.Config, series.Id, next);
+            await _sonarr.SetTagsAsync(instance.Config, series.Id, next);
 
             return true;
         }

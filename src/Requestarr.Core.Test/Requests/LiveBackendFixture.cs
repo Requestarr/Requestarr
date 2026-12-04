@@ -275,7 +275,51 @@ namespace Requestarr.Core.Test.Requests
             LogAnimeAudit();
         }
 
+        // An admin's Dub or Sub for the show, chosen on its page in the web app, overrides the default, read back from
+        // Sonarr; following the default again switches it back and forgets the choice.
+        [Test]
+        public async Task the_title_pages_language_choice_read_back_from_sonarr()
+        {
+            var tags = await AnimeTagsAsync();
+            await RequestOnePieceAsync(AnimeDefaults.DubKey);
+            var switches = Mocker.Resolve<ILanguageSwitchService>();
+            var choices = Mocker.Resolve<Requestarr.Core.TitleSettings.ITitleSettingRepository>();
+            var admin = Requestarr.Core.Audit.Actor.Web("owner");
+
+            await SonarrIdleAsync();
+            Log($"[choice] before: request language {OnePieceRequest().Language}");
+            var chose = await switches.ChooseAsync(OnePieceRequest().Id, AnimeLanguage.Sub, admin, "owner");
+            Log($"[choice] sub: {chose.Message}");
+            (await SeriesTagsAsync(tags)).Should().Equal(AnimeDefaults.SubTag);
+            OnePieceRequest().Language.Should().Be(AnimeLanguage.Sub);
+            choices.For(ContentType.Tv, OnePiece).Language.Should().Be(AnimeLanguage.Sub);
+
+            var followed = await switches.ChooseAsync(OnePieceRequest().Id, null, admin, "owner");
+            Log($"[choice] follow the default: {followed.Message}");
+            (await SeriesTagsAsync(tags)).Should().Equal(AnimeDefaults.DubTag);
+            OnePieceRequest().Language.Should().Be(AnimeLanguage.Dub);
+            choices.For(ContentType.Tv, OnePiece).Language.Should().BeNull();
+            LogAnimeAudit();
+        }
+
         private IHttpClient Http => Mocker.Resolve<IHttpClient>();
+
+        // Sonarr refreshes a show it just added and saves it again, which would undo a tag set meanwhile: wait for that
+        // (at most a minute).
+        private async Task SonarrIdleAsync()
+        {
+            for (var tries = 0; tries < 60; tries++)
+            {
+                var running = (await Get(Http, SonarrUrl, SonarrKey, "command")).Children<JObject>().Count(c => (string)c["status"] is "queued" or "started");
+
+                if (running == 0)
+                {
+                    return;
+                }
+
+                await Task.Delay(1000);
+            }
+        }
 
         // Requestarr's tags and release profiles set up on the test Sonarr, One Piece gone from it, and Alice and Bob
         // members whose shows are sent at once. The test Sonarr's tags by ID.

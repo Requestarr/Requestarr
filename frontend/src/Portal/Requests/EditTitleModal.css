@@ -1,0 +1,6 @@
+/* Sonarr's EditSeriesModalContent: Remove keeps to the left, Cancel and Save to the right. */
+.deleteButton {
+  composes: button from '~Components/Link/Button.css';
+
+  margin-right: auto;
+}

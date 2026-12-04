@@ -81,12 +81,12 @@ namespace NzbDrone.Core.Datastore
             Mapper.Entity<Requestarr.Core.Qa.BugReportGuard>("BugReportGuards").RegisterModel();
             Mapper.Entity<Requestarr.Core.Imports.ImportedMessage>("ImportedMessages").RegisterModel();
             Mapper.Entity<Requestarr.Core.Imports.HistoryPost>("HistoryPosts").RegisterModel();
-            Mapper.Entity<Requestarr.Core.SeriesFixes.SeriesFix>("SeriesFixes").RegisterModel()
-                .Ignore(f => f.TagName)
-                .Ignore(f => f.ProfileName);
+            Mapper.Entity<Requestarr.Core.SeriesFixes.SeriesFix>("SeriesFixes").RegisterModel();
             Mapper.Entity<Requestarr.Core.BadEpisodes.EpisodeFlag>("EpisodeFlags").RegisterModel();
             Mapper.Entity<Requestarr.Core.Anime.LanguageSwitch>("LanguageSwitches").RegisterModel();
             Mapper.Entity<Requestarr.Core.Music.QualitySwitch>("QualitySwitches").RegisterModel();
+            Mapper.Entity<Requestarr.Core.TitleSettings.TitleSetting>("TitleSettings").RegisterModel()
+                .Ignore(s => s.IsEmpty);
         }
 
         private static void RegisterMappers()
