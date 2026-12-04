@@ -73,11 +73,13 @@ function sendInOrder(
 ): Promise<void> {
   const [first, ...rest] = changes;
 
-  return first
-    ? send(first).then((isDone) =>
-        isDone ? sendInOrder(rest, send) : undefined
-      )
-    : Promise.resolve();
+  if (!first) {
+    return Promise.resolve();
+  }
+
+  return send(first).then((isDone) =>
+    isDone ? sendInOrder(rest, send) : undefined
+  );
 }
 
 interface FieldProps<T> {
@@ -248,11 +250,13 @@ function EditTitleContent({
   const { request, seriesFix, language } = detail;
   const instance = request.instance ?? '';
   const [fix, setFix] = useState(seriesFix ? fixValue(seriesFix) : FOLLOW);
-  const [show, setShow] = useState(language ? languageValue(language) : FOLLOW);
+  const [languageChoice, setLanguageChoice] = useState(
+    language ? languageValue(language) : FOLLOW
+  );
   const { isSaving, finish } = useSendChanges(request.id, onDone, onClose);
   const onSave = useCallback(
-    () => finish(changesOf(detail, fix, show)),
-    [finish, detail, fix, show]
+    () => finish(changesOf(detail, fix, languageChoice)),
+    [finish, detail, fix, languageChoice]
   );
   const onRemove = useCallback(
     () => finish([['series-fix/remove', {}]]),
@@ -263,7 +267,7 @@ function EditTitleContent({
     []
   );
   const onLanguageChange = useCallback(
-    ({ value }: InputChanged<string>) => setShow(value),
+    ({ value }: InputChanged<string>) => setLanguageChoice(value),
     []
   );
 
@@ -287,7 +291,7 @@ function EditTitleContent({
             <LanguageField
               setting={language}
               instance={instance}
-              value={show}
+              value={languageChoice}
               onChange={onLanguageChange}
             />
           )}

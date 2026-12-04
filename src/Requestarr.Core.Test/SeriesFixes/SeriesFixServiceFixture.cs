@@ -13,6 +13,7 @@ using Requestarr.Core.SeriesFixes;
 using Requestarr.Core.Test.Framework;
 using Requestarr.Core.TitleSettings;
 using Requestarr.Core.Users;
+using Requestarr.Test.Common;
 
 namespace Requestarr.Core.Test.SeriesFixes
 {
@@ -201,6 +202,32 @@ namespace Requestarr.Core.Test.SeriesFixes
 
             _itemTags.Should().Equal(3);
             Mocker.GetMock<IRadarrApi>().Verify(s => s.SetTagsAsync(It.IsAny<BackendSettings>(), It.IsAny<int>(), It.IsAny<IReadOnlyCollection<int>>()), Times.Never());
+        }
+
+        [Test]
+        public void a_save_with_the_setting_unchanged_still_brings_a_title_that_follows_it_in_line()
+        {
+            _settings[(ContentType.Movie, Movie)] = new TitleSetting { ContentType = ContentType.Movie, ExternalId = Movie, SeriesFix = false };
+
+            Subject.HandleAsync(new ConfigSavedEvent());
+
+            _itemTags.Should().Equal(3, FixTag("pokemon"));
+        }
+
+        [Test]
+        public async Task an_app_that_cant_be_reached_doesnt_stop_the_others_and_the_choice_waits_for_a_retry()
+        {
+            var down = new BackendInstance { Id = 3, Name = "Sonarr (down)", Implementation = BackendImplementations.Sonarr, Enable = true, Settings = new BackendSettings() };
+            Mocker.GetMock<IBackendService>().Setup(b => b.All()).Returns(new List<BackendInstance> { down, _sonarr, _radarr });
+            Mocker.GetMock<ISonarrApi>().Setup(s => s.FindTaggedAsync(down.Config, Pokemon)).ThrowsAsync(new BackendException("refused"));
+
+            var result = await Subject.ChooseAsync(ContentType.Tv, Pokemon, true, new Actor("admin"));
+
+            result.Success.Should().BeFalse();
+            result.Message.Should().StartWith("Sonarr (down) couldn't be reached");
+            _itemTags.Should().Equal(3, FixTag("pokemon"));
+            _settings.Should().NotContainKey((ContentType.Tv, Pokemon));
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]

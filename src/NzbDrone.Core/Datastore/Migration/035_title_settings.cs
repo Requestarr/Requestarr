@@ -57,11 +57,12 @@ namespace NzbDrone.Core.Datastore.Migration
             }
         }
 
-        // Anime shows whose latest request has the other language than its Sonarr's default (1 Dub, 2 Sub).
+        // Anime shows whose latest request that reached Sonarr (approved or available) has the other language than its
+        // Sonarr's default (1 Dub, 2 Sub).
         private static IEnumerable<(int TvdbId, int Language)> SwitchedShows(IDbConnection connection, IDbTransaction transaction)
         {
             const string backends = "SELECT \"Id\", \"Settings\" FROM \"Backends\" WHERE \"Implementation\" = 'Sonarr'";
-            const string anime = "SELECT \"Id\", \"TvdbId\", \"Language\", \"BackendId\" FROM \"Requests\" WHERE \"Language\" IS NOT NULL AND \"TvdbId\" IS NOT NULL AND \"BackendId\" IS NOT NULL";
+            const string anime = "SELECT \"Id\", \"TvdbId\", \"Language\", \"BackendId\" FROM \"Requests\" WHERE \"Status\" IN (1, 5) AND \"Language\" IS NOT NULL AND \"TvdbId\" IS NOT NULL AND \"BackendId\" IS NOT NULL";
 
             var defaults = Read(connection, transaction, backends, r => (Id: r.GetInt32(0), Language: DefaultLanguage(r.IsDBNull(1) ? null : r.GetString(1))))
                 .ToDictionary(b => b.Id, b => b.Language);

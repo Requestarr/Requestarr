@@ -10,7 +10,8 @@ namespace Requestarr.Core.Test.Datastore
 {
     // Series fixes now ship with Requestarr: the shipped Pokémon row leaves the database (turned off, that becomes the
     // show's own choice), a fix an admin added stays, read-only, and an anime show an admin switched away from its
-    // Sonarr's default keeps that language as its own choice. Nothing else changes.
+    // Sonarr's default keeps that language as its own choice (a denied request never reached Sonarr, so it's no choice).
+    // Nothing else changes.
     [TestFixture]
     public class TitleSettingsMigrationFixture : MigrationTest<title_settings>
     {
@@ -18,6 +19,7 @@ namespace Requestarr.Core.Test.Datastore
         private const int Added = 12345;
         private const int Switched = 81797;
         private const int OnDefault = 78857;
+        private const int Denied = 69691;
         private const int Tv = 2;
         private const int Sub = 2;
 
@@ -37,6 +39,10 @@ namespace Requestarr.Core.Test.Datastore
                 c.Insert.IntoTable("Requests").Row(new
                 {
                     OwnerUserId = 1, ContentType = Tv, Title = "Switched", TvdbId = Switched, BackendId = 1, Language = Sub, Status = 1, Requested = at, MonitorFutureSeasons = false, Seasons = "[1]"
+                });
+                c.Insert.IntoTable("Requests").Row(new
+                {
+                    OwnerUserId = 1, ContentType = Tv, Title = "Denied", TvdbId = Denied, BackendId = 1, Language = Sub, Status = 2, Requested = at, MonitorFutureSeasons = false, Seasons = "[1]"
                 });
                 c.Insert.IntoTable("Requests").Row(new
                 {

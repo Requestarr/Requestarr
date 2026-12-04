@@ -31,13 +31,14 @@ namespace Requestarr.Core.Portal
         Task<ServiceResult> RetryAsync(int requestId, Actor admin);
         Task<ServiceResult> AddSeasonsAsync(int requestId, SeasonChoice seasons, Actor admin);
 
-        // An anime show's language: an admin's own switch from its request, and a member's ask approved or denied.
         // The request's title's own settings, from its page's edit window: its series fix on, off or (null) following the
         // server's setting; a fix an admin added before fixes shipped, removed; an anime show's Dub, Sub or (null) its
         // Sonarr's default.
         Task<ServiceResult> ChooseSeriesFixAsync(int requestId, bool? on, Actor admin);
         Task<ServiceResult> RemoveSeriesFixAsync(int requestId, Actor admin);
         Task<ServiceResult> ChooseLanguageAsync(int requestId, AnimeLanguage? language, Actor admin);
+
+        // A member's ask to switch an anime show's language, approved or denied.
         Task<ServiceResult> ApproveLanguageAskAsync(int askId, Actor admin);
         Task<ServiceResult> DenyLanguageAskAsync(int askId, Actor admin);
         Task<ServiceResult> SwitchQualityAsync(int requestId, int qualityId, Actor admin);

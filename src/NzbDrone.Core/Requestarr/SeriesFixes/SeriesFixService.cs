@@ -61,7 +61,6 @@ namespace Requestarr.Core.SeriesFixes
         private readonly IRequestRepository _requests;
         private readonly IAuditService _audit;
         private readonly Logger _logger;
-        private bool _serverSetting;
 
         public SeriesFixService(ISeriesFixCatalog catalog,
                                 ISeriesFixRepository added,
@@ -84,7 +83,6 @@ namespace Requestarr.Core.SeriesFixes
             _requests = requests;
             _audit = audit;
             _logger = logger;
-            _serverSetting = config.AutoApplySeriesFixes;
         }
 
         public FixState StateFor(ContentType type, int? externalId) =>
@@ -122,7 +120,6 @@ namespace Requestarr.Core.SeriesFixes
                 return ServiceResult.Fail(NoFix);
             }
 
-            var setting = _settings.For(type, externalId);
             var used = on ?? _config.AutoApplySeriesFixes;
             var changed = await ApplyEverywhereAsync(fix, used);
 
@@ -131,8 +128,7 @@ namespace Requestarr.Core.SeriesFixes
                 return ServiceResult.Fail(changed.Problem);
             }
 
-            setting.SeriesFix = on;
-            _settings.Keep(setting);
+            KeepChoice(type, externalId, on);
             KeepCardLines(fix, used);
 
             var how = on.HasValue ? ChoiceText(on.Value) : $"following the server setting ({ChoiceText(used)})";
@@ -157,27 +153,17 @@ namespace Requestarr.Core.SeriesFixes
 
             _added.Delete(id);
             KeepCardLines(fix, false);
-
-            var setting = _settings.For(type, externalId);
-            setting.SeriesFix = null;
-            _settings.Keep(setting);
+            KeepChoice(type, externalId, null);
             _audit.Record(admin, "seriesfix.removed", "title", Key(fix), $"{fix.Title}: the series fix an admin added was removed{Where(changed.Instances)}");
 
             return ServiceResult.Ok($"{fix.Title}'s series fix was removed.{Changed(changed.Instances)}");
         }
 
-        // The server's setting changed: every title with a fix that follows it gets or loses the fix in its app.
+        // Settings were saved: every title with a fix that follows the server's setting is brought in line with it. A title
+        // already in line isn't touched, so an app that couldn't be reached gets the change on a later save.
         public void HandleAsync(ConfigSavedEvent message)
         {
-            var now = _config.AutoApplySeriesFixes;
-
-            if (now == _serverSetting)
-            {
-                return;
-            }
-
-            _serverSetting = now;
-            FollowServerSettingAsync(now).GetAwaiter().GetResult();
+            FollowServerSettingAsync(_config.AutoApplySeriesFixes).GetAwaiter().GetResult();
         }
 
         private async Task FollowServerSettingAsync(bool on)
@@ -188,11 +174,12 @@ namespace Requestarr.Core.SeriesFixes
 
                 if (changed.Problem != null)
                 {
-                    _logger.Warn("Series fix for {0} not changed to the server setting: {1}", fix.Title, changed.Problem);
-                    continue;
+                    _logger.Warn("Series fix for {0} not changed to the server setting everywhere: {1}", fix.Title, changed.Problem);
                 }
-
-                KeepCardLines(fix, on);
+                else
+                {
+                    KeepCardLines(fix, on);
+                }
 
                 if (changed.Instances.Any())
                 {
@@ -225,10 +212,12 @@ namespace Requestarr.Core.SeriesFixes
             return new AppliedFix(tag.Id, fix);
         }
 
-        // The fix's tag on the title in every app that has it (on), or off it (off): the instances changed, or the problem.
+        // The fix's tag on the title in every app that has it (on), or off it (off): the instances changed, and the problem
+        // when one couldn't be reached (the others are still changed).
         private async Task<(IReadOnlyList<string> Instances, string Problem)> ApplyEverywhereAsync(TitleFix fix, bool on)
         {
             var changed = new List<string>();
+            var unreachable = new List<string>();
 
             foreach (var instance in _backends.All().Where(b => b.Enable && b.Implementation == BackendImplementations.ForContentType(fix.ContentType)))
             {
@@ -242,11 +231,13 @@ namespace Requestarr.Core.SeriesFixes
                 catch (BackendException ex)
                 {
                     _logger.Warn(ex, "Series fix for {0} on {1} failed", fix.Title, instance.Name);
-                    return (changed, $"{instance.Name} couldn't be reached, so the series fix wasn't changed there. Try again once it's back.");
+                    unreachable.Add(instance.Name);
                 }
             }
 
-            return (changed, null);
+            return unreachable.Any()
+                ? (changed, $"{string.Join(", ", unreachable)} couldn't be reached, so the series fix wasn't changed there. Try again once it's back.")
+                : (changed, null);
         }
 
         private async Task<bool> ApplyAsync(BackendInstance instance, TitleFix fix, bool on)
@@ -279,13 +270,21 @@ namespace Requestarr.Core.SeriesFixes
             return tag ?? (create ? await api.CreateTagAsync(instance.Config, fix.TagName) : null);
         }
 
+        // The admin's choice for the title: on, off, or null to follow the server's setting.
+        private void KeepChoice(ContentType type, int externalId, bool? on)
+        {
+            var setting = _settings.For(type, externalId);
+            setting.SeriesFix = on;
+            _settings.Keep(setting);
+        }
+
         // The requests for the title say on their card whether they have the fix.
         private void KeepCardLines(TitleFix fix, bool on)
         {
+            var line = on ? fix.Reason : null;
+
             foreach (var request in _requests.ForTitle(fix.ContentType, fix.ExternalId).Where(r => r.IsActive && r.ExternalItemId.HasValue))
             {
-                var line = on ? fix.Reason : null;
-
                 if (request.AppliedFix != line)
                 {
                     request.AppliedFix = line;
