@@ -85,8 +85,9 @@ namespace Requestarr.Core.Test.MediaServers
                 .ToList();
         }
 
-        // Every share of the dev stack's test Plex ended (only the checks share it), every invite to it declined, and the
-        // member no longer the owner's Plex friend: both accounts as they were before the check. Says what it ended, for the log.
+        // Every share of the dev stack's test Plex ended (on real plex.tv only the checks share it) and every invite to it
+        // declined. The accounts stay Plex friends: ending that would end the QA stack's share with the test member too,
+        // which QA's own setup made (docker/test-member.py). Says what it ended, for the log.
         public static string CleanUp(string serverId)
         {
             // The invites first: once a share is ended its invite may no longer name the server.
@@ -102,17 +103,7 @@ namespace Requestarr.Core.Test.MediaServers
                 Send(HttpMethod.Delete, $"{PlexTvAddress}/api/servers/{serverId}/shared_servers/{(string)share.Attribute("id")}", OwnerToken, xml: true, missingIsFine: true);
             }
 
-            var (username, email) = Member();
-            var friend = XDocument.Parse(Send(HttpMethod.Get, PlexTvAddress + "/api/users", OwnerToken, xml: true)).Descendants("User")
-                .Where(u => Is(u, "username", username) || Is(u, "email", email))
-                .Select(u => (string)u.Attribute("id"))
-                .FirstOrDefault();
-            if (friend != null)
-            {
-                Send(HttpMethod.Delete, $"{PlexTvAddress}/api/friends/{friend}", OwnerToken, xml: true, missingIsFine: true);
-            }
-
-            return $"plex.tv: {shares.Count} shares ended, {invites.Count} invites declined, {(friend != null ? "the accounts no longer friends" : "the accounts weren't friends")}";
+            return $"plex.tv: {shares.Count} shares of the dev test Plex ended, {invites.Count} invites to it declined";
         }
 
         // The dev stack's test Plex's shares, as the owner's account lists them.
@@ -129,9 +120,6 @@ namespace Requestarr.Core.Test.MediaServers
 
         private static string InviteAddress(PlexTvInvite invite) =>
             $"{PlexTvAddress}/api/invites/requests/{invite.Id}?friend={invite.Friend}&server={invite.Server}&home={invite.Home}";
-
-        private static bool Is(XElement user, string attribute, string value) =>
-            !string.IsNullOrEmpty(value) && string.Equals((string)user.Attribute(attribute), value, StringComparison.OrdinalIgnoreCase);
 
         // plex.tv (or the test Plex) as Plex's own apps call it. Asked to slow down, it waits as long as plex.tv says (or
         // TooManyWait) and asks again, a few times. An answer that isn't a success says which call and its status, never

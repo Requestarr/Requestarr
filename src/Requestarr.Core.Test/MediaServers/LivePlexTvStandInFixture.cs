@@ -28,6 +28,9 @@ namespace Requestarr.Core.Test.MediaServers
     {
         private readonly List<string> _differences = new();
 
+        // The share this check made at the stand-in, ended at the end: the dev stack's test member keeps their own.
+        private string _standInShare;
+
         [Test]
         public async Task the_stand_in_answers_like_plex_tv()
         {
@@ -58,7 +61,10 @@ namespace Requestarr.Core.Test.MediaServers
             finally
             {
                 var endedOnPlexTv = PlexTvTestAccounts.CleanUp(serverId);
-                await LivePlexSharingFixture.EndStandInSharesAsync();
+                if (_standInShare != null)
+                {
+                    await LivePlexSharingFixture.EndStandInSharesAsync("id", _standInShare);
+                }
 
                 TestContext.Progress.WriteLine($"[cleanup] {endedOnPlexTv}; the stand-in's shares ended");
             }
@@ -83,6 +89,7 @@ namespace Requestarr.Core.Test.MediaServers
             Log($"the invite's answer names the share: plex.tv {Names(invited.Real)}, the stand-in {Names(invited.StandIn)}");
 
             var share = new Dictionary<Side, string> { [real] = ShareId(listed.Real), [standIn] = ShareId(listed.StandIn) };
+            _standInShare = share[standIn];
             var sharePath = (Func<Side, string>)(side => $"{sharesPath}/{share[side]}");
             var update = (Func<Side, string>)(side => $"{{\"server_id\":\"{serverId}\",\"shared_server\":{{\"library_section_ids\":[{movies[side]}]}}}}");
             Both(real, standIn, "update the share", HttpMethod.Put, sharePath, xml: true, body: update);
@@ -185,6 +192,7 @@ namespace Requestarr.Core.Test.MediaServers
         private static string MoviesId(string server) =>
             (string)XDocument.Parse(server).Descendants("Section").First(s => (string)s.Attribute("title") == "Movies").Attribute("id");
 
+        // The newest share: the invite just made (the stand-in may also hold the dev stack's test member's, made earlier).
         private static string ShareId(string shares) =>
             (string)XDocument.Parse(shares).Descendants("SharedServer").Last().Attribute("id");
 

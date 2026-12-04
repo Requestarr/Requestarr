@@ -14,7 +14,8 @@ answers only the calls Requestarr makes, in plex.tv's shapes:
     PUT/DELETE /api/servers/<id>/shared_servers/<share>   changes or ends a share
 
 /stand-in/shares reads back what's shared ({"shares": [{"id", "username", "libraries": [titles]}]}), so checks can see
-what Requestarr did; DELETE on it ends every share. /stand-in/ready answers once the test Plex is up and has its
+what Requestarr did; DELETE on it ends one account's shares (?username=), one share (?id=), or with neither every share.
+The dev stack's own setup shares the test Plex with the test member (test-member.py), so a check ends only its own. /stand-in/ready answers once the test Plex is up and has its
 libraries. At start it gives the test Plex its libraries, one per test media folder, unless they're there (the test Plex
 lets the stack's containers in by address, claimed or not), and answers with the test Plex's own name.
 
@@ -119,6 +120,14 @@ def server_xml():
     return xml_answer(container)
 
 
+def ending(share, share_id, asked):
+    """Whether DELETE /stand-in/shares with these query values ends this share."""
+    usernames, ids = asked.get("username"), asked.get("id")
+    if usernames is None and ids is None:
+        return True
+    return share["username"] in (usernames or []) or share_id in (ids or [])
+
+
 def share_xml(container, share):
     # As plex.tv lists a share: when it was invited (never accepted here), and each library it shares.
     shared = ElementTree.SubElement(container, "SharedServer", id=share["id"], username=share["username"],
@@ -189,9 +198,12 @@ class StandIn(BaseHTTPRequestHandler):
         return self.share_call(lambda share: share.update(sections=[int(i) for i in ids]))
 
     def do_DELETE(self):
-        if urllib.parse.urlparse(self.path).path == "/stand-in/shares":
+        path = urllib.parse.urlparse(self.path)
+        if path.path == "/stand-in/shares":
+            asked = urllib.parse.parse_qs(path.query)
             with lock:
-                shares.clear()
+                for share_id in [i for i, share in shares.items() if ending(share, i, asked)]:
+                    shares.pop(share_id)
             return self.answer(204, {})
         return self.share_call(lambda share: shares.pop(share["id"]))
 

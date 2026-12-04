@@ -16,8 +16,8 @@ namespace Requestarr.Core.Test.MediaServers
     // (PlexTvTestAccounts). Requestarr signs in as the test server owner with the stored token, picks the dev stack's test
     // Plex and maps its libraries as Plex names them; the test member's own Plex account is linked. After each step the
     // member's side is read back through plex.tv: the invite that arrived (and how many libraries it shares), accepted as
-    // the member, then the libraries the test Plex shows the member. At the end every share and invite is ended and the
-    // two accounts are no longer friends. Never runs in CI (ManualTest). Needs the dev stack up with its test Plex claimed
+    // the member, then the libraries the test Plex shows the member. At the end every share of the dev test Plex and every
+    // invite to it is ended; the accounts stay friends, for the QA stack's share. Never runs in CI (ManualTest). Needs the dev stack up with its test Plex claimed
     // by the test server owner (docker\dev.ps1 -Stack dev plex-sign-in, then up).
     [TestFixture]
     [ManualTest]

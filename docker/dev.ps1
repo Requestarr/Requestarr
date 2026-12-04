@@ -233,6 +233,20 @@ function Claim-Plex {
     $null = With-Env $vars { Invoke-Python @((Join-Path $Dir 'plex-test-accounts.py'), 'claim') }
 }
 
+# The test member (DISCORD_TEST_MEMBERS' first) set up through Requestarr's own paths (test-member.py): onboarded, their
+# Plex account the test member Plex account, shared; on dev, Pokemon (1997) requested as theirs. Says what it skipped
+# and why; never stops the stack starting. status: one line for the stack check.
+function Test-Member([string]$what) {
+    $info = $script:Info
+    if (-not (Get-Python -Optional)) { return }
+    $vars = @{
+        SECRETS_FILE = $Secrets; STACK_NAME = $Stack; PLEX_TEST_SERVER_NAME = $info.PlexName
+        REQUESTARR_URL = "http://localhost:$($info.Env.STACK_REQUESTARR_PORT)"; PLEX_TEST_PORT = $info.Env.STACK_PLEX_TEST_PORT
+        PLEX_TV_STAND_IN_URL = $info.Env.STACK_PLEX_SIGN_IN_URL; SONARR_TEST_URL = "http://localhost:$($info.Env.STACK_SONARR_TEST_PORT)"
+    }
+    $null = With-Env $vars { Invoke-Python @((Join-Path $Dir 'test-member.py'), $what) }
+}
+
 # Builds requestarr:<stack> from the stack's branch as it is on GitHub (origin/qa or origin/dev), or from -Ref:
 # committed files only, so what runs is exactly that commit. The image is labelled with the commit and version.
 function Build-Image {
@@ -391,6 +405,7 @@ function Check {
     } else {
         Write-Host '(install Python 3 to see the bot and server here)'
     }
+    Test-Member 'status'
     Write-Host ''
     Write-Host '== Test backends'
     $ok = (Status-Line 'sonarr-test system/status' "$sonarr/api/v3/system/status" $s['SONARR_TEST_API_KEY'] @('appName', 'version', 'authentication')) -and $ok
@@ -448,6 +463,7 @@ function Reset-Stack([string]$mode) {
     Build-Image
     Compose up -d --wait
     Claim-Plex
+    Test-Member 'set-up'
     Check
     Write-Host "$($info.Name) reset: clean and ready (fast votes off). The bot recreates #requestarr-admin and its panel on start."
 }
@@ -517,6 +533,7 @@ switch ($Command) {
         Build-Image
         Compose up -d --wait
         Claim-Plex
+        Test-Member 'set-up'
         Check
     }
     'check' { Require-Docker; $script:Info = Get-StackInfo $Stack; Check }
