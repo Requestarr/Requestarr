@@ -66,7 +66,7 @@ namespace Requestarr.Core.Test.MediaServers
                     await LivePlexSharingFixture.EndStandInSharesAsync("id", _standInShare);
                 }
 
-                TestContext.Progress.WriteLine($"[cleanup] {endedOnPlexTv}; the stand-in's shares ended");
+                TestContext.Progress.WriteLine($"[cleanup] {endedOnPlexTv}; {(_standInShare == null ? "no share made at the stand-in" : "the check's share at the stand-in ended")}");
             }
 
             _differences.Should().BeEmpty("the stand-in answers every call Requestarr makes as plex.tv does");
@@ -74,13 +74,15 @@ namespace Requestarr.Core.Test.MediaServers
 
         private void Compare(Side real, Side standIn, string serverId)
         {
-            var member = PlexTvTestAccounts.Member().Username;
+            var member = PlexTvTestAccounts.MemberUsername();
             var pins = Both(real, standIn, "create a sign-in", HttpMethod.Post, _ => "/api/v2/pins?strong=true", token: false);
             Both(real, standIn, "read the sign-in", HttpMethod.Get, side => $"/api/v2/pins/{JsonDocument.Parse(side == real ? pins.Real : pins.StandIn).RootElement.GetProperty("id")}", token: false);
             Both(real, standIn, "list the servers", HttpMethod.Get, _ => "/api/v2/resources?includeHttps=1");
             var servers = Both(real, standIn, "the server's libraries", HttpMethod.Get, _ => $"/api/servers/{serverId}", xml: true);
             var sharesPath = $"/api/servers/{serverId}/shared_servers";
-            Both(real, standIn, "its shares, none yet", HttpMethod.Get, _ => sharesPath, xml: true);
+
+            // Only the answers are compared here: the stand-in may already share the test Plex with the dev stack's test member.
+            Both(real, standIn, "its shares, before the invite", HttpMethod.Get, _ => sharesPath, xml: true, fields: false);
 
             var movies = new Dictionary<Side, string> { [real] = MoviesId(servers.Real), [standIn] = MoviesId(servers.StandIn) };
             var invite = (Func<Side, string>)(side => $"{{\"server_id\":\"{serverId}\",\"shared_server\":{{\"library_section_ids\":[{movies[side]}],\"invited_email\":\"{member}\"}},\"sharing_settings\":{{}}}}");
@@ -98,14 +100,15 @@ namespace Requestarr.Core.Test.MediaServers
             Both(real, standIn, "end the share once it's gone", HttpMethod.Delete, sharePath, xml: true);
         }
 
-        // One call to both sides; its answers' fields compared and logged. The answers, for the next calls.
-        private (string Real, string StandIn) Both(Side real, Side standIn, string call, HttpMethod method, Func<Side, string> path, bool xml = false, bool token = true, Func<Side, string> body = null)
+        // One call to both sides; its answers (and, unless fields is false, their fields) compared and logged. The
+        // answers, for the next calls.
+        private (string Real, string StandIn) Both(Side real, Side standIn, string call, HttpMethod method, Func<Side, string> path, bool xml = false, bool token = true, Func<Side, string> body = null, bool fields = true)
         {
             var (realStatus, realAnswer) = real.Send(method, path(real), xml, token, body?.Invoke(real));
             var (standInStatus, standInAnswer) = standIn.Send(method, path(standIn), xml, token, body?.Invoke(standIn));
             var realFields = Fields(realAnswer);
             var standInFields = Fields(standInAnswer);
-            var missing = standInFields.Except(realFields).ToList();
+            var missing = fields ? standInFields.Except(realFields).ToList() : new List<string>();
             var alike = (realStatus / 100 == 2 && standInStatus / 100 == 2) || realStatus == standInStatus;
 
             if (!alike)

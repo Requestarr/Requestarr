@@ -15,9 +15,11 @@ answers only the calls Requestarr makes, in plex.tv's shapes:
 
 /stand-in/shares reads back what's shared ({"shares": [{"id", "username", "libraries": [titles]}]}), so checks can see
 what Requestarr did; DELETE on it ends one account's shares (?username=), one share (?id=), or with neither every share.
-The dev stack's own setup shares the test Plex with the test member (test-member.py), so a check ends only its own. /stand-in/ready answers once the test Plex is up and has its
-libraries. At start it gives the test Plex its libraries, one per test media folder, unless they're there (the test Plex
-lets the stack's containers in by address, claimed or not), and answers with the test Plex's own name.
+The dev stack's own setup shares the test Plex with the test member (test-member.py), so a check ends only its own.
+Shares are kept in SHARES_FILE (on the stand-in's own volume), so a restart doesn't lose the share Requestarr made.
+/stand-in/ready answers once the test Plex is up and has its libraries. At start it gives the test Plex its libraries,
+one per test media folder, unless they're there (the test Plex lets the stack's containers in by address, claimed or
+not), and answers with the test Plex's own name.
 
 The live plex.tv stand-in check (LivePlexTvStandInFixture) makes each of these calls to real plex.tv too, as the
 throwaway test server owner, and fails when an answer here has a field plex.tv's doesn't, so the stand-in can't drift.
@@ -57,10 +59,32 @@ SECTION_ID_BASE = 1000
 
 TOKEN_START = "stand-in-"
 
+# Where the shares are kept between starts (compose.yaml's plex-tv-test-shares volume).
+SHARES_FILE = os.environ.get("PLEX_TV_STAND_IN_SHARES", "/data/shares.json")
+
 pins = {}
 shares = {}
 state = {"ready": False, "machine": None, "name": SERVER_NAME, "shares_made": 0}
 lock = threading.Lock()
+
+
+def load_shares():
+    try:
+        with open(SHARES_FILE) as kept:
+            saved = json.load(kept)
+    except (OSError, ValueError):
+        return
+    shares.update(saved.get("shares", {}))
+    state["shares_made"] = saved.get("shares_made", 0)
+
+
+def save_shares():
+    """Called with the lock held, after every change to a share."""
+    try:
+        with open(SHARES_FILE, "w") as kept:
+            json.dump({"shares": shares, "shares_made": state["shares_made"]}, kept)
+    except OSError as e:
+        print("Couldn't keep the shares: %s" % e, flush=True)
 
 
 def plex_address():
@@ -120,12 +144,12 @@ def server_xml():
     return xml_answer(container)
 
 
-def ending(share, share_id, asked):
+def ending(share, asked):
     """Whether DELETE /stand-in/shares with these query values ends this share."""
     usernames, ids = asked.get("username"), asked.get("id")
     if usernames is None and ids is None:
         return True
-    return share["username"] in (usernames or []) or share_id in (ids or [])
+    return share["username"] in (usernames or []) or share["id"] in (ids or [])
 
 
 def share_xml(container, share):
@@ -191,6 +215,7 @@ class StandIn(BaseHTTPRequestHandler):
             if share is None:
                 return self.answer(404, {})
             update(share)
+            save_shares()
         return self.answer(200, {})
 
     def do_PUT(self):
@@ -202,8 +227,9 @@ class StandIn(BaseHTTPRequestHandler):
         if path.path == "/stand-in/shares":
             asked = urllib.parse.parse_qs(path.query)
             with lock:
-                for share_id in [i for i, share in shares.items() if ending(share, i, asked)]:
+                for share_id in [i for i, share in shares.items() if ending(share, asked)]:
                     shares.pop(share_id)
+                save_shares()
             return self.answer(204, {})
         return self.share_call(lambda share: shares.pop(share["id"]))
 
@@ -237,6 +263,7 @@ class StandIn(BaseHTTPRequestHandler):
                      "email": invited if "@" in invited else "", "invited": int(time.time()),
                      "sections": [int(i) for i in shared.get("library_section_ids", [])]}
             shares[share_id] = share
+            save_shares()
         print("Shared the test Plex with %s" % invited, flush=True)
         # plex.tv answers an invite with the new share.
         container = ElementTree.Element("MediaContainer")
@@ -277,6 +304,7 @@ class StandIn(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    load_shares()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), StandIn)
     threading.Thread(target=set_up_plex, daemon=True).start()
     server.serve_forever()

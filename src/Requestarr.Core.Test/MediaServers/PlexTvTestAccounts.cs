@@ -40,12 +40,9 @@ namespace Requestarr.Core.Test.MediaServers
                 ? "the Plex test accounts aren't signed in (docker\\dev.ps1 -Stack dev plex-sign-in)"
                 : null;
 
-        // The member's Plex account: its username and email.
-        public static (string Username, string Email) Member()
-        {
-            var user = JsonDocument.Parse(Send(HttpMethod.Get, PlexTvAddress + "/api/v2/user", MemberToken)).RootElement;
-            return (user.GetProperty("username").GetString(), user.GetProperty("email").GetString());
-        }
+        // The member's Plex account's username.
+        public static string MemberUsername() =>
+            JsonDocument.Parse(Send(HttpMethod.Get, PlexTvAddress + "/api/v2/user", MemberToken)).RootElement.GetProperty("username").GetString();
 
         // The dev stack's test Plex, as the owner's account lists it: the one online when an older copy is listed too.
         public static string DevServerId() =>

@@ -16,8 +16,8 @@ as a real member's would be:
        as the member, as their Plex app would.
     4. Dev only: Pokemon (1997) requested as the test member (the dev stack's request path, which only a local test stack
        has) and approved when it waits, so its page shows the shipped series fix and the test Sonarr holds it with the
-       fix's tag. A request the test Sonarr lost (a reset of the test apps, a check that removed it) is cancelled and
-       made again.
+       fix's tag. When the test Sonarr has lost it (reset-test-backends on its own) it says so: Requestarr can't send
+       an approved request again, and reset-dev makes it afresh.
 
 Each step is skipped, saying why, when what it needs isn't there (the bot isn't connected, the member isn't in the
 server, the Plex test accounts aren't signed in). Nothing is changed that's already as it should be, so it's safe to
@@ -96,7 +96,7 @@ def api(path, method="GET", body=None):
 
 
 def message(answer):
-    return (answer or {}).get("message", "no answer") if isinstance(answer, dict) else "no answer"
+    return answer.get("message", "no answer") if isinstance(answer, dict) else "no answer"
 
 
 def wait_for_bot():
@@ -134,7 +134,7 @@ def field(resource, name, value):
 
 
 def options(resource, action):
-    status, answer = api("/api/v1/mediaserver/action/" + action, "POST", resource)
+    status, answer = api("/api/v1/mediaserver/action/" + action, "POST", resource)  # Plex's getServers, getLibraries
     return (answer or {}).get("options", []) if status == 200 else []
 
 
@@ -147,16 +147,20 @@ def connect_plex():
     token = plex_token()
     if not token:
         return say("Plex isn't connected, and the test server owner isn't signed in to connect it (plex-sign-in).")
-    resource = next(s for s in api("/api/v1/mediaserver/schema")[1] if s["implementation"] == "Plex")
+    _, schema = api("/api/v1/mediaserver/schema")
+    resource = next((s for s in schema or [] if s.get("implementation") == "Plex"), None)
+    if not resource:
+        return say("Plex: couldn't read how to connect it.")
     resource.update(name="Plex", enable=True)
     field(resource, "authToken", token)
-    picked = [o for o in options(resource, "servers") if o.get("name") == SERVER_NAME] or options(resource, "servers")[:1]
+    # Only the stack's own test Plex, by name: on QA the test server owner's account also lists dev's.
+    picked = [o for o in options(resource, "getServers") if o.get("name") == SERVER_NAME]
     if not picked:
         return say("Plex: %s isn't among the signed-in account's servers." % SERVER_NAME)
     field(resource, "serverId", picked[0]["value"])
     field(resource, "url", PLEX_ON_STACK)
-    field(resource, "libraries", options(resource, "libraries"))
-    status, answer = api("/api/v1/mediaserver", "POST", resource)
+    field(resource, "libraries", options(resource, "getLibraries"))
+    status, _ = api("/api/v1/mediaserver", "POST", resource)
     if status not in (200, 201):
         return say("Plex: connecting %s failed (HTTP %s)." % (SERVER_NAME, status))
     say("Plex connected: %s." % SERVER_NAME)
@@ -167,18 +171,22 @@ def connect_plex():
 
 def find_member(discord_name):
     status, members = api("/api/v1/portal/members")
-    return next((m for m in members or [] if (m.get("discordName") or "").lower() == discord_name.lower()), None) if status == 200 else None
+    if status != 200:
+        return None
+    return next((m for m in members or [] if (m.get("discordName") or "").lower() == discord_name.lower()), None)
 
 
 def onboard(person):
-    status, run = api("/api/v1/portal/members/onboard", "POST", {"people": [{"discordId": person["id"], "name": person["name"]}], "access": [], "postHistory": False})
+    status, started = api("/api/v1/portal/members/onboard", "POST", {"people": [{"discordId": person["id"], "name": person["name"]}], "access": [], "postHistory": False})
     if status != 200:
-        return say("onboarding them failed: %s." % message(run))
+        return say("onboarding them failed: %s." % message(started))
     for _ in range(ONBOARD_TRIES):
-        run = api("/api/v1/portal/members/onboard/" + run["id"])[1] or {}
+        run = api("/api/v1/portal/members/onboard/" + started["id"])[1] or {}
         if run.get("isDone"):
             result = run["people"][0]
-            return True if result["state"] == "added" else say("onboarding them failed: %s." % result.get("message"))
+            if result["state"] == "added":
+                return True
+            return say("onboarding them failed: %s." % result.get("message"))
         time.sleep(ASK_EVERY_SECONDS)
     return say("onboarding them didn't finish in time.")
 
@@ -189,7 +197,7 @@ def active_member(people, name):
     if member and member["status"] == "active":
         return member
     if member and member["status"] == "suspended":
-        status, answer = api("/api/v1/portal/members/%d/unsuspend" % member["id"], "POST")
+        _, answer = api("/api/v1/portal/members/%d/unsuspend" % member["id"], "POST")
         say("unsuspended: %s" % message(answer))
         return find_member(name)
     person = next((p for p in people if (p.get("username") or "").lower() == name.lower()), None)
@@ -211,6 +219,9 @@ def link(member, username):
     status, detail = api("/api/v1/portal/members/%d" % member["id"])
     if status == 200 and detail.get("mediaServer") == "Plex: " + username:
         return True
+    if STAND_IN:
+        # A share the stand-in kept from before a reset of Requestarr's data, so the new link's is the only one.
+        call(STAND_IN + "/stand-in/shares?username=" + urllib.parse.quote(username), "DELETE")
     status, answer = api("/api/v1/portal/members/%d/plex" % member["id"], "POST", {"username": username})
     if status != 200:
         return say("linking their Plex account failed: %s" % message(answer))
@@ -245,12 +256,12 @@ def accept_invites(member):
 def plex_tv_libraries():
     member = SECRETS.get("PLEX_TEST_MEMBER_TOKEN")
     accept_invites(member)
-    status, resources = PLEX.call(PLEX.PLEX_TV + "/api/v2/resources?includeHttps=1", token=member)
+    _, resources = PLEX.call(PLEX.PLEX_TV + "/api/v2/resources?includeHttps=1", token=member)
     server = next((r for r in resources or [] if r.get("name") == SERVER_NAME and r.get("accessToken")), None)
     if not server:
         return None
     port = os.environ.get("PLEX_TEST_PORT", "")
-    status, sections = PLEX.call("http://localhost:%s/library/sections" % port, token=server["accessToken"])
+    _, sections = PLEX.call("http://localhost:%s/library/sections" % port, token=server["accessToken"])
     return [d["title"] for d in (sections or {}).get("MediaContainer", {}).get("Directory", [])] or None
 
 
@@ -258,9 +269,10 @@ def wait_for_share(username):
     for _ in range(SHARE_TRIES):
         libraries = shared_libraries(username)
         if libraries:
-            return say("shared %s." % ", ".join(sorted(libraries))) or True
+            say("shared %s." % ", ".join(sorted(libraries)))
+            return True
         time.sleep(ASK_EVERY_SECONDS)
-    return say("their Plex share didn't show yet; Requestarr keeps trying it.")
+    return say("their Plex share didn't show in time; the stack check says how it stands.")
 
 
 # 4. Dev only: Pokemon requested.
@@ -279,10 +291,8 @@ def pokemon_request(member):
 
 def request_pokemon(member):
     open_request = pokemon_request(member)
-    if open_request and not sonarr_series():
-        api("/api/v1/portal/requests/%d/cancel" % open_request["id"], "POST", {"reason": "The test Sonarr lost it: requested again."})
-        say("Pokemon's request was gone from the test Sonarr: cancelled, to request it again.")
-        open_request = None
+    if open_request and open_request["status"] != "pending" and not sonarr_series():
+        return say("Pokemon is requested, but the test Sonarr no longer has it: reset-dev requests it again.")
     if not open_request:
         status, answer = api("/api/v1/dev/requests", "POST", {"discordId": member["discordId"], "contentType": TV, "externalId": POKEMON})
         if status != 200:
@@ -290,7 +300,7 @@ def request_pokemon(member):
         open_request = pokemon_request(member)
         say("requested Pokemon (1997).")
     if open_request and open_request["status"] == "pending":
-        status, answer = api("/api/v1/portal/requests/%d/approve" % open_request["id"], "POST")
+        _, answer = api("/api/v1/portal/requests/%d/approve" % open_request["id"], "POST")
         say("approved Pokemon: %s" % message(answer))
     series = sonarr_series()
     say("Pokemon is %s." % ("in the test Sonarr" if series else "not in the test Sonarr yet"))
@@ -326,8 +336,18 @@ def status():
     linked = (api("/api/v1/portal/members/%d" % member["id"])[1] or {}).get("mediaServer")
     username = plex_username()
     libraries = shared_libraries(username) if username else None
-    plex_line = "not linked to Plex" if not linked else "linked to the test member Plex account" if username and linked == "Plex: " + username else "linked to another Plex account"
-    share_line = ", shared %s" % ", ".join(sorted(libraries)) if libraries else ", not shared" if linked else ""
+    if not linked:
+        plex_line = "not linked to Plex"
+    elif username and linked == "Plex: " + username:
+        plex_line = "linked to the test member Plex account"
+    else:
+        plex_line = "linked to another Plex account"
+    if libraries:
+        share_line = ", shared %s" % ", ".join(sorted(libraries))
+    elif linked:
+        share_line = ", not shared"
+    else:
+        share_line = ""
     pokemon = ""
     if STACK == "dev" and SONARR:
         pokemon = "; Pokemon %s" % ("requested and in the test Sonarr" if pokemon_request(member) and sonarr_series() else "missing (up sets it up again)")
