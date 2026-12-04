@@ -154,8 +154,9 @@ services:
     restart: unless-stopped
 
   # Dev only (the plex-stand-in profile): a stand-in for Plex's account service (plex.tv), which signs the admin in,
-  # lists the test Plex and records its shares (docker/plex-tv-stand-in.py), for the fast checks. It gives the test Plex
-  # its libraries at start. The live plex.tv check uses real plex.tv instead.
+  # lists the test Plex and records its shares (docker/plex-tv-stand-in.py), for the fast checks. The shares are kept on
+  # its own volume, so a restart doesn't lose the test member's. It gives the test Plex its libraries at start. The live
+  # plex.tv check uses real plex.tv instead.
   plex-tv-test:
     profiles: [plex-stand-in]
     image: ${PYTHON_IMAGE:-python:3-alpine}
@@ -164,6 +165,7 @@ services:
       PLEX_TEST_HOST: plex-test
     volumes:
       - ./plex-tv-stand-in.py:/plex-tv-stand-in.py:ro
+      - plex-tv-test-shares:/data
     ports:
       - "127.0.0.1:${STACK_PLEX_TV_TEST_PORT:-0}:8080"
     depends_on:
@@ -212,4 +214,5 @@ volumes:
   radarr-test-config:
   lidarr-test-config:
   plex-test-config:
+  plex-tv-test-shares:
   test-media:

@@ -11,6 +11,9 @@ namespace Requestarr.Core.Removals
     // so a reset is always back to the real settings.
     public interface IDevFastVotes
     {
+        // Whether the container runs as a local test stack at all.
+        bool DevStack { get; }
+
         bool On { get; }
 
         FastVoteTimings Timings { get; }

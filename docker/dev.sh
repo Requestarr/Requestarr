@@ -179,6 +179,16 @@ claim_plex() {
         python -I "$DIR/plex-test-accounts.py" claim || true
 }
 
+# The test member (DISCORD_TEST_MEMBERS' first) set up through Requestarr's own paths (test-member.py): onboarded, their
+# Plex account the test member Plex account, shared; on dev, Pokemon (1997) requested as theirs. Says what it skipped
+# and why; never stops the stack starting. status: one line for the stack check.
+test_member() {
+    SECRETS_FILE="$SECRETS" STACK_NAME="$STACK" PLEX_TEST_SERVER_NAME="$STACK_PLEX_NAME" \
+        REQUESTARR_URL="http://localhost:$STACK_REQUESTARR_PORT" PLEX_TEST_PORT="$STACK_PLEX_TEST_PORT" \
+        PLEX_TV_STAND_IN_URL="${STACK_PLEX_SIGN_IN_URL:-}" SONARR_TEST_URL="http://localhost:$STACK_SONARR_TEST_PORT" \
+        python -I "$DIR/test-member.py" "$1" || true
+}
+
 compose() {
     docker compose -p "$PROJECT" -f "$DIR/compose.yaml" --env-file "$SECRETS" "$@"
 }
@@ -264,6 +274,7 @@ check() {
     echo
     echo "== Discord ($STACK_NAME bot and server)"
     python -I "$DIR/discord-status.py" "$PROJECT" || ok=1
+    test_member status
     echo
     echo "== Test backends"
     status_line "sonarr-test system/status" "$sonarr/api/v3/system/status" "$SONARR_TEST_API_KEY" "appName,version,authentication" || ok=1
@@ -318,6 +329,7 @@ reset_stack() {
     build_image
     compose up -d --wait
     claim_plex
+    test_member set-up
     check
     echo "$STACK_NAME reset: clean and ready (fast votes off). The bot recreates #requestarr-admin and its panel on start."
 }
@@ -382,6 +394,7 @@ case "${1:-}" in
         build_image
         compose up -d --wait
         claim_plex
+        test_member set-up
         check
         ;;
     check) prepare; check ;;

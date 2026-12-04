@@ -61,11 +61,12 @@ namespace Requestarr.Core.Test.MediaServers
                 .ToList();
         }
 
-        protected override Task CleanUpAsync() => EndStandInSharesAsync();
+        protected override Task CleanUpAsync() => EndStandInSharesAsync("username", PlexAccount);
 
-        internal static async Task EndStandInSharesAsync()
+        // Only the check's own shares end (by account, or one share by its id): the dev stack's test member keeps theirs.
+        internal static async Task EndStandInSharesAsync(string by, string value)
         {
-            using (await StandIn.DeleteAsync("/stand-in/shares"))
+            using (await StandIn.DeleteAsync($"/stand-in/shares?{by}={Uri.EscapeDataString(value)}"))
             {
             }
         }
