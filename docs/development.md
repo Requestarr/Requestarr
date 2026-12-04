@@ -522,6 +522,21 @@ For each account in turn it shows `https://plex.tv/link` and a code: open the li
 
 Once the test server owner is signed in, `up`, `reset-qa` and `reset-dev` claim the stack's test Plex for that account (each stack's under its own name) and give it its test libraries. Before that, the test Plex runs unclaimed and only the stand-in checks use it.
 
+### The test member on the stacks
+
+After claiming the test Plex, `up`, `reset-qa` and `reset-dev` set up the Discord test member (the first of `DISCORD_TEST_MEMBERS`), so their member page in the web app shows a linked Plex account as a real member's would (`docker/test-member.py`, the owner, 2026-12-04). Everything goes through Requestarr's own paths, never a database edit:
+
+1. **Plex connected**, only when the stack's Requestarr has no Plex connection: signed in at dev's plex.tv stand-in, or on QA (which uses real plex.tv) as the test server owner; the stack's test Plex picked and its libraries mapped as Requestarr first guesses them.
+2. **The test member onboarded** from Add member with the server's default access, or unsuspended, or onboarded again after a removal.
+3. **Their Plex account linked** from their member page to the test member Plex account, by the username plex.tv gives its stored sign-in (no address is written anywhere). Requestarr shares the libraries their access allows: on dev with the stand-in, on QA on real plex.tv, where the invite is accepted as the member.
+4. **Dev only: Pokémon (1997) requested as theirs**, approved if it waits, so its page shows the shipped series fix and the test Sonarr holds it with the fix's tag and release profile. Nothing downloads (the test Sonarr has no indexers). A request the test Sonarr lost (a reset of the test apps, a check that removed it) is cancelled and made again.
+
+Each step is skipped, saying why, when what it needs is missing (the bot isn't connected, the member isn't in the server, the Plex test accounts aren't signed in); the stack still starts. Nothing already in place is changed, so it's safe on every `up`. The stack check's Discord section has a line for how the test member stands.
+
+The request in step 4 uses `POST /api/v1/dev/requests`, which makes a member's request through the request service as theirs (every season). It answers only on a local test stack (`REQUESTARR_DEV_STACK`, which only `docker/compose.yaml` sets) and not found anywhere else: a member's request otherwise only ever comes from Discord, and the stack can't press Discord's buttons as a member.
+
+The live Plex checks leave the test member's share alone: the stand-in checks end only their own shares (by account, or one share by its id), and the plex.tv checks end only the dev test Plex's shares and invites on real plex.tv, keeping the two accounts Plex friends, which QA's share needs. The live checks that onboard and remove the test member act in their own Requestarr, so the stack's data is untouched; `reset-dev` afterwards, as usual, sets the member up again in the dev server.
+
 ## Provisioning file
 
 Requestarr reads a YAML provisioning file at every start. It uses `$REQUESTARR_PROVISIONING_FILE` if set, otherwise `provisioning.yml` in the data folder. Keys in the file win over UI changes, and keys left out are not touched. Secret values are `${VAR}` references to environment variables; `${VAR:-default}` supplies a default and `$${VAR}` is a literal. If the file is invalid, the app logs the error and reports a health-check error.
