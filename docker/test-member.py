@@ -43,8 +43,6 @@ SERVER_NAME = os.environ.get("PLEX_TEST_SERVER_NAME", "Requestarr Dev test Plex"
 # Dev only: the plex.tv stand-in the dev stack's Requestarr signs in at, as this PC reaches it.
 STAND_IN = os.environ.get("PLEX_TV_STAND_IN_URL", "").rstrip("/")
 SONARR = os.environ.get("SONARR_TEST_URL", "").rstrip("/")
-# The test Plex as the stack's Requestarr reaches it on the stack's network (compose.yaml's plex-test).
-PLEX_ON_STACK = "http://plex-test:32400"
 
 # Pokemon (1997) on TheTVDB: the title the shipped series fix is for.
 POKEMON = 76703
@@ -96,7 +94,12 @@ def api(path, method="GET", body=None):
 
 
 def message(answer):
-    return answer.get("message", "no answer") if isinstance(answer, dict) else "no answer"
+    """What Requestarr said: its message, or each field it refused (a list of validation failures)."""
+    if isinstance(answer, dict):
+        return answer.get("message", "no answer")
+    if isinstance(answer, list):
+        return "; ".join("%s: %s" % (f.get("propertyName"), f.get("errorMessage")) for f in answer if isinstance(f, dict)) or "no answer"
+    return "no answer"
 
 
 def wait_for_bot():
@@ -158,11 +161,11 @@ def connect_plex():
     if not picked:
         return say("Plex: %s isn't among the signed-in account's servers." % SERVER_NAME)
     field(resource, "serverId", picked[0]["value"])
-    field(resource, "url", PLEX_ON_STACK)
+    # The address stays empty, as the web app leaves it: Requestarr uses the one plex.tv gives for the server.
     field(resource, "libraries", options(resource, "getLibraries"))
-    status, _ = api("/api/v1/mediaserver", "POST", resource)
+    status, answer = api("/api/v1/mediaserver", "POST", resource)
     if status not in (200, 201):
-        return say("Plex: connecting %s failed (HTTP %s)." % (SERVER_NAME, status))
+        return say("Plex: connecting %s failed (HTTP %s): %s" % (SERVER_NAME, status, message(answer)))
     say("Plex connected: %s." % SERVER_NAME)
     return True
 
