@@ -790,7 +790,9 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.WaitForAsync("!document.querySelector('[class*=\"ModalContent\"]')");
 
             await browser.RunAsync($"{AddCardIn("Media servers")}.click()");
-            await browser.WaitForAsync("!!document.querySelector('[class*=\"ModalContent\"]')");
+
+            // Its choices come from the media servers' schema, after a loading spinner.
+            await browser.WaitForAsync("!!document.querySelector('[class*=\"ModalBody\"] legend')");
             var servers = await browser.EvalAsync<string>(ModalText);
             check.Saw($"media servers add modal ({theme}): {servers}");
             servers.Should().Contain("Media servers").And.Contain("already connected", "dev's Plex is the only kind there is");
