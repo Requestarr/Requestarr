@@ -20,6 +20,9 @@ namespace Requestarr.Core.Test.Qa.Web
         private const string FixName = "Pokémon (1997): no Horizons";
         private const string FixWhy = "Automated check: never filed.";
 
+        // Servarr's dropdowns: the open one's choices.
+        private const string Choices = "[...document.querySelectorAll('[class*=\"EnhancedSelectInputOption-option\"]')]";
+
         [Test]
         public Task series_fixes_page() => CheckAsync(nameof(series_fixes_page), async (browser, check) =>
         {
@@ -80,15 +83,12 @@ namespace Requestarr.Core.Test.Qa.Web
         private static async Task SubmitPreviewAsync(HeadlessBrowser browser, WebCheck check)
         {
             await PressToolbarAsync(browser, "Submit a fix");
-            await browser.WaitForAsync("!!document.querySelector('[class*=\"ModalContent\"] select[name=connectionId]')");
-            var sonarr = await browser.EvalAsync<string>("[...document.querySelectorAll('select[name=connectionId] option')].find(o => o.textContent.includes('Sonarr'))?.value ?? ''");
-            sonarr.Should().NotBeNullOrEmpty("the dev stack has its test Sonarr connected");
-            await ChooseAsync(browser, "connectionId", sonarr);
+            await browser.WaitForAsync($"!!{Group("Connection")}");
+            await ChooseAsync(browser, "Connection", "Sonarr");
+            await ChooseAsync(browser, "Title", "Pokémon (1997)");
 
-            var pokemon = ShippedFixes.PokemonTvdbId.ToString();
-            await browser.WaitForAsync($"!!document.querySelector('select[name=externalId] option[value=\"{pokemon}\"]')", TimeSpan.FromSeconds(30));
-            await ChooseAsync(browser, "externalId", pokemon);
-            await browser.WaitForAsync($"{ModalText}.includes('Horizons')", TimeSpan.FromSeconds(30));
+            // The name's help shows an example with "Horizons" too, so the field itself is read.
+            await browser.WaitForAsync($"{Group("Must not contain")}.innerText.includes('Horizons')", TimeSpan.FromSeconds(30));
             check.Saw($"Submit a fix, Pokémon (1997) in the test Sonarr: {await browser.EvalAsync<string>(ModalText)}");
             await check.ShotAsync(browser, "submit-prefilled");
 
@@ -103,7 +103,7 @@ namespace Requestarr.Core.Test.Qa.Web
             check.Saw($"Preview: {preview.Replace('\n', ' ')}; buttons {string.Join(", ", buttons)}. Submit not pressed.");
             await ShotBothAsync(browser, check, "submit-preview");
 
-            preview.Should().Contain($"Series fix: {FixName} (TheTVDB {pokemon})").And.Contain("Horizons").And.Contain(FixWhy).And.Contain("Requestarr version");
+            preview.Should().Contain($"Series fix: {FixName} (TheTVDB {ShippedFixes.PokemonTvdbId})").And.Contain("| Must not contain | Horizons |").And.Contain(FixWhy).And.Contain("| Requestarr | ");
             preview.Should().NotContain("http", "no address of the install is filed").And.NotContain(Url.Replace("http://", string.Empty));
             await AnswerAsync(browser, "Cancel", false);
         }
@@ -122,8 +122,10 @@ namespace Requestarr.Core.Test.Qa.Web
             details.Should().NotContain(d => d.Contains("default", StringComparison.OrdinalIgnoreCase), "Details shows plain values");
 
             await PressToolbarAsync(browser, "Edit");
-            await browser.WaitForAsync("!!document.querySelector('select[name=seriesFix]')");
-            var options = await browser.EvalAsync<string[]>("[...document.querySelectorAll('select[name=seriesFix] option')].map(o => o.textContent.trim())");
+            await browser.WaitForAsync($"!!{Group("Apply series fix")}");
+            await browser.RunAsync($"{Group("Apply series fix")}.querySelector('button').click()");
+            await browser.WaitForAsync($"{Choices}.length > 0");
+            var options = await browser.EvalAsync<string[]>($"{Choices}.map(o => o.innerText.trim())");
             var help = await browser.EvalAsync<string>(ModalText);
             check.Saw($"Edit, Apply series fix: {string.Join(", ", options)}; the window reads: {help}");
             await ShotBothAsync(browser, check, "title-edit");
@@ -131,12 +133,22 @@ namespace Requestarr.Core.Test.Qa.Web
             options[0].Should().MatchRegex(@"^Connection Default \((On|Off)\)$");
             options.Skip(1).Should().Equal("On", "Off");
             help.Should().Contain($"{fix.Name}. {fix.Description}");
+            await browser.RunAsync($"{Group("Apply series fix")}.querySelector('button').click()");
             await AnswerAsync(browser, "Cancel", false);
         }
 
-        // A Servarr select, changed as a person's pick changes it.
-        private static Task ChooseAsync(HeadlessBrowser browser, string name, string value) =>
-            browser.RunAsync($"const e = document.querySelector('select[name={name}]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, {JsonSerializer.Serialize(value)}); e.dispatchEvent(new Event('change', {{ bubbles: true }}))");
+        // The window's field by its label.
+        private static string Group(string label) =>
+            $"[...document.querySelectorAll('[class*=\"ModalBody\"] [class*=\"FormGroup\"]')].find(g => g.querySelector('label')?.innerText.trim() === {JsonSerializer.Serialize(label)})";
+
+        // A Servarr dropdown opened and the choice with these words picked, as a person picks it; its list loads first.
+        private static async Task ChooseAsync(HeadlessBrowser browser, string label, string words)
+        {
+            var choice = $"{Choices}.find(o => o.innerText.includes({JsonSerializer.Serialize(words)}))";
+            await browser.RunAsync($"{Group(label)}.querySelector('button').click()");
+            await browser.WaitForAsync($"!!{choice}", TimeSpan.FromSeconds(30));
+            await browser.RunAsync($"{choice}.click()");
+        }
 
         private static Task FillAsync(HeadlessBrowser browser, string selector, string words)
         {
