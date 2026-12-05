@@ -679,6 +679,12 @@ namespace Requestarr.Core.Backends
                 return null;
             }
 
+            // Its tags as they'll stay: the caller works out the new ones from these.
+            if (StillAdding(owned))
+            {
+                owned = await AddedItemAsync(settings, (int)owned["id"]);
+            }
+
             return new ItemTags((int)owned["id"], owned["tags"]?.Select(t => (int)t).ToList() ?? new List<int>());
         }
 
@@ -689,16 +695,19 @@ namespace Requestarr.Core.Backends
             await PutAsync(settings, $"{ItemResource}/{itemId}", item);
         }
 
-        // The title once the app has finished adding it. Until then (its add options are still set) the app saves the
-        // title as it read it when it was added, undoing a change made meanwhile: a language switched or a fix turned
-        // off the moment a show is requested.
+        // Until the app has finished adding a title (its add options are cleared then) it saves the title as it read it
+        // when it was added, undoing a change made meanwhile: a language switched or a fix turned off the moment a show
+        // is requested.
+        private static bool StillAdding(Newtonsoft.Json.Linq.JObject item) =>
+            item?["addOptions"] is not (null or { Type: Newtonsoft.Json.Linq.JTokenType.Null });
+
         private async Task<Newtonsoft.Json.Linq.JObject> AddedItemAsync(BackendSettings settings, int itemId)
         {
             for (var tries = 0; tries < AddedTries; tries++)
             {
                 var item = await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"{ItemResource}/{itemId}");
 
-                if (item?["addOptions"] is null or { Type: Newtonsoft.Json.Linq.JTokenType.Null })
+                if (!StillAdding(item))
                 {
                     return item;
                 }
