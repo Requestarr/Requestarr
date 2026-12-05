@@ -171,6 +171,12 @@ namespace Requestarr.Core.Backends
         [FieldDefinition(15, Label = "BackendMetadataProfile", HelpText = "BackendMetadataProfileHelpText", Type = FieldType.Select, SelectOptionsProviderAction = MediaManagerActions.MetadataProfiles, Section = MediaManagerActions.LidarrSection)]
         public string MetadataProfile { get; set; }
 
+        // Sonarr and Radarr: whether titles with a series fix get it here (SeriesFixDefaults): the server's Automatically
+        // apply series fixes ("global", what every connection starts on, so nothing changes on upgrade), or on or off for
+        // this connection. A title's own choice overrides it.
+        [FieldDefinition(16, Label = "BackendApplySeriesFixes", HelpText = "BackendApplySeriesFixesHelpText", Type = FieldType.Select, SelectOptionsProviderAction = MediaManagerActions.SeriesFixChoices, Section = MediaManagerActions.SeriesFixSection)]
+        public string ApplySeriesFixes { get; set; } = SeriesFixDefaults.Global;
+
         // Checked when it's saved, with its connection tested (InstanceSettingsService), as the settings pages did.
         public NzbDroneValidationResult Validate() => new();
     }

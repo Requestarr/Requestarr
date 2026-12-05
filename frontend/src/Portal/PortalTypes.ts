@@ -137,16 +137,16 @@ export interface PortalRequestDetail {
   language: PortalLanguage | null;
 }
 
-// A title's series fix: what it requires and keeps out, and why. choice: the admin's for the title, left out to
-// follow the server's setting (serverSetting); on: whether it's used now. added: an admin added it before fixes
-// shipped, so it can be removed.
+// A title's series fix: its name and description from the list, and what it requires and keeps out. choice: the
+// admin's for the title, left out to follow its connection's (connectionDefault); on: whether it's used now. added:
+// an admin added it before fixes shipped, so it can be removed.
 export interface PortalSeriesFix {
-  title: string;
+  name: string;
+  description: string;
   mustContain: string[];
   mustNotContain: string[];
-  reason: string;
   choice?: boolean;
-  serverSetting: boolean;
+  connectionDefault: boolean;
   on: boolean;
   added: boolean;
 }

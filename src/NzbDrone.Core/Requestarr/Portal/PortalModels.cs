@@ -69,11 +69,11 @@ namespace Requestarr.Core.Portal
         public PortalLanguage Language { get; init; }
     }
 
-    // A title's series fix, read-only: what it requires and keeps out, and why. Choice: the admin's for the title, or
-    // null to follow the server's setting (ServerSetting); On: whether it's used now. Added: an admin added it in the app
-    // before fixes shipped, so it can be removed.
-    public record PortalSeriesFix(string Title, IReadOnlyList<string> MustContain, IReadOnlyList<string> MustNotContain, string Reason, bool? Choice,
-                                  bool ServerSetting, bool On, bool Added);
+    // A title's series fix, read-only: its name and description from the list, and what it requires and keeps out.
+    // Choice: the admin's for the title, or null to follow its connection's Apply series fixes (ConnectionDefault); On:
+    // whether it's used now. Added: an admin added it in the app before fixes shipped, so it can be removed.
+    public record PortalSeriesFix(string Name, string Description, IReadOnlyList<string> MustContain, IReadOnlyList<string> MustNotContain, bool? Choice,
+                                  bool ConnectionDefault, bool On, bool Added);
 
     // An anime show's Dub or Sub: what it has now, its Sonarr's default, and the admin's choice for the show (null: it
     // follows the default).

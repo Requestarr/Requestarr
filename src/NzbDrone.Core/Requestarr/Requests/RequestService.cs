@@ -519,7 +519,7 @@ namespace Requestarr.Core.Requests
         {
             if (state.Item.LibraryId is { } itemId)
             {
-                state.AppliedFix = (await ApplyFixAsync(state.Instance, type, state.Item, itemId))?.Fix.Reason;
+                state.AppliedFix = (await ApplyFixAsync(state.Instance, type, state.Item, itemId))?.Fix.Description;
             }
         }
 
@@ -529,7 +529,7 @@ namespace Requestarr.Core.Requests
         {
             var externalId = item.ExternalId(type);
 
-            if (_fixes.For(type, externalId) == null)
+            if (_fixes.For(type, externalId, instance) == null)
             {
                 return null;
             }
@@ -1597,7 +1597,7 @@ namespace Requestarr.Core.Requests
 
                 if (fix != null)
                 {
-                    _audit.Record(actor, "seriesfix.applied", "request", request.Id.ToString(), $"{fix.Fix.Title} on {instance.Name}: {fix.Fix.Reason}");
+                    _audit.Record(actor, "seriesfix.applied", "request", request.Id.ToString(), $"{fix.Fix.Name} on {instance.Name}");
                 }
 
                 return (true, item);
@@ -1638,8 +1638,8 @@ namespace Requestarr.Core.Requests
         }
 
         // The tags a title goes in with: an anime show's language's, and its series fix's, built in its Sonarr or Radarr
-        // now. The request keeps the fix's reason for its card (cleared when it goes in without one, as on a Retry after
-        // turning it off).
+        // now. The request keeps the fix's description for its card (cleared when it goes in without one, as on a Retry
+        // after turning it off).
         private async Task<(List<int> Tags, AppliedFix Fix)> TagsAsync(Request request, BackendInstance instance, MediaLookupResult item)
         {
             var tags = new List<int>();
@@ -1650,7 +1650,7 @@ namespace Requestarr.Core.Requests
             }
 
             var fix = await _fixes.BuildAsync(instance, request.ContentType, item.ExternalId(request.ContentType));
-            request.AppliedFix = fix?.Fix.Reason;
+            request.AppliedFix = fix?.Fix.Description;
 
             if (fix != null)
             {
@@ -1667,7 +1667,7 @@ namespace Requestarr.Core.Requests
 
             if (request.ContentType != ContentType.Music && await TryLookup(instance, request) is { LibraryId: { } itemId } there)
             {
-                request.AppliedFix = (await ApplyFixAsync(instance, request.ContentType, there, itemId))?.Fix.Reason ?? request.AppliedFix;
+                request.AppliedFix = (await ApplyFixAsync(instance, request.ContentType, there, itemId))?.Fix.Description ?? request.AppliedFix;
             }
 
             request.Status = RequestStatus.Available;

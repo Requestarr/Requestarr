@@ -383,7 +383,7 @@ Matching isn't case-sensitive in Sonarr. To change the terms for one instance, a
 - **Its request ends first** (cancelled, denied or removed): the ask closes by itself, leaves the queue, and whoever asked is told.
 - **Admins switch directly** with **Switch to Dub** (or Sub) on the request's card in the admin feed, or in the web app with **Edit** on the show's page (below). Everyone on it is told, and it's in the audit log.
 
-**A show's own language.** In the web app, **Edit** on an anime show's page has **Language**: **Follow the default** (the Sonarr's Default language, named beside it), **Dub** or **Sub**. Choosing one switches the show now if it differs, and new requests for that show get it. Following the default switches it back to the default; a later change to the default reaches new requests only. Members' asks to switch still come to the admin queue. Languages already set stay as they are.
+**A show's own language.** In the web app, **Edit** on an anime show's page has **Language**: **Connection Default** (the Sonarr's Default language, named beside it), **Dub** or **Sub**. Choosing one switches the show now if it differs, and new requests for that show get it. Connection Default switches it back to the Sonarr's default; a later change to that default reaches new requests only. Members' asks to switch still come to the admin queue. Languages already set stay as they are.
 
 Series that Requestarr never tagged are left alone. Buttons on messages posted before the default language still work: an old Dub or Sub choice on a new title shows the card with the default, and an old Switch button asks to switch.
 
@@ -398,15 +398,24 @@ Series that Requestarr never tagged are left alone. Buttons on messages posted b
 
 ### 4.8 Series fixes
 
-Some titles get the wrong releases: a name clash pulls in another title's files. Requestarr comes with fixes for them, each tied to one title by its ID (TheTVDB for a show, TMDB for a movie), never its name. The list is part of Requestarr: admins don't add, change or delete fixes, and a new version can bring new ones. It comes with one: Pokémon (1997), TheTVDB 76703, whose releases must not contain "Horizons".
+Some titles get the wrong releases: a name clash pulls in another title's files. Requestarr comes with fixes for them, each tied to one title by its ID (TheTVDB for a show, TMDB for a movie), never its name, and each with a name and a short description. The list is part of Requestarr: admins don't change or delete fixes, and a new version can bring new ones. It comes with one: **Pokémon (1997): no Horizons** (TheTVDB 76703), which keeps Pokémon Horizons episodes out of the original series: its releases must not contain "Horizons".
+
+**Settings, Series Fixes** lists every fix Requestarr comes with: its name and description, the app it's for, the title and its ID, and what its releases must contain or must not contain. Beside each, the requests in this install that use it, linked. Fixes an admin added before they shipped are listed too, marked as added here.
 
 Nothing is made in Sonarr or Radarr ahead of time. When a title with a fix is requested, or its fix is switched on, Requestarr adds a tag `requestarr-fix-<short name>` and a release profile "Requestarr fix: <title>" with the fix's terms on that tag, then adds the title with the tag (or tags it, when it's already there). Both apps have tags and release profiles, so a movie fix works the same way as a show's; none ship for movies yet. Every name starts with `requestarr`, so your own tags and profiles are never touched; Requestarr's are brought back in line with the list when they drift.
 
-**On or off.** **Settings, General, Automatically apply series fixes** (on by default) decides for the whole server. A title's own page overrides it: **Edit** on the page has **Series fix**: **Follow the server setting** (named with its state), **On** or **Off**. Turning a fix on or off adds or removes the tag in the app right away, and the audit log records it. Turning the server setting off removes the tag from every title that follows it; titles set to On keep it.
+**On or off, at three levels.**
+- **Settings, Series Fixes, Automatically apply series fixes** (on by default) is the global default.
+- Each Sonarr and Radarr connection has **Apply series fixes**: **Global Default** (showing the global value, what every connection starts on), **On** or **Off**. With several Sonarrs, each can differ.
+- A title's page has **Edit**, with **Apply series fix**: **Connection Default** (showing its connection's value), **On** or **Off**.
+
+A change at any level adds or removes the tag in the app right away for the titles that follow it, and History records it. Titles set to On or Off on their own page keep theirs.
+
+**Submitting a new fix.** **Submit a fix** on Settings, Series Fixes picks a title from a connected Sonarr or Radarr, fills in what its releases must contain and must not contain from the release profiles on its tags in that app, and asks for a name, a description and why. It shows exactly what will be sent, then files it as an issue on Requestarr's GitHub for review, labelled `series-fix`, the same way bug reports are filed (it needs the GitHub issues token, `REQUESTARR_GITHUB_ISSUES_TOKEN`). The issue holds the app, the title and its ID, the terms, the name, description and why, and the Requestarr version: never your addresses, keys or usernames. Without the token, it says so and gives the same text to copy and file by hand. An accepted fix ships in a later version; nothing changes in your install until then.
 
 A request added with a fix says so on its message and its page, and the audit log records it, so a fix that stops downloads can be found.
 
-**Fixes added before they shipped.** A fix an admin added in an earlier version keeps working. Its title's page shows it read-only, with **Remove series fix** in the Edit window, which removes the fix and its tag. A shipped fix that was turned off stays off for its title.
+**Fixes added before they shipped.** A fix an admin added in an earlier version keeps working, named after its show, with its reason as its description. Its title's page shows it read-only, with **Remove series fix** in the Edit window, which removes the fix and its tag. A shipped fix that was turned off stays off for its title.
 
 ### 4.9 Downloads and availability
 

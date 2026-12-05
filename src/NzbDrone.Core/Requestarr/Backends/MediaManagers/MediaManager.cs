@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using FluentValidation;
 using FluentValidation.Results;
+using NzbDrone.Core.Configuration;
 using NzbDrone.Core.ThingiProvider;
 using Requestarr.Core.Settings;
 using Requestarr.Core.Users;
@@ -17,9 +18,43 @@ namespace Requestarr.Core.Backends.MediaManagers
         public const string SeriesTypes = "getSeriesTypes";
         public const string AnimeLanguages = "getAnimeLanguages";
         public const string MetadataProfiles = "getMetadataProfiles";
+        public const string SeriesFixChoices = "getSeriesFixChoices";
         public const string SonarrSection = "sonarr";
         public const string AnimeSection = "anime";
         public const string LidarrSection = "lidarr";
+        public const string SeriesFixSection = "seriesFixes";
+    }
+
+    // A Sonarr's or Radarr's Apply series fixes: the server's setting, or on or off for the connection.
+    public static class SeriesFixDefaults
+    {
+        public const string Global = "global";
+        public const string On = "on";
+        public const string Off = "off";
+
+        // The connection's own choice, or null when it follows the server's setting (anything else reads as that).
+        public static bool? Choice(string setting) => setting?.Trim().ToLowerInvariant() switch
+        {
+            On => true,
+            Off => false,
+            _ => null
+        };
+
+        // The setting as it's kept: anything but on or off follows the server's setting.
+        public static string Key(string setting) => Choice(setting) switch
+        {
+            true => On,
+            false => Off,
+            null => Global
+        };
+
+        // As the change record words it, in the form's words.
+        public static string Words(string setting) => Choice(setting) switch
+        {
+            true => "On",
+            false => "Off",
+            null => "Global Default"
+        };
     }
 
     // A media manager Requestarr sends requests to: Sonarr for shows, Radarr for movies, Lidarr for music, as Servarr
@@ -44,11 +79,13 @@ namespace Requestarr.Core.Backends.MediaManagers
 
         private readonly IInstanceSettingsService _instances;
         private readonly IBackendRepository _repository;
+        private readonly IConfigService _config;
 
-        protected MediaManagerBase(IInstanceSettingsService instances, IBackendRepository repository)
+        protected MediaManagerBase(IInstanceSettingsService instances, IBackendRepository repository, IConfigService config)
         {
             _instances = instances;
             _repository = repository;
+            _config = config;
         }
 
         public string Name => GetType().Name;
@@ -92,8 +129,19 @@ namespace Requestarr.Core.Backends.MediaManagers
             MediaManagerActions.SeriesTypes => Options(SeriesTypeChoices.Select(t => (t, char.ToUpperInvariant(t[0]) + t[1..]))),
             MediaManagerActions.AnimeLanguages => Options(AnimeLanguageChoices),
             MediaManagerActions.MetadataProfiles => HintedOptions(Reached().MetadataProfiles.Select(p => (p.Name, p.Name, p.Kinds))),
+            MediaManagerActions.SeriesFixChoices => Options(SeriesFixChoices()),
             _ => null
         };
+
+        // The first shows the server's setting it follows, as Sonarr names a choice that takes another's value.
+        private IEnumerable<(string Value, string Name)> SeriesFixChoices()
+        {
+            yield return (SeriesFixDefaults.Global, $"Global Default ({OnOff(_config.AutoApplySeriesFixes)})");
+            yield return (SeriesFixDefaults.On, OnOff(true));
+            yield return (SeriesFixDefaults.Off, OnOff(false));
+        }
+
+        private static string OnOff(bool on) => on ? "On" : "Off";
 
         // Reaches it with the settings in the form. The form holds the saved API key unless one was typed (Servarr's
         // form fills in the key it masks), so that key is left to the settings rules, which send it only to the saved

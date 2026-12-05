@@ -252,10 +252,12 @@ namespace Requestarr.Core.Anime
             }
 
             Remember(request.TvdbId.Value, language);
-            var how = language.HasValue ? DiscordText.Label(language.Value) : $"following the default ({DiscordText.Label(wanted)})";
+
+            // In the Edit window's words.
+            var how = language.HasValue ? DiscordText.Label(language.Value) : $"Connection Default ({DiscordText.Label(wanted)})";
             _audit.Record(admin, ChoiceAction, "title", $"tv:{request.TvdbId}", $"{request.Label}: {how}");
 
-            return ServiceResult.Ok($"{request.Label} is {how}.");
+            return ServiceResult.Ok($"{request.Label}: {how}.");
         }
 
         // The show's own language from now on: a new request for it gets this one, not the default.

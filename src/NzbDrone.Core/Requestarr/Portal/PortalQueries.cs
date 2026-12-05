@@ -143,8 +143,8 @@ namespace Requestarr.Core.Portal
 
         // The title's fix as its page shows it, or null when it has none.
         private PortalSeriesFix SeriesFixOf(Request request) =>
-            _fixes.StateFor(request.ContentType, request.ExternalId) is { Fix: var fix } state
-                ? new PortalSeriesFix(fix.Title, fix.MustContain, fix.MustNotContain, fix.Reason, state.Choice, state.ServerSetting, state.On, fix.AddedId.HasValue)
+            _fixes.StateFor(request.ContentType, request.ExternalId, _backends.Find(request.BackendId ?? 0)) is { Fix: var fix } state
+                ? new PortalSeriesFix(fix.Name, fix.Description, fix.MustContain, fix.MustNotContain, state.Choice, state.ConnectionDefault, state.On, fix.AddedId.HasValue)
                 : null;
 
         // An anime show's language as its page shows it, while it can be switched (as its feed card could).

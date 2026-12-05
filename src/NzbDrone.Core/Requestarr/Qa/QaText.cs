@@ -237,7 +237,8 @@ namespace Requestarr.Core.Qa
         private static string Plain(string text) => NoPings(text).Replace("\n#", "\n\\#");
 
         // An @ followed by an invisible space: no Discord mention, and nobody on GitHub is notified.
-        private static string NoPings(string text) => (text ?? string.Empty).Replace("@", "@​");
+        // Text someone typed, put where GitHub or Discord would read an @ as a mention: never one.
+        public static string NoPings(string text) => (text ?? string.Empty).Replace("@", "@​");
 
         private static string In(TimeSpan wait) => wait switch
         {

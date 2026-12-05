@@ -8,8 +8,10 @@ namespace Requestarr.Core.SeriesFixes
     // A ready fix for a title its app grabs wrong (a name clash pulls in another title's releases): release terms for that
     // title alone, found by its own ID (TheTVDB's for a show, TMDB's for a movie), never its name. Fixes ship with
     // Requestarr (ShippedFixes); nothing is built in Sonarr or Radarr until a title with one is requested or switched on.
-    // AddedId: a fix an admin added in the app before fixes shipped, kept as it was (SeriesFix), which can be removed.
-    public record TitleFix(ContentType ContentType, int ExternalId, string Title, string ShortName, IReadOnlyList<string> MustContain, IReadOnlyList<string> MustNotContain, string Reason)
+    // Name and Description: what the admin reads about it, on the title's page and the Series Fixes page, and the
+    // request card's line. AddedId: a fix an admin added in the app before fixes shipped, kept as it was (SeriesFix),
+    // which can be removed.
+    public record TitleFix(ContentType ContentType, int ExternalId, string Title, string ShortName, IReadOnlyList<string> MustContain, IReadOnlyList<string> MustNotContain, string Name, string Description)
     {
         public int? AddedId { get; init; }
 
@@ -36,7 +38,14 @@ namespace Requestarr.Core.SeriesFixes
         public List<string> MustNotContain { get; set; } = new();
         public string Reason { get; set; }
 
-        public TitleFix ToFix() => new(ContentType.Tv, TvdbId, Series, ShortName, MustContain, MustNotContain, Reason) { AddedId = Id };
+        // Named after its show; its reason, as the admin wrote it, is its description.
+        public TitleFix ToFix() => new(ContentType.Tv, TvdbId, Series, ShortName, MustContain, MustNotContain, Series, Sentence(Reason)) { AddedId = Id };
+
+        private static string Sentence(string text)
+        {
+            var trimmed = (text ?? string.Empty).Trim().TrimEnd('.');
+            return trimmed.Length == 0 ? string.Empty : char.ToUpperInvariant(trimmed[0]) + trimmed[1..] + ".";
+        }
     }
 
     public interface ISeriesFixRepository : IBasicRepository<SeriesFix>

@@ -33,7 +33,7 @@ namespace Requestarr.Core.Test.SeriesFixes
         private const int Pokemon = ShippedFixes.PokemonTvdbId;
         private const int Matrix = 603;
 
-        private static readonly TitleFix MovieFix = new(ContentType.Movie, Matrix, "The Matrix (1999)", "live-check-matrix", new List<string>(), new List<string> { "Resurrections" }, "a live check's temporary movie fix");
+        private static readonly TitleFix MovieFix = new(ContentType.Movie, Matrix, "The Matrix (1999)", "live-check-matrix", new List<string>(), new List<string> { "Resurrections" }, "The Matrix (1999): live check", "A live check's temporary movie fix.");
 
         private static readonly App TestSonarr = new(LiveDev.SonarrUrl, LiveDev.SonarrKey, "series", "tvdbId");
         private static readonly App TestRadarr = new(LiveDev.RadarrUrl, LiveDev.RadarrKey, "movie", "tmdbId");
@@ -141,7 +141,7 @@ namespace Requestarr.Core.Test.SeriesFixes
                 (await ItemTags(TestRadarr, Matrix)).Should().Contain(tagId);
                 profile["ignored"].Select(t => (string)t).Should().Equal("Resurrections");
                 profile["tags"].Select(t => (int)t).Should().Equal(tagId);
-                Requests(Matrix).Single().AppliedFix.Should().Be(MovieFix.Reason);
+                Requests(Matrix).Single().AppliedFix.Should().Be(MovieFix.Description);
                 Log($"[movie] request: {reply.Replace("\n", " | ")}");
                 Log($"[movie] radarr: tag {MovieFix.TagName}={tagId}, profile \"{profile["name"]}\" ignored={string.Join(",", profile["ignored"])}");
 
