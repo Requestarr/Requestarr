@@ -42,9 +42,6 @@ namespace Requestarr.Core.Audit
     {
         List<AuditEntry> ForTarget(string targetType, string targetId);
 
-        // Newest first.
-        List<AuditEntry> ForTargetTypes(string first, string second);
-
         List<AuditEntry> ForAction(string action);
 
         // Deletes the entries recorded before the cutoff, except those of the action kept; how many went.
@@ -61,11 +58,6 @@ namespace Requestarr.Core.Audit
         public List<AuditEntry> ForTarget(string targetType, string targetId)
         {
             return Query(a => a.TargetType == targetType && a.TargetId == targetId).OrderBy(a => a.Id).ToList();
-        }
-
-        public List<AuditEntry> ForTargetTypes(string first, string second)
-        {
-            return Query(a => a.TargetType == first || a.TargetType == second).OrderByDescending(a => a.Id).ToList();
         }
 
         public List<AuditEntry> ForAction(string action)

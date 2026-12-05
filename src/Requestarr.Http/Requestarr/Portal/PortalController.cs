@@ -105,8 +105,8 @@ namespace Requestarr.Http.Portal
         [Produces("application/json")]
         public IActionResult Instances() => Json(_records.Instances());
 
-        // Every filter is optional: member, title and action are words they contain; from and to are days. With page: a
-        // page of what the filters find, newest first.
+        // Every filter is optional: member, title and action are words they contain; from and to are days; kind is
+        // History's Filter menu pick. With page: a page of what the filters find, newest first.
         [HttpGet("/api/v1/portal/audit")]
         [Produces("application/json")]
         public IActionResult Audit(
@@ -115,10 +115,11 @@ namespace Requestarr.Http.Portal
             [FromQuery] string action,
             [FromQuery] DateTime? from,
             [FromQuery] DateTime? to,
+            [FromQuery] string kind,
             [FromQuery] int? page,
             [FromQuery] int? pageSize)
         {
-            var found = _auditLog.Find(new PortalAuditFilter(member, title, action, from, to));
+            var found = _auditLog.Find(new PortalAuditFilter(member, title, action, from, to, kind));
 
             return page == null
                 ? Json(found.Take(PortalAuditLog.PageSize).ToList())

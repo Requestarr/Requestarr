@@ -242,6 +242,22 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - The show is in the new language in Sonarr.
     - The requester is told.
   - Checked automatically: the live anime language check.
+- **Activity and System menus**
+  - Steps:
+    1. In the web app, open Activity, then Queue, Access requests and History.
+    2. Open System, then Outages.
+  - Expect:
+    - Each page has a toolbar with Refresh and Options.
+    - History also has a Filter menu with Settings changes.
+  - Checked automatically: the web app portal pages check.
+- **Old page links**
+  - Steps:
+    1. In the web app, open the old Queue, Outages and Audit log addresses.
+    2. Open the old Settings, then Changes address.
+  - Expect:
+    - Each opens its page under Activity or System.
+    - Changes opens History with Settings changes picked.
+  - Checked automatically: the web app portal pages check.
 
 ## 0.7.0027 (2026-12-01)
 - **Letter bar on a short list**

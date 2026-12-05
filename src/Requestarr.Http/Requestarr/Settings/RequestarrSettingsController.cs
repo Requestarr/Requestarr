@@ -59,10 +59,6 @@ namespace Requestarr.Http.Settings
             return Json(await _availability.TestAddressAsync(choice.Url.Trim()));
         }
 
-        [HttpGet("/api/v1/requestarr/settings/changes")]
-        [Produces("application/json")]
-        public IActionResult Changes() => Json(_setup.Changes());
-
         [HttpGet("/api/v1/requestarr/setup")]
         [Produces("application/json")]
         public IActionResult Setup() => Json(_setup.Status());
