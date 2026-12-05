@@ -16,7 +16,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
   - Checked automatically: the web app series fixes check.
 - **Submitting a fix**
   - Steps:
-    1. On Settings, Series Fixes, press Submit a fix.
+    1. On Settings, Series Fixes, press Submit Fix.
     2. Pick the Sonarr, then Pokémon (1997).
     3. Add a name, description and why, then press Preview.
   - Expect:

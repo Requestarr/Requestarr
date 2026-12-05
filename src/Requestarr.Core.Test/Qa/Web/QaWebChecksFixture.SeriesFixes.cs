@@ -9,12 +9,12 @@ using Requestarr.Core.SeriesFixes;
 namespace Requestarr.Core.Test.Qa.Web
 {
     // Settings, Series Fixes on the dev stack: Auto Apply in the top bar with no help text and no Save button, then every
-    // fix filling the page with its name, description, app, title and ID, and terms, and the request that uses it linked (the test member's
-    // Pokémon (1997), made by the dev stack's setup). Then Submit a fix: the test Sonarr's library, Pokémon picked, its
+    // fix filling the page with its name, description, app, title and ID, and terms, and the request that uses it
+    // linked (the test member's Pokémon (1997), made by the dev stack's setup). Then Submit Fix: the test Sonarr's library, Pokémon picked, its
     // terms read from the test Sonarr's release profile, and the preview of exactly what would be filed, with nothing
     // about the install in it. Submit is never pressed: dev may hold a real issues token, and a check never files an
     // issue on the public repository. Then that request's page: Details and the Edit window show the fix's own words.
-    // Last, Auto Apply pressed off and on, each saved at once.
+    // Last, Auto Apply pressed twice, each saved at once, and left as it was found.
     public partial class QaWebChecksFixture
     {
         private const string FixRows = "[...document.querySelectorAll('[class*=\"PageContentBody\"] tbody tr')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())";
@@ -27,7 +27,8 @@ namespace Requestarr.Core.Test.Qa.Web
         private const string ToolbarButtonList = "[...document.querySelectorAll('[class*=\"PageToolbar\"] button')]";
         private const string AutoApply = ToolbarButtonList + ".find(b => b.innerText.trim() === 'Auto Apply')";
         private const string AutoApplyIsOn = "!!" + AutoApply + "?.querySelector('[class*=\"AdvancedSettingsButton-enabled\"]')";
-        private const string SavedAutoApply = "fetch(window.Requestarr.urlBase + '/api/v1/config/host', { headers: { 'X-Api-Key': window.Requestarr.apiKey } }).then(r => r.json()).then(h => h.autoApplySeriesFixes)";
+        private const string HostConfig = "fetch(window.Requestarr.urlBase + '/api/v1/config/host', { headers: { 'X-Api-Key': window.Requestarr.apiKey } }).then(r => r.json())";
+        private const string SavedAutoApply = HostConfig + ".then(h => h.autoApplySeriesFixes)";
 
         [Test]
         public Task series_fixes_page() => CheckAsync(nameof(series_fixes_page), async (browser, check) =>
@@ -54,33 +55,44 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.WaitForAsync($"!!{AutoApply} && !{AutoApply}.disabled && !!document.querySelector('[class*=\"PageContentBody\"] tbody tr')");
         }
 
-        // The switch is a toolbar toggle, before Submit a fix, with no Save button and nothing above the list.
+        // The switch is a toolbar toggle, before Submit Fix, with no Save button and nothing above the list.
         private static async Task GlobalSwitchAsync(HeadlessBrowser browser, WebCheck check)
         {
             var buttons = await browser.EvalAsync<string[]>(ToolbarButtons);
             var isOn = await browser.EvalAsync<bool>(AutoApplyIsOn);
-            var aboveList = await browser.EvalAsync<int>("document.querySelectorAll('[class*=\"PageContentBody\"] [class*=\"FormGroup-group\"], [class*=\"PageContentBody\"] [class*=\"FormInputHelpText\"]').length");
-            check.Saw($"Toolbar: {string.Join(", ", buttons)}; Auto Apply on {isOn}; form rows on the page {aboveList}.");
-            buttons.Should().Equal("Auto Apply", "Submit a fix");
+            var formRows = await browser.EvalAsync<int>("document.querySelectorAll('[class*=\"PageContentBody\"] [class*=\"FormGroup-group\"], [class*=\"PageContentBody\"] [class*=\"FormInputHelpText\"]').length");
+            check.Saw($"Toolbar: {string.Join(", ", buttons)}; Auto Apply on {isOn}; form rows on the page {formRows}.");
+            buttons.Should().Equal("Auto Apply", "Submit Fix");
             isOn.Should().BeTrue("Auto Apply starts on");
-            aboveList.Should().Be(0, "the list has the page to itself");
+            formRows.Should().Be(0, "the list has the page to itself");
         }
 
-        // A press saves at once, read back from the server; a second puts it back.
+        // A press saves at once, read back from the server; a second puts it back. Whatever fails, the server is left as
+        // it was found, so the next run and the connection windows check start from it.
         private static async Task ToggleAutoApplyAsync(HeadlessBrowser browser, WebCheck check)
         {
             await OpenSeriesFixesAsync(browser);
+            var start = await browser.EvalAsync<bool>(SavedAutoApply);
 
-            foreach (var expected in new[] { false, true })
+            try
             {
-                await browser.RunAsync($"{AutoApply}.click()");
-                await browser.WaitForAsync($"{AutoApplyIsOn} === {expected.ToString().ToLowerInvariant()} && !{AutoApply}.disabled", TimeSpan.FromSeconds(30));
-                var saved = await browser.EvalAsync<bool>(SavedAutoApply);
-                check.Saw($"Auto Apply pressed: shows {expected}, saved {saved}.");
-                await check.ShotAsync(browser, $"auto-apply-{(expected ? "on" : "off")}");
-                saved.Should().Be(expected, "a press saves it");
+                foreach (var expected in new[] { !start, start })
+                {
+                    await browser.RunAsync($"{AutoApply}.click()");
+                    await browser.WaitForAsync($"{AutoApplyIsOn} === {Js(expected)} && !{AutoApply}.disabled", TimeSpan.FromSeconds(30));
+                    var saved = await browser.EvalAsync<bool>(SavedAutoApply);
+                    check.Saw($"Auto Apply pressed: shows {expected}, saved {saved}.");
+                    await check.ShotAsync(browser, $"auto-apply-{(expected ? "on" : "off")}");
+                    saved.Should().Be(expected, "a press saves it");
+                }
+            }
+            finally
+            {
+                await browser.EvalAsync<bool>($"{HostConfig}.then(h => h.autoApplySeriesFixes === {Js(start)} || fetch(window.Requestarr.urlBase + '/api/v1/config/host/' + h.id, {{ method: 'PUT', headers: {{ 'X-Api-Key': window.Requestarr.apiKey, 'Content-Type': 'application/json' }}, body: JSON.stringify({{ ...h, autoApplySeriesFixes: {Js(start)} }}) }})).then(() => true)");
             }
         }
+
+        private static string Js(bool value) => value ? "true" : "false";
 
         // Every shipped fix is a row with its words, and Pokémon's row links the request that uses it.
         private static async Task<string> FixListAsync(HeadlessBrowser browser, WebCheck check)
@@ -102,17 +114,17 @@ namespace Requestarr.Core.Test.Qa.Web
             return link;
         }
 
-        // Submit a fix up to its preview, never further.
+        // Submit Fix up to its preview, never further.
         private static async Task SubmitPreviewAsync(HeadlessBrowser browser, WebCheck check)
         {
-            await PressToolbarAsync(browser, "Submit a fix");
+            await PressToolbarAsync(browser, "Submit Fix");
             await browser.WaitForAsync($"!!{Group("Connection")}");
             await ChooseAsync(browser, "Connection", "Sonarr");
             await ChooseAsync(browser, "Title", "Pokémon (1997)");
 
             // The name's help shows an example with "Horizons" too, so the field itself is read.
             await browser.WaitForAsync($"{Group("Must not contain")}.innerText.includes('Horizons')", TimeSpan.FromSeconds(30));
-            check.Saw($"Submit a fix, Pokémon (1997) in the test Sonarr: {await browser.EvalAsync<string>(ModalText)}");
+            check.Saw($"Submit Fix, Pokémon (1997) in the test Sonarr: {await browser.EvalAsync<string>(ModalText)}");
             await check.ShotAsync(browser, "submit-prefilled");
 
             await FillAsync(browser, "input[name=name]", FixName);

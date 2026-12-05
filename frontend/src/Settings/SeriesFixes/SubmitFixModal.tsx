@@ -58,7 +58,7 @@ interface SubmitFixContentProps {
   onClose: () => void;
 }
 
-// Submit a fix, as Sonarr's Add modals hold a form and a footer: the form, then Preview shows the issue, then Submit
+// Submit Fix, as Sonarr's Add modals hold a form and a footer: the form, then Preview shows the issue, then Submit
 // files it (or, without the token, the text is copied and filed by hand).
 function SubmitFixContent({ page, onClose }: SubmitFixContentProps) {
   const { form, onChange } = useSubmission();
@@ -68,7 +68,7 @@ function SubmitFixContent({ page, onClose }: SubmitFixContentProps) {
 
   return (
     <ModalContent onModalClose={onClose}>
-      <ModalHeader>{translate('SubmitAFix')}</ModalHeader>
+      <ModalHeader>{translate('SubmitFix')}</ModalHeader>
       <ModalBody>
         {problem && <Alert kind={kinds.DANGER}>{problem}</Alert>}
         {filed && <Filed message={filed} />}

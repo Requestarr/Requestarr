@@ -19,7 +19,7 @@ namespace Requestarr.Core.Test.Qa.Web
     public partial class QaWebChecksFixture
     {
         private const string HistoryTitle = "Automated check: post history";
-        private const string ToolbarButtons = "[...document.querySelectorAll('[class*=\"PageToolbar\"] button')].map(b => b.innerText.trim())";
+        private const string ToolbarButtons = ToolbarButtonList + ".map(b => b.innerText.trim())";
         private const string WindowButtons = "[...document.querySelectorAll('[class*=\"ModalContent-modalContent\"] button')]";
 
         // The window opened last: a confirm over the server's window.
