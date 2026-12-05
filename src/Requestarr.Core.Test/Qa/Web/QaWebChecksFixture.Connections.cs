@@ -23,6 +23,10 @@ namespace Requestarr.Core.Test.Qa.Web
         private const string AllOtherShowsWarning = "Regular show requests will stop until another Sonarr is set to take all other shows.";
         private const string WarningWindow = $"{Windows}.at(-1)";
 
+        // Media managers' "+" card: a Requestarr just set up also has one under Discord, for adding the bot to a server.
+        private const string MediaManagersAdd =
+            "[...document.querySelectorAll('fieldset')].find(f => f.querySelector('legend')?.innerText.trim() === 'Media managers').querySelector('[class*=\"ConnectionCard-addConnection\"]')";
+
         // The window's words as the owner reviewed them (the bot setup's before-and-after table, with each app's own name
         // where the window names it and the routing by content's purpose): each field's label and a part of its help.
         private static readonly (string Label, string Help)[] SonarrWords =
@@ -124,7 +128,7 @@ namespace Requestarr.Core.Test.Qa.Web
             const string Input = "document.querySelector('[class*=\"ModalBody\"] input[name=\"{0}\"]')";
             const string Group = "[...document.querySelectorAll('[class*=\"ModalBody\"] [class*=\"FormGroup-group\"]')].find(g => g.innerText.trim().startsWith('Metadata profile'))";
             await OpenConnectionsAsync(browser);
-            await browser.RunAsync("document.querySelector('[class*=\"ConnectionCard-addConnection\"]').click()");
+            await browser.RunAsync($"{MediaManagersAdd}.click()");
             await browser.WaitForAsync("[...document.querySelectorAll('[class*=\"AddConnectionModal-choice\"]')].some(c => c.innerText.trim().startsWith('Lidarr'))");
             check.Saw($"the Add window's Lidarr choice: {await browser.EvalAsync<string>("[...document.querySelectorAll('[class*=\"AddConnectionModal-choice\"]')].find(c => c.innerText.trim().startsWith('Lidarr')).innerText.replace(/\\s+/g, ' ')")}");
             await browser.RunAsync("[...document.querySelectorAll('[class*=\"AddConnectionModal-choice\"]')].find(c => c.innerText.trim().startsWith('Lidarr')).click()");

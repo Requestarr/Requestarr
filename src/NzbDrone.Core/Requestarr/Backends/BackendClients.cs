@@ -626,6 +626,10 @@ namespace Requestarr.Core.Backends
     // Sonarr and Radarr: tags and release profiles, kept alike by both.
     public abstract class ReleaseProfileApiBase : ArrApiBase, IReleaseProfileApi
     {
+        // How long a tag change waits for the app to finish adding a title it was just sent: half a minute.
+        private const int AddedTries = 60;
+        private const int AddedWaitMilliseconds = 500;
+
         protected ReleaseProfileApiBase(IHttpClient httpClient)
             : base(httpClient)
         {
@@ -680,9 +684,29 @@ namespace Requestarr.Core.Backends
 
         public async Task SetTagsAsync(BackendSettings settings, int itemId, IReadOnlyCollection<int> tags)
         {
-            var item = await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"{ItemResource}/{itemId}");
+            var item = await AddedItemAsync(settings, itemId);
             item["tags"] = new Newtonsoft.Json.Linq.JArray(tags);
             await PutAsync(settings, $"{ItemResource}/{itemId}", item);
+        }
+
+        // The title once the app has finished adding it. Until then (its add options are still set) the app saves the
+        // title as it read it when it was added, undoing a change made meanwhile: a language switched or a fix turned
+        // off the moment a show is requested.
+        private async Task<Newtonsoft.Json.Linq.JObject> AddedItemAsync(BackendSettings settings, int itemId)
+        {
+            for (var tries = 0; tries < AddedTries; tries++)
+            {
+                var item = await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"{ItemResource}/{itemId}");
+
+                if (item?["addOptions"] is null or { Type: Newtonsoft.Json.Linq.JTokenType.Null })
+                {
+                    return item;
+                }
+
+                await Task.Delay(AddedWaitMilliseconds);
+            }
+
+            throw new BackendException("still adding the title; try again in a minute");
         }
 
         // Sonarr 4 and Radarr return terms as a list; older payloads used one comma-separated string.

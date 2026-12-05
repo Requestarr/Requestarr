@@ -28,13 +28,12 @@ using Requestarr.Test.Common.Categories;
 namespace Requestarr.Core.Test.Users
 {
     // Live: the test member renamed, with the real bot in the dev server. Discord's own update about the member is what
-    // Requestarr acts on: the bot gives them a nickname when it may (Manage Nicknames); otherwise their stored name is
-    // set to an old one, a rename Requestarr missed, and a role taken and given back makes Discord send the update. The
-    // stored name, the channel's topic, their History and their portal page are read back. A username can only be
-    // changed by the account's owner, so that one is the rename missed while the bot was offline: their stored
-    // username, channel and role are set to an old name, and the start's catch-up renames the channel and role in
-    // Discord back to their username, read back from Discord. A nickname given is taken away afterwards. The member
-    // stays, active, for the portal's pages.
+    // Requestarr acts on: the bot gives them a nickname when it may (Manage Nicknames); otherwise their stored name is set
+    // to an old one, a rename Requestarr missed, and the members role taken and given back makes Discord send the update.
+    // The stored name, the channel's topic, their History and their portal page are read back. A username can only be
+    // changed by the account's owner, so that one is the rename missed while the bot was offline: their stored username
+    // and channel are set to an old name, and the start's catch-up renames the channel in Discord back to their username,
+    // read back from Discord. A nickname given is taken away afterwards. The member stays, active, for the portal's pages.
     // Never runs in CI (ManualTest). Needs the stack's Requestarr stopped: docker/dev.sh reset-dev --stopped.
     [TestFixture]
     [ManualTest]
@@ -111,7 +110,7 @@ namespace Requestarr.Core.Test.Users
                 Mocker.Resolve<IRequestarrUserRepository>().Update(user);
                 Log($"[before] stored display name set to \"{before}\" (a rename Requestarr missed); Discord says \"{after}\"");
                 _awaited = after;
-                var role = ulong.Parse(user.DiscordRoleId);
+                var role = Mocker.Resolve<GuildSetupService>().MembersRoleId.Value;
                 await host.Client.Rest.RemoveRoleAsync(guild.Id, member.Id, role);
                 await host.Client.Rest.AddRoleAsync(guild.Id, member.Id, role);
             }
