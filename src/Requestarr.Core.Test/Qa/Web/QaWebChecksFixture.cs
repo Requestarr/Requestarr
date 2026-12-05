@@ -778,9 +778,9 @@ namespace Requestarr.Core.Test.Qa.Web
             string.Join(" ", cards).Should().NotContain("GitHub").And.NotContain("The Movie Database");
             cards.Count(c => c.Contains("Connected")).Should().BeGreaterThanOrEqualTo(2, "the bot and the test instances are connected");
             adds.Should().Be(3, "Discord, Media managers and Media servers each add through a \"+\" card");
-            toolbar.Should().Contain("Show Advanced").And.Contain("No Changes").And.Contain("Test All Connections").And.NotContain("Add Sonarr");
+            toolbar.Should().NotContain("Show Advanced", "each card's window has it").And.Contain("No Changes").And.Contain("Test All Connections").And.NotContain("Add Sonarr");
 
-            await browser.RunAsync("document.querySelector('[class*=\"ConnectionCard-addConnection\"]').click()");
+            await browser.RunAsync($"{AddCardIn("Media managers")}.click()");
             await browser.WaitForAsync("[...document.querySelectorAll('[class*=\"AddConnectionModal-name\"]')].some(n => n.innerText === 'Sonarr')");
             var choices = await browser.EvalAsync<string>(ModalText);
             check.Saw($"add modal ({theme}): {choices}");
@@ -789,11 +789,11 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.RunAsync("[...document.querySelectorAll('[class*=\"ModalFooter\"] button')].find(b => b.innerText.includes('Close')).click()");
             await browser.WaitForAsync("!document.querySelector('[class*=\"ModalContent\"]')");
 
-            await browser.RunAsync("document.querySelectorAll('[class*=\"ConnectionCard-addConnection\"]')[1].click()");
+            await browser.RunAsync($"{AddCardIn("Media servers")}.click()");
             await browser.WaitForAsync("!!document.querySelector('[class*=\"ModalContent\"]')");
             var servers = await browser.EvalAsync<string>(ModalText);
             check.Saw($"media servers add modal ({theme}): {servers}");
-            servers.Should().Contain("Media servers").And.Contain("aren't built yet");
+            servers.Should().Contain("Media servers").And.Contain("already connected", "dev's Plex is the only kind there is");
             await check.ShotAsync(browser, $"settings-connections-media-servers-{theme}");
             await browser.RunAsync("[...document.querySelectorAll('[class*=\"ModalFooter\"] button')].find(b => b.innerText.includes('Close')).click()");
             await browser.WaitForAsync("!document.querySelector('[class*=\"ModalContent\"]')");

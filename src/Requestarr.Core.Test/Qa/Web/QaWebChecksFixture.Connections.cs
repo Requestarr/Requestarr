@@ -23,9 +23,9 @@ namespace Requestarr.Core.Test.Qa.Web
         private const string AllOtherShowsWarning = "Regular show requests will stop until another Sonarr is set to take all other shows.";
         private const string WarningWindow = $"{Windows}.at(-1)";
 
-        // Media managers' "+" card: a Requestarr just set up also has one under Discord, for adding the bot to a server.
-        private const string MediaManagersAdd =
-            "[...document.querySelectorAll('fieldset')].find(f => f.querySelector('legend')?.innerText.trim() === 'Media managers').querySelector('[class*=\"ConnectionCard-addConnection\"]')";
+        // A section's "+" card: Discord has one too, for adding the bot to a server, so each is found by its section.
+        private static string AddCardIn(string legend) =>
+            $"[...document.querySelectorAll('fieldset')].find(f => f.querySelector('legend')?.innerText.trim() === '{legend}').querySelector('[class*=\"ConnectionCard-addConnection\"]')";
 
         // The Add window's Lidarr tile; the trailing dash keeps the list around the tiles (its "choices") from matching.
         private const string LidarrChoice =
@@ -132,7 +132,7 @@ namespace Requestarr.Core.Test.Qa.Web
             const string Input = "document.querySelector('[class*=\"ModalBody\"] input[name=\"{0}\"]')";
             const string Group = "[...document.querySelectorAll('[class*=\"ModalBody\"] [class*=\"FormGroup-group\"]')].find(g => g.innerText.trim().startsWith('Metadata profile'))";
             await OpenConnectionsAsync(browser);
-            await browser.RunAsync($"{MediaManagersAdd}.click()");
+            await browser.RunAsync($"{AddCardIn("Media managers")}.click()");
             await browser.WaitForAsync($"!!{LidarrChoice}");
             check.Saw($"the Add window's Lidarr choice: {await browser.EvalAsync<string>($"{LidarrChoice}.innerText.replace(/\\s+/g, ' ')")}");
             await browser.RunAsync($"{LidarrChoice}.click()");
