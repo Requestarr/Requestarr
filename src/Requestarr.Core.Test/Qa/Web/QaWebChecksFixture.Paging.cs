@@ -157,7 +157,7 @@ namespace Requestarr.Core.Test.Qa.Web
         private static async Task OtherPagersAsync(HeadlessBrowser browser, WebCheck check, string theme)
         {
             var request = await PortalAsync<int>(browser, "requests", "r => r[0]?.id ?? 0");
-            var pages = new[] { $"requests/{request}", "queue", "access-requests", "outages", "audit" };
+            var pages = new[] { $"requests/{request}", "activity/queue", "activity/access-requests", "system/outages", "activity/history" };
 
             foreach (var page in pages)
             {

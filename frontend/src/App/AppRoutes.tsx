@@ -4,6 +4,7 @@ import NotFound from 'Components/NotFound';
 import Switch from 'Components/Router/Switch';
 import AccessRequestsPage from 'Portal/AccessRequests/AccessRequestsPage';
 import AuditLogPage from 'Portal/Audit/AuditLogPage';
+import SettingsChangesMoved from 'Portal/Audit/SettingsChangesMoved';
 import AddMembersPage from 'Portal/Members/AddMembers/AddMembersPage';
 import MemberDetailPage from 'Portal/Members/MemberDetailPage';
 import MembersPage from 'Portal/Members/MembersPage';
@@ -17,7 +18,6 @@ import GeneralSettingsConnector from 'Settings/General/GeneralSettingsConnector'
 import ConnectionsSettings from 'Settings/Requestarr/Connections/ConnectionsSettings';
 import ImportPage from 'Settings/Requestarr/Import/ImportPage';
 import RequestSettings from 'Settings/Requestarr/RequestSettings';
-import SettingsChanges from 'Settings/Requestarr/SettingsChanges';
 import Settings from 'Settings/Settings';
 import UISettingsConnector from 'Settings/UI/UISettingsConnector';
 import HomeRedirect from 'Setup/HomeRedirect';
@@ -30,21 +30,28 @@ import Tasks from 'System/Tasks/Tasks';
 import Updates from 'System/Updates/Updates';
 import getPathWithUrlBase from 'Utilities/getPathWithUrlBase';
 
-// A page Connections replaced: its address, in docs and Discord messages, lands on the matching section.
-function movedToConnections(section: string) {
-  return function MovedToConnections() {
-    return (
-      <Redirect to={getPathWithUrlBase(`/settings/connections#${section}`)} />
-    );
+// A page that moved or was replaced: its old address, in docs, bookmarks and Discord messages, lands where it is now,
+// as Sonarr's AppRoutes sends its retired pages on with a Redirect.
+function movedTo(path: string) {
+  return function MovedPage() {
+    return <Redirect to={getPathWithUrlBase(path)} />;
   };
 }
 
-const MOVED_TO_CONNECTIONS = [
-  { from: '/settings/discord', component: movedToConnections('discord') },
+const MOVED = [
+  {
+    from: '/settings/discord',
+    component: movedTo('/settings/connections#discord'),
+  },
   {
     from: '/settings/instances',
-    component: movedToConnections('media-managers'),
+    component: movedTo('/settings/connections#media-managers'),
   },
+  { from: '/settings/changes', component: SettingsChangesMoved },
+  { from: '/queue', component: movedTo('/activity/queue') },
+  { from: '/access-requests', component: movedTo('/activity/access-requests') },
+  { from: '/audit', component: movedTo('/activity/history') },
+  { from: '/outages', component: movedTo('/system/outages') },
 ];
 
 function AppRoutes() {
@@ -81,13 +88,15 @@ function AppRoutes() {
 
       <Route path="/members/:id" component={MemberDetailPage} />
 
-      <Route path="/queue" component={QueuePage} />
+      {/*
+        Activity
+      */}
 
-      <Route path="/access-requests" component={AccessRequestsPage} />
+      <Route path="/activity/queue" component={QueuePage} />
 
-      <Route path="/outages" component={OutagesPage} />
+      <Route path="/activity/access-requests" component={AccessRequestsPage} />
 
-      <Route path="/audit" component={AuditLogPage} />
+      <Route path="/activity/history" component={AuditLogPage} />
 
       {/*
         Settings
@@ -102,12 +111,6 @@ function AppRoutes() {
       <Route path="/settings/requests" component={RequestSettings} />
 
       <Route path="/settings/connections" component={ConnectionsSettings} />
-
-      {MOVED_TO_CONNECTIONS.map(({ from, component }) => (
-        <Route key={from} path={from} component={component} />
-      ))}
-
-      <Route path="/settings/changes" component={SettingsChanges} />
 
       <Route path="/settings/import" component={ImportPage} />
 
@@ -124,6 +127,8 @@ function AppRoutes() {
 
       <Route path="/system/status" component={Status} />
 
+      <Route path="/system/outages" component={OutagesPage} />
+
       <Route path="/system/tasks" component={Tasks} />
 
       <Route path="/system/backup" component={BackupsConnector} />
@@ -135,6 +140,10 @@ function AppRoutes() {
       <Route path="/system/events" component={LogsTableConnector} />
 
       <Route path="/system/logs/files" component={Logs} />
+
+      {MOVED.map(({ from, component }) => (
+        <Route key={from} path={from} component={component} />
+      ))}
 
       {/*
         Not Found

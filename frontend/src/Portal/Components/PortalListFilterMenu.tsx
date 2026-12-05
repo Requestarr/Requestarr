@@ -4,16 +4,16 @@ import AppState from 'App/State/AppState';
 import FilterMenu from 'Components/Menu/FilterMenu';
 import { align } from 'Helpers/Props';
 import { listActions } from 'Store/Actions/portalListActions';
-import { ListActions } from '../../Components/PortalList';
+import { ListActions } from './PortalList';
 
-interface MemberRequestsFilterMenuProps {
-  // The lists of requests it filters, all the same way.
+interface PortalListFilterMenuProps {
+  // The lists it filters, all the same way, with the first one's filters: a member's requests and follows, or History.
   lists: string[];
 }
 
-// The Requests page's filters on a member's page, as Prowlarr's History has its filters: the server filters, so there
+// The Filter menu of lists read a page at a time, as Prowlarr's History has its filters: the server filters, so there
 // are no custom ones.
-function MemberRequestsFilterMenu({ lists }: MemberRequestsFilterMenuProps) {
+function PortalListFilterMenu({ lists }: PortalListFilterMenuProps) {
   const { selectedFilterKey, filters } = useSelector(
     (state: AppState) => state.portalLists[lists[0]]
   );
@@ -39,4 +39,4 @@ function MemberRequestsFilterMenu({ lists }: MemberRequestsFilterMenuProps) {
   );
 }
 
-export default MemberRequestsFilterMenu;
+export default PortalListFilterMenu;

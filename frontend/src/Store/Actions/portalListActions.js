@@ -1,6 +1,6 @@
 import { createAction } from 'redux-actions';
 import { batchActions } from 'redux-batched-actions';
-import { sortDirections } from 'Helpers/Props';
+import { filterTypes, sortDirections } from 'Helpers/Props';
 import { createThunk, handleThunks } from 'Store/thunks';
 import createAjaxRequest from 'Utilities/createAjaxRequest';
 import findSelectedFilters from 'Utilities/Filter/findSelectedFilters';
@@ -78,6 +78,24 @@ const unfiltered = { selectedFilterKey: 'all' };
 const onlyAll = [requestFilters[0]];
 const requestList = { ...newestRequested, filters: requestFilters };
 
+// History's Settings changes filter (what was Settings, then Changes): the server picks the changes to Requestarr's
+// settings and to its media manager connections.
+export const SETTINGS_CHANGES = 'settingsChanges';
+
+// History's Filter menu, as Sonarr's History filters by event type: the server filters.
+const historyFilters = [
+  ...onlyAll,
+  {
+    key: SETTINGS_CHANGES,
+    label: () => translate('PortalSettingsChanges'),
+    filters: [{ key: 'kind', value: 'settings', type: filterTypes.EQUAL }]
+  }
+];
+
+// The lists whose Filter menu pick is remembered, as Sonarr's History remembers its own; the others start unfiltered
+// for each member or request.
+const REMEMBERED_FILTERS = ['audit'];
+
 // Each list: where it's read from, its columns and its first sort.
 const LISTS = {
   memberRequests: { url: '/portal/members/requests', columns: requestColumns(false), ...requestList },
@@ -91,7 +109,7 @@ const LISTS = {
     sortKey: 'followed',
     sortDirection: sortDirections.ASCENDING
   },
-  audit: { url: '/portal/audit', columns: [...eventDataColumns, column('about', 'PortalAbout'), optionsColumn] },
+  audit: { url: '/portal/audit', columns: [...eventDataColumns, column('about', 'PortalAbout'), optionsColumn], filters: historyFilters },
   outageHistory: {
     url: '/portal/outages/history',
     columns: [
@@ -168,7 +186,10 @@ export const defaultState = Object.fromEntries(LIST_NAMES.map((name) => {
   }];
 }));
 
-export const persistState = LIST_NAMES.flatMap((name) => [`${sectionOf(name)}.pageSize`, `${sectionOf(name)}.columns`]);
+export const persistState = [
+  ...LIST_NAMES.flatMap((name) => [`${sectionOf(name)}.pageSize`, `${sectionOf(name)}.columns`]),
+  ...REMEMBERED_FILTERS.map((name) => `${sectionOf(name)}.selectedFilterKey`)
+];
 
 //
 // Actions Types and Action Creators
@@ -190,13 +211,14 @@ export const listActions = Object.fromEntries(LIST_NAMES.map((name) => [name, {
   setTableOption: createAction(typeOf(name, 'setTableOption'))
 }]));
 
-// Starts a list over for its query (a member's ID, the audit log's search), at its first sort and unfiltered, and reads
-// its first page.
+// Starts a list over for its query (a member's ID, the audit log's search), at its first sort and unfiltered unless it
+// remembers its filter, and reads its first page.
 export function showList(name, query) {
   const { sortKey = null, sortDirection = sortDirections.ASCENDING } = LISTS[name];
+  const filter = REMEMBERED_FILTERS.includes(name) ? {} : unfiltered;
 
   return (dispatch) => {
-    dispatch(set({ section: sectionOf(name), query, page: 1, sortKey, sortDirection, ...unfiltered, items: [], isPopulated: false }));
+    dispatch(set({ section: sectionOf(name), query, page: 1, sortKey, sortDirection, ...filter, items: [], isPopulated: false }));
     dispatch(listActions[name].fetch());
   };
 }

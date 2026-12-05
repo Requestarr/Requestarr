@@ -3,10 +3,8 @@ using System.Linq;
 using NzbDrone.Core.Authentication;
 using NzbDrone.Core.Configuration;
 using Requestarr.Core.Announcements;
-using Requestarr.Core.Audit;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
-using Requestarr.Core.Portal;
 using Requestarr.Core.Provisioning;
 
 namespace Requestarr.Core.Settings
@@ -36,9 +34,6 @@ namespace Requestarr.Core.Settings
 
         // The first-run setup's Sonarr or Radarr step, left for later.
         SetupStatus SkipInstance();
-
-        // Every change made to the settings and the instances, newest first.
-        IReadOnlyList<PortalEvent> Changes();
     }
 
     public class SetupService : ISetupService
@@ -59,7 +54,6 @@ namespace Requestarr.Core.Settings
         private readonly IDiscordClientHost _discordHost;
         private readonly IDiscordServers _discordServers;
         private readonly IInstanceSettingsService _instances;
-        private readonly IAuditRepository _audit;
         private readonly IReleaseEnvironment _environment;
 
         public SetupService(IProvisioningService provisioning,
@@ -69,7 +63,6 @@ namespace Requestarr.Core.Settings
                             IDiscordClientHost discordHost,
                             IDiscordServers discordServers,
                             IInstanceSettingsService instances,
-                            IAuditRepository audit,
                             IReleaseEnvironment environment)
         {
             _provisioning = provisioning;
@@ -79,7 +72,6 @@ namespace Requestarr.Core.Settings
             _discordHost = discordHost;
             _discordServers = discordServers;
             _instances = instances;
-            _audit = audit;
             _environment = environment;
         }
 
@@ -128,8 +120,5 @@ namespace Requestarr.Core.Settings
 
             return invite == null ? null : $"{invite}&guild_id={server.Id}&disable_guild_select=true";
         }
-
-        public IReadOnlyList<PortalEvent> Changes() =>
-            _audit.ForTargetTypes("settings", "instance").Select(e => PortalText.Event(e, new Dictionary<int, string>(), new Dictionary<string, string>())).ToList();
     }
 }

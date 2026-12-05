@@ -41,6 +41,9 @@ interface PortalListProps<T> {
   title?: string;
   emptyText: string;
 
+  // Said when the Filter menu's pick finds none.
+  noMatchText?: string;
+
   // Said above the rows (that older entries were removed), in place of emptyText when there are none.
   notice?: ReactNode;
 
@@ -54,14 +57,14 @@ interface PortalListProps<T> {
 function NothingToShow({
   isFiltered,
   emptyText,
+  noMatchText = translate('PortalNoRequestsMatch'),
 }: {
   isFiltered: boolean;
   emptyText: string;
+  noMatchText?: string;
 }) {
   return (
-    <Alert kind={kinds.INFO}>
-      {isFiltered ? translate('PortalNoRequestsMatch') : emptyText}
-    </Alert>
+    <Alert kind={kinds.INFO}>{isFiltered ? noMatchText : emptyText}</Alert>
   );
 }
 
@@ -139,7 +142,16 @@ function usePortalList(
 // Sonarr's History draw theirs: Servarr's Table, sorted by a column's heading, its columns and page size under the
 // table's options, and Servarr's TablePager across the list's full width.
 function PortalList<T>(props: PortalListProps<T>) {
-  const { name, query, title, emptyText, notice, round = 0, renderRow } = props;
+  const {
+    name,
+    query,
+    title,
+    emptyText,
+    noMatchText,
+    notice,
+    round = 0,
+    renderRow,
+  } = props;
   const { list, isLoaded, paging, onSortPress, onTableOptionChange } =
     usePortalList(name, query, round);
   const {
@@ -164,6 +176,7 @@ function PortalList<T>(props: PortalListProps<T>) {
         <NothingToShow
           isFiltered={list.selectedFilterKey !== 'all'}
           emptyText={emptyText}
+          noMatchText={noMatchText}
         />
       )}
 

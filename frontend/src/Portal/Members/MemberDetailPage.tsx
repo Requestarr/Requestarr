@@ -20,6 +20,7 @@ import DetailsHeader, {
 } from '../Components/Details/DetailsHeader';
 import HeaderLabel from '../Components/Details/HeaderLabel';
 import PortalList from '../Components/PortalList';
+import PortalListFilterMenu from '../Components/PortalListFilterMenu';
 import { RemovalRow } from '../Components/RemovalsTable';
 import { EventRow, TrimmedNote } from '../Components/TimelineTable';
 import useDateText from '../Components/useDateText';
@@ -33,7 +34,6 @@ import {
 import { RequestTableRow } from '../Requests/requestCell';
 import usePortal from '../usePortal';
 import { memberStatusKind } from './MemberStatusLabel';
-import MemberRequestsFilterMenu from './Menus/MemberRequestsFilterMenu';
 import useMemberDetailActions from './useMemberDetailActions';
 import useProfileColor from './useProfileColor';
 import styles from '../Portal.css';
@@ -181,7 +181,7 @@ function MemberDetail({ detail, round, onDone }: MemberDetailProps) {
         <PageToolbarSection>{actions.buttons}</PageToolbarSection>
 
         <PageToolbarSection alignContent={align.RIGHT} collapseButtons={false}>
-          <MemberRequestsFilterMenu lists={REQUEST_LISTS} />
+          <PortalListFilterMenu lists={REQUEST_LISTS} />
         </PageToolbarSection>
       </PageToolbar>
 

@@ -335,10 +335,19 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
   - Checked automatically: the web app add member check.
 - **Toolbars on the list pages**
   - Steps:
-    1. Open Queue, Access requests, Outages, the audit log, then Changes.
+    1. Under Activity, open Queue, Access requests, then History.
+    2. Under System, open Outages.
   - Expect:
-    - Each has a toolbar with Refresh.
-    - Options too, except on Changes.
+    - Each has a toolbar with Refresh and Options.
+    - History also has a Filter menu with Settings changes.
+  - Checked automatically: the web app portal pages check.
+- **Old page links**
+  - Steps:
+    1. In the web app, open the old Queue, Outages and Audit log addresses.
+    2. Open the old Settings, then Changes address.
+  - Expect:
+    - Each opens its page under Activity or System.
+    - Changes opens History with Settings changes picked.
   - Checked automatically: the web app portal pages check.
 - **Series fixes**
   - Steps:
