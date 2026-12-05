@@ -7,8 +7,10 @@ using NUnit.Framework;
 using NzbDrone.Common.Http;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Configuration.Events;
+using NzbDrone.Core.ThingiProvider.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
+using Requestarr.Core.Backends.MediaManagers;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Requests;
 using Requestarr.Core.SeriesFixes;
@@ -21,7 +23,7 @@ namespace Requestarr.Core.Test.SeriesFixes
 {
     // Live, on the dev stack's TEST Sonarr and Radarr, read back from them: the shipped Pokémon fix is built only when
     // Pokémon is requested and reused after; the server's setting turned off and on takes its tag off the show and puts it
-    // back; the show's own choice overrides the setting; and a movie fix (a temporary entry, the shipped list has none) is
+    // back; the test Sonarr's own Apply series fixes overrides the setting, and the show's own choice overrides both; and a movie fix (a temporary entry, the shipped list has none) is
     // built the same way in Radarr. The titles, the fixes' tags and their profiles are removed afterwards, pass or fail,
     // and the owner's own tags and profiles are never touched.
     //   set -a; . docker/secrets.env; set +a
@@ -112,6 +114,13 @@ namespace Requestarr.Core.Test.SeriesFixes
                 (await ItemTags(TestSonarr, Pokemon)).Should().Contain(tagId);
                 Log($"[setting] on again: tags [{string.Join(", ", await ItemTags(TestSonarr, Pokemon))}]");
 
+                ConnectionSetting(SeriesFixDefaults.Off);
+                (await ItemTags(TestSonarr, Pokemon)).Should().NotContain(tagId, "the connection's Off wins over the global default");
+                Log($"[connection] Sonarr (test) set to Off: tags [{string.Join(", ", await ItemTags(TestSonarr, Pokemon))}]");
+                ConnectionSetting(SeriesFixDefaults.Global);
+                (await ItemTags(TestSonarr, Pokemon)).Should().Contain(tagId, "back on the global default, which is on");
+                Log($"[connection] back to Global Default (On): tags [{string.Join(", ", await ItemTags(TestSonarr, Pokemon))}]");
+
                 (await Fixes.ChooseAsync(ContentType.Tv, Pokemon, false, _admin)).Success.Should().BeTrue();
                 (await ItemTags(TestSonarr, Pokemon)).Should().NotContain(tagId, "the show's own off wins over the setting");
                 ServerSetting(false);
@@ -123,6 +132,7 @@ namespace Requestarr.Core.Test.SeriesFixes
             finally
             {
                 ServerSetting(true);
+                ConnectionSetting(SeriesFixDefaults.Global);
                 await CleanUp(TestSonarr, PokemonFix);
             }
         }
@@ -165,11 +175,21 @@ namespace Requestarr.Core.Test.SeriesFixes
             await Harness.SendAsync(AdminCommand("user access", Bob).WithOption("type", type).WithOption("level", "auto"));
         }
 
-        // Settings, General's "Automatically apply series fixes", saved as the web app saves it.
+        // Settings, Series Fixes' "Automatically apply series fixes", saved as the web app saves it.
         private void ServerSetting(bool on)
         {
             Settings.SaveConfigDictionary(new Dictionary<string, object> { [nameof(IConfigService.AutoApplySeriesFixes)] = on });
             ((SeriesFixService)Fixes).HandleAsync(new ConfigSavedEvent());
+        }
+
+        // The test Sonarr's Apply series fixes, saved as its connection window saves it.
+        private void ConnectionSetting(string choice)
+        {
+            var repository = Mocker.Resolve<IBackendRepository>();
+            var sonarr = repository.FindByName("Sonarr (test)");
+            sonarr.Config.ApplySeriesFixes = choice;
+            repository.Update(sonarr);
+            ((SeriesFixService)Fixes).HandleAsync(new ProviderUpdatedEvent<IMediaManager>(sonarr));
         }
 
         private async Task<string> RequestShow(ulong user)

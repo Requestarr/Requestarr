@@ -10,6 +10,7 @@ import styles from './Settings.css';
 const PAGES = [
   { to: '/settings/connections', title: 'SettingsConnections', summary: 'SettingsConnectionsSummary' },
   { to: '/settings/requests', title: 'SettingsRequests', summary: 'SettingsRequestsSummary' },
+  { to: '/settings/series-fixes', title: 'SettingsSeriesFixes', summary: 'SettingsSeriesFixesSummary' },
   { to: '/settings/import', title: 'ImportFromRequestrr', summary: 'ImportFromRequestrrSummary' },
   { to: '/settings/general', title: 'General', summary: 'GeneralSettingsSummary' },
   { to: '/settings/ui', title: 'UI', summary: 'UISettingsSummary' },

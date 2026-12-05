@@ -121,7 +121,11 @@ function SeriesFixField({
 }
 
 // An anime show's Dub or Sub: its Sonarr's default (which it names), or set here.
-function LanguageField({ setting, value, onChange }: FieldProps<PortalLanguage>) {
+function LanguageField({
+  setting,
+  value,
+  onChange,
+}: FieldProps<PortalLanguage>) {
   const values = [
     {
       key: FOLLOW,

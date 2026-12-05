@@ -18,6 +18,7 @@ import GeneralSettingsConnector from 'Settings/General/GeneralSettingsConnector'
 import ConnectionsSettings from 'Settings/Requestarr/Connections/ConnectionsSettings';
 import ImportPage from 'Settings/Requestarr/Import/ImportPage';
 import RequestSettings from 'Settings/Requestarr/RequestSettings';
+import SeriesFixesPage from 'Settings/SeriesFixes/SeriesFixesPage';
 import Settings from 'Settings/Settings';
 import UISettingsConnector from 'Settings/UI/UISettingsConnector';
 import HomeRedirect from 'Setup/HomeRedirect';
@@ -111,6 +112,8 @@ function AppRoutes() {
       <Route path="/settings/requests" component={RequestSettings} />
 
       <Route path="/settings/connections" component={ConnectionsSettings} />
+
+      <Route path="/settings/series-fixes" component={SeriesFixesPage} />
 
       <Route path="/settings/import" component={ImportPage} />
 

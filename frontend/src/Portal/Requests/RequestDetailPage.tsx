@@ -180,8 +180,14 @@ function moreRows(
       'PortalSeriesFix',
       detail.seriesFix ? seriesFixText(detail.seriesFix) : detail.appliedFix,
     ],
-    ['PortalApplySeriesFix', detail.seriesFix && onOffText(detail.seriesFix.on)],
-    ['PortalLanguage', detail.language && languageText(detail.language.current)],
+    [
+      'PortalApplySeriesFix',
+      detail.seriesFix && onOffText(detail.seriesFix.on),
+    ],
+    [
+      'PortalLanguage',
+      detail.language && languageText(detail.language.current),
+    ],
     request.contentType === 'music'
       ? ['PortalAlbumsThere', detail.availableParts]
       : ['PortalSeasonsThere', seasonsText(detail.availableSeasons)],

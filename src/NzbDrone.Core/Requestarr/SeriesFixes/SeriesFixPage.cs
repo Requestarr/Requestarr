@@ -64,7 +64,7 @@ namespace Requestarr.Core.SeriesFixes
         public const string Label = "series-fix";
 
         private const string AnimeProfilePrefix = "Requestarr: ";
-        private const string NotAConnection = "Choose a Sonarr or Radarr connection.";
+        private const string NotAConnection = "Choose a connection.";
 
         private readonly ISeriesFixCatalog _catalog;
         private readonly IRequestRepository _requests;

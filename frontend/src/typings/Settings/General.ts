@@ -43,5 +43,6 @@ export default interface General {
   backupFolder: string;
   backupInterval: number;
   backupRetention: number;
+  autoApplySeriesFixes: boolean;
   id: number;
 }
