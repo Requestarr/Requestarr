@@ -48,7 +48,7 @@ import FollowerRow from './FollowerRow';
 import { releaseText } from './RequestMedia';
 import RequestPoster from './RequestPoster';
 import { requestStatusKind } from './RequestStatusLabel';
-import { languageText, onOffText, seriesFixText } from './titleSettingsText';
+import { languageText, seriesFixText } from './titleSettingsText';
 import useRequestActions from './useRequestActions';
 import styles from '../Portal.css';
 
@@ -165,8 +165,8 @@ function RequestLabels({ request }: { request: PortalRequest }) {
   );
 }
 
-// What the header doesn't say: progress, the decision's reason, the title's series fix (or the one it was added with)
-// and whether it's applied, an anime show's language, the seasons there, and when it was decided and fulfilled; plain
+// What the header doesn't say: progress, the decision's reason, the title's series fix and whether it's applied (or
+// the fix it was added with), an anime show's language, the seasons there, and when it was decided and fulfilled; plain
 // values, as the Edit window sets them. A row with nothing to show is left out.
 function moreRows(
   detail: PortalRequestDetail,
@@ -179,10 +179,6 @@ function moreRows(
     [
       'PortalSeriesFix',
       detail.seriesFix ? seriesFixText(detail.seriesFix) : detail.appliedFix,
-    ],
-    [
-      'PortalApplySeriesFix',
-      detail.seriesFix && onOffText(detail.seriesFix.on),
     ],
     [
       'PortalLanguage',

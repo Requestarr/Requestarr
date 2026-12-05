@@ -9,17 +9,20 @@ using Requestarr.Core.SeriesFixes;
 namespace Requestarr.Core.Test.Qa.Web
 {
     // Settings, Series Fixes on the dev stack: Auto Apply in the top bar with no help text and no Save button, then every
-    // fix filling the page with its name, description, app, title and ID, and terms, and the request that uses it
-    // linked (the test member's Pokémon (1997), made by the dev stack's setup). Then Submit Fix: the test Sonarr's library, Pokémon picked, its
-    // terms read from the test Sonarr's release profile, and the preview of exactly what would be filed, with nothing
-    // about the install in it. Submit is never pressed: dev may hold a real issues token, and a check never files an
-    // issue on the public repository. Then that request's page: Details and the Edit window show the fix's own words.
+    // fix filling the page under Name, Description, App, Rule and Used by, with its terms as one phrase, no title ID, and
+    // the request that uses it linked by its title (the test member's Pokémon (1997), made by the dev stack's setup).
+    // Then Submit Fix: help only under Name and Why, the test Sonarr's library, Pokémon picked, its terms read from the
+    // test Sonarr's release profile, and the preview of exactly what would be filed, with nothing about the install in
+    // it. Submit is never pressed: dev may hold a real issues token, and a check never files an issue on the public
+    // repository. Then that request's page: Details and the Edit window show the fix's terms, not its description.
     // Last, Auto Apply pressed twice, each saved at once, and left as it was found.
     public partial class QaWebChecksFixture
     {
         private const string FixRows = "[...document.querySelectorAll('[class*=\"PageContentBody\"] tbody tr')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())";
         private const string FixName = "Pokémon (1997): no Horizons";
         private const string FixWhy = "Automated check: never filed.";
+        private const string FixHeaders = "[...document.querySelectorAll('[class*=\"PageContentBody\"] thead th')].map(h => h.innerText.trim())";
+        private const string ModalHelp = "[...document.querySelectorAll('[class*=\"ModalBody\"] [class*=\"FormInputHelpText\"]')].map(h => h.innerText.trim())";
 
         // Servarr's dropdowns: the open one's choices.
         private const string Choices = "[...document.querySelectorAll('[class*=\"EnhancedSelectInputOption-option\"]')]";
@@ -97,16 +100,19 @@ namespace Requestarr.Core.Test.Qa.Web
         // Every shipped fix is a row with its words, and Pokémon's row links the request that uses it.
         private static async Task<string> FixListAsync(HeadlessBrowser browser, WebCheck check)
         {
+            var headers = await browser.EvalAsync<string[]>(FixHeaders);
             var rows = await browser.EvalAsync<string[]>(FixRows);
-            check.Saw($"Fixes: {string.Join(" | ", rows)}");
+            check.Saw($"Columns: {string.Join(", ", headers)}; fixes: {string.Join(" | ", rows)}");
+            headers.Should().Equal("Name", "Description", "App", "Rule", "Used by");
 
             foreach (var fix in ShippedFixes.All)
             {
-                rows.Should().Contain(r => r.Contains(fix.Name) && r.Contains(fix.Description) && r.Contains(fix.Title) && r.Contains(fix.ExternalId.ToString()), $"{fix.Name} is listed with its words");
+                rows.Should().Contain(r => r.Contains(fix.Name) && r.Contains(fix.Description) && r.Contains(Rule(fix)), $"{fix.Name} is listed with its words");
+                rows.Should().NotContain(r => r.Contains(fix.ExternalId.ToString()), "no title ID is shown");
             }
 
             var pokemon = rows.Single(r => r.Contains(FixName));
-            pokemon.Should().Contain("Sonarr").And.Contain("Horizons");
+            pokemon.Should().Contain("Sonarr").And.Contain("Not: Horizons").And.EndWith("Pokémon (1997)");
 
             var link = await browser.EvalAsync<string>($"[...document.querySelectorAll('[class*=\"PageContentBody\"] tbody tr')].find(r => r.innerText.includes({JsonSerializer.Serialize(FixName)}))?.querySelector('a[href*=\"/requests/\"]')?.getAttribute('href') ?? ''");
             check.Saw($"{FixName}: used by the request at \"{link}\".");
@@ -121,6 +127,8 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.WaitForAsync($"!!{Group("Connection")}");
             await ChooseAsync(browser, "Connection", "Sonarr");
             await ChooseAsync(browser, "Title", "Pokémon (1997)");
+            var help = await browser.EvalAsync<string[]>(ModalHelp);
+            help.Should().HaveCount(2, "only Name and Why have help").And.Contain("What goes wrong without it.");
 
             // The name's help shows an example with "Horizons" too, so the field itself is read.
             await browser.WaitForAsync($"{Group("Must not contain")}.innerText.includes('Horizons')", TimeSpan.FromSeconds(30));
@@ -143,8 +151,8 @@ namespace Requestarr.Core.Test.Qa.Web
             await AnswerAsync(browser, "Cancel", false);
         }
 
-        // The request's page: Details shows the fix's name and description from the list and plain values, and Edit's
-        // first choice names its connection's value.
+        // The request's page: Details shows the fix's terms and whether it's applied in one plain row, and Edit's first
+        // choice names its connection's value, with the terms under it.
         private static async Task TitlePageAsync(HeadlessBrowser browser, WebCheck check, string page)
         {
             await browser.GoAsync(Url + page[page.IndexOf("/requests/", StringComparison.Ordinal)..]);
@@ -152,8 +160,8 @@ namespace Requestarr.Core.Test.Qa.Web
             var details = await browser.EvalAsync<string[]>("[...document.querySelectorAll('dt')].map(d => d.innerText.trim() + ': ' + (d.nextElementSibling?.innerText.trim() ?? ''))");
             check.Saw($"Pokémon's Details: {string.Join(" | ", details)}");
             var fix = ShippedFixes.All.Single(f => f.ExternalId == ShippedFixes.PokemonTvdbId);
-            details.Should().Contain($"Series fix: {fix.Name}. {fix.Description}");
-            details.Should().Contain(d => d == "Apply series fix: On" || d == "Apply series fix: Off");
+            details.Should().Contain(d => d == $"Series fix: {Rule(fix)} (On)" || d == $"Series fix: {Rule(fix)} (Off)");
+            details.Should().NotContain(d => d.StartsWith("Apply series fix", StringComparison.Ordinal), "the fix and whether it's applied are one row");
             details.Should().NotContain(d => d.Contains("default", StringComparison.OrdinalIgnoreCase), "Details shows plain values");
 
             await PressToolbarAsync(browser, "Edit");
@@ -167,10 +175,14 @@ namespace Requestarr.Core.Test.Qa.Web
             options.Should().HaveCount(3);
             options[0].Should().MatchRegex(@"^Connection Default \((On|Off)\)$");
             options.Skip(1).Should().Equal("On", "Off");
-            help.Should().Contain($"{fix.Name}. {fix.Description}");
+            help.Should().Contain(Rule(fix)).And.NotContain(fix.Description);
             await browser.RunAsync($"{Group("Apply series fix")}.querySelector('button').click()");
             await AnswerAsync(browser, "Cancel", false);
         }
+
+        // A fix's terms as the web app phrases them: "Needs: Dual Audio · Not: Dubbed".
+        private static string Rule(TitleFix fix) =>
+            string.Join(" · ", new[] { ("Needs", fix.MustContain), ("Not", fix.MustNotContain) }.Where(p => p.Item2.Count > 0).Select(p => $"{p.Item1}: {string.Join(", ", p.Item2)}"));
 
         // The window's field by its label.
         private static string Group(string label) =>

@@ -148,7 +148,7 @@ namespace Requestarr.Core.Test.SeriesFixes
 
             var page = Subject.Get();
 
-            page.Fixes.Single().Should().BeEquivalentTo(new { Name = "Pokémon (1997): no Horizons", App = "Sonarr", IdName = "TheTVDB", ExternalId = Pokemon, Added = false });
+            page.Fixes.Single().Should().BeEquivalentTo(new { Name = "Pokémon (1997): no Horizons", App = "Sonarr", ExternalId = Pokemon, Added = false });
             page.Fixes.Single().Uses.Should().Equal(new SeriesFixUse(7, "Pokémon (1997)"));
             page.Connections.Should().Equal(new SeriesFixConnection(1, "Sonarr", "Sonarr"));
             page.CanFile.Should().BeTrue();

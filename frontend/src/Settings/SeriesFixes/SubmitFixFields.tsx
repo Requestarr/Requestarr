@@ -15,7 +15,7 @@ type OnChange = (change: { name: string; value: unknown }) => void;
 interface FieldProps {
   name: keyof SeriesFixSubmission;
   label: string;
-  help: string;
+  help?: string;
   type: string;
   form: SeriesFixSubmission;
   onChange: OnChange;
@@ -23,7 +23,7 @@ interface FieldProps {
   errors?: { message: string }[];
 }
 
-// One field with its label and one line of help.
+// One field with its label, and a line of help where the label alone can mislead.
 function Field({
   name,
   label,
@@ -43,7 +43,7 @@ function Field({
         value={form[name]}
         values={values}
         errors={errors}
-        helpText={translate(help)}
+        helpText={help && translate(help)}
         onChange={onChange}
       />
     </FormGroup>
@@ -76,7 +76,6 @@ function SubmitFixFields({
         {...props}
         name="connectionId"
         label="SubmitFixConnection"
-        help="SubmitFixConnectionHelpText"
         type={inputTypes.SELECT}
         values={[
           pick,
@@ -87,7 +86,6 @@ function SubmitFixFields({
         {...props}
         name="externalId"
         label="SubmitFixTitle"
-        help="SubmitFixTitleHelpText"
         type={inputTypes.SELECT}
         values={[
           pick,
@@ -99,14 +97,12 @@ function SubmitFixFields({
         {...props}
         name="mustContain"
         label="SeriesFixMustContain"
-        help="SubmitFixTermsHelpText"
         type={inputTypes.TEXT_TAG}
       />
       <Field
         {...props}
         name="mustNotContain"
         label="SeriesFixMustNotContain"
-        help="SubmitFixTermsHelpText"
         type={inputTypes.TEXT_TAG}
       />
       <Field
@@ -120,7 +116,6 @@ function SubmitFixFields({
         {...props}
         name="description"
         label="SeriesFixDescription"
-        help="SubmitFixDescriptionHelpText"
         type={inputTypes.TEXT}
       />
       <Field

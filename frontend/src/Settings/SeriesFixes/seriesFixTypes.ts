@@ -9,8 +9,6 @@ export interface SeriesFixEntry {
   name: string;
   description: string;
   app: string;
-  title: string;
-  idName: string;
   externalId: number;
   mustContain: string[];
   mustNotContain: string[];

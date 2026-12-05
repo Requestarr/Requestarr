@@ -333,5 +333,14 @@ namespace Requestarr.Core.Test.Portal
             sent.What.Should().Be("Sent to Sonarr (test)");
             sent.Detail.Should().Be("quality profile HD-1080p, root folder /data/tv, type standard");
         }
+
+        [Test]
+        public void a_request_sent_with_several_tags_shows_no_tag_numbers_and_a_series_fix_is_named_in_words()
+        {
+            var sent = PortalText.Event(new AuditEntry { Action = "request.send", Actor = "system", Detail = "Sonarr (test) item 12, profile HD-1080p, root /data/tv, type anime, tags 1, 3" }, new Dictionary<int, string>(), new Dictionary<string, string>());
+
+            sent.Detail.Should().Be("quality profile HD-1080p, root folder /data/tv, type anime");
+            PortalText.Action("seriesfix.applied").Should().Be("Series fix applied");
+        }
     }
 }

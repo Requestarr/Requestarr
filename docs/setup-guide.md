@@ -401,14 +401,14 @@ Series that Requestarr never tagged are left alone. Buttons on messages posted b
 
 Some titles get the wrong releases: a name clash pulls in another title's files. Requestarr comes with fixes for them, each tied to one title by its ID (TheTVDB for a show, TMDB for a movie), never its name, and each with a name and a short description. The list is part of Requestarr: admins don't change or delete fixes, and a new version can bring new ones. It comes with one: **Pokémon (1997): no Horizons** (TheTVDB 76703), which keeps Pokémon Horizons episodes out of the original series: its releases must not contain "Horizons".
 
-**Settings, Series Fixes** lists every fix Requestarr comes with: its name and description, the app it's for, the title and its ID, and what its releases must contain or must not contain. Beside each, the requests in this install that use it, linked. Fixes an admin added before they shipped are listed too, marked as added here.
+**Settings, Series Fixes** lists every fix Requestarr comes with: its name and description, the app it's for, and its rule, what its releases need and must not have in one short phrase ("Not: Horizons", or "Needs: Dual Audio · Not: Dubbed"). Beside each, the requests in this install that use it, by title, linked. Fixes an admin added before they shipped are listed too, marked as added here.
 
 Nothing is made in Sonarr or Radarr ahead of time. When a title with a fix is requested, or its fix is switched on, Requestarr adds a tag `requestarr-fix-<short name>` and a release profile "Requestarr fix: <title>" with the fix's terms on that tag, then adds the title with the tag (or tags it, when it's already there). Both apps have tags and release profiles, so a movie fix works the same way as a show's; none ship for movies yet. Every name starts with `requestarr`, so your own tags and profiles are never touched; Requestarr's are brought back in line with the list when they drift.
 
 **On or off, at three levels.**
 - **Auto Apply**, in the top bar of Settings, Series Fixes (on by default), is the global default. A press turns it on or off at once.
 - Each Sonarr and Radarr connection has **Apply series fixes**: **Global Default** (showing the global value, what every connection starts on), **On** or **Off**. With several Sonarrs, each can differ.
-- A title's page has **Edit**, with **Apply series fix**: **Connection Default** (showing its connection's value), **On** or **Off**.
+- A title's page has **Edit**, with **Apply series fix**: **Connection Default** (showing its connection's value), **On** or **Off**, with the fix's rule under it. Its Details show the rule and whether it's applied, as "Not: Horizons (On)".
 
 A change at any level adds or removes the tag in the app right away for the titles that follow it, and History records it. Titles set to On or Off on their own page keep theirs.
 
