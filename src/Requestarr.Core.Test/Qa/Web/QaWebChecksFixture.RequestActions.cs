@@ -131,11 +131,12 @@ namespace Requestarr.Core.Test.Qa.Web
         private static Task PressToolbarAsync(HeadlessBrowser browser, string label) =>
             browser.RunAsync($"[...document.querySelectorAll('[class*=\"PageToolbar\"] button')].find(b => b.innerText.trim() === {JsonSerializer.Serialize(label)}).click()");
 
-        // The sidebar message that starts with an action's words, such as "Start removal:".
+        // The sidebar message that starts with an action's words, such as "Start removal:". It shows once the server has
+        // done the action, which can mean posting to Discord first.
         private static async Task<string> MessageAsync(HeadlessBrowser browser, string start)
         {
             var mine = $"[...document.querySelectorAll('[class*=\"Message-message\"]')].find(m => m.innerText.trim().startsWith({JsonSerializer.Serialize(start)}))";
-            await browser.WaitForAsync($"!!{mine}");
+            await browser.WaitForAsync($"!!{mine}", TimeSpan.FromMinutes(1));
             return await browser.EvalAsync<string>($"{mine}.innerText.trim()");
         }
 

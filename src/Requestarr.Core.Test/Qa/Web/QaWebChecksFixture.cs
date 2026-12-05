@@ -806,8 +806,9 @@ namespace Requestarr.Core.Test.Qa.Web
             check.Saw($"edit modal ({theme}): {modal}");
             modal.Should().Contain("Test").And.Contain("Cancel").And.Contain("Save");
 
-            // Servarr's provider form, from the media managers' schema: Sonarr's own fields and its anime ones.
-            modal.Should().Contain("Quality profile").And.Contain("Series type").And.Contain("Anime").And.Contain("Turned on");
+            // Servarr's provider form, from the media managers' schema: Sonarr's own fields and its anime ones (Series type is an
+            // advanced one: the connection windows check reads it with Show Advanced on).
+            modal.Should().Contain("Quality profile").And.Contain("Default language").And.Contain("Subtitles or English dub for anime");
 
             // Its choices come from the test Sonarr through the provider's actions; the saved profile shows once they do.
             await browser.WaitForAsync($"{ModalText}.includes('HD-1080p') && {ModalText}.includes('/data/tv')");
