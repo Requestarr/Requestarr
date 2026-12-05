@@ -777,7 +777,7 @@ namespace Requestarr.Core.Test.Qa.Web
             cards.Should().HaveCountGreaterThanOrEqualTo(3, "the bot and both test instances");
             string.Join(" ", cards).Should().NotContain("GitHub").And.NotContain("The Movie Database");
             cards.Count(c => c.Contains("Connected")).Should().BeGreaterThanOrEqualTo(2, "the bot and the test instances are connected");
-            adds.Should().Be(2, "Media managers and Media servers each add through a \"+\" card");
+            adds.Should().Be(3, "Discord, Media managers and Media servers each add through a \"+\" card");
             toolbar.Should().Contain("Show Advanced").And.Contain("No Changes").And.Contain("Test All Connections").And.NotContain("Add Sonarr");
 
             await browser.RunAsync("document.querySelector('[class*=\"ConnectionCard-addConnection\"]').click()");

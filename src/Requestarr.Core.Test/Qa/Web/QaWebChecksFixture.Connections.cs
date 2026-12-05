@@ -224,7 +224,8 @@ namespace Requestarr.Core.Test.Qa.Web
                 groups.Should().Contain(g => g.StartsWith(label + " ", StringComparison.Ordinal) && g.Contains(help), $"the {name} window's {label} reads as reviewed");
             }
 
-            groups.Where(g => g.StartsWith("Apply series fixes ", StringComparison.Ordinal)).Should().OnlyContain(g => g == "Apply series fixes Global Default (On)", "the choice needs no help text");
+            var seriesFixes = name == "Lidarr" ? Array.Empty<string>() : new[] { "Apply series fixes Global Default (On)" };
+            groups.Where(g => g.StartsWith("Apply series fixes ", StringComparison.Ordinal)).Should().Equal(seriesFixes, "the choice needs no help text, and Lidarr has no series fixes");
 
             foreach (var other in new[] { "Sonarr", "Radarr", "Lidarr" }.Where(app => app != name))
             {
