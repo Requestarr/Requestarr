@@ -6,8 +6,10 @@ using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Configuration.Events;
+using NzbDrone.Core.ThingiProvider.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
+using Requestarr.Core.Backends.MediaManagers;
 using Requestarr.Core.Requests;
 using Requestarr.Core.SeriesFixes;
 using Requestarr.Core.Test.Framework;
@@ -19,7 +21,8 @@ namespace Requestarr.Core.Test.SeriesFixes
 {
     // A fix is built in its app (Sonarr for a show, Radarr for a movie) only when its title is requested or switched on:
     // its own tag and release profile, created once, reused after, brought back in line with the fix, and never anything
-    // that isn't Requestarr's. Whether it's used is the admin's choice for the title, or else the server's setting.
+    // that isn't Requestarr's. Whether it's used is the admin's choice for the title, or else its connection's Apply series
+    // fixes, or else (Global Default) the server's setting.
     [TestFixture]
     public class SeriesFixServiceFixture : CoreTest<SeriesFixService>
     {
@@ -43,8 +46,8 @@ namespace Requestarr.Core.Test.SeriesFixes
             _settings.Clear();
             _fixes = new List<TitleFix>
             {
-                new(ContentType.Tv, Pokemon, "Pokémon (1997)", "pokemon", new List<string>(), new List<string> { "Horizons" }, "keeps Horizons out"),
-                new(ContentType.Movie, Movie, "The Matrix (1999)", "matrix", new List<string>(), new List<string> { "Resurrections" }, "keeps the sequel out")
+                new(ContentType.Tv, Pokemon, "Pokémon (1997)", "pokemon", new List<string>(), new List<string> { "Horizons" }, "Pokémon (1997): no Horizons", "Keeps Horizons out."),
+                new(ContentType.Movie, Movie, "The Matrix (1999)", "matrix", new List<string>(), new List<string> { "Resurrections" }, "The Matrix (1999): no sequel", "Keeps the sequel out.")
             };
             _tags = new List<NamedItem> { new(3, "pokemon") };
             _profiles = new List<ReleaseProfile> { new() { Id = 7, Name = "Owner's pokemon", Ignored = new List<string> { "Horizons" }, Tags = new List<int> { 3 } } };
@@ -55,6 +58,8 @@ namespace Requestarr.Core.Test.SeriesFixes
             Mocker.GetMock<ISeriesFixCatalog>().Setup(c => c.All()).Returns(() => _fixes);
             Mocker.GetMock<IConfigService>().SetupGet(c => c.AutoApplySeriesFixes).Returns(() => _serverSetting);
             Mocker.GetMock<IBackendService>().Setup(b => b.All()).Returns(new List<BackendInstance> { _sonarr, _radarr });
+            Mocker.GetMock<IBackendService>().Setup(b => b.Find(It.IsAny<int>())).Returns((int id) => new[] { _sonarr, _radarr }.FirstOrDefault(b => b.Id == id));
+            _sonarr.Config.ApplySeriesFixes = SeriesFixDefaults.Global;
             Mocker.GetMock<IRequestRepository>().Setup(r => r.ForTitle(It.IsAny<ContentType>(), It.IsAny<int>())).Returns(new List<Request>());
 
             var settings = Mocker.GetMock<ITitleSettingRepository>();
@@ -156,15 +161,45 @@ namespace Requestarr.Core.Test.SeriesFixes
         }
 
         [Test]
-        public void the_titles_choice_wins_over_the_server_setting()
+        public void the_titles_choice_wins_over_its_connection_and_the_connection_over_the_server_setting()
         {
             _serverSetting = false;
-            _settings[(ContentType.Tv, Pokemon)] = new TitleSetting { ContentType = ContentType.Tv, ExternalId = Pokemon, SeriesFix = true };
+            Subject.StateFor(ContentType.Tv, Pokemon, _sonarr).Should().BeEquivalentTo(new { Choice = (bool?)null, ConnectionDefault = false, On = false });
 
-            var state = Subject.StateFor(ContentType.Tv, Pokemon);
+            _sonarr.Config.ApplySeriesFixes = SeriesFixDefaults.On;
+            Subject.StateFor(ContentType.Tv, Pokemon, _sonarr).Should().BeEquivalentTo(new { ConnectionDefault = true, On = true });
 
-            state.Should().BeEquivalentTo(new { Choice = (bool?)true, ServerSetting = false, On = true });
-            Subject.For(ContentType.Tv, Pokemon).Should().NotBeNull();
+            _settings[(ContentType.Tv, Pokemon)] = new TitleSetting { ContentType = ContentType.Tv, ExternalId = Pokemon, SeriesFix = false };
+            Subject.StateFor(ContentType.Tv, Pokemon, _sonarr).Should().BeEquivalentTo(new { Choice = (bool?)false, ConnectionDefault = true, On = false });
+            Subject.For(ContentType.Tv, Pokemon, _sonarr).Should().BeNull();
+        }
+
+        [Test]
+        public void a_connection_saved_off_takes_the_fix_off_its_titles_that_follow_it_and_their_cards_say_so()
+        {
+            var request = new Request { Id = 4, ContentType = ContentType.Tv, TvdbId = Pokemon, BackendId = _sonarr.Id, ExternalItemId = LibraryId, Status = RequestStatus.Available, AppliedFix = "Keeps Horizons out." };
+            Mocker.GetMock<IRequestRepository>().Setup(r => r.ForTitle(ContentType.Tv, Pokemon)).Returns(new List<Request> { request });
+            Subject.ApplyToLibraryAsync(_sonarr, ContentType.Tv, Pokemon, LibraryId, new List<int> { 3 }).GetAwaiter().GetResult();
+
+            _sonarr.Config.ApplySeriesFixes = SeriesFixDefaults.Off;
+            Subject.HandleAsync(new ProviderUpdatedEvent<IMediaManager>(_sonarr));
+
+            _itemTags.Should().Equal(3);
+            request.AppliedFix.Should().BeNull();
+            Mocker.GetMock<IAuditService>().Verify(a => a.Record(Actor.System, "seriesfix.choice", "title", "tv:76703", "Pokémon (1997): no Horizons: brought into line with Sonarr's Apply series fixes (off in Sonarr)"), Times.Once());
+            Mocker.GetMock<IRadarrApi>().Verify(s => s.SetTagsAsync(It.IsAny<BackendSettings>(), It.IsAny<int>(), It.IsAny<IReadOnlyCollection<int>>()), Times.Never());
+        }
+
+        [Test]
+        public void a_connection_added_on_puts_the_fix_on_its_titles_already_there()
+        {
+            _serverSetting = false;
+            _sonarr.Config.ApplySeriesFixes = SeriesFixDefaults.On;
+
+            Subject.HandleAsync(new ProviderAddedEvent<IMediaManager>(_sonarr));
+
+            _itemTags.Should().HaveCount(2).And.Contain(3);
+            Mocker.GetMock<IAuditService>().Verify(a => a.Record(Actor.System, "seriesfix.choice", "title", "tv:76703", "Pokémon (1997): no Horizons: brought into line with Sonarr's Apply series fixes (on in Sonarr)"), Times.Once());
         }
 
         [Test]
@@ -176,7 +211,7 @@ namespace Requestarr.Core.Test.SeriesFixes
         }
 
         [Test]
-        public async Task turning_a_titles_fix_off_takes_its_tag_off_now_and_following_the_server_puts_it_back()
+        public async Task turning_a_titles_fix_off_takes_its_tag_off_now_and_its_connection_default_puts_it_back()
         {
             await Subject.ApplyToLibraryAsync(_sonarr, ContentType.Tv, Pokemon, LibraryId, new List<int> { 3 });
             var admin = new Actor("admin");

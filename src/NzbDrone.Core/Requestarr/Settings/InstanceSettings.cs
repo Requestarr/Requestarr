@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Requestarr.Core.Anime;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
+using Requestarr.Core.Backends.MediaManagers;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Music;
 using Requestarr.Core.Provisioning;
@@ -19,7 +20,8 @@ namespace Requestarr.Core.Settings
     public record InstanceInput(string Implementation, string Name, string Url, string ApiKey, string QualityProfile, string RootFolder, string SeriesType,
                                 InstancePurpose Purpose, bool Enabled, bool PollingOnly, bool AnimeEnabled, string AnimeLanguage,
                                 string DubRequired, string DubIgnored, string SubRequired, string SubIgnored, string BrowserUrl = null,
-                                AccessState DefaultAccess = AccessState.NeedsApproval, string MetadataProfile = null);
+                                AccessState DefaultAccess = AccessState.NeedsApproval, string MetadataProfile = null,
+                                string ApplySeriesFixes = SeriesFixDefaults.Global);
 
     // The API key is never shown back, only whether one is saved.
     public record InstanceView(int Id, InstanceInput Settings, bool ApiKeySet);
@@ -265,7 +267,8 @@ namespace Requestarr.Core.Settings
                 ("anime sub or dub", OnOff(settings.AnimeEnabled)),
                 ("default anime language", settings.AnimeLanguage),
                 ("dub terms", $"{InstanceInputs.Terms(settings.DubRequired)} / {InstanceInputs.Terms(settings.DubIgnored)}"),
-                ("sub terms", $"{InstanceInputs.Terms(settings.SubRequired)} / {InstanceInputs.Terms(settings.SubIgnored)}")
+                ("sub terms", $"{InstanceInputs.Terms(settings.SubRequired)} / {InstanceInputs.Terms(settings.SubIgnored)}"),
+                ("apply series fixes", SeriesFixDefaults.Words(settings.ApplySeriesFixes))
             };
         }
 
@@ -291,7 +294,8 @@ namespace Requestarr.Core.Settings
                 DubRequired = TermList(input.DubRequired),
                 DubIgnored = TermList(input.DubIgnored),
                 SubRequired = TermList(input.SubRequired),
-                SubIgnored = TermList(input.SubIgnored)
+                SubIgnored = TermList(input.SubIgnored),
+                ApplySeriesFixes = lidarr ? SeriesFixDefaults.Global : SeriesFixDefaults.Key(input.ApplySeriesFixes)
             };
         }
 
@@ -337,7 +341,8 @@ namespace Requestarr.Core.Settings
                 Terms(settings.SubIgnored),
                 settings.BrowserUrl,
                 settings.DefaultAccess,
-                settings.MetadataProfile);
+                settings.MetadataProfile,
+                settings.ApplySeriesFixes);
         }
 
         public static string Terms(IEnumerable<string> terms) => terms == null ? string.Empty : string.Join(", ", terms);

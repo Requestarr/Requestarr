@@ -3,8 +3,6 @@ import IconButton from 'Components/Link/IconButton';
 import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import Column from 'Components/Table/Column';
-import Table from 'Components/Table/Table';
-import TableBody from 'Components/Table/TableBody';
 import TableRow from 'Components/Table/TableRow';
 import { icons } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
@@ -12,13 +10,6 @@ import { PortalEvent } from '../PortalTypes';
 import EventDetailsModal from './EventDetailsModal';
 import { visibleCells } from './PortalList';
 import styles from '../Portal.css';
-
-const columns: Column[] = [
-  { name: 'at', label: () => translate('PortalWhen') },
-  { name: 'what', label: () => translate('PortalWhat') },
-  { name: 'who', label: () => translate('PortalWho') },
-  { name: 'detail', label: () => translate('PortalDetail') },
-].map((column) => ({ ...column, isVisible: true }));
 
 interface TrimmedNoteProps {
   // How long the audit log keeps an entry now ("1 year", or "forever"), when a trim removed this list's oldest events.
@@ -74,24 +65,3 @@ export function EventRow({
     </TableRow>
   );
 }
-
-// What happened, oldest first, from Requestarr's audit log.
-function TimelineTable({ events }: { events: PortalEvent[] }) {
-  if (!events.length) {
-    return <div className={styles.empty}>{translate('PortalNoHistory')}</div>;
-  }
-
-  return (
-    <Table columns={columns}>
-      <TableBody>
-        {events.map((event, index) => (
-          // Two events can share a time and words, so the row's place keeps it apart.
-          // eslint-disable-next-line react/no-array-index-key -- the list is never reordered on the page
-          <EventRow key={index} event={event} columns={columns} />
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
-
-export default TimelineTable;

@@ -11,6 +11,7 @@ import TableRow from 'Components/Table/TableRow';
 import { kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import PortalList, { visibleCells } from '../Components/PortalList';
+import PortalListFilterMenu from '../Components/PortalListFilterMenu';
 import PortalListToolbar from '../Components/PortalListToolbar';
 import { PortalAuditEntry } from '../PortalTypes';
 import styles from '../Portal.css';
@@ -33,6 +34,9 @@ function asSent(filters: Filters): Filters {
     to: filters.to && midnight(filters.to, 1),
   };
 }
+
+// The one list its Filter menu filters.
+const HISTORY_LISTS = ['audit'];
 
 const NO_FILTERS: Filters = {
   member: '',
@@ -72,7 +76,8 @@ function entryRow(entry: PortalAuditEntry, columns: Column[]) {
   );
 }
 
-// Everything Requestarr recorded, newest first, a page at a time: find it by member, title, action and day.
+// History: everything Requestarr recorded (its audit log), newest first, a page at a time, as Sonarr's Activity, then
+// History: find it by member, title, action and day, and pick Settings changes in its Filter menu.
 function AuditLogPage() {
   const [typed, setTyped] = useState(NO_FILTERS);
   const [applied, setApplied] = useState(NO_FILTERS);
@@ -98,8 +103,10 @@ function AuditLogPage() {
   }, [typed, onRefreshPress]);
 
   return (
-    <PageContent title={translate('PortalAuditLog')}>
-      <PortalListToolbar name="audit" onRefreshPress={onRefreshPress} />
+    <PageContent title={translate('History')}>
+      <PortalListToolbar name="audit" onRefreshPress={onRefreshPress}>
+        <PortalListFilterMenu lists={HISTORY_LISTS} />
+      </PortalListToolbar>
 
       <PageContentBody>
         <div className={styles.filters}>
@@ -126,6 +133,7 @@ function AuditLogPage() {
           name="audit"
           query={query}
           emptyText={translate('PortalNothingFound')}
+          noMatchText={translate('PortalNothingFound')}
           round={reads}
           renderRow={entryRow}
         />

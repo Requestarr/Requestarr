@@ -8,6 +8,7 @@ using NzbDrone.Common.Messaging;
 using NzbDrone.Core.HealthCheck;
 using NzbDrone.Core.Localization;
 using NzbDrone.Core.Messaging.Events;
+using Requestarr.Core.Backends.MediaManagers;
 using Requestarr.Core.Music;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Users;
@@ -182,6 +183,7 @@ namespace Requestarr.Core.Backends
                     MetadataProfile = string.IsNullOrWhiteSpace(entry.MetadataProfile) ? null : entry.MetadataProfile.Trim(),
                     Purpose = purpose,
                     PollingOnly = entry.PollingOnly,
+                    ApplySeriesFixes = implementation == BackendImplementations.Lidarr ? SeriesFixDefaults.Global : SeriesFixDefaults.Key(entry.ApplySeriesFixes),
                     DefaultAccess = Discord.Handlers.HandlerSupport.ParseLevel(entry.DefaultAccess?.Trim()) ?? AccessState.AutoApprove,
                     AnimeEnabled = entry.Anime?.Enabled ?? true,
                     AnimeLanguage = Anime.AnimeDefaults.LanguageKey(Anime.AnimeDefaults.ParseLanguage(entry.Anime?.Language ?? entry.Anime?.Priority)),

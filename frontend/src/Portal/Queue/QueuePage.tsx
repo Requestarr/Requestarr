@@ -21,8 +21,8 @@ import styles from '../Portal.css';
 // Pages for the items that have no request: the person asking to join, the instance that's down, and the connections
 // where an instance is given the purpose nobody has.
 const PAGES: Record<string, string> = {
-  accessRequest: '/access-requests',
-  instanceDown: '/outages',
+  accessRequest: '/activity/access-requests',
+  instanceDown: '/system/outages',
   noAllOther: '/settings/connections',
 };
 

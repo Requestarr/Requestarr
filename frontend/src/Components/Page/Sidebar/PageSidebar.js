@@ -31,22 +31,23 @@ const links = [
     to: '/members'
   },
 
+  // Sonarr's Activity menu: what waits on an admin, people asking to join, and everything Requestarr recorded.
   {
     iconName: icons.ACTIVITY,
-    title: () => translate('PortalQueue'),
-    to: '/queue',
+    title: () => translate('Activity'),
+    to: '/activity/queue',
     children: [
       {
+        title: () => translate('Queue'),
+        to: '/activity/queue'
+      },
+      {
         title: () => translate('PortalAccessRequests'),
-        to: '/access-requests'
+        to: '/activity/access-requests'
       },
       {
-        title: () => translate('PortalOutages'),
-        to: '/outages'
-      },
-      {
-        title: () => translate('PortalAuditLog'),
-        to: '/audit'
+        title: () => translate('History'),
+        to: '/activity/history'
       }
     ]
   },
@@ -65,8 +66,12 @@ const links = [
         to: '/settings/requests'
       },
       {
-        title: () => translate('SettingsChanges'),
-        to: '/settings/changes'
+        title: () => translate('SettingsSeriesFixes'),
+        to: '/settings/series-fixes'
+      },
+      {
+        title: () => translate('ImportFromRequestrr'),
+        to: '/settings/import'
       },
       {
         title: () => translate('General'),
@@ -75,10 +80,6 @@ const links = [
       {
         title: () => translate('UI'),
         to: '/settings/ui'
-      },
-      {
-        title: () => translate('ImportFromRequestrr'),
-        to: '/settings/import'
       }
     ]
   },
@@ -94,6 +95,10 @@ const links = [
         statusComponent: HealthStatus
       },
       {
+        title: () => translate('PortalOutages'),
+        to: '/system/outages'
+      },
+      {
         title: () => translate('Tasks'),
         to: '/system/tasks'
       },
@@ -104,10 +109,6 @@ const links = [
       {
         title: () => translate('Updates'),
         to: '/system/updates'
-      },
-      {
-        title: () => translate('PortalWhatsNew'),
-        to: '/system/whats-new'
       },
       {
         title: () => translate('Events'),

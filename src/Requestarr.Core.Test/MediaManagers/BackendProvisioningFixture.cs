@@ -4,6 +4,7 @@ using System.Linq;
 using FluentAssertions;
 using NUnit.Framework;
 using Requestarr.Core.Backends;
+using Requestarr.Core.Backends.MediaManagers;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Users;
@@ -60,6 +61,21 @@ namespace Requestarr.Core.Test.MediaManagers
             Backends.Default(ContentType.Music).Name.Should().Be("Lidarr");
             Instance("Lidarr").Config.MetadataProfile.Should().Be("Standard");
             Backends.ApiFor(Instance("Lidarr")).Should().BeSameAs(Lidarr);
+        }
+
+        [Test]
+        public void provisioning_sets_each_connections_apply_series_fixes_and_global_when_left_out()
+        {
+            Backends.SyncFromProvisioning(new BackendsProvisioning
+            {
+                Radarr = new List<BackendInstanceProvisioning> { new() { Name = "Radarr", Url = "http://r", ApiKey = "k", ApplySeriesFixes = "Off" } },
+                Sonarr = new List<BackendInstanceProvisioning> { new() { Name = "Sonarr", Url = "http://s", ApiKey = "k" } },
+                Lidarr = new List<BackendInstanceProvisioning> { new() { Name = "Lidarr", Url = "http://l", ApiKey = "k", ApplySeriesFixes = "on" } }
+            });
+
+            Instance("Radarr").Config.ApplySeriesFixes.Should().Be(SeriesFixDefaults.Off);
+            Instance("Sonarr").Config.ApplySeriesFixes.Should().Be(SeriesFixDefaults.Global);
+            Instance("Lidarr").Config.ApplySeriesFixes.Should().Be(SeriesFixDefaults.Global, "Lidarr has no series fixes");
         }
 
         [Test]

@@ -16,7 +16,6 @@ import HostSettings from './HostSettings';
 import LoggingSettings from './LoggingSettings';
 import ProxySettings from './ProxySettings';
 import SecuritySettings from './SecuritySettings';
-import SeriesFixesSettings from './SeriesFixesSettings';
 import UpdateSettings from './UpdateSettings';
 
 const requiresRestartKeys = [
@@ -181,11 +180,6 @@ class GeneralSettings extends Component {
 
                 <BackupSettings
                   advancedSettings={advancedSettings}
-                  settings={settings}
-                  onInputChange={onInputChange}
-                />
-
-                <SeriesFixesSettings
                   settings={settings}
                   onInputChange={onInputChange}
                 />

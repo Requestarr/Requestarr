@@ -38,6 +38,8 @@ namespace Requestarr.Core.Test.Qa.Web
             ("Series type for new shows", "Anime is detected for you and always added as Anime."),
             ("Default language", "The language new anime requests on this Sonarr get. Shows already set keep theirs."),
             ("Default access for new members", "What someone you add gets for this type. You can change it for each person later."),
+            ("Apply series fixes", "Whether titles here get their series fix. A title can be set on its own."),
+            ("Apply series fixes", "Global Default (On)"),
             ("Subtitles or English dub for anime", "Off: anime is added with your quality profile only."),
             ("English dub: release must contain", "Words an English dub release needs."),
             ("English dub: release must not contain", "Words that rule out an English dub release."),
@@ -55,6 +57,8 @@ namespace Requestarr.Core.Test.Qa.Web
             ("Quality profile", "The profile new requests are added with. The list loads once the address and API key work."),
             ("Root folder", "Where new requests are saved. The list loads once the address and API key work."),
             ("Default access for new members", "What someone you add gets for this type. You can change it for each person later."),
+            ("Apply series fixes", "Whether titles here get their series fix. A title can be set on its own."),
+            ("Apply series fixes", "Global Default (On)"),
         };
 
         private static readonly (string Label, string Help)[] LidarrWords =
@@ -95,17 +99,7 @@ namespace Requestarr.Core.Test.Qa.Web
 
             await TestAllAsync(browser, check);
             await AllOtherShowsWarningAsync(browser, check);
-            await NoSeriesFixesAsync(browser, check);
         });
-
-        // Series fixes come with Requestarr, set on Settings, General and on a title's page: Connections has no list.
-        private static async Task NoSeriesFixesAsync(HeadlessBrowser browser, WebCheck check)
-        {
-            await OpenConnectionsAsync(browser);
-            var sections = await browser.EvalAsync<string[]>("[...document.querySelectorAll('legend')].map(l => l.textContent.trim())");
-            check.Saw($"Connections' sections: {string.Join(", ", sections)}.");
-            sections.Should().NotContain(s => s.Contains("Series fix", StringComparison.OrdinalIgnoreCase));
-        }
 
         // Saved through the web app's own API, as its Save does, with the test Sonarr's and Radarr's keys (never written
         // to the evidence).

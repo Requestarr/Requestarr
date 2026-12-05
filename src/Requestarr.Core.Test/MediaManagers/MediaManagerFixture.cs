@@ -6,6 +6,7 @@ using FluentAssertions;
 using FluentValidation;
 using Moq;
 using NUnit.Framework;
+using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Datastore;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
@@ -31,9 +32,9 @@ namespace Requestarr.Core.Test.MediaManagers
 
             var instances = Mocker.GetMock<IInstanceSettingsService>().Object;
             var repository = Mocker.GetMock<IBackendRepository>().Object;
-            var sonarr = new Sonarr(instances, repository);
-            var radarr = new Radarr(instances, repository);
-            var lidarr = new Lidarr(instances, repository);
+            var sonarr = new Sonarr(instances, repository, Mocker.GetMock<IConfigService>().Object);
+            var radarr = new Radarr(instances, repository, Mocker.GetMock<IConfigService>().Object);
+            var lidarr = new Lidarr(instances, repository, Mocker.GetMock<IConfigService>().Object);
 
             Mocker.SetConstant<IEnumerable<IMediaManager>>(new IMediaManager[] { sonarr, radarr, lidarr });
             Mocker.GetMock<IServiceProvider>().Setup(c => c.GetService(typeof(Sonarr))).Returns(sonarr);
@@ -134,6 +135,16 @@ namespace Requestarr.Core.Test.MediaManagers
 
             JsonSerializer.Serialize(profiles).Should().Be("{\"options\":[{\"value\":\"HD-1080p\",\"name\":\"HD-1080p\"},{\"value\":\"Ultra-HD\",\"name\":\"Ultra-HD\"}]}");
             JsonSerializer.Serialize(types).Should().Contain("{\"value\":\"anime\",\"name\":\"Anime\"}");
+        }
+
+        [Test]
+        public void should_offer_apply_series_fixes_with_the_global_default_it_follows()
+        {
+            Mocker.GetMock<IConfigService>().SetupGet(c => c.AutoApplySeriesFixes).Returns(false);
+
+            var choices = Subject.RequestAction(Form(), MediaManagerActions.SeriesFixChoices, NoQuery);
+
+            JsonSerializer.Serialize(choices).Should().Be("{\"options\":[{\"value\":\"global\",\"name\":\"Global Default (Off)\"},{\"value\":\"on\",\"name\":\"On\"},{\"value\":\"off\",\"name\":\"Off\"}]}");
         }
 
         [Test]

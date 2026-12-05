@@ -23,6 +23,7 @@ import {
 } from '../PortalTypes';
 import showOutcome from '../showOutcome';
 import {
+  connectionDefaultText,
   FOLLOW,
   languageText,
   onOffText,
@@ -84,24 +85,21 @@ function sendInOrder(
 
 interface FieldProps<T> {
   setting: T;
-  instance: string;
   value: string;
   onChange: (change: InputChanged<string>) => void;
 }
 
-// The fix, read-only, and whether this title uses it: following the server's setting (which it names), or set here.
+// Whether this title uses its fix: its connection's Apply series fixes (which it names), or set here. The fix's name
+// and description under it.
 function SeriesFixField({
   setting,
-  instance,
   value,
   onChange,
 }: FieldProps<PortalSeriesFix>) {
   const values = [
     {
       key: FOLLOW,
-      value: translate('PortalFollowServerSetting', {
-        state: onOffText(setting.serverSetting),
-      }),
+      value: connectionDefaultText(onOffText(setting.connectionDefault)),
     },
     { key: ON, value: onOffText(true) },
     { key: OFF, value: onOffText(false) },
@@ -109,35 +107,29 @@ function SeriesFixField({
 
   return (
     <FormGroup>
-      <FormLabel>{translate('PortalSeriesFix')}</FormLabel>
+      <FormLabel>{translate('PortalApplySeriesFix')}</FormLabel>
       <FormInputGroup
         type={inputTypes.SELECT}
         name="seriesFix"
         value={value}
         values={values}
-        helpTexts={[
-          seriesFixText(setting),
-          translate('PortalSeriesFixHelpText', { instance }),
-        ]}
+        helpText={seriesFixText(setting)}
         onChange={onChange}
       />
     </FormGroup>
   );
 }
 
-// An anime show's Dub or Sub: following its Sonarr's default (which it names), or set here.
+// An anime show's Dub or Sub: its Sonarr's default (which it names), or set here.
 function LanguageField({
   setting,
-  instance,
   value,
   onChange,
 }: FieldProps<PortalLanguage>) {
   const values = [
     {
       key: FOLLOW,
-      value: translate('PortalFollowDefault', {
-        language: languageText(setting.default),
-      }),
+      value: connectionDefaultText(languageText(setting.default)),
     },
     { key: 'dub', value: languageText('dub') },
     { key: 'sub', value: languageText('sub') },
@@ -151,7 +143,6 @@ function LanguageField({
         name="language"
         value={value}
         values={values}
-        helpText={translate('PortalLanguageHelpText', { instance })}
         helpTextWarning={translate('PortalLanguageHelpTextWarning')}
         onChange={onChange}
       />
@@ -248,7 +239,6 @@ function EditTitleContent({
   onDone,
 }: Omit<EditTitleModalProps, 'isOpen'>) {
   const { request, seriesFix, language } = detail;
-  const instance = request.instance ?? '';
   const [fix, setFix] = useState(seriesFix ? fixValue(seriesFix) : FOLLOW);
   const [languageChoice, setLanguageChoice] = useState(
     language ? languageValue(language) : FOLLOW
@@ -282,7 +272,6 @@ function EditTitleContent({
           {seriesFix && (
             <SeriesFixField
               setting={seriesFix}
-              instance={instance}
               value={fix}
               onChange={onFixChange}
             />
@@ -290,7 +279,6 @@ function EditTitleContent({
           {language && (
             <LanguageField
               setting={language}
-              instance={instance}
               value={languageChoice}
               onChange={onLanguageChange}
             />

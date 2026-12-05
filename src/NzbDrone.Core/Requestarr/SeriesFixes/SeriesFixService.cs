@@ -6,8 +6,11 @@ using NLog;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Configuration.Events;
 using NzbDrone.Core.Messaging.Events;
+using NzbDrone.Core.ThingiProvider.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
+using Requestarr.Core.Backends.MediaManagers;
+using Requestarr.Core.Provisioning;
 using Requestarr.Core.Requests;
 using Requestarr.Core.TitleSettings;
 using Requestarr.Core.Users;
@@ -17,36 +20,43 @@ namespace Requestarr.Core.SeriesFixes
     // A fix built in Sonarr or Radarr: the tag to add the title with, and the fix, for the request card's line.
     public record AppliedFix(int TagId, TitleFix Fix);
 
-    // A title's fix and whether it's used: the admin's choice for the title (Choice), or else the server's setting.
-    public record FixState(TitleFix Fix, bool? Choice, bool ServerSetting)
+    // A title's fix and whether it's used on a connection: the admin's choice for the title (Choice), or else the
+    // connection's Apply series fixes (ConnectionDefault: its own on or off, or the server's setting).
+    public record FixState(TitleFix Fix, bool? Choice, bool ConnectionDefault)
     {
-        public bool On => Choice ?? ServerSetting;
+        public bool On => Choice ?? ConnectionDefault;
     }
 
     public interface ISeriesFixService
     {
-        // The title's fix and how it's set, or null when it has none.
-        FixState StateFor(ContentType type, int? externalId);
+        // The title's fix and how it's set on the connection (null: no connection, so the server's setting), or null when
+        // it has none.
+        FixState StateFor(ContentType type, int? externalId, BackendInstance instance);
 
-        // The title's fix when it's used, or null.
-        TitleFix For(ContentType type, int? externalId);
+        // The title's fix when it's used on the connection, or null.
+        TitleFix For(ContentType type, int? externalId, BackendInstance instance);
 
-        // Builds the title's fix in its app when it's used: its tag and release profile, created or reused and brought back
-        // in line with the fix. Null when it isn't used or the instance isn't the title's app.
+        // Builds the title's fix in its app when it's used there: its tag and release profile, created or reused and
+        // brought back in line with the fix. Null when it isn't used or the instance isn't the title's app.
         Task<AppliedFix> BuildAsync(BackendInstance instance, ContentType type, int? externalId);
 
         // A title with a fix already in the app: builds the fix and adds the tag, keeping every other tag.
         Task<AppliedFix> ApplyToLibraryAsync(BackendInstance instance, ContentType type, int? externalId, int itemId, IReadOnlyCollection<int> currentTags);
 
-        // An admin's choice for the title: on, off, or null to follow the server's setting. Every app that has the title
-        // gets or loses the fix's tag now, and it's audited.
+        // An admin's choice for the title: on, off, or null to follow each connection's Apply series fixes. Every app
+        // that has the title gets or loses the fix's tag now, and it's audited.
         Task<ServiceResult> ChooseAsync(ContentType type, int externalId, bool? on, Actor admin);
 
         // A fix an admin added in the app before fixes shipped, taken away: its tag leaves the title and it's deleted.
         Task<ServiceResult> RemoveAddedAsync(ContentType type, int externalId, Actor admin);
     }
 
-    public class SeriesFixService : ISeriesFixService, IHandleAsync<ConfigSavedEvent>
+    // Three levels decide whether a title gets its fix: the server's Automatically apply series fixes (the Series Fixes
+    // page), each Sonarr's or Radarr's Apply series fixes (Global Default, On or Off), and the title's own choice
+    // (Connection Default, On or Off). A change at any level brings the titles that follow it into line in their app at
+    // once, and it's audited.
+    public class SeriesFixService : ISeriesFixService, IHandleAsync<ConfigSavedEvent>, IHandleAsync<ProviderAddedEvent<IMediaManager>>,
+        IHandleAsync<ProviderUpdatedEvent<IMediaManager>>, IHandleAsync<ProvisioningCompletedEvent>
     {
         private const string ChoiceAction = "seriesfix.choice";
         private const string NoFix = "That title has no series fix.";
@@ -85,14 +95,15 @@ namespace Requestarr.Core.SeriesFixes
             _logger = logger;
         }
 
-        public FixState StateFor(ContentType type, int? externalId) =>
-            _catalog.For(type, externalId) is { } fix ? new FixState(fix, _settings.For(type, fix.ExternalId).SeriesFix, _config.AutoApplySeriesFixes) : null;
+        public FixState StateFor(ContentType type, int? externalId, BackendInstance instance) =>
+            _catalog.For(type, externalId) is { } fix ? new FixState(fix, Choice(fix), ConnectionDefault(instance)) : null;
 
-        public TitleFix For(ContentType type, int? externalId) => StateFor(type, externalId) is { On: true } state ? state.Fix : null;
+        public TitleFix For(ContentType type, int? externalId, BackendInstance instance) =>
+            StateFor(type, externalId, instance) is { On: true } state ? state.Fix : null;
 
         public async Task<AppliedFix> BuildAsync(BackendInstance instance, ContentType type, int? externalId)
         {
-            if (instance?.Implementation != BackendImplementations.ForContentType(type) || For(type, externalId) is not { } fix)
+            if (instance?.Implementation != BackendImplementations.ForContentType(type) || For(type, externalId, instance) is not { } fix)
             {
                 return null;
             }
@@ -107,7 +118,7 @@ namespace Requestarr.Core.SeriesFixes
             if (applied != null && !currentTags.Contains(applied.TagId))
             {
                 await ApiFor(instance).SetTagsAsync(instance.Config, itemId, currentTags.Append(applied.TagId).ToList());
-                _audit.Record(Actor.System, "seriesfix.applied", "title", Key(applied.Fix), $"{applied.Fix.Title} on {instance.Name}, already in the library: {applied.Fix.Reason}");
+                _audit.Record(Actor.System, "seriesfix.applied", "title", Key(applied.Fix), $"{applied.Fix.Name} on {instance.Name}, already in the library");
             }
 
             return applied;
@@ -120,8 +131,7 @@ namespace Requestarr.Core.SeriesFixes
                 return ServiceResult.Fail(NoFix);
             }
 
-            var used = on ?? _config.AutoApplySeriesFixes;
-            var changed = await ApplyEverywhereAsync(fix, used);
+            var changed = await ApplyAsync(fix, Instances(fix), instance => on ?? ConnectionDefault(instance));
 
             if (changed.Problem != null)
             {
@@ -129,12 +139,10 @@ namespace Requestarr.Core.SeriesFixes
             }
 
             KeepChoice(type, externalId, on);
-            KeepCardLines(fix, used);
+            KeepCardLines(fix);
+            _audit.Record(admin, ChoiceAction, "title", Key(fix), $"{fix.Name}: {ChoiceWords(on)}{Where(changed.Changes)}");
 
-            var how = on.HasValue ? ChoiceText(on.Value) : $"following the server setting ({ChoiceText(used)})";
-            _audit.Record(admin, ChoiceAction, "title", Key(fix), $"{fix.Title}: series fix {how}{Where(changed.Instances)}");
-
-            return ServiceResult.Ok($"{fix.Title}'s series fix is {how}.{Changed(changed.Instances)}");
+            return ServiceResult.Ok($"{fix.Name}: {ChoiceWords(on)}.{Changed(changed.Changes)}");
         }
 
         public async Task<ServiceResult> RemoveAddedAsync(ContentType type, int externalId, Actor admin)
@@ -144,7 +152,7 @@ namespace Requestarr.Core.SeriesFixes
                 return ServiceResult.Fail(NoFix);
             }
 
-            var changed = await ApplyEverywhereAsync(fix, false);
+            var changed = await ApplyAsync(fix, Instances(fix), _ => false);
 
             if (changed.Problem != null)
             {
@@ -152,38 +160,60 @@ namespace Requestarr.Core.SeriesFixes
             }
 
             _added.Delete(id);
-            KeepCardLines(fix, false);
+            KeepCardLines(fix, removed: true);
             KeepChoice(type, externalId, null);
-            _audit.Record(admin, "seriesfix.removed", "title", Key(fix), $"{fix.Title}: the series fix an admin added was removed{Where(changed.Instances)}");
+            _audit.Record(admin, "seriesfix.removed", "title", Key(fix), $"{fix.Name}: removed{Where(changed.Changes)}");
 
-            return ServiceResult.Ok($"{fix.Title}'s series fix was removed.{Changed(changed.Instances)}");
+            return ServiceResult.Ok($"{fix.Name} was removed.{Changed(changed.Changes)}");
         }
 
-        // Settings were saved: every title with a fix that follows the server's setting is brought in line with it. A title
-        // already in line isn't touched, so an app that couldn't be reached gets the change on a later save.
+        // Settings were saved: the titles that follow a connection which follows the server's setting are brought into
+        // line. A title already in line isn't touched, so an app that couldn't be reached gets the change on a later save.
         public void HandleAsync(ConfigSavedEvent message)
         {
-            FollowServerSettingAsync(_config.AutoApplySeriesFixes).GetAwaiter().GetResult();
+            LineUpAsync(fix => Instances(fix), "the global default").GetAwaiter().GetResult();
         }
 
-        private async Task FollowServerSettingAsync(bool on)
+        // A Sonarr or Radarr was added or saved: the titles there that follow its Apply series fixes are brought into line.
+        public void HandleAsync(ProviderAddedEvent<IMediaManager> message) => LineUpConnection(message.Definition.Id);
+
+        public void HandleAsync(ProviderUpdatedEvent<IMediaManager> message) => LineUpConnection(message.Definition.Id);
+
+        // The provisioning file may have changed a connection's Apply series fixes since the last start.
+        public void HandleAsync(ProvisioningCompletedEvent message)
         {
-            foreach (var fix in _catalog.All().Where(f => _settings.For(f.ContentType, f.ExternalId).SeriesFix == null))
+            LineUpAsync(fix => Instances(fix), "the provisioning file").GetAwaiter().GetResult();
+        }
+
+        private void LineUpConnection(int id)
+        {
+            if (_backends.Find(id) is not { } instance)
             {
-                var changed = await ApplyEverywhereAsync(fix, on);
+                return;
+            }
+
+            LineUpAsync(fix => Instances(fix).Where(i => i.Id == instance.Id), $"{instance.Name}'s Apply series fixes").GetAwaiter().GetResult();
+        }
+
+        // Every title with no choice of its own, on the connections given: its fix's tag as each connection's default says.
+        private async Task LineUpAsync(Func<TitleFix, IEnumerable<BackendInstance>> instances, string cause)
+        {
+            foreach (var fix in _catalog.All().Where(f => Choice(f) == null))
+            {
+                var changed = await ApplyAsync(fix, instances(fix), ConnectionDefault);
 
                 if (changed.Problem != null)
                 {
-                    _logger.Warn("Series fix for {0} not changed to the server setting everywhere: {1}", fix.Title, changed.Problem);
+                    _logger.Warn("Series fix for {0} not brought into line everywhere: {1}", fix.Title, changed.Problem);
                 }
                 else
                 {
-                    KeepCardLines(fix, on);
+                    KeepCardLines(fix);
                 }
 
-                if (changed.Instances.Any())
+                if (changed.Changes.Any())
                 {
-                    _audit.Record(Actor.System, ChoiceAction, "title", Key(fix), $"{fix.Title}: series fix {ChoiceText(on)}, following the server setting{Where(changed.Instances)}");
+                    _audit.Record(Actor.System, ChoiceAction, "title", Key(fix), $"{fix.Name}: brought into line with {cause}{Where(changed.Changes)}");
                 }
             }
         }
@@ -212,20 +242,22 @@ namespace Requestarr.Core.SeriesFixes
             return new AppliedFix(tag.Id, fix);
         }
 
-        // The fix's tag on the title in every app that has it (on), or off it (off): the instances changed, and the problem
-        // when one couldn't be reached (the others are still changed).
-        private async Task<(IReadOnlyList<string> Instances, string Problem)> ApplyEverywhereAsync(TitleFix fix, bool on)
+        // The fix's tag on the title, or off it, in each app given that has it, as on says for that app: what changed
+        // ("on in Sonarr"), and the problem when one couldn't be reached (the others are still changed).
+        private async Task<(IReadOnlyList<string> Changes, string Problem)> ApplyAsync(TitleFix fix, IEnumerable<BackendInstance> instances, Func<BackendInstance, bool> on)
         {
             var changed = new List<string>();
             var unreachable = new List<string>();
 
-            foreach (var instance in _backends.All().Where(b => b.Enable && b.Implementation == BackendImplementations.ForContentType(fix.ContentType)))
+            foreach (var instance in instances)
             {
                 try
                 {
-                    if (await ApplyAsync(instance, fix, on))
+                    var wanted = on(instance);
+
+                    if (await ApplyAsync(instance, fix, wanted))
                     {
-                        changed.Add(instance.Name);
+                        changed.Add($"{ChoiceWords(wanted).ToLowerInvariant()} in {instance.Name}");
                     }
                 }
                 catch (BackendException ex)
@@ -270,7 +302,17 @@ namespace Requestarr.Core.SeriesFixes
             return tag ?? (create ? await api.CreateTagAsync(instance.Config, fix.TagName) : null);
         }
 
-        // The admin's choice for the title: on, off, or null to follow the server's setting.
+        // The enabled connections of the title's app.
+        private IEnumerable<BackendInstance> Instances(TitleFix fix) =>
+            _backends.All().Where(b => b.Enable && b.Implementation == BackendImplementations.ForContentType(fix.ContentType)).ToList();
+
+        private bool? Choice(TitleFix fix) => _settings.For(fix.ContentType, fix.ExternalId).SeriesFix;
+
+        // The connection's Apply series fixes: its own on or off, or the server's setting (also with no connection).
+        private bool ConnectionDefault(BackendInstance instance) =>
+            SeriesFixDefaults.Choice(instance?.Config.ApplySeriesFixes) ?? _config.AutoApplySeriesFixes;
+
+        // The admin's choice for the title: on, off, or null to follow its connection's.
         private void KeepChoice(ContentType type, int externalId, bool? on)
         {
             var setting = _settings.For(type, externalId);
@@ -278,13 +320,14 @@ namespace Requestarr.Core.SeriesFixes
             _settings.Keep(setting);
         }
 
-        // The requests for the title say on their card whether they have the fix.
-        private void KeepCardLines(TitleFix fix, bool on)
+        // The requests for the title say on their card whether they have the fix, as it's now set for their connection.
+        private void KeepCardLines(TitleFix fix, bool removed = false)
         {
-            var line = on ? fix.Reason : null;
-
             foreach (var request in _requests.ForTitle(fix.ContentType, fix.ExternalId).Where(r => r.IsActive && r.ExternalItemId.HasValue))
             {
+                var on = !removed && StateFor(fix.ContentType, fix.ExternalId, _backends.Find(request.BackendId ?? 0)) is { On: true };
+                var line = on ? fix.Description : null;
+
                 if (request.AppliedFix != line)
                 {
                     request.AppliedFix = line;
@@ -314,11 +357,17 @@ namespace Requestarr.Core.SeriesFixes
         private static bool Same(IEnumerable<string> a, IEnumerable<string> b) =>
             a.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).SequenceEqual(b.OrderBy(x => x, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
 
-        private static string ChoiceText(bool on) => on ? "on" : "off";
+        // In the Edit window's words.
+        private static string ChoiceWords(bool? on) => on switch
+        {
+            true => "On",
+            false => "Off",
+            null => "Connection Default"
+        };
 
-        private static string Where(IReadOnlyList<string> instances) => instances.Any() ? $", changed on {string.Join(", ", instances)}" : string.Empty;
+        private static string Where(IReadOnlyList<string> changes) => changes.Any() ? $" ({string.Join(", ", changes)})" : string.Empty;
 
-        private static string Changed(IReadOnlyList<string> instances) =>
-            instances.Any() ? $" Changed on {string.Join(" and ", instances)}." : " No app has the title yet, so it's used when the title is added.";
+        private static string Changed(IReadOnlyList<string> changes) =>
+            changes.Any() ? $" Now {string.Join(", ", changes)}." : " Nothing to change in its app.";
     }
 }

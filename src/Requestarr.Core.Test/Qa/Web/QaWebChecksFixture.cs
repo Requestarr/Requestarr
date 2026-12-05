@@ -127,8 +127,8 @@ namespace Requestarr.Core.Test.Qa.Web
             credit.Should().Be("This product uses the TMDB API but is not endorsed or certified by TMDB.");
         });
 
-        // The admin portal's pages: Requests, Members, Queue, Access requests, Outages, the Audit log and System, What's
-        // new load in both themes
+        // The admin portal's pages: Requests, Members, Activity (Queue, Access requests, History) and System (Outages,
+        // What's new) load in both themes
         // with their tables or their "nothing yet" lines, and a request's and a member's own page open from the lists
         // when there are any, with what an admin can do there. What's new names a build by its day at UTC and west of it,
         // and old lines show their bold words.
@@ -143,7 +143,7 @@ namespace Requestarr.Core.Test.Qa.Web
             {
                 await browser.SetThemeAsync(theme);
 
-                foreach (var page in new[] { "requests", "members", "queue", "access-requests", "outages", "audit", "system/whats-new" })
+                foreach (var page in new[] { "requests", "members", "activity/queue", "activity/access-requests", "system/outages", "activity/history", "system/updates" })
                 {
                     await browser.GoAsync($"{Url}/{page}");
                     await browser.WaitForAsync(Loaded);
@@ -158,13 +158,36 @@ namespace Requestarr.Core.Test.Qa.Web
             await WhatsNewDatesAsync(browser, check);
             await WhatsNewBoldAsync(browser, check);
 
-            foreach (var page in new[] { "members/add", "queue", "access-requests", "outages", "audit", "settings/changes" })
+            foreach (var page in new[] { "members/add", "activity/queue", "activity/access-requests", "system/outages", "activity/history" })
             {
                 await browser.GoAsync($"{Url}/{page}");
                 await browser.WaitForAsync("[...document.querySelectorAll('[class*=\"PageToolbar\"] button')].some(b => b.innerText.trim() === 'Refresh')");
                 check.Saw($"{page}: a toolbar with {string.Join(", ", await browser.EvalAsync<string[]>("[...new Set([...document.querySelectorAll('[class*=\"PageToolbar\"] button')].map(b => b.innerText.trim()).filter(t => t))]"))}");
             }
+
+            await MovedPagesAsync(browser, check);
         });
+
+        // Links in the docs, bookmarks and Discord messages still name the pages from before the Activity and System menus,
+        // and they land where those pages are now. Settings, then Changes opens History with Settings changes picked.
+        private static async Task MovedPagesAsync(HeadlessBrowser browser, WebCheck check)
+        {
+            var moved = new[]
+            {
+                ("queue", "activity/queue"), ("access-requests", "activity/access-requests"), ("audit", "activity/history"),
+                ("outages", "system/outages"), ("system/whats-new", "system/updates"), ("settings/changes", "activity/history"),
+            };
+
+            foreach (var (old, now) in moved)
+            {
+                await browser.GoAsync($"{Url}/{old}");
+                await browser.WaitForAsync($"location.pathname.endsWith('/{now}')");
+                check.Saw($"/{old} landed on /{now}");
+            }
+
+            await browser.WaitForAsync("!!document.querySelector('[class*=\"PageToolbar\"] [class*=\"indicatorContainer\"]')");
+            check.Saw("History after /settings/changes: its Filter menu shows a filter picked");
+        }
 
         // 0.7.0010 is named by its own day, November 22, with the browser at UTC and west of it, where a day read as
         // midnight UTC would show the 21st.
@@ -175,11 +198,11 @@ namespace Requestarr.Core.Test.Qa.Web
             foreach (var (zone, minutesBehind) in TimeZones)
             {
                 await browser.SetTimeZoneAsync(zone);
-                await browser.GoAsync($"{Url}/system/whats-new");
+                await browser.GoAsync($"{Url}/system/updates");
                 await browser.WaitForAsync($"!!{VersionSection(Version)}");
                 var legend = await browser.EvalAsync<string>($"{VersionSection(Version)}.querySelector('legend').innerText.trim()");
                 var behind = await browser.EvalAsync<int>("new Date('2026-11-22T00:00:00Z').getTimezoneOffset()");
-                check.Saw($"What's new with the browser in {zone}, {behind} minutes behind UTC on the build's day: \"{legend}\"");
+                check.Saw($"Updates with the browser in {zone}, {behind} minutes behind UTC on the build's day: \"{legend}\"");
                 await check.ShotAsync(browser, "whats-new-" + zone.Replace('/', '-').ToLowerInvariant());
                 behind.Should().Be(minutesBehind, "the browser tells the time as one in that zone does");
                 legend.Should().EndWith("November 22, 2026", "the build's own day, wherever the browser is");
@@ -710,7 +733,7 @@ namespace Requestarr.Core.Test.Qa.Web
             {
                 await browser.SetThemeAsync(theme);
 
-                foreach (var page in new[] { "connections", "requests", "changes" })
+                foreach (var page in new[] { "connections", "requests" })
                 {
                     await browser.GoAsync($"{Url}/settings/{page}");
                     await browser.WaitForAsync(Loaded);
@@ -721,11 +744,8 @@ namespace Requestarr.Core.Test.Qa.Web
 
                     (await browser.EvalAsync<bool>("!!document.querySelector('[class*=\"PageContentBody\"] [class*=\"Alert-danger\"]')")).Should().BeFalse($"the {page} settings page loads");
 
-                    if (page != "changes")
-                    {
-                        notice.Should().BeTrue("the provisioning file sets these on QA and dev");
-                        editable.Should().Be(0, "a change would be undone on the next start");
-                    }
+                    notice.Should().BeTrue("the provisioning file sets these on QA and dev");
+                    editable.Should().Be(0, "a change would be undone on the next start");
 
                     if (page == "connections")
                     {
@@ -841,7 +861,7 @@ namespace Requestarr.Core.Test.Qa.Web
         {
             var link = await browser.EvalAsync<string>($"document.querySelector('[class*=\"PageContentBody\"] a[href*=\"/{page}/\"]')?.getAttribute('href') ?? ''");
 
-            if (page == "queue" || string.IsNullOrEmpty(link))
+            if (page == "activity/queue" || string.IsNullOrEmpty(link))
             {
                 return;
             }
@@ -1019,21 +1039,15 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.WaitForAsync("document.querySelector('input[name=port]')");
             await QaLogoAsync(browser);
             await check.ShotAsync(browser, "dark");
-            await SeriesFixesSettingAsync(browser, check);
+            await NoSeriesFixSwitchAsync(browser, check);
         });
 
-        // The server's switch for the fixes that come with Requestarr: on unless an admin turned it off, its help saying
-        // a title's page overrides it.
-        private static async Task SeriesFixesSettingAsync(HeadlessBrowser browser, WebCheck check)
+        // The series fix switch moved to Settings, Series Fixes (series_fixes_page): General no longer has it.
+        private static async Task NoSeriesFixSwitchAsync(HeadlessBrowser browser, WebCheck check)
         {
-            const string label = "Automatically apply series fixes";
-            await browser.RunAsync("document.querySelector('input[name=autoApplySeriesFixes]').scrollIntoView({ block: 'center' })");
-            var setting = await GroupAsync(browser, label);
-            var isOn = await browser.EvalAsync<bool>("document.querySelector('input[name=autoApplySeriesFixes]').checked");
-            check.Saw($"{label}: on {isOn}; note \"{setting.Help}\".");
-            setting.ReadOnly.Should().BeFalse($"{label} is the admin's to change");
-            setting.Help.Should().Contain("A title's own page can override this");
-            await check.ShotAsync(browser, "series-fixes");
+            var there = await browser.EvalAsync<bool>("!!document.querySelector('input[name=autoApplySeriesFixes]') || document.body.innerText.includes('series fixes')");
+            check.Saw($"General has the series fix switch: {there}.");
+            there.Should().BeFalse("it is on Settings, Series Fixes");
         }
 
         [Test]

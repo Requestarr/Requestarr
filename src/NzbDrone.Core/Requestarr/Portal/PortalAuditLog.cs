@@ -15,8 +15,9 @@ namespace Requestarr.Core.Portal
     public record PortalAuditEntry(DateTime At, string What, string Who, string Detail, string About, int? RequestId, int? MemberId);
 
     // Each filter is optional: words the member, the title or the action contains, and when it starts and ends (the
-    // web app sends the admin's own days, from midnight to midnight where they are).
-    public record PortalAuditFilter(string Member, string Title, string Action, DateTime? From, DateTime? To);
+    // web app sends the admin's own days, from midnight to midnight where they are). Kind is History's Filter menu pick:
+    // PortalAuditLog.SettingsChanges, or everything.
+    public record PortalAuditFilter(string Member, string Title, string Action, DateTime? From, DateTime? To, string Kind = null);
 
     public record PortalSearchResults(IReadOnlyList<PortalRequest> Requests, IReadOnlyList<PortalMember> Members);
 
@@ -36,6 +37,11 @@ namespace Requestarr.Core.Portal
 
         // Results per kind in the header search.
         public const int SearchLimit = 8;
+
+        // History's Settings changes filter: the changes to Requestarr's settings and to its media manager connections.
+        public const string SettingsChanges = "settings";
+
+        private static readonly string[] SettingsChangeTargets = { "settings", "instance" };
 
         private readonly IAuditRepository _audit;
         private readonly IRequestRepository _requests;
@@ -73,6 +79,7 @@ namespace Requestarr.Core.Portal
             var discordNames = PortalText.DiscordNames(_identities.All(), names);
 
             return _audit.All()
+                .Where(e => filter.Kind != SettingsChanges || SettingsChangeTargets.Contains(e.TargetType))
                 .Where(e => (filter.From == null || e.Timestamp >= filter.From.Value.ToUniversalTime()) && (filter.To == null || e.Timestamp < filter.To.Value.ToUniversalTime()))
                 .OrderByDescending(e => e.Id)
                 .Select(e => about.Line(e, PortalText.Event(e, names, discordNames)))

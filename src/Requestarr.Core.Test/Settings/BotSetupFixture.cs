@@ -115,7 +115,7 @@ namespace Requestarr.Core.Test.Settings
         [Test]
         public void a_new_sonarr_starts_with_no_address_standard_series_and_new_members_approved_automatically()
         {
-            var sonarr = new Sonarr(Mock.Of<IInstanceSettingsService>(), Mock.Of<IBackendRepository>());
+            var sonarr = new Sonarr(Mock.Of<IInstanceSettingsService>(), Mock.Of<IBackendRepository>(), Mock.Of<IConfigService>());
             var settings = ((BackendInstance)sonarr.DefaultDefinitions.Single()).Config;
 
             settings.Url.Should().BeNull("inside Requestarr's container, localhost is Requestarr itself");

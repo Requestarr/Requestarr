@@ -53,8 +53,8 @@ namespace Requestarr.Core.Test.Portal
         private void Audited(string target, int id, string action, string actor, int hours, int? actorUserId = null) =>
             Db.Insert(new AuditEntry { TargetType = target, TargetId = id.ToString(), Action = action, Actor = actor, ActorUserId = actorUserId, Timestamp = Start.AddHours(hours) });
 
-        private static PortalAuditFilter Filter(string member = null, string title = null, string action = null, DateTime? from = null, DateTime? to = null) =>
-            new(member, title, action, from, to);
+        private static PortalAuditFilter Filter(string member = null, string title = null, string action = null, DateTime? from = null, DateTime? to = null, string kind = null) =>
+            new(member, title, action, from, to, kind);
 
         [Test]
         public void everything_shows_newest_first_with_the_page_it_opens()
@@ -74,6 +74,14 @@ namespace Requestarr.Core.Test.Portal
             Subject.Find(Filter(title: "dune")).Select(e => e.What).Should().Equal("Approved", "Requested");
             Subject.Find(Filter(action: "approved")).Should().ContainSingle();
             Subject.Find(Filter(from: Start.AddHours(24), to: Start.AddHours(49))).Select(e => e.What).Should().Equal("Limit changed", "Approved");
+        }
+
+        [Test]
+        public void settings_changes_are_the_changes_to_the_settings_and_the_instances()
+        {
+            Audited("instance", 1, "instance.change", "web:owner", 96);
+
+            Subject.Find(Filter(kind: PortalAuditLog.SettingsChanges)).Select(e => e.What).Should().Equal("Instance changed", "Setting changed");
         }
 
         [Test]

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { ReactNode } from 'react';
 import PageToolbar from 'Components/Page/Toolbar/PageToolbar';
 import PageToolbarButton from 'Components/Page/Toolbar/PageToolbarButton';
 import PageToolbarSection from 'Components/Page/Toolbar/PageToolbarSection';
@@ -11,11 +11,18 @@ interface PortalListToolbarProps {
   // The list's section in the store.
   name: string;
   onRefreshPress: () => void;
+
+  // What follows Options on the right, as Sonarr's History has its Filter menu there.
+  children?: ReactNode;
 }
 
 // A list page's toolbar, as Servarr's System, then Events (System/Events/LogsTable): Refresh on the left, the list's
 // Options on the right.
-function PortalListToolbar({ name, onRefreshPress }: PortalListToolbarProps) {
+function PortalListToolbar({
+  name,
+  onRefreshPress,
+  children,
+}: PortalListToolbarProps) {
   const { list, onTableOptionChange } = usePortalListOptions(name);
 
   return (
@@ -41,6 +48,8 @@ function PortalListToolbar({ name, onRefreshPress }: PortalListToolbarProps) {
             iconName={icons.TABLE}
           />
         </TableOptionsModalWrapper>
+
+        {children}
       </PageToolbarSection>
     </PageToolbar>
   );

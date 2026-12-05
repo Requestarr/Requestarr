@@ -1,0 +1,13 @@
+.issueTitle {
+  margin-bottom: 10px;
+  font-weight: bold;
+}
+
+.issueBody {
+  overflow-x: auto;
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid var(--inputBorderColor);
+  border-radius: 4px;
+  white-space: pre-wrap;
+}

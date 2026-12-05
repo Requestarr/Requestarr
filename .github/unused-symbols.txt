@@ -61,3 +61,17 @@ Requestarr.Core.Settings.InstanceDeletionPreview.TakesAllOther  # sent in the de
 Requestarr.Http.Settings.SetupBroadcaster  # created by the event wiring: it handles the bot's status events to tell open setup pages
 Requestarr.Core.Settings.InstanceDeleteResult.OpenRequests  # sent in the delete's answer, which the web app shows
 Requestarr.Core.Backends.BackendSettings.PurposeChoice  # a field of the media managers' provider form, read and set through Servarr's schema
+Requestarr.Core.SeriesFixes.SeriesFixConnection.App  # in the Series Fixes page's API answer, which the web app reads
+Requestarr.Core.SeriesFixes.SeriesFixConnection.Id  # in the Series Fixes page's API answer, which the web app reads
+Requestarr.Core.SeriesFixes.SeriesFixConnection.Name  # in the Series Fixes page's API answer, which the web app reads
+Requestarr.Core.SeriesFixes.SeriesFixEntry.Added  # in the Series Fixes page's API answer, which the web app reads
+Requestarr.Core.SeriesFixes.SeriesFixEntry.App  # in the Series Fixes page's API answer, which the web app reads
+Requestarr.Core.SeriesFixes.SeriesFixEntry.Description  # in the Series Fixes page's API answer, which the web app reads
+Requestarr.Core.SeriesFixes.SeriesFixEntry.ExternalId  # in the Series Fixes page's API answer, which the web app reads
+Requestarr.Core.SeriesFixes.SeriesFixEntry.IdName  # in the Series Fixes page's API answer, which the web app reads
+Requestarr.Core.SeriesFixes.SeriesFixEntry.MustContain  # in the Series Fixes page's API answer, which the web app reads
+Requestarr.Core.SeriesFixes.SeriesFixEntry.MustNotContain  # in the Series Fixes page's API answer, which the web app reads
+Requestarr.Core.SeriesFixes.SeriesFixEntry.Name  # in the Series Fixes page's API answer, which the web app reads
+Requestarr.Core.SeriesFixes.SeriesFixEntry.Title  # in the Series Fixes page's API answer, which the web app reads
+Requestarr.Core.SeriesFixes.SeriesFixUse.Label  # in the Series Fixes page's API answer, which the web app reads
+Requestarr.Core.SeriesFixes.SeriesFixUse.RequestId  # in the Series Fixes page's API answer, which the web app reads

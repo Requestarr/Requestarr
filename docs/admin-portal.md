@@ -20,7 +20,7 @@ Every entry is covered. Discord stays the place members act; the portal never re
 | Media server link request (**Approve Plex link**, **Deny Plex link**) | A member asking to link their Plex account | Queue: Approve and Deny on the item; the member's page shows the account once linked | 5c |
 | Language switch card (**Approve**, **Deny**) | A member asking to switch an anime show to Dub or Sub | Queue: Approve and Deny on the item; the request's page: Approve language switch, Deny language switch | 5c |
 | Download in trouble (**Search again**, **Try adding again**, **Cancel request**) | A sent request that failed, stalled or couldn't be added | The request's page: Search again, Try adding again, Cancel request | 5c |
-| Instance down (**Check now**; the alert's **Announce to users**) | A Sonarr or Radarr that can't be reached | Outages, Can't be reached now: Check now, Announce to users | 5c |
+| Instance down (**Check now**; the alert's **Announce to users**) | A Sonarr or Radarr that can't be reached | System, Outages, Can't be reached now: Check now, Announce to users | 5c |
 | Removal waiting on the admin (**Force removal**, **Drop removal**) | A requester's No, a vote kept by Keep it, a failed deletion, a removal waiting on its requester | The request's page: Force removal, Drop removal; a title nobody requested: on its Queue item | 5c |
 | The admin panel's **Members** (member picker) and `/admin user` | One member's card | The member's page | 5a |
 | Member card: **Add member** | Onboard someone new | Members: Onboard, a list of everyone in the Discord server who isn't onboarded (bots left out), to pick one or many and onboard together | 5c |
@@ -31,9 +31,9 @@ Every entry is covered. Discord stays the place members act; the portal never re
 | The admin panel's **Users** | Every member, with their card | Members | 5a |
 | Member card: **Their requests** | What one member asked for | The member's page, Requests | 5a |
 | The admin panel's **Remove a title** (**Start removal**, **Start the vote**, **Force: delete now**) | Start a removal of any title in any library | The header search: a title nobody requested here is listed under In your library, not requested, with Start removal and Force removal; a requested title's own row and page have Start removal | 5c |
-| Upgrade card (**Read changes**) | What changed in this version | System, What's new | 5c |
+| Upgrade card (**Read changes**) | What changed in this version | System, Updates | 5c |
 | The admin panel's **Help** and `/admin help` | How Requestarr works | Each page's own wording; the setup guide | stays in Discord |
-| Account events (member added, access changed, suspended, Plex linked) | A post per change | The member's page, History; the Audit log | 5a, 5c |
+| Account events (member added, access changed, suspended, Plex linked) | A post per change | The member's page, History; Activity, History | 5a, 5c |
 
 ## The admin feed
 
@@ -51,17 +51,17 @@ Every entry is covered. Discord stays the place members act; the portal never re
 | Each member's private channel: their request messages and panel | What they asked for and its state | The member's page, Requests | 5a |
 | A follower's own request message | A member who asked for a title someone already requested | Requests (Followers) and the request's page | 5a |
 | Removal votes (**Keep it**) in each member's channel | Who wants to keep a title | The request's page, Removal: Keep it | 5c |
-| The announcements channel: outage notices, recovery, upgrade cards | What members were told | Outages (each outage, and who announced it), System, What's new | 5c |
+| The announcements channel: outage notices, recovery, upgrade cards | What members were told | System, Outages (each outage, and who announced it); System, Updates | 5c |
 | The QA checklist and bug reports (QA and dev servers) | Testing a build | Not in the portal: testing stays in Discord | none |
-| Provisioning settings (cooldowns, vote and answer windows, spam thresholds, instances, connections) | How Requestarr behaves | Settings: Connections, Requests; Changes | 5b |
+| Provisioning settings (cooldowns, vote and answer windows, spam thresholds, instances, connections) | How Requestarr behaves | Settings: Connections, Requests; Activity, History: the Settings changes filter | 5b |
 | Requestrr's old request channels (on a server moving from Requestrr) | Who asked for what before Requestarr | Settings, Import from Requestrr: a preview, then the import, recorded in the audit log (setup guide, 5.15) | Requestrr import |
-| The audit log (every action, who and when) | Requestarr's own record, kept for 1 year by default (Settings, Requests: Keep the audit log for) | Each page's Timeline or History; the Audit log, searchable by member, title, action and day | 5a, 5c |
+| The audit log (every action, who and when) | Requestarr's own record, kept for 1 year by default (Settings, Requests: Keep the audit log for) | Each page's Timeline or History; Activity, History, searchable by member, title, action and day | 5a, 5c |
 
 Finding a request or a member quickly: the search in the header (press `/`) finds requests by title and members by name, Discord username, Discord ID or a name they had before, and titles in a Sonarr or Radarr library that nobody requested here, each with **Start removal** and **Force removal**. It never looks up or requests a new title.
 
 ## Long lists
 
-Lists that grow with use show a page at a time with Sonarr's pager (first, previous, page X of Y, next, last) and a choice of 25, 50, 100 or 250 a page, remembered in the browser: a member's requests, follows, removals and history (each section on its own, its heading saying how many: "Their requests (101)"), a request's timeline and followers, the audit log, past outages and the access requests waiting or paused. Those are read from Requestarr a page at a time, sorted there.
+Lists that grow with use show a page at a time with Sonarr's pager (first, previous, page X of Y, next, last) and a choice of 25, 50, 100 or 250 a page, remembered in the browser: a member's requests, follows, removals and history (each section on its own, its heading saying how many: "Their requests (101)"), a request's timeline and followers, History, past outages and the access requests waiting or paused. Those are read from Requestarr a page at a time, sorted there.
 
 The Requests views and the Members list page the same way, but read the whole list once, as Sonarr's own index does, so the filters, sorting, the count ("Showing 101 of 464 requests") and picking cover every page: the header's box picks the page, and **Select all N matching** picks every match across the pages.
 
