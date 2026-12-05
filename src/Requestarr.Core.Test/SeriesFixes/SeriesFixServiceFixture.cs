@@ -191,6 +191,18 @@ namespace Requestarr.Core.Test.SeriesFixes
         }
 
         [Test]
+        public void a_connection_added_on_puts_the_fix_on_its_titles_already_there()
+        {
+            _serverSetting = false;
+            _sonarr.Config.ApplySeriesFixes = SeriesFixDefaults.On;
+
+            Subject.HandleAsync(new ProviderAddedEvent<IMediaManager>(_sonarr));
+
+            _itemTags.Should().HaveCount(2).And.Contain(3);
+            Mocker.GetMock<IAuditService>().Verify(a => a.Record(Actor.System, "seriesfix.choice", "title", "tv:76703", "Pokémon (1997): no Horizons: brought into line with Sonarr's Apply series fixes (on in Sonarr)"), Times.Once());
+        }
+
+        [Test]
         public async Task a_title_already_in_its_app_gets_the_tag_added_beside_its_own()
         {
             var applied = await Subject.ApplyToLibraryAsync(_sonarr, ContentType.Tv, Pokemon, LibraryId, new List<int> { 3 });

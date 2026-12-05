@@ -18,7 +18,7 @@ namespace Requestarr.Core.Test.Anime
         {
             var card = (await Harness.SendAsync(Search(Alice, "tv", $"tvdb:{OnePiece}"))).LastReply;
 
-            card.Content.Should().Contain(DiscordText.NewLanguageLine(AnimeLanguage.Dub));
+            card.Content.Should().Contain(DiscordText.LanguageLine(AnimeLanguage.Dub));
             card.Buttons.Select(b => b.CustomId).Should().StartWith(new[] { $"req-tv-all:{OnePiece}", $"req-tv-choose:{OnePiece}" });
             card.Buttons.Should().NotContain(b => b.CustomId.StartsWith(RequestRoutes.TvLanguage), "members don't choose the language");
         }
@@ -52,11 +52,11 @@ namespace Requestarr.Core.Test.Anime
             var message = await Ask(Alice, "tv", $"tvdb:{OnePiece}");
 
             var picker = (await ClickOn(Alice, message, $"req-tv-choose:{OnePiece}")).LastReply;
-            picker.Content.Should().Contain(DiscordText.NewLanguageLine(AnimeLanguage.Sub));
+            picker.Content.Should().Contain(DiscordText.LanguageLine(AnimeLanguage.Sub));
 
             var picked = (await ChooseOn(Alice, message, picker.SelectMenu.CustomId, "s1", "s2")).LastReply;
             var confirm = (await ClickOn(Alice, message, picked.Buttons.Single(b => b.Label == DiscordText.ContinueLabel).CustomId)).LastReply;
-            confirm.Content.Should().Contain(DiscordText.NewLanguageLine(AnimeLanguage.Sub));
+            confirm.Content.Should().Contain(DiscordText.LanguageLine(AnimeLanguage.Sub));
 
             await ClickOn(Alice, message, confirm.Buttons.First().CustomId);
 

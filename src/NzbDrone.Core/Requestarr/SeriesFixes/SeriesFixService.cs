@@ -10,6 +10,7 @@ using NzbDrone.Core.ThingiProvider.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Backends.MediaManagers;
+using Requestarr.Core.Provisioning;
 using Requestarr.Core.Requests;
 using Requestarr.Core.TitleSettings;
 using Requestarr.Core.Users;
@@ -54,7 +55,8 @@ namespace Requestarr.Core.SeriesFixes
     // page), each Sonarr's or Radarr's Apply series fixes (Global Default, On or Off), and the title's own choice
     // (Connection Default, On or Off). A change at any level brings the titles that follow it into line in their app at
     // once, and it's audited.
-    public class SeriesFixService : ISeriesFixService, IHandleAsync<ConfigSavedEvent>, IHandleAsync<ProviderUpdatedEvent<IMediaManager>>
+    public class SeriesFixService : ISeriesFixService, IHandleAsync<ConfigSavedEvent>, IHandleAsync<ProviderAddedEvent<IMediaManager>>,
+        IHandleAsync<ProviderUpdatedEvent<IMediaManager>>, IHandleAsync<ProvisioningCompletedEvent>
     {
         private const string ChoiceAction = "seriesfix.choice";
         private const string NoFix = "That title has no series fix.";
@@ -172,10 +174,20 @@ namespace Requestarr.Core.SeriesFixes
             LineUpAsync(fix => Instances(fix), "the global default").GetAwaiter().GetResult();
         }
 
-        // A Sonarr or Radarr was saved: the titles there that follow its Apply series fixes are brought into line.
-        public void HandleAsync(ProviderUpdatedEvent<IMediaManager> message)
+        // A Sonarr or Radarr was added or saved: the titles there that follow its Apply series fixes are brought into line.
+        public void HandleAsync(ProviderAddedEvent<IMediaManager> message) => LineUpConnection(message.Definition.Id);
+
+        public void HandleAsync(ProviderUpdatedEvent<IMediaManager> message) => LineUpConnection(message.Definition.Id);
+
+        // The provisioning file may have changed a connection's Apply series fixes since the last start.
+        public void HandleAsync(ProvisioningCompletedEvent message)
         {
-            if (_backends.Find(message.Definition.Id) is not { } instance)
+            LineUpAsync(fix => Instances(fix), "the provisioning file").GetAwaiter().GetResult();
+        }
+
+        private void LineUpConnection(int id)
+        {
+            if (_backends.Find(id) is not { } instance)
             {
                 return;
             }
@@ -356,6 +368,6 @@ namespace Requestarr.Core.SeriesFixes
         private static string Where(IReadOnlyList<string> changes) => changes.Any() ? $" ({string.Join(", ", changes)})" : string.Empty;
 
         private static string Changed(IReadOnlyList<string> changes) =>
-            changes.Any() ? $" Now {string.Join(", ", changes)}." : " No app has the title yet, so it's used when the title is added.";
+            changes.Any() ? $" Now {string.Join(", ", changes)}." : " Nothing to change in its app.";
     }
 }

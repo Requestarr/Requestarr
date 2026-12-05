@@ -52,6 +52,7 @@ namespace Requestarr.Core.Test.SeriesFixes
                 new() { Name = "Requestarr fix: Pokémon (1997)", Enabled = true, Ignored = new List<string> { "horizons" }, Tags = new List<int> { 5 } },
                 new() { Name = "Requestarr: anime dub", Enabled = true, Required = new List<string> { "Dual Audio" }, Tags = new List<int> { 3 } },
                 new() { Name = "Turned off", Enabled = false, Ignored = new List<string> { "Cam" }, Tags = new List<int> { 3 } },
+                new() { Name = null, Enabled = true, Required = new List<string> { "WEB" }, Tags = new List<int> { 5 } },
                 new() { Name = "Another show's", Enabled = true, Ignored = new List<string> { "Extras" }, Tags = new List<int> { 9 } }
             });
         }
@@ -60,11 +61,11 @@ namespace Requestarr.Core.Test.SeriesFixes
             new(1, Pokemon, name, "Keeps Pokémon Journeys episodes out.", "Sonarr matches @Journeys releases to the original series.", new List<string>(), new List<string> { "Journeys" });
 
         [Test]
-        public async Task the_terms_come_from_the_titles_profiles_but_never_the_anime_language_ones()
+        public async Task the_terms_come_from_the_titles_profiles_named_or_not_but_never_the_anime_language_ones()
         {
             var terms = await Subject.PrefillAsync(1, Pokemon);
 
-            terms.MustContain.Should().Equal("1080p");
+            terms.MustContain.Should().Equal("1080p", "WEB");
             terms.MustNotContain.Should().Equal("Horizons", "Journeys");
         }
 

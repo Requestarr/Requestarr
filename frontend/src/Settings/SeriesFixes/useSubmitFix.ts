@@ -17,6 +17,9 @@ const EMPTY: SeriesFixSubmission = {
   mustNotContain: [],
 };
 
+// The fields whose values are a connection's or a title's key.
+const PICKS = ['connectionId', 'externalId'];
+
 interface Library {
   connectionId: number;
   titles: SeriesFixTitle[];
@@ -31,15 +34,23 @@ export function useLibrary(connectionId: number) {
   });
 
   useEffect(() => {
+    // An answer for a connection no longer chosen is dropped, so a slow one can't replace the chosen one's.
+    let isChosen = true;
+
     if (connectionId) {
       callRequestarrApi<SeriesFixTitle[]>(
         `seriesfixes/library/${connectionId}`
       ).then(
-        (titles) => setLibrary({ connectionId, titles }),
+        (titles) => isChosen && setLibrary({ connectionId, titles }),
         (failure: Error) =>
+          isChosen &&
           setLibrary({ connectionId, titles: [], error: failure.message })
       );
     }
+
+    return () => {
+      isChosen = false;
+    };
   }, [connectionId]);
 
   return library.connectionId === connectionId
@@ -54,9 +65,12 @@ export function useSubmission() {
 
   const onChange = useCallback(
     ({ name, value }: { name: string; value: unknown }) => {
+      // The selects give their keys as text.
+      const picked = PICKS.includes(name) ? Number(value) : value;
+
       setForm((current) => ({
         ...current,
-        [name]: value,
+        [name]: picked,
         ...(name === 'connectionId' && {
           externalId: 0,
           mustContain: [],
@@ -64,10 +78,17 @@ export function useSubmission() {
         }),
       }));
 
-      if (name === 'externalId' && value) {
+      if (name === 'externalId' && picked) {
         callRequestarrApi<SeriesFixTerms>(
-          `seriesfixes/prefill/${connectionId}/${value}`
-        ).then((terms) => setForm((latest) => ({ ...latest, ...terms })));
+          `seriesfixes/prefill/${connectionId}/${picked}`
+        ).then((terms) =>
+          // Only while the same title is still chosen.
+          setForm((latest) =>
+            latest.connectionId === connectionId && latest.externalId === picked
+              ? { ...latest, ...terms }
+              : latest
+          )
+        );
       }
     },
     [connectionId]

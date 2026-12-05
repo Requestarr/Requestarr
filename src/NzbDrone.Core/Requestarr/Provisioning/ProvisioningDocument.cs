@@ -216,6 +216,9 @@ namespace Requestarr.Core.Provisioning
         // Lidarr only: the metadata profile new artists get, by name; its release kinds need no approval. Optional:
         // Lidarr's Standard profile when left out.
         public string MetadataProfile { get; set; }
+
+        // Sonarr and Radarr: whether titles here get their series fix: global (the server's setting, the default) | on | off.
+        public string ApplySeriesFixes { get; set; }
         public List<string> Tags { get; set; } = new();
 
         // Sonarr only: anime sub/dub. Optional; on with the defaults when left out.

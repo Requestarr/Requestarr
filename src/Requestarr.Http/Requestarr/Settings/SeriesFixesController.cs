@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Requestarr.Core.Backends;
@@ -44,7 +45,7 @@ namespace Requestarr.Http.Settings
             return result.Success ? Json(answer) : Conflict(answer);
         });
 
-        private async Task<IActionResult> Reach(System.Func<Task<IActionResult>> action)
+        private async Task<IActionResult> Reach(Func<Task<IActionResult>> action)
         {
             try
             {

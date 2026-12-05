@@ -24,10 +24,6 @@ const COLUMNS = [
   column('uses', 'SeriesFixUsedBy'),
 ];
 
-function termsText(terms: string[]) {
-  return terms.length ? terms.join(', ') : '';
-}
-
 // Each request using the fix, linked to its page.
 function UsesCell({ fix }: { fix: SeriesFixEntry }) {
   return (
@@ -56,8 +52,8 @@ function SeriesFixRow({ fix }: { fix: SeriesFixEntry }) {
       <TableRowCell>
         {fix.title} ({fix.idName} {fix.externalId})
       </TableRowCell>
-      <TableRowCell>{termsText(fix.mustContain)}</TableRowCell>
-      <TableRowCell>{termsText(fix.mustNotContain)}</TableRowCell>
+      <TableRowCell>{fix.mustContain.join(', ')}</TableRowCell>
+      <TableRowCell>{fix.mustNotContain.join(', ')}</TableRowCell>
       <UsesCell fix={fix} />
     </TableRow>
   );

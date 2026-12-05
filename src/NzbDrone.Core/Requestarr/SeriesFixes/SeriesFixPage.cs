@@ -65,6 +65,7 @@ namespace Requestarr.Core.SeriesFixes
 
         private const string AnimeProfilePrefix = "Requestarr: ";
         private const string NotAConnection = "Choose a connection.";
+        private static readonly SeriesFixTerms NoTerms = new(Array.Empty<string>(), Array.Empty<string>());
 
         private readonly ISeriesFixCatalog _catalog;
         private readonly IRequestRepository _requests;
@@ -122,18 +123,18 @@ namespace Requestarr.Core.SeriesFixes
         {
             if (Connection(connectionId) is not { } instance)
             {
-                return new SeriesFixTerms(Array.Empty<string>(), Array.Empty<string>());
+                return NoTerms;
             }
 
             var api = ApiFor(instance);
 
             if (await api.FindTaggedAsync(instance.Config, externalId) is not { } item)
             {
-                return new SeriesFixTerms(Array.Empty<string>(), Array.Empty<string>());
+                return NoTerms;
             }
 
             var profiles = (await api.GetReleaseProfilesAsync(instance.Config))
-                .Where(p => p.Enabled && p.Tags.Intersect(item.Tags).Any() && !p.Name.StartsWith(AnimeProfilePrefix, StringComparison.OrdinalIgnoreCase))
+                .Where(p => p.Enabled && p.Tags.Intersect(item.Tags).Any() && !(p.Name?.StartsWith(AnimeProfilePrefix, StringComparison.OrdinalIgnoreCase) ?? false))
                 .ToList();
 
             return new SeriesFixTerms(Distinct(profiles.SelectMany(p => p.Required)), Distinct(profiles.SelectMany(p => p.Ignored)));
