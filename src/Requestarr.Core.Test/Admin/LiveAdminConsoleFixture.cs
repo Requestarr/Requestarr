@@ -30,7 +30,7 @@ namespace Requestarr.Core.Test.Admin
     // registered commands; onboards a member through the admin panel's member picker; changes their
     // access and limit on the member card; approves their request from /admin requests. Clicks are
     // simulated through the real handlers (their replies are private, so they're recorded here), and
-    // the real effects (role, channel, panel, request message) are read back from Discord.
+    // the real effects (channel, panel, request message) are read back from Discord.
     // Never runs in CI (ManualTest). Needs the stack's Requestarr stopped and a clean server:
     // docker/dev.sh reset-dev --stopped.
     [TestFixture]
@@ -173,8 +173,7 @@ namespace Requestarr.Core.Test.Admin
 
                 var user = users.FindByDiscordId(target.Id);
                 var channel = (global::Discord.Rest.RestTextChannel)await host.Client.Rest.GetChannelAsync(ulong.Parse(user.PrivateChannelId));
-                var role = guild.GetRole(ulong.Parse(user.DiscordRoleId));
-                Log($"[discord] channel #{channel.Name}, role {role?.Name}, panel: \"{(await channel.GetMessageAsync(ulong.Parse(Mocker.Resolve<IRequestarrUserRepository>().Get(user.Id).PanelMessageId))).Content.Replace("\n", " | ")}\"");
+                Log($"[discord] channel #{channel.Name}, panel: \"{(await channel.GetMessageAsync(ulong.Parse(Mocker.Resolve<IRequestarrUserRepository>().Get(user.Id).PanelMessageId))).Content.Replace("\n", " | ")}\"");
 
                 // 4. Access and a limit from the member card.
                 var access = await Send(dispatcher, AsOwner(FakeInteraction.SelectMenu($"{AdminRoutes.Access}:{target.Id}:movie", "approval")));
@@ -286,14 +285,14 @@ namespace Requestarr.Core.Test.Admin
                 theirs.LastReply.SelectMenu.Options.Should().HaveCount(requests.All().Count());
 
                 // 11. Old /admin user suspend / unsuspend: the card's buttons; the real channel's lock read back.
-                bool CanPost(global::Discord.Rest.RestTextChannel c) => c.PermissionOverwrites.Single(o => o.TargetId == role.Id).Permissions.SendMessages != PermValue.Deny;
+                bool CanPost(global::Discord.Rest.RestTextChannel c) => c.PermissionOverwrites.Single(o => o.TargetId == target.Id).Permissions.SendMessages != PermValue.Deny;
                 var suspended = await Send(dispatcher, AsOwner(FakeInteraction.Button($"{AdminRoutes.Suspend}:{target.Id}")));
                 var locked = (global::Discord.Rest.RestTextChannel)await host.Client.Rest.GetChannelAsync(channel.Id);
-                Log($"[suspend] {suspended.LastReply.Content}; card buttons now [{string.Join("] [", suspended.Responder.Replies.First().Buttons.Select(b => b.Label))}]; channel send for their role: {(CanPost(locked) ? "allowed" : "denied")}");
+                Log($"[suspend] {suspended.LastReply.Content}; card buttons now [{string.Join("] [", suspended.Responder.Replies.First().Buttons.Select(b => b.Label))}]; channel send for them: {(CanPost(locked) ? "allowed" : "denied")}");
                 CanPost(locked).Should().BeFalse();
                 var unsuspended = await Send(dispatcher, AsOwner(FakeInteraction.Button($"{AdminRoutes.Unsuspend}:{target.Id}")));
                 var unlocked = (global::Discord.Rest.RestTextChannel)await host.Client.Rest.GetChannelAsync(channel.Id);
-                Log($"[unsuspend] {unsuspended.LastReply.Content}; channel send for their role: {(CanPost(unlocked) ? "allowed" : "denied")}");
+                Log($"[unsuspend] {unsuspended.LastReply.Content}; channel send for them: {(CanPost(unlocked) ? "allowed" : "denied")}");
                 CanPost(unlocked).Should().BeTrue();
 
                 // 12. Old /admin user info: the card itself, read once more before removal.
@@ -301,15 +300,13 @@ namespace Requestarr.Core.Test.Admin
                 Log($"[info] {info.LastReply.Content.Replace("\n", " | ")}");
                 info.LastReply.Content.Should().Contain("Status: active").And.Contain("Plex `live_test_plex2`");
 
-                // 13. Old /admin user remove: Remove asks first, Yes removes; the real channel and role read back.
+                // 13. Old /admin user remove: Remove asks first, Yes removes; the real channel read back.
                 var ask = await Send(dispatcher, AsOwner(FakeInteraction.Button($"{AdminRoutes.Remove}:{target.Id}")));
                 Log($"[remove] asked: buttons [{string.Join("] [", ask.LastReply.Buttons.Select(b => b.Label))}]");
                 var removed = await Send(dispatcher, AsOwner(FakeInteraction.Button($"{AdminRoutes.RemoveConfirm}:{target.Id}")));
                 var archived = (global::Discord.Rest.RestTextChannel)await host.Client.Rest.GetChannelAsync(channel.Id);
-                var roleGone = (await host.Client.Rest.GetGuildAsync(guild.Id)).Roles.All(r => r.Id != role.Id);
-                Log($"[remove] {removed.LastReply.Content}; channel now #{archived.Name}; role deleted: {roleGone}; card now offers [{string.Join("] [", removed.Responder.Replies.First().Buttons.Select(b => b.Label))}]");
+                Log($"[remove] {removed.LastReply.Content}; channel now #{archived.Name}; card now offers [{string.Join("] [", removed.Responder.Replies.First().Buttons.Select(b => b.Label))}]");
                 archived.Name.Should().StartWith(ChannelLayout.ArchivedPrefix);
-                roleGone.Should().BeTrue();
             }
             finally
             {
