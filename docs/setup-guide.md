@@ -155,7 +155,7 @@ What's there:
 - **Activity, then Access requests and History:** people asking to join or paused, and everything Requestarr recorded (its audit log), by member, title, action and day. History's **Settings changes** filter shows every change to the settings and to the connections to the media managers: who, when, and from what to what. The audit log keeps an entry for 1 year by default (Settings, Requests, **Keep the audit log for**: 90 days, 6 months, 1 year, 2 years or forever; `auditLog.keepFor` in `provisioning.yml`). Older entries are removed once a day, and that is recorded too; requests, members, removals and renames (which the header search uses to find a name someone had before) stay. History, a member's history and a request's timeline show what the log still keeps, and a page whose older history was removed says so.
 - **The search in the header** (press `/`): a request by title, a member by name or Discord username.
 - **Settings:** Connections (what Requestarr connects to, as cards: the Discord bot, Sonarr, Radarr and Lidarr, Plex, and later Jellyfin), Requests (Requestarr's own settings), Series Fixes, Import from Requestrr, General and UI; and Setup (the first-run setup).
-- **System:** Status, Outages (what can't be reached now, and past outages), Tasks, Backup, Updates, What's new (each version's changes), Events, and Log Files.
+- **System:** Status, Outages (what can't be reached now, and past outages), Tasks, Backup, Updates (each version's changes), Events, and Log Files.
 
 ### 3.6 Updating
 

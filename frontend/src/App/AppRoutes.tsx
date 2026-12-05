@@ -28,7 +28,6 @@ import LogsTableConnector from 'System/Events/LogsTableConnector';
 import Logs from 'System/Logs/Logs';
 import Status from 'System/Status/Status';
 import Tasks from 'System/Tasks/Tasks';
-import Updates from 'System/Updates/Updates';
 import getPathWithUrlBase from 'Utilities/getPathWithUrlBase';
 
 // A page that moved or was replaced: its old address, in docs, bookmarks and Discord messages, lands where it is now,
@@ -53,6 +52,7 @@ const MOVED = [
   { from: '/access-requests', component: movedTo('/activity/access-requests') },
   { from: '/audit', component: movedTo('/activity/history') },
   { from: '/outages', component: movedTo('/system/outages') },
+  { from: '/system/whats-new', component: movedTo('/system/updates') },
 ];
 
 function AppRoutes() {
@@ -136,9 +136,9 @@ function AppRoutes() {
 
       <Route path="/system/backup" component={BackupsConnector} />
 
-      <Route path="/system/updates" component={Updates} />
-
-      <Route path="/system/whats-new" component={WhatsNewPage} />
+      {/* Each version's changes, as Sonarr's Updates page lists them: Requestarr updates through its container image,
+        with no release feed for Servarr's own Updates page to list. */}
+      <Route path="/system/updates" component={WhatsNewPage} />
 
       <Route path="/system/events" component={LogsTableConnector} />
 

@@ -143,7 +143,7 @@ namespace Requestarr.Core.Test.Qa.Web
             {
                 await browser.SetThemeAsync(theme);
 
-                foreach (var page in new[] { "requests", "members", "activity/queue", "activity/access-requests", "system/outages", "activity/history", "system/whats-new" })
+                foreach (var page in new[] { "requests", "members", "activity/queue", "activity/access-requests", "system/outages", "activity/history", "system/updates" })
                 {
                     await browser.GoAsync($"{Url}/{page}");
                     await browser.WaitForAsync(Loaded);
@@ -175,7 +175,7 @@ namespace Requestarr.Core.Test.Qa.Web
             var moved = new[]
             {
                 ("queue", "activity/queue"), ("access-requests", "activity/access-requests"), ("audit", "activity/history"),
-                ("outages", "system/outages"), ("settings/changes", "activity/history"),
+                ("outages", "system/outages"), ("system/whats-new", "system/updates"), ("settings/changes", "activity/history"),
             };
 
             foreach (var (old, now) in moved)
@@ -198,11 +198,11 @@ namespace Requestarr.Core.Test.Qa.Web
             foreach (var (zone, minutesBehind) in TimeZones)
             {
                 await browser.SetTimeZoneAsync(zone);
-                await browser.GoAsync($"{Url}/system/whats-new");
+                await browser.GoAsync($"{Url}/system/updates");
                 await browser.WaitForAsync($"!!{VersionSection(Version)}");
                 var legend = await browser.EvalAsync<string>($"{VersionSection(Version)}.querySelector('legend').innerText.trim()");
                 var behind = await browser.EvalAsync<int>("new Date('2026-11-22T00:00:00Z').getTimezoneOffset()");
-                check.Saw($"What's new with the browser in {zone}, {behind} minutes behind UTC on the build's day: \"{legend}\"");
+                check.Saw($"Updates with the browser in {zone}, {behind} minutes behind UTC on the build's day: \"{legend}\"");
                 await check.ShotAsync(browser, "whats-new-" + zone.Replace('/', '-').ToLowerInvariant());
                 behind.Should().Be(minutesBehind, "the browser tells the time as one in that zone does");
                 legend.Should().EndWith("November 22, 2026", "the build's own day, wherever the browser is");

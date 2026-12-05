@@ -266,14 +266,15 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
 - **Activity and System menus**
   - Steps:
     1. In the web app, open Activity, then Queue, Access requests and History.
-    2. Open System, then Outages.
+    2. Open System, then Outages, then Updates.
   - Expect:
-    - Each page has a toolbar with Refresh and Options.
+    - Each Activity page and Outages has a toolbar with Refresh and Options.
+    - Updates lists each version's changes; there's no What's new.
     - History also has a Filter menu with Settings changes.
   - Checked automatically: the web app portal pages check.
 - **Old page links**
   - Steps:
-    1. In the web app, open the old Queue, Outages and Audit log addresses.
+    1. In the web app, open the old Queue, Outages, Audit log and What's new addresses.
     2. Open the old Settings, then Changes address.
   - Expect:
     - Each opens its page under Activity or System.

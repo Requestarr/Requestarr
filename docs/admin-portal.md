@@ -31,7 +31,7 @@ Every entry is covered. Discord stays the place members act; the portal never re
 | The admin panel's **Users** | Every member, with their card | Members | 5a |
 | Member card: **Their requests** | What one member asked for | The member's page, Requests | 5a |
 | The admin panel's **Remove a title** (**Start removal**, **Start the vote**, **Force: delete now**) | Start a removal of any title in any library | The header search: a title nobody requested here is listed under In your library, not requested, with Start removal and Force removal; a requested title's own row and page have Start removal | 5c |
-| Upgrade card (**Read changes**) | What changed in this version | System, What's new | 5c |
+| Upgrade card (**Read changes**) | What changed in this version | System, Updates | 5c |
 | The admin panel's **Help** and `/admin help` | How Requestarr works | Each page's own wording; the setup guide | stays in Discord |
 | Account events (member added, access changed, suspended, Plex linked) | A post per change | The member's page, History; Activity, History | 5a, 5c |
 
@@ -51,7 +51,7 @@ Every entry is covered. Discord stays the place members act; the portal never re
 | Each member's private channel: their request messages and panel | What they asked for and its state | The member's page, Requests | 5a |
 | A follower's own request message | A member who asked for a title someone already requested | Requests (Followers) and the request's page | 5a |
 | Removal votes (**Keep it**) in each member's channel | Who wants to keep a title | The request's page, Removal: Keep it | 5c |
-| The announcements channel: outage notices, recovery, upgrade cards | What members were told | System, Outages (each outage, and who announced it); System, What's new | 5c |
+| The announcements channel: outage notices, recovery, upgrade cards | What members were told | System, Outages (each outage, and who announced it); System, Updates | 5c |
 | The QA checklist and bug reports (QA and dev servers) | Testing a build | Not in the portal: testing stays in Discord | none |
 | Provisioning settings (cooldowns, vote and answer windows, spam thresholds, instances, connections) | How Requestarr behaves | Settings: Connections, Requests; Activity, History: the Settings changes filter | 5b |
 | Requestrr's old request channels (on a server moving from Requestrr) | Who asked for what before Requestarr | Settings, Import from Requestrr: a preview, then the import, recorded in the audit log (setup guide, 5.15) | Requestrr import |

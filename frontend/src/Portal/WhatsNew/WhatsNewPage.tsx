@@ -100,13 +100,13 @@ function renderVersions(versions: PortalVersion[]) {
   return <Versions versions={versions} />;
 }
 
-// What changed in each version, newest first: the update cards' Read changes, both sections, as the admin channel
-// has them, each grouped into New, Fixed and Changed.
+// System, Updates: what changed in each version, newest first, as Sonarr's Updates page lists them: the update cards'
+// Read changes, both sections, as the admin channel has them, each grouped into New, Fixed and Changed.
 function WhatsNewPage() {
   const result = usePortal<PortalVersion[]>('changes');
 
   return (
-    <PageContent title={translate('PortalWhatsNew')}>
+    <PageContent title={translate('Updates')}>
       <PageContentBody>
         {result.isNotFound ? (
           <NotFound message={translate('PortalNotFound')} />

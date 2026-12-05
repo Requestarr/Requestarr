@@ -58,7 +58,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Room for more members:** members no longer get a Discord role of their own; their request channel names them instead, so a server fits about 470 members, not about 245. Members you have move over on the next start, and their old roles are removed.
 - **Request group names:** when the users group fills up, the next one is named for a place from fantasy or science fiction, such as "Requestarr Users · Rivendell", instead of a number. Groups you have keep their names.
 - **Series fixes moved:** fixes now come with Requestarr, each with a name and description, and can't be added or edited. Turn them on or off in Settings, Series Fixes, for each connection in its window, or for one title in its Edit window. Fixes you added keep working.
-- **Menus like Sonarr's:** Queue, Access requests and History (the audit log) are under Activity, and Outages under System. Settings changes is a filter in History's Filter menu, in place of Settings, then Changes. Old links still open the right page.
+- **Menus like Sonarr's:** Queue, Access requests and History (the audit log) are under Activity, and Outages and Updates (once What's new) under System. Settings changes is a filter in History's Filter menu, in place of Settings, then Changes. Old links still open the right page.
 
 ## 0.7.0027 (2026-12-01), with 0.7.0009 to 0.7.0027
 
