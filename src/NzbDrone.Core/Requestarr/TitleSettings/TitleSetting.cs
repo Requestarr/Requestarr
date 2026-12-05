@@ -15,7 +15,7 @@ namespace Requestarr.Core.TitleSettings
         // The title's own ID: TheTVDB's for a show, TMDB's for a movie.
         public int ExternalId { get; set; }
 
-        // Its series fix turned on or off, whatever the server's "Automatically apply series fixes" says.
+        // Its series fix turned on or off, whatever the server's Auto Apply and its connection say.
         public bool? SeriesFix { get; set; }
 
         // An anime show's Dub or Sub, whatever its Sonarr's default language is.

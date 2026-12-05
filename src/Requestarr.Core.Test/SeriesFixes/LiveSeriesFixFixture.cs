@@ -175,7 +175,7 @@ namespace Requestarr.Core.Test.SeriesFixes
             await Harness.SendAsync(AdminCommand("user access", Bob).WithOption("type", type).WithOption("level", "auto"));
         }
 
-        // Settings, Series Fixes' "Automatically apply series fixes", saved as the web app saves it.
+        // Settings, Series Fixes' Auto Apply, saved as the web app saves it.
         private void ServerSetting(bool on)
         {
             Settings.SaveConfigDictionary(new Dictionary<string, object> { [nameof(IConfigService.AutoApplySeriesFixes)] = on });

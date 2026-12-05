@@ -9,7 +9,8 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
   - Steps:
     1. In the web app, open Settings, then Series Fixes.
   - Expect:
-    - Automatically apply series fixes at the top, on, with one line of help.
+    - Auto Apply in the top bar, on, with no help text.
+    - The list fills the page.
     - Pokémon (1997): no Horizons, with its description, app, title, ID and terms.
     - Its request linked beside it.
   - Checked automatically: the web app series fixes check.
@@ -42,7 +43,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
 - **A title's series fix**
   - Steps:
     1. Request Pokémon (1997) in Discord.
-    2. Turn Automatically apply series fixes off, then on.
+    2. Turn Auto Apply off, then on.
     3. Set the Sonarr's Apply series fixes to Off, then Global Default.
     4. Open its page, press Edit, choose Off, then Save.
   - Expect:

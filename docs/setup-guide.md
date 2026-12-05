@@ -212,7 +212,7 @@ backends:
 | `url` | yes | Base URL, without `/api`. |
 | `browserUrl` | no | Where your browser opens the instance, when `url` only works from Requestarr (a container name). A request's page and its feed card link to the title's page there (**Open in Sonarr**, **Open in Radarr**); without it, `url` is used when a browser can reach it, and otherwise there's no link and the request's page says so. On a server set up in the web app, it's **Address for links** on the instance. |
 | `apiKey` | yes | Use a `${VAR}` reference to `secrets.env`. |
-| `applySeriesFixes` | no | Sonarr and Radarr: `global` (default, the server's **Automatically apply series fixes**), `on` or `off`. On a server set up in the web app, it's **Apply series fixes** on the connection (4.8). |
+| `applySeriesFixes` | no | Sonarr and Radarr: `global` (default, the server's **Auto Apply** on Settings, Series Fixes), `on` or `off`. On a server set up in the web app, it's **Apply series fixes** on the connection (4.8). |
 | `qualityProfile` | no | Defaults to the instance's first profile. |
 | `rootFolder` | no | Defaults to the instance's first root folder. |
 | `seriesType` | no | Sonarr only. Applied to every series this instance gets from Requestarr. |
@@ -406,7 +406,7 @@ Some titles get the wrong releases: a name clash pulls in another title's files.
 Nothing is made in Sonarr or Radarr ahead of time. When a title with a fix is requested, or its fix is switched on, Requestarr adds a tag `requestarr-fix-<short name>` and a release profile "Requestarr fix: <title>" with the fix's terms on that tag, then adds the title with the tag (or tags it, when it's already there). Both apps have tags and release profiles, so a movie fix works the same way as a show's; none ship for movies yet. Every name starts with `requestarr`, so your own tags and profiles are never touched; Requestarr's are brought back in line with the list when they drift.
 
 **On or off, at three levels.**
-- **Settings, Series Fixes, Automatically apply series fixes** (on by default) is the global default.
+- **Auto Apply**, in the top bar of Settings, Series Fixes (on by default), is the global default. A press turns it on or off at once.
 - Each Sonarr and Radarr connection has **Apply series fixes**: **Global Default** (showing the global value, what every connection starts on), **On** or **Off**. With several Sonarrs, each can differ.
 - A title's page has **Edit**, with **Apply series fix**: **Connection Default** (showing its connection's value), **On** or **Off**.
 
