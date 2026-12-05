@@ -77,7 +77,7 @@ namespace Requestarr.Core.Test.Qa.Web
             ("Quality profile", "The profile new requests are added with. The list loads once the address and API key work."),
             ("Root folder", "Where new requests are saved. The list loads once the address and API key work."),
             ("Default access for new members", "What someone you add gets for this type. You can change it for each person later."),
-            ("Metadata profile", "The release kinds members get without approval. Members get studio albums without approval."),
+            ("Metadata profile", "A request for any other kind, such as a live album, waits for an admin's approval. Members get studio albums without approval."),
         };
 
         private static string ThrowawayUrl => Environment.GetEnvironmentVariable("QA_CHECKS_THROWAWAY_URL")?.TrimEnd('/');
@@ -208,6 +208,9 @@ namespace Requestarr.Core.Test.Qa.Web
         {
             await OpenCardAsync(browser, name);
             await ShowAdvancedAsync(browser);
+
+            // The profile lists load after the window opens, and a Lidarr's "Members get …" line with them.
+            await browser.WaitForAsync($"{JsonSerializer.Serialize(words.Select(w => w.Help))}.every(h => {ModalText}.includes(h))", TimeSpan.FromMinutes(1));
             var groups = await browser.EvalAsync<string[]>($"{ModalGroups}.map(g => g.innerText.replace(/\\s+/g, ' ').trim())");
             var footer = await browser.EvalAsync<string[]>(FooterParts);
             var updates = await browser.EvalAsync<string>("[...document.querySelectorAll('[class*=\"ModalBody\"] *')].map(e => e.innerText?.trim() ?? '').find(t => t.startsWith('Updates:') && !t.includes('\\n')) ?? ''");
