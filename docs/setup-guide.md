@@ -412,8 +412,6 @@ Nothing is made in Sonarr or Radarr ahead of time. When a title with a fix is re
 
 A change at any level adds or removes the tag in the app right away for the titles that follow it, and History records it. Titles set to On or Off on their own page keep theirs.
 
-**Submitting a new fix.** **Submit Fix** on Settings, Series Fixes picks a title from a connected Sonarr or Radarr, fills in what its releases must contain and must not contain from the release profiles on its tags in that app, and asks for a name, a description and why. It shows exactly what will be sent, then files it as an issue on Requestarr's GitHub for review, labelled `series-fix`, the same way bug reports are filed (it needs the GitHub issues token, `REQUESTARR_GITHUB_ISSUES_TOKEN`). The issue holds the app, the title and its ID, the terms, the name, description and why, and the Requestarr version: never your addresses, keys or usernames. Without the token, it says so and gives the same text to copy and file by hand. An accepted fix ships in a later version; nothing changes in your install until then.
-
 A request added with a fix says so on its message and its page, and the audit log records it, so a fix that stops downloads can be found.
 
 **Fixes added before they shipped.** A fix an admin added in an earlier version keeps working, named after its show, with its reason as its description. Its title's page shows it read-only, with **Remove series fix** in the Edit window, which removes the fix and its tag. A shipped fix that was turned off stays off for its title.

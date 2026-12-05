@@ -51,7 +51,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Music in the web app:** music requests show their albums by name and a music count, and Remove a title covers artists. Music shows up only once a Lidarr has connected.
 - **Connecting Plex:** Connections now has Plex under Media servers: sign in with Plex in your browser and pick your server, with no token to copy. Then say which libraries hold movies, TV or music, or keep one out. Test checks Requestarr can reach it.
 - **Plex sharing follows access:** approving a Link Plex request shares every library of a type the member can request. Changing their access, suspending, restoring or removing them updates the share. A failed update is retried every 15 minutes, and you're told once.
-- **Series Fixes page:** Settings, Series Fixes lists every fix with what it does and which of your requests use it. Submit Fix picks a title from your library, fills in its release profile terms, and files it for review after showing you exactly what's sent.
+- **Series Fixes page:** Settings, Series Fixes lists every fix with what it does and which of your requests use it.
 
 #### Fixed
 - **Request timelines:** a series fix applied, changed or removed now reads in words instead of a code, and a request sent with several tags no longer lists their numbers.

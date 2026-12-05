@@ -86,6 +86,12 @@ Anything can run Requestarr's automation, so nothing in the repository names the
 
 What users and admins read never holds a fixed list of app names ("Sonarr and Radarr", "Sonarr or Radarr", "Sonarr/Radarr"): such a list is wrong when only one app is connected and goes stale when Lidarr or a second instance arrives. Build the words from the connected instances (a failed test names the instance that failed), or say it generically: "every connection", "your media managers", "the library", "the app that downloads it". One app's own field names that app, taken from the instance. Code comments and these docs may name apps. `.github/app_names_check.py` (CI's Changelog job, with a self-test) fails on such a list in `en.json`, in the strings of Requestarr's own C# code (comments and log lines left out) and in the web app's strings; an intended case goes in `.github/app-names-allowed.txt` as `path: the exact words  # why`. Run it with `python3 .github/app_names_check.py`.
 
+### Turned off, kept for later
+
+Requestarr's own code that nothing reaches, kept on the owner's word for a feature that will reuse it. Each is listed here with why it stays.
+
+**Submit Fix** is turned off (the owner, 2026-12-05: "it's just creating a custom profile from a different place and not linking to anything"). The fix that's wanted is an admin submitting a release profile they already made in their own app to a shared index of fixes, voted on and approved; it isn't built yet. Until then Settings, Series Fixes has no Submit Fix button and the API has no library, prefill, preview or submit route, so nothing files an issue. Its code is kept, unreachable, for what that feature can reuse: the web app's `Settings/SeriesFixes/SubmitFixModal.tsx`, `SubmitFixFields.tsx` and `useSubmitFix.ts` (knip's entries in `package.json` list the window, as for Servarr's Updates page), and the server's `ISeriesFixPage` library, prefill, preview and submit with `SeriesFixText`, still covered by their unit tests.
+
 ### Deviations from Servarr
 
 The web app uses Sonarr's, Radarr's and Prowlarr's own parts and patterns (`docs/servarr-reuse.md`). Where the owner chose otherwise, it's listed here:

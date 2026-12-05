@@ -1,12 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import AppState from 'App/State/AppState';
 import Alert from 'Components/Alert';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
-import PageToolbarButton from 'Components/Page/Toolbar/PageToolbarButton';
-import { icons, kinds } from 'Helpers/Props';
+import { kinds } from 'Helpers/Props';
 import SettingsToolbar from 'Settings/Requestarr/settingsToolbar';
 import useRequestarrApi from 'Settings/Requestarr/useRequestarrApi';
 import { clearPendingChanges } from 'Store/Actions/baseActions';
@@ -21,7 +20,6 @@ import translate from 'Utilities/String/translate';
 import AutoApplyButton from './AutoApplyButton';
 import SeriesFixesTable from './SeriesFixesTable';
 import { SeriesFixPageModel } from './seriesFixTypes';
-import SubmitFixModal from './SubmitFixModal';
 
 const SECTION = 'general';
 const selector = createSettingsSectionSelector(SECTION);
@@ -66,28 +64,18 @@ function useGlobalSwitch() {
   return { ...section, isOn, failure, onToggle };
 }
 
-// Settings, Series Fixes: the global switch and Submit Fix in the toolbar, as Sonarr's list pages have their Add
-// button there, and every fix, read-only, filling the page.
+// Settings, Series Fixes: the global switch in the toolbar and every fix, read-only, filling the page. Submit Fix is
+// turned off until the shared index of fixes is built; its window (SubmitFixModal) is kept for that, opened from nowhere.
 function SeriesFixesPage() {
   const global = useGlobalSwitch();
   const { data: page, error } =
     useRequestarrApi<SeriesFixPageModel>('seriesfixes');
-  const [isSubmitOpen, setIsSubmitOpen] = useState(false);
-  const onSubmitOpen = useCallback(() => setIsSubmitOpen(true), []);
-  const onSubmitClose = useCallback(() => setIsSubmitOpen(false), []);
   const toolbarButtons = [
     <AutoApplyButton
       key="autoApply"
       isOn={global.isOn}
       isDisabled={!global.isPopulated || global.isSaving}
       onPress={global.onToggle}
-    />,
-    <PageToolbarButton
-      key="submit"
-      label={translate('SubmitFix')}
-      iconName={icons.ADD}
-      isDisabled={!page}
-      onPress={onSubmitOpen}
     />,
   ];
 
@@ -109,14 +97,6 @@ function SeriesFixesPage() {
         {!page && !error && <LoadingIndicator />}
         {page && <SeriesFixesTable fixes={page.fixes} />}
       </PageContentBody>
-
-      {page && (
-        <SubmitFixModal
-          isOpen={isSubmitOpen}
-          page={page}
-          onClose={onSubmitClose}
-        />
-      )}
     </PageContent>
   );
 }
