@@ -182,7 +182,9 @@ namespace Requestarr.Core.Test.Qa.Web
 
         // A fix's terms as the web app phrases them: "Needs: Dual Audio · Not: Dubbed".
         private static string Rule(TitleFix fix) =>
-            string.Join(" · ", new[] { ("Needs", fix.MustContain), ("Not", fix.MustNotContain) }.Where(p => p.Item2.Count > 0).Select(p => $"{p.Item1}: {string.Join(", ", p.Item2)}"));
+            string.Join(" · ", new[] { (Label: "Needs", Terms: fix.MustContain), (Label: "Not", Terms: fix.MustNotContain) }
+                .Where(p => p.Terms.Count > 0)
+                .Select(p => $"{p.Label}: {string.Join(", ", p.Terms)}"));
 
         // The window's field by its label.
         private static string Group(string label) =>
