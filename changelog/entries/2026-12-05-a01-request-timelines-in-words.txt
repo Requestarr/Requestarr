@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **Request timelines:** a series fix applied, changed or removed now reads in words instead of a code, and a request sent with several tags no longer lists their numbers.

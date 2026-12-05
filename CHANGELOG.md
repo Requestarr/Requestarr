@@ -53,6 +53,9 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Plex sharing follows access:** approving a Link Plex request shares every library of a type the member can request. Changing their access, suspending, restoring or removing them updates the share. A failed update is retried every 15 minutes, and you're told once.
 - **Series Fixes page:** Settings, Series Fixes lists every fix with what it does and which of your requests use it. Submit Fix picks a title from your library, fills in its release profile terms, and files it for review after showing you exactly what's sent.
 
+#### Fixed
+- **Request timelines:** a series fix applied, changed or removed now reads in words instead of a code, and a request sent with several tags no longer lists their numbers.
+
 #### Changed
 - **Default anime language:** each Sonarr has a Default language, Dub or Sub, beside Series type, in place of the rule for two people wanting different versions. New connections start on Dub; a saved rule became Sub where sub won, otherwise Dub.
 - **Room for more members:** members no longer get a Discord role of their own; their request channel names them instead, so a server fits about 470 members, not about 245. Members you have move over on the next start, and their old roles are removed.

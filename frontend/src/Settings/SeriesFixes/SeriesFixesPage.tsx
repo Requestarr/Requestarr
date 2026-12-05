@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import AppState from 'App/State/AppState';
 import Alert from 'Components/Alert';
-import FieldSet from 'Components/FieldSet';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
@@ -106,11 +105,9 @@ function SeriesFixesPage() {
       <PageContentBody>
         {global.failure && <Alert kind={kinds.DANGER}>{global.failure}</Alert>}
 
-        <FieldSet legend={translate('SeriesFixesShipped')}>
-          {error && <Alert kind={kinds.DANGER}>{error}</Alert>}
-          {!page && !error && <LoadingIndicator />}
-          {page && <SeriesFixesTable fixes={page.fixes} />}
-        </FieldSet>
+        {error && <Alert kind={kinds.DANGER}>{error}</Alert>}
+        {!page && !error && <LoadingIndicator />}
+        {page && <SeriesFixesTable fixes={page.fixes} />}
       </PageContentBody>
 
       {page && (

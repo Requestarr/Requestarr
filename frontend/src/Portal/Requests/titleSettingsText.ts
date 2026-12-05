@@ -1,3 +1,4 @@
+import ruleText from 'Settings/SeriesFixes/ruleText';
 import translate from 'Utilities/String/translate';
 import { AnimeLanguage, PortalSeriesFix } from '../PortalTypes';
 
@@ -17,10 +18,10 @@ export function connectionDefaultText(value: string) {
   return translate('PortalConnectionDefault', { value });
 }
 
-// The fix's name and description, from the list.
+// A title's fix in one line: its terms, and whether it's applied, as "Not: Horizons (On)".
 export function seriesFixText(fix: PortalSeriesFix) {
-  return translate('PortalSeriesFixText', {
-    name: fix.name,
-    description: fix.description,
+  return translate('PortalSeriesFixValue', {
+    rule: ruleText(fix),
+    state: onOffText(fix.on),
   });
 }

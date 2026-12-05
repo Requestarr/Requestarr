@@ -13,6 +13,7 @@ import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import { inputTypes, kinds } from 'Helpers/Props';
 import { callApi } from 'Settings/Requestarr/requestarrApi';
+import ruleText from 'Settings/SeriesFixes/ruleText';
 import { InputChanged } from 'typings/inputs';
 import translate from 'Utilities/String/translate';
 import { titleText } from '../portalText';
@@ -27,7 +28,6 @@ import {
   FOLLOW,
   languageText,
   onOffText,
-  seriesFixText,
 } from './titleSettingsText';
 import styles from './EditTitleModal.css';
 
@@ -89,8 +89,8 @@ interface FieldProps<T> {
   onChange: (change: InputChanged<string>) => void;
 }
 
-// Whether this title uses its fix: its connection's Apply series fixes (which it names), or set here. The fix's name
-// and description under it.
+// Whether this title uses its fix: its connection's Apply series fixes (which it names), or set here. The fix's terms
+// under it.
 function SeriesFixField({
   setting,
   value,
@@ -113,7 +113,7 @@ function SeriesFixField({
         name="seriesFix"
         value={value}
         values={values}
-        helpText={seriesFixText(setting)}
+        helpText={ruleText(setting)}
         onChange={onChange}
       />
     </FormGroup>

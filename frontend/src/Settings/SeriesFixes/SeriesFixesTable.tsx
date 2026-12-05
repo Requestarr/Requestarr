@@ -8,6 +8,7 @@ import TableBody from 'Components/Table/TableBody';
 import TableRow from 'Components/Table/TableRow';
 import { kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
+import ruleText from './ruleText';
 import { SeriesFixEntry } from './seriesFixTypes';
 
 function column(name: string, label: string): Column {
@@ -18,13 +19,11 @@ const COLUMNS = [
   column('name', 'SeriesFixName'),
   column('description', 'SeriesFixDescription'),
   column('app', 'SeriesFixApp'),
-  column('title', 'SeriesFixTitle'),
-  column('mustContain', 'SeriesFixMustContain'),
-  column('mustNotContain', 'SeriesFixMustNotContain'),
+  column('rule', 'SeriesFixRule'),
   column('uses', 'SeriesFixUsedBy'),
 ];
 
-// Each request using the fix, linked to its page.
+// Each request using the fix, by its title, linked to its page.
 function UsesCell({ fix }: { fix: SeriesFixEntry }) {
   return (
     <TableRowCell>
@@ -49,18 +48,14 @@ function SeriesFixRow({ fix }: { fix: SeriesFixEntry }) {
       </TableRowCell>
       <TableRowCell>{fix.description}</TableRowCell>
       <TableRowCell>{fix.app}</TableRowCell>
-      <TableRowCell>
-        {fix.title} ({fix.idName} {fix.externalId})
-      </TableRowCell>
-      <TableRowCell>{fix.mustContain.join(', ')}</TableRowCell>
-      <TableRowCell>{fix.mustNotContain.join(', ')}</TableRowCell>
+      <TableRowCell>{ruleText(fix)}</TableRowCell>
       <UsesCell fix={fix} />
     </TableRow>
   );
 }
 
 // Every fix Requestarr comes with, and those added here before they shipped, read-only, as Sonarr lists its release
-// profiles: what each is, the title it's for, its terms in the release profile's words, and the requests using it.
+// profiles: what each is, its terms as one phrase, and the requests using it.
 function SeriesFixesTable({ fixes }: { fixes: SeriesFixEntry[] }) {
   return (
     <Table columns={COLUMNS}>

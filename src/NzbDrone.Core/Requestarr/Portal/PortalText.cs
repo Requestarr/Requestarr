@@ -86,7 +86,11 @@ namespace Requestarr.Core.Portal
             ["mediaserver.invite"] = "Media server invite sent",
             ["mediaserver.share"] = "Media server libraries changed",
             ["mediaserver.unshare"] = "Media server libraries unshared",
-            ["mediaserver.share.failed"] = "Media server share couldn't be updated"
+            ["mediaserver.share.failed"] = "Media server share couldn't be updated",
+            ["seriesfix.applied"] = "Series fix applied",
+            ["seriesfix.choice"] = "Series fix changed",
+            ["seriesfix.removed"] = "Series fix removed",
+            ["seriesfix.submitted"] = "Series fix submitted"
         };
 
         // Details recorded before they were written for people, and raw values some still carry: the log keeps what
@@ -117,8 +121,8 @@ namespace Requestarr.Core.Portal
         };
 
         // Where a request was sent, and with what: "Sonarr (test) item 12, profile HD-1080p, root /data/tv, type
-        // standard, tag 3"; the tag is Requestarr's own number for it, nothing an admin sees elsewhere.
-        private static readonly Regex Sent = new(@"^(?<instance>.+?) item \d+, profile (?<profile>.+?), root (?<rest>.+?)(, tag \d+)?$");
+        // standard, tags 1, 3"; the tags are their app's own numbers, nothing an admin sees elsewhere.
+        private static readonly Regex Sent = new(@"^(?<instance>.+?) item \d+, profile (?<profile>.+?), root (?<rest>.+?)(, tags? \d+(, \d+)*)?$");
 
         private static readonly Regex DiscordName = new(@"^discord:(?<id>\d+) \((?<name>.*)\)$");
         private static readonly Regex WebName = new(@"^web(:(?<name>.+))?$");

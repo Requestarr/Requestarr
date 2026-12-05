@@ -16,9 +16,9 @@ namespace Requestarr.Core.SeriesFixes
     // A request whose title has its fix now, for the link beside the fix.
     public record SeriesFixUse(int RequestId, string Label);
 
-    // One fix on the Series Fixes page, read-only: what it is, the app and title it's for (by ID), its terms, whether an
-    // admin added it here before fixes shipped, and the requests using it.
-    public record SeriesFixEntry(string Name, string Description, string App, string Title, string IdName, int ExternalId,
+    // One fix on the Series Fixes page, read-only: what it is, its app and the title's ID (which tells fixes apart), its
+    // terms, whether an admin added it here before fixes shipped, and the requests using it.
+    public record SeriesFixEntry(string Name, string Description, string App, int ExternalId,
                                  IReadOnlyList<string> MustContain, IReadOnlyList<string> MustNotContain, bool Added, IReadOnlyList<SeriesFixUse> Uses);
 
     // A Sonarr or Radarr connection a fix can be submitted from.
@@ -189,8 +189,6 @@ namespace Requestarr.Core.SeriesFixes
             new(fix.Name,
                 fix.Description,
                 BackendImplementations.ForContentType(fix.ContentType),
-                fix.Title,
-                fix.ContentType == ContentType.Movie ? "TMDB" : "TheTVDB",
                 fix.ExternalId,
                 fix.MustContain,
                 fix.MustNotContain,
