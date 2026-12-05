@@ -27,6 +27,10 @@ namespace Requestarr.Core.Test.Qa.Web
         private const string MediaManagersAdd =
             "[...document.querySelectorAll('fieldset')].find(f => f.querySelector('legend')?.innerText.trim() === 'Media managers').querySelector('[class*=\"ConnectionCard-addConnection\"]')";
 
+        // The Add window's Lidarr tile; the trailing dash keeps the list around the tiles (its "choices") from matching.
+        private const string LidarrChoice =
+            "[...document.querySelectorAll('[class*=\"AddConnectionModal-choice-\"]')].find(c => c.innerText.trim().startsWith('Lidarr'))";
+
         // The window's words as the owner reviewed them (the bot setup's before-and-after table, with each app's own name
         // where the window names it and the routing by content's purpose): each field's label and a part of its help.
         private static readonly (string Label, string Help)[] SonarrWords =
@@ -129,9 +133,9 @@ namespace Requestarr.Core.Test.Qa.Web
             const string Group = "[...document.querySelectorAll('[class*=\"ModalBody\"] [class*=\"FormGroup-group\"]')].find(g => g.innerText.trim().startsWith('Metadata profile'))";
             await OpenConnectionsAsync(browser);
             await browser.RunAsync($"{MediaManagersAdd}.click()");
-            await browser.WaitForAsync("[...document.querySelectorAll('[class*=\"AddConnectionModal-choice\"]')].some(c => c.innerText.trim().startsWith('Lidarr'))");
-            check.Saw($"the Add window's Lidarr choice: {await browser.EvalAsync<string>("[...document.querySelectorAll('[class*=\"AddConnectionModal-choice\"]')].find(c => c.innerText.trim().startsWith('Lidarr')).innerText.replace(/\\s+/g, ' ')")}");
-            await browser.RunAsync("[...document.querySelectorAll('[class*=\"AddConnectionModal-choice\"]')].find(c => c.innerText.trim().startsWith('Lidarr')).click()");
+            await browser.WaitForAsync($"!!{LidarrChoice}");
+            check.Saw($"the Add window's Lidarr choice: {await browser.EvalAsync<string>($"{LidarrChoice}.innerText.replace(/\\s+/g, ' ')")}");
+            await browser.RunAsync($"{LidarrChoice}.click()");
             await browser.WaitForAsync($"!!{string.Format(Input, "url")}");
             await TypeAsync(browser, string.Format(Input, "name"), "Lidarr");
             await TypeAsync(browser, string.Format(Input, "url"), "http://lidarr-test:8686");
