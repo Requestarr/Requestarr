@@ -9,21 +9,10 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
   - Steps:
     1. In the web app, open Settings, then Series Fixes.
   - Expect:
-    - Auto Apply in the top bar, on, with no help text.
+    - Auto Apply alone in the top bar, on, with no help text.
     - The list fills the page, with no heading.
     - Columns: Name, Description, App, Rule, Used by.
     - Pokémon (1997): no Horizons, rule Not: Horizons, its request linked by title.
-  - Checked automatically: the web app series fixes check.
-- **Submitting a fix**
-  - Steps:
-    1. On Settings, Series Fixes, press Submit Fix.
-    2. Pick the Sonarr, then Pokémon (1997).
-    3. Add a name, description and why, then press Preview.
-  - Expect:
-    - Help only under Name and Why.
-    - Must not contain is filled in with Horizons, from Sonarr.
-    - The preview shows the issue's title and text, with nothing about the server.
-    - Back, Copy and Submit buttons.
   - Checked automatically: the web app series fixes check.
 - **A fixed title's page**
   - Steps:

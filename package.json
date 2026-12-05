@@ -159,7 +159,8 @@
       "frontend/postcss.config.js",
       "frontend/eslint.config.js",
       "frontend/src/Styles/Variables/*.js",
-      "frontend/src/System/Updates/Updates.tsx"
+      "frontend/src/System/Updates/Updates.tsx",
+      "frontend/src/Settings/SeriesFixes/SubmitFixModal.tsx"
     ],
     "project": [
       "frontend/**/*.{js,jsx,ts,tsx}!"

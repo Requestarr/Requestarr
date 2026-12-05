@@ -1,3 +1,3 @@
 audience: admins
 kind: new
-line: **Series Fixes page:** Settings, Series Fixes lists every fix with what it does and which of your requests use it. Submit Fix picks a title from your library, fills in its release profile terms, and files it for review after showing you exactly what's sent.
+line: **Series Fixes page:** Settings, Series Fixes lists every fix with what it does and which of your requests use it.

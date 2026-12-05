@@ -21,7 +21,7 @@ namespace Requestarr.Core.SeriesFixes
     public record SeriesFixEntry(string Name, string Description, string App, int ExternalId,
                                  IReadOnlyList<string> MustContain, IReadOnlyList<string> MustNotContain, bool Added, IReadOnlyList<SeriesFixUse> Uses);
 
-    // A Sonarr or Radarr connection a fix can be submitted from.
+    // A Sonarr or Radarr connection a fix could be submitted from (submitting is turned off).
     public record SeriesFixConnection(int Id, string Name, string App);
 
     // The page: every fix, the connections to submit one from, and whether a submission can be filed here (the GitHub
@@ -55,10 +55,11 @@ namespace Requestarr.Core.SeriesFixes
         Task<ServiceResult> SubmitAsync(SeriesFixSubmission submission, Actor admin);
     }
 
-    // Settings, Series Fixes: the fixes Requestarr comes with (and those added here before they shipped), and a fix for
-    // another title submitted for review as a GitHub issue, as Report a problem files bug reports. The issue holds only
+    // Settings, Series Fixes: the fixes Requestarr comes with (and those added here before they shipped). Submitting a fix
+    // for another title, as a GitHub issue for review the way Report a problem files bug reports, is turned off until the
+    // shared index of fixes is built: no route reaches it, and it's kept for that feature to reuse. The issue holds only
     // what the admin typed and the title's app, title, ID and terms, with Requestarr's version: never an address, key or
-    // username. Nothing in the install changes: an accepted fix ships in a later build.
+    // username.
     public class SeriesFixPage : ISeriesFixPage
     {
         public const string Label = "series-fix";
