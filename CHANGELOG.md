@@ -51,13 +51,13 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Music in the web app:** music requests show their albums by name and a music count, and Remove a title covers artists. Music shows up only once a Lidarr has connected.
 - **Connecting Plex:** Connections now has Plex under Media servers: sign in with Plex in your browser and pick your server, with no token to copy. Then say which libraries hold movies, TV or music, or keep one out. Test checks Requestarr can reach it.
 - **Plex sharing follows access:** approving a Link Plex request shares every library of a type the member can request. Changing their access, suspending, restoring or removing them updates the share. A failed update is retried every 15 minutes, and you're told once.
-- **Series Fixes page:** Settings, Series Fixes lists every fix with what it does and which of your requests use it. Submit a fix picks a title from your library, fills in its release profile terms, and files it for review after showing you exactly what's sent.
+- **Series Fixes page:** Settings, Series Fixes lists every fix with what it does and which of your requests use it. Submit Fix picks a title from your library, fills in its release profile terms, and files it for review after showing you exactly what's sent.
 
 #### Changed
 - **Default anime language:** each Sonarr has a Default language, Dub or Sub, beside Series type, in place of the rule for two people wanting different versions. New connections start on Dub; a saved rule became Sub where sub won, otherwise Dub.
 - **Room for more members:** members no longer get a Discord role of their own; their request channel names them instead, so a server fits about 470 members, not about 245. Members you have move over on the next start, and their old roles are removed.
 - **Request group names:** when the users group fills up, the next one is named for a place from fantasy or science fiction, such as "Requestarr Users · Rivendell", instead of a number. Groups you have keep their names.
-- **Series fixes moved:** fixes now come with Requestarr, each with a name and description, and can't be added or edited. Turn them on or off in Settings, Series Fixes, for each connection in its window, or for one title in its Edit window. Fixes you added keep working.
+- **Series fixes moved:** fixes now come with Requestarr, each with a name and description, and can't be added or edited. Turn them on or off with Auto Apply on Settings, Series Fixes, for each connection in its window, or for one title in its Edit window. Fixes you added keep working.
 - **Menus like Sonarr's:** Queue, Access requests and History (the audit log) are under Activity, and Outages and Updates (once What's new) under System. Settings changes is a filter in History's Filter menu, in place of Settings, then Changes. Old links still open the right page.
 
 ## 0.7.0027 (2026-12-01), with 0.7.0009 to 0.7.0027

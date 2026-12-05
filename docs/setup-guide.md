@@ -212,7 +212,7 @@ backends:
 | `url` | yes | Base URL, without `/api`. |
 | `browserUrl` | no | Where your browser opens the instance, when `url` only works from Requestarr (a container name). A request's page and its feed card link to the title's page there (**Open in Sonarr**, **Open in Radarr**); without it, `url` is used when a browser can reach it, and otherwise there's no link and the request's page says so. On a server set up in the web app, it's **Address for links** on the instance. |
 | `apiKey` | yes | Use a `${VAR}` reference to `secrets.env`. |
-| `applySeriesFixes` | no | Sonarr and Radarr: `global` (default, the server's **Automatically apply series fixes**), `on` or `off`. On a server set up in the web app, it's **Apply series fixes** on the connection (4.8). |
+| `applySeriesFixes` | no | Sonarr and Radarr: `global` (default, the server's **Auto Apply** on Settings, Series Fixes), `on` or `off`. On a server set up in the web app, it's **Apply series fixes** on the connection (4.8). |
 | `qualityProfile` | no | Defaults to the instance's first profile. |
 | `rootFolder` | no | Defaults to the instance's first root folder. |
 | `seriesType` | no | Sonarr only. Applied to every series this instance gets from Requestarr. |
@@ -406,13 +406,13 @@ Some titles get the wrong releases: a name clash pulls in another title's files.
 Nothing is made in Sonarr or Radarr ahead of time. When a title with a fix is requested, or its fix is switched on, Requestarr adds a tag `requestarr-fix-<short name>` and a release profile "Requestarr fix: <title>" with the fix's terms on that tag, then adds the title with the tag (or tags it, when it's already there). Both apps have tags and release profiles, so a movie fix works the same way as a show's; none ship for movies yet. Every name starts with `requestarr`, so your own tags and profiles are never touched; Requestarr's are brought back in line with the list when they drift.
 
 **On or off, at three levels.**
-- **Settings, Series Fixes, Automatically apply series fixes** (on by default) is the global default.
+- **Auto Apply**, in the top bar of Settings, Series Fixes (on by default), is the global default. A press turns it on or off at once.
 - Each Sonarr and Radarr connection has **Apply series fixes**: **Global Default** (showing the global value, what every connection starts on), **On** or **Off**. With several Sonarrs, each can differ.
 - A title's page has **Edit**, with **Apply series fix**: **Connection Default** (showing its connection's value), **On** or **Off**.
 
 A change at any level adds or removes the tag in the app right away for the titles that follow it, and History records it. Titles set to On or Off on their own page keep theirs.
 
-**Submitting a new fix.** **Submit a fix** on Settings, Series Fixes picks a title from a connected Sonarr or Radarr, fills in what its releases must contain and must not contain from the release profiles on its tags in that app, and asks for a name, a description and why. It shows exactly what will be sent, then files it as an issue on Requestarr's GitHub for review, labelled `series-fix`, the same way bug reports are filed (it needs the GitHub issues token, `REQUESTARR_GITHUB_ISSUES_TOKEN`). The issue holds the app, the title and its ID, the terms, the name, description and why, and the Requestarr version: never your addresses, keys or usernames. Without the token, it says so and gives the same text to copy and file by hand. An accepted fix ships in a later version; nothing changes in your install until then.
+**Submitting a new fix.** **Submit Fix** on Settings, Series Fixes picks a title from a connected Sonarr or Radarr, fills in what its releases must contain and must not contain from the release profiles on its tags in that app, and asks for a name, a description and why. It shows exactly what will be sent, then files it as an issue on Requestarr's GitHub for review, labelled `series-fix`, the same way bug reports are filed (it needs the GitHub issues token, `REQUESTARR_GITHUB_ISSUES_TOKEN`). The issue holds the app, the title and its ID, the terms, the name, description and why, and the Requestarr version: never your addresses, keys or usernames. Without the token, it says so and gives the same text to copy and file by hand. An accepted fix ships in a later version; nothing changes in your install until then.
 
 A request added with a fix says so on its message and its page, and the audit log records it, so a fix that stops downloads can be found.
 

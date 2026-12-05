@@ -51,8 +51,8 @@ namespace Requestarr.Core.SeriesFixes
         Task<ServiceResult> RemoveAddedAsync(ContentType type, int externalId, Actor admin);
     }
 
-    // Three levels decide whether a title gets its fix: the server's Automatically apply series fixes (the Series Fixes
-    // page), each Sonarr's or Radarr's Apply series fixes (Global Default, On or Off), and the title's own choice
+    // Three levels decide whether a title gets its fix: the server's Auto Apply (the Series Fixes page's
+    // toolbar), each Sonarr's or Radarr's Apply series fixes (Global Default, On or Off), and the title's own choice
     // (Connection Default, On or Off). A change at any level brings the titles that follow it into line in their app at
     // once, and it's audited.
     public class SeriesFixService : ISeriesFixService, IHandleAsync<ConfigSavedEvent>, IHandleAsync<ProviderAddedEvent<IMediaManager>>,

@@ -266,7 +266,7 @@ namespace Requestarr.Core.SeriesFixes
                 $"| Must contain | {Terms(submission.MustContain)} |\n" +
                 $"| Must not contain | {Terms(submission.MustNotContain)} |\n" +
                 $"| Requestarr | {version} |\n\n" +
-                "_Sent with Requestarr's Submit a fix button._";
+                "_Sent with Requestarr's Submit Fix button._";
 
             return new SeriesFixIssue($"Series fix: {Clean(submission.Name)} ({idName} {submission.ExternalId})", body, labels);
         }

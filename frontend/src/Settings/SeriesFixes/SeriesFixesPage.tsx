@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
 import Alert from 'Components/Alert';
 import FieldSet from 'Components/FieldSet';
-import Form from 'Components/Form/Form';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
@@ -17,9 +17,9 @@ import {
   setGeneralSettingsValue,
 } from 'Store/Actions/settingsActions';
 import createSettingsSectionSelector from 'Store/Selectors/createSettingsSectionSelector';
-import { InputChanged } from 'typings/inputs';
+import getErrorMessage from 'Utilities/Object/getErrorMessage';
 import translate from 'Utilities/String/translate';
-import GlobalSeriesFixSetting from './GlobalSeriesFixSetting';
+import AutoApplyButton from './AutoApplyButton';
 import SeriesFixesTable from './SeriesFixesTable';
 import { SeriesFixPageModel } from './seriesFixTypes';
 import SubmitFixModal from './SubmitFixModal';
@@ -28,16 +28,22 @@ const SECTION = 'general';
 const selector = createSettingsSectionSelector(SECTION);
 
 // Servarr's value action, typed: its payload creator is JavaScript.
-const setValue = setGeneralSettingsValue as unknown as (
-  change: InputChanged
-) => {
+const setValue = setGeneralSettingsValue as unknown as (change: {
+  name: string;
+  value: boolean;
+}) => {
   type: string;
 };
 
-// The global switch is one of the server's general settings: loaded, changed and saved as Servarr's General page does.
+// The global switch is one of the server's general settings, loaded as Servarr's General page does. A press saves it
+// at once, as Sonarr's Monitor toggle does, so the page has no Save button. The button shows the server's value, and the
+// new one only while it saves, so a save that fails leaves it as it was, with the reason above the list.
 function useGlobalSwitch() {
   const dispatch = useDispatch();
   const section = useSelector(selector);
+  const saved = useSelector(
+    (state: AppState) => state.settings.general.item.autoApplySeriesFixes
+  );
 
   useEffect(() => {
     dispatch(fetchGeneralSettings());
@@ -47,19 +53,22 @@ function useGlobalSwitch() {
     };
   }, [dispatch]);
 
-  const onInputChange = useCallback(
-    (change: InputChanged) => dispatch(setValue(change)),
-    [dispatch]
-  );
-  const onSavePress = useCallback(() => {
+  const isOn =
+    section.isPopulated &&
+    (section.isSaving ? section.settings.autoApplySeriesFixes.value : saved);
+  const failure = section.saveError
+    ? getErrorMessage(section.saveError, translate('AutoApplyNotSaved'))
+    : null;
+  const onToggle = useCallback(() => {
+    dispatch(setValue({ name: 'autoApplySeriesFixes', value: !isOn }));
     dispatch(saveGeneralSettings());
-  }, [dispatch]);
+  }, [dispatch, isOn]);
 
-  return { ...section, onInputChange, onSavePress };
+  return { ...section, isOn, failure, onToggle };
 }
 
-// Settings, Series Fixes: the global switch at the top, as Sonarr's settings pages put their own settings first, then
-// every fix, read-only, and Submit a fix in the toolbar, as Sonarr's list pages have their Add button there.
+// Settings, Series Fixes: the global switch and Submit Fix in the toolbar, as Sonarr's list pages have their Add
+// button there, and every fix, read-only, filling the page.
 function SeriesFixesPage() {
   const global = useGlobalSwitch();
   const { data: page, error } =
@@ -67,35 +76,35 @@ function SeriesFixesPage() {
   const [isSubmitOpen, setIsSubmitOpen] = useState(false);
   const onSubmitOpen = useCallback(() => setIsSubmitOpen(true), []);
   const onSubmitClose = useCallback(() => setIsSubmitOpen(false), []);
-  const submitButton = (
+  const toolbarButtons = [
+    <AutoApplyButton
+      key="autoApply"
+      isOn={global.isOn}
+      isDisabled={!global.isPopulated || global.isSaving}
+      onPress={global.onToggle}
+    />,
     <PageToolbarButton
       key="submit"
-      label={translate('SubmitAFix')}
+      label={translate('SubmitFix')}
       iconName={icons.ADD}
       isDisabled={!page}
       onPress={onSubmitOpen}
-    />
-  );
+    />,
+  ];
 
   return (
     <PageContent title={translate('SettingsSeriesFixes')}>
       <SettingsToolbar
-        hasPendingChanges={global.hasPendingChanges}
+        hasPendingChanges={false}
         isSaving={global.isSaving}
         showAdvancedSettings={false}
-        additionalButtons={submitButton}
-        onSavePress={global.onSavePress}
+        showSave={false}
+        additionalButtons={toolbarButtons}
+        onSavePress={global.onToggle}
       />
 
       <PageContentBody>
-        {global.isPopulated && (
-          <Form>
-            <GlobalSeriesFixSetting
-              setting={global.settings.autoApplySeriesFixes}
-              onInputChange={global.onInputChange}
-            />
-          </Form>
-        )}
+        {global.failure && <Alert kind={kinds.DANGER}>{global.failure}</Alert>}
 
         <FieldSet legend={translate('SeriesFixesShipped')}>
           {error && <Alert kind={kinds.DANGER}>{error}</Alert>}
