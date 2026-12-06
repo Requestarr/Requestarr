@@ -777,10 +777,10 @@ namespace Requestarr.Core.Test.Qa.Web
             cards.Should().HaveCountGreaterThanOrEqualTo(3, "the bot and both test instances");
             string.Join(" ", cards).Should().NotContain("GitHub").And.NotContain("The Movie Database");
             cards.Count(c => c.Contains("Connected")).Should().BeGreaterThanOrEqualTo(2, "the bot and the test instances are connected");
-            adds.Should().Be(2, "Media managers and Media servers each add through a \"+\" card");
-            toolbar.Should().Contain("Show Advanced").And.Contain("No Changes").And.Contain("Test All Connections").And.NotContain("Add Sonarr");
+            adds.Should().Be(3, "Discord, Media managers and Media servers each add through a \"+\" card");
+            toolbar.Should().NotContain("Show Advanced", "each card's window has it").And.Contain("No Changes").And.Contain("Test All Connections").And.NotContain("Add Sonarr");
 
-            await browser.RunAsync("document.querySelector('[class*=\"ConnectionCard-addConnection\"]').click()");
+            await browser.RunAsync($"{AddCardIn("Media managers")}.click()");
             await browser.WaitForAsync("[...document.querySelectorAll('[class*=\"AddConnectionModal-name\"]')].some(n => n.innerText === 'Sonarr')");
             var choices = await browser.EvalAsync<string>(ModalText);
             check.Saw($"add modal ({theme}): {choices}");
@@ -789,11 +789,13 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.RunAsync("[...document.querySelectorAll('[class*=\"ModalFooter\"] button')].find(b => b.innerText.includes('Close')).click()");
             await browser.WaitForAsync("!document.querySelector('[class*=\"ModalContent\"]')");
 
-            await browser.RunAsync("document.querySelectorAll('[class*=\"ConnectionCard-addConnection\"]')[1].click()");
-            await browser.WaitForAsync("!!document.querySelector('[class*=\"ModalContent\"]')");
+            await browser.RunAsync($"{AddCardIn("Media servers")}.click()");
+
+            // Its choices come from the media servers' schema, after a loading spinner.
+            await browser.WaitForAsync("!!document.querySelector('[class*=\"ModalBody\"] legend')");
             var servers = await browser.EvalAsync<string>(ModalText);
             check.Saw($"media servers add modal ({theme}): {servers}");
-            servers.Should().Contain("Media servers").And.Contain("aren't built yet");
+            servers.Should().Contain("Media servers").And.Contain("already connected", "dev's Plex is the only kind there is");
             await check.ShotAsync(browser, $"settings-connections-media-servers-{theme}");
             await browser.RunAsync("[...document.querySelectorAll('[class*=\"ModalFooter\"] button')].find(b => b.innerText.includes('Close')).click()");
             await browser.WaitForAsync("!document.querySelector('[class*=\"ModalContent\"]')");
@@ -804,8 +806,9 @@ namespace Requestarr.Core.Test.Qa.Web
             check.Saw($"edit modal ({theme}): {modal}");
             modal.Should().Contain("Test").And.Contain("Cancel").And.Contain("Save");
 
-            // Servarr's provider form, from the media managers' schema: Sonarr's own fields and its anime ones.
-            modal.Should().Contain("Quality profile").And.Contain("Series type").And.Contain("Anime").And.Contain("Turned on");
+            // Servarr's provider form, from the media managers' schema: Sonarr's own fields and its anime ones (Series type is an
+            // advanced one: the connection windows check reads it with Show Advanced on).
+            modal.Should().Contain("Quality profile").And.Contain("Default language").And.Contain("Subtitles or English dub for anime");
 
             // Its choices come from the test Sonarr through the provider's actions; the saved profile shows once they do.
             await browser.WaitForAsync($"{ModalText}.includes('HD-1080p') && {ModalText}.includes('/data/tv')");

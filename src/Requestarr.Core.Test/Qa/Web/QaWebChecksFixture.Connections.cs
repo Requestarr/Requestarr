@@ -23,9 +23,13 @@ namespace Requestarr.Core.Test.Qa.Web
         private const string AllOtherShowsWarning = "Regular show requests will stop until another Sonarr is set to take all other shows.";
         private const string WarningWindow = $"{Windows}.at(-1)";
 
-        // Media managers' "+" card: a Requestarr just set up also has one under Discord, for adding the bot to a server.
-        private const string MediaManagersAdd =
-            "[...document.querySelectorAll('fieldset')].find(f => f.querySelector('legend')?.innerText.trim() === 'Media managers').querySelector('[class*=\"ConnectionCard-addConnection\"]')";
+        // A section's "+" card: Discord has one too, for adding the bot to a server, so each is found by its section.
+        private static string AddCardIn(string legend) =>
+            $"[...document.querySelectorAll('fieldset')].find(f => f.querySelector('legend')?.innerText.trim() === '{legend}').querySelector('[class*=\"ConnectionCard-addConnection\"]')";
+
+        // The Add window's Lidarr tile; the trailing dash keeps the list around the tiles (its "choices") from matching.
+        private const string LidarrChoice =
+            "[...document.querySelectorAll('[class*=\"AddConnectionModal-choice-\"]')].find(c => c.innerText.trim().startsWith('Lidarr'))";
 
         // The window's words as the owner reviewed them (the bot setup's before-and-after table, with each app's own name
         // where the window names it and the routing by content's purpose): each field's label and a part of its help.
@@ -73,7 +77,7 @@ namespace Requestarr.Core.Test.Qa.Web
             ("Quality profile", "The profile new requests are added with. The list loads once the address and API key work."),
             ("Root folder", "Where new requests are saved. The list loads once the address and API key work."),
             ("Default access for new members", "What someone you add gets for this type. You can change it for each person later."),
-            ("Metadata profile", "The release kinds members get without approval. Members get studio albums without approval."),
+            ("Metadata profile", "A request for any other kind, such as a live album, waits for an admin's approval. Members get studio albums without approval."),
         };
 
         private static string ThrowawayUrl => Environment.GetEnvironmentVariable("QA_CHECKS_THROWAWAY_URL")?.TrimEnd('/');
@@ -128,10 +132,10 @@ namespace Requestarr.Core.Test.Qa.Web
             const string Input = "document.querySelector('[class*=\"ModalBody\"] input[name=\"{0}\"]')";
             const string Group = "[...document.querySelectorAll('[class*=\"ModalBody\"] [class*=\"FormGroup-group\"]')].find(g => g.innerText.trim().startsWith('Metadata profile'))";
             await OpenConnectionsAsync(browser);
-            await browser.RunAsync($"{MediaManagersAdd}.click()");
-            await browser.WaitForAsync("[...document.querySelectorAll('[class*=\"AddConnectionModal-choice\"]')].some(c => c.innerText.trim().startsWith('Lidarr'))");
-            check.Saw($"the Add window's Lidarr choice: {await browser.EvalAsync<string>("[...document.querySelectorAll('[class*=\"AddConnectionModal-choice\"]')].find(c => c.innerText.trim().startsWith('Lidarr')).innerText.replace(/\\s+/g, ' ')")}");
-            await browser.RunAsync("[...document.querySelectorAll('[class*=\"AddConnectionModal-choice\"]')].find(c => c.innerText.trim().startsWith('Lidarr')).click()");
+            await browser.RunAsync($"{AddCardIn("Media managers")}.click()");
+            await browser.WaitForAsync($"!!{LidarrChoice}");
+            check.Saw($"the Add window's Lidarr choice: {await browser.EvalAsync<string>($"{LidarrChoice}.innerText.replace(/\\s+/g, ' ')")}");
+            await browser.RunAsync($"{LidarrChoice}.click()");
             await browser.WaitForAsync($"!!{string.Format(Input, "url")}");
             await TypeAsync(browser, string.Format(Input, "name"), "Lidarr");
             await TypeAsync(browser, string.Format(Input, "url"), "http://lidarr-test:8686");
@@ -204,6 +208,9 @@ namespace Requestarr.Core.Test.Qa.Web
         {
             await OpenCardAsync(browser, name);
             await ShowAdvancedAsync(browser);
+
+            // The profile lists load after the window opens, and a Lidarr's "Members get …" line with them.
+            await browser.WaitForAsync($"{JsonSerializer.Serialize(words.Select(w => w.Help))}.every(h => {ModalText}.includes(h))", TimeSpan.FromMinutes(1));
             var groups = await browser.EvalAsync<string[]>($"{ModalGroups}.map(g => g.innerText.replace(/\\s+/g, ' ').trim())");
             var footer = await browser.EvalAsync<string[]>(FooterParts);
             var updates = await browser.EvalAsync<string>("[...document.querySelectorAll('[class*=\"ModalBody\"] *')].map(e => e.innerText?.trim() ?? '').find(t => t.startsWith('Updates:') && !t.includes('\\n')) ?? ''");
@@ -217,7 +224,8 @@ namespace Requestarr.Core.Test.Qa.Web
                 groups.Should().Contain(g => g.StartsWith(label + " ", StringComparison.Ordinal) && g.Contains(help), $"the {name} window's {label} reads as reviewed");
             }
 
-            groups.Where(g => g.StartsWith("Apply series fixes ", StringComparison.Ordinal)).Should().OnlyContain(g => g == "Apply series fixes Global Default (On)", "the choice needs no help text");
+            var seriesFixes = name == "Lidarr" ? Array.Empty<string>() : new[] { "Apply series fixes Global Default (On)" };
+            groups.Where(g => g.StartsWith("Apply series fixes ", StringComparison.Ordinal)).Should().Equal(seriesFixes, "the choice needs no help text, and Lidarr has no series fixes");
 
             foreach (var other in new[] { "Sonarr", "Radarr", "Lidarr" }.Where(app => app != name))
             {
