@@ -40,6 +40,10 @@ namespace Requestarr.Core.Test.Requests
         // Lidarr reads a new artist's albums in the background: how long to wait for them, a second at a time.
         private const int AlbumWaitSeconds = 120;
 
+        // How long a delete waits for Lidarr to finish refreshing an artist: a minute.
+        private const int RefreshTries = 120;
+        private const int RefreshWaitMilliseconds = 500;
+
         private static string LidarrUrl => LiveDev.LidarrUrl;
         private static string LidarrKey => LiveDev.LidarrKey;
 
@@ -344,13 +348,34 @@ namespace Requestarr.Core.Test.Requests
         }
 
         // As an admin deletes an artist in Lidarr by hand: with its files.
+        // Lidarr finishes adding an artist in the background, in its RefreshArtist command; an artist deleted before that
+        // ends comes back under a new id. A person deletes it long after, so a delete waits until no refresh is running.
         private async Task DeleteArtistsAsync(params string[] musicBrainzIds)
         {
+            await RefreshesDoneAsync();
+
             foreach (var artist in (await GetAsync("artist")).Children<JObject>().Where(a => musicBrainzIds.Contains((string)a["foreignArtistId"])))
             {
                 await SendAsync($"artist/{(int)artist["id"]}?deleteFiles=true", System.Net.Http.HttpMethod.Delete);
                 Log($"[cleanup] {artist["artistName"]} removed from the test Lidarr");
             }
+        }
+
+        private async Task RefreshesDoneAsync()
+        {
+            for (var tries = 0; tries < RefreshTries; tries++)
+            {
+                var commands = (await GetAsync("command")).Children<JObject>();
+
+                if (!commands.Any(c => (string)c["name"] == "RefreshArtist" && (string)c["status"] is "queued" or "started"))
+                {
+                    return;
+                }
+
+                await Task.Delay(RefreshWaitMilliseconds);
+            }
+
+            Assert.Fail("The test Lidarr was still refreshing an artist after a minute.");
         }
 
         private static string Describe(IEnumerable<JObject> albums) =>
