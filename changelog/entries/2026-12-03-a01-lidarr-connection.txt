@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0045
 line: **Lidarr for music:** you can connect a Lidarr under Settings, Connections, the same way as the apps you already have. Its metadata profile decides which kinds of release members get without approval. The profile named Standard is chosen for you.

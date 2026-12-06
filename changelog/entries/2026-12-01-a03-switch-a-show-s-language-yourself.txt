@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0045
 line: **Switch a show's language yourself:** Switch to Dub or Sub is on a request's card in the admin feed. In the web app, a show's page has Edit, where its language follows its Sonarr's default or is set for that show.

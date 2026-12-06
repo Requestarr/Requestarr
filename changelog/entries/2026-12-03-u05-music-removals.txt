@@ -1,3 +1,4 @@
 audience: users
 kind: new
+build: 0.7.0045
 line: **Removing music:** an artist you asked for can be put to a vote like a show: the whole artist, or just some of its albums. Everyone who can listen to it gets to keep it.
