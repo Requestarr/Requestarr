@@ -1,3 +1,4 @@
 audience: admins
 kind: changed
+build: 0.7.0045
 line: **Menus like Sonarr's:** Queue, Access requests and History (the audit log) are under Activity, and Outages and Updates (once What's new) under System. Settings changes is a filter in History's Filter menu, in place of Settings, then Changes. Old links still open the right page.

@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0045
 line: **Bad episodes in the admin feed:** when a member replaces a bad episode, the admin feed shows a card with who flagged it, the episode, the reason and how the replacement ended. It happens at once, with nothing for you to approve, and the audit log records it.

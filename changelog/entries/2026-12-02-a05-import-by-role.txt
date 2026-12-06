@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0045
 line: **Import by role:** Import from Requestrr now lists the old server's roles beside its channels. Ticking a role brings in everyone holding it as imported, not onboarded, even people who never asked for anything, so you can onboard them later.

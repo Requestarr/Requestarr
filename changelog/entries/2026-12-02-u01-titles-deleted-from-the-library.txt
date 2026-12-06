@@ -1,3 +1,4 @@
 audience: users
 kind: fixed
+build: 0.7.0045
 line: **Titles deleted from the library:** asking for a show or movie that was deleted from the library outside Requestarr now makes a new request that gets it again, instead of joining the old one. Its requester and followers are told once that it was removed.
