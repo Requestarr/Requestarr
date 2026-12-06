@@ -1,3 +1,4 @@
 audience: users
 kind: fixed
+build: 0.7.0044
 line: **Choosing seasons on very long shows:** picking scattered seasons on a show with dozens of seasons could quietly drop some picks. Every season you pick is now kept.

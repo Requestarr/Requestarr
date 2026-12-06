@@ -1,3 +1,4 @@
 audience: users
 kind: new
+build: 0.7.0044
 line: **Ask to switch an anime show's language:** its card offers Ask to switch to Dub or Sub. An admin decides, because a switch means a new download, and you're told either way.

@@ -1,5 +1,6 @@
 # Every build sent to testers: version | the day it was made | notes. "with 0.7.0005 to 0.7.0011": the goals'
 # builds a staging build includes. "flat": a build from before kinds, shown as written, not grouped.
+0.7.0044 | 2026-12-06 | with 0.7.0028 to 0.7.0044
 0.7.0027 | 2026-12-01 | with 0.7.0009 to 0.7.0027
 0.7.0010 | 2026-11-22 | with 0.7.0004 to 0.7.0010
 0.3.4 | 2026-10-24 | flat

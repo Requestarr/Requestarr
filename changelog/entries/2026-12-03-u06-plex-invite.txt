@@ -1,3 +1,4 @@
 audience: users
 kind: new
+build: 0.7.0044
 line: **Plex invites:** once an admin approves your Link Plex request, you get a Plex invite to the libraries your access covers, and a message in your channel saying so. Accept it in Plex to see them.

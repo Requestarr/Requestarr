@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0044
 line: **Connecting Plex:** Connections now has Plex under Media servers: sign in with Plex in your browser and pick your server, with no token to copy. Then say which libraries hold movies, TV or music, or keep one out. Test checks Requestarr can reach it.

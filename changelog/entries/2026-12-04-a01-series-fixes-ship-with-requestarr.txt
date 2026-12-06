@@ -1,5 +1,6 @@
 audience: admins
 kind: changed
+build: 0.7.0044
 replaces: 2026-11-23-a11-series-fixes
 line: **Series fixes:** Requestarr comes with fixes for titles that keep grabbing the wrong releases, such as Pokémon (1997) never grabbing Pokémon Horizons. Turn them on or off for the server with Auto Apply on Settings, Series Fixes, for each connection in its window, or for one title in its page's Edit window.
 line_if_seen: **Series fixes moved:** fixes now come with Requestarr, each with a name and description, and can't be added or edited. Turn them on or off with Auto Apply on Settings, Series Fixes, for each connection in its window, or for one title in its Edit window. Fixes you added keep working.

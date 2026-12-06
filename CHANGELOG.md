@@ -16,7 +16,7 @@ written then; the versions after it, 0.4.0 to 0.6.0, never reached the testers a
 0.7.0004 on, every finished goal's build takes the next number, the beta and the release carry the number of the build
 promoted to them, and a beta heading names the goals' builds it includes.
 
-## Unreleased
+## 0.7.0044 (2026-12-06), with 0.7.0028 to 0.7.0044
 
 ### For users
 
