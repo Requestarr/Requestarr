@@ -69,6 +69,7 @@ SECRETS = PLEX.read_secrets()
 
 
 def say(line):
+    # Never a value from the secrets file, the test member's name included: the code scan treats all of it as secret.
     print("Test member: " + line, flush=True)
 
 
@@ -205,9 +206,9 @@ def active_member(people, name):
         return find_member(name)
     person = next((p for p in people if (p.get("username") or "").lower() == name.lower()), None)
     if not person:
-        return say("%s isn't in the %s Discord server, so they aren't set up." % (name, STACK))
+        return say("they aren't in the %s Discord server, so they aren't set up." % STACK)
     if onboard({"id": person["discordId"], "name": person.get("name") or name}):
-        say("%s onboarded." % name)
+        say("onboarded.")
     return find_member(name)
 
 
@@ -335,7 +336,7 @@ def status():
     name = test_member_name()
     member = find_member(name) if name else None
     if not member:
-        return say("%s isn't a member here." % (name or "no DISCORD_TEST_MEMBERS"))
+        return say("not a member here." if name else "no DISCORD_TEST_MEMBERS.")
     linked = (api("/api/v1/portal/members/%d" % member["id"])[1] or {}).get("mediaServer")
     username = plex_username()
     libraries = shared_libraries(username) if username else None
@@ -354,7 +355,7 @@ def status():
     pokemon = ""
     if STACK == "dev" and SONARR:
         pokemon = "; Pokemon %s" % ("requested and in the test Sonarr" if pokemon_request(member) and sonarr_series() else "missing (up sets it up again)")
-    return say("%s is %s, %s%s%s." % (name, member["status"], plex_line, share_line, pokemon))
+    return say("%s, %s%s%s." % (member["status"], plex_line, share_line, pokemon))
 
 
 def main():
