@@ -1,5 +1,6 @@
 audience: users
 kind: changed
+build: 0.7.0045
 replaces: 2026-11-23-u01-anime-versions-in-plain-words
 line: **Anime language:** new anime requests get the server's default language, Dub or Sub, unless an admin chose one for that show, so there's nothing to pick. The request message says which one it got.
 line_if_seen: **Anime language:** new anime requests get the server's default language, Dub or Sub, unless an admin chose one for that show, so there's nothing to pick and no version to keep when two people differ. The request message says which one it got.
