@@ -23,7 +23,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### New
 - **Replacing a bad episode:** if an episode is the wrong version or its picture or sound is broken, type /bad-episode in your channel. The bad file goes, its release is blocked, another is searched for, and your channel says how it ends. You follow the show, even one nobody requested.
 - **Ask to switch an anime show's language:** its card offers Ask to switch to Dub or Sub. An admin decides, because a switch means a new download, and you're told either way.
-- **Music requests:** where the server has a Lidarr, /request offers Music. Find an artist, then ask for all their albums, new releases included, or choose albums one kind of release at a time. Pick a quality on the card too; it applies to the whole artist.
+- **Music requests:** when the server has music, /request offers Music. Find an artist, then ask for all their albums, new releases included, or choose albums one kind of release at a time. Pick a quality on the card too; it applies to the whole artist.
 - **Live albums and other extras:** albums of a kind the server doesn't keep by default, such as live albums or bootlegs, wait for an admin's approval. Once approved, only the albums you asked for are downloaded.
 - **Music quality:** on an artist the server already has, pick another quality on its card. A higher one switches at once and everyone on the artist is told; a lower one needs an admin, because the artist's files are downloaded again.
 - **Removing music:** an artist you asked for can be put to a vote like a show: the whole artist, or just some of its albums. Everyone who can listen to it gets to keep it.
