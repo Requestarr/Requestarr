@@ -98,7 +98,8 @@ namespace Requestarr.Core.Test.Announcements
         {
             var technical = new[] { "Sonarr", "Radarr", "Lidarr", "API", "webhook", "database", "migration", ".NET", "refactor", "provisioning", "endpoint", "CI" };
 
-            foreach (var line in Changelog.Parse(File.ReadAllText(RepoFiles.Path("CHANGELOG.md"))).SelectMany(v => v.Users.Select(l => l.Text)))
+            // Unreleased too, so a pull request into dev catches a line before a staging promotion numbers it.
+            foreach (var line in Changelog.Parse(File.ReadAllText(RepoFiles.Path("CHANGELOG.md")), new Version(9, 9, 9)).SelectMany(v => v.Users.Select(l => l.Text)))
             {
                 technical.Where(word => Regex.IsMatch(line, $@"\b{Regex.Escape(word)}\b", RegexOptions.IgnoreCase)).Should().BeEmpty($"\"{line}\" is for users");
             }
