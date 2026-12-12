@@ -42,7 +42,7 @@ Do not verify a self-hosted bot. Verification is only for bots in 100 or more se
 
 ## 3. Install Requestarr (Docker Compose)
 
-Requestarr's image is published to GitHub's container registry as `ghcr.io/requestarr/requestarr` for x86-64 and ARM servers, but only the early access `staging` tag so far; `latest` and version tags arrive with the first release. Until then you build it from source. This needs Git and Docker with Compose v2.
+Requestarr's image is published to Docker Hub as `requestarr/requestarr` (and to GitHub's container registry as `ghcr.io/requestarr/requestarr`) for x86-64 and ARM servers, but only the early access `beta` tag and its build numbers so far; `latest` and version tags arrive with the first release. Until then you build it from source. This needs Git and Docker with Compose v2.
 
 ### 3.1 Build the image
 
@@ -943,25 +943,24 @@ Do the steps in order; each ends with what to check before going on.
 - Your Synology with **Container Manager** (DSM 7.2 or newer).
 - Your production Sonarr and Radarr, and their API keys (each one's **Settings → General → API Key**).
 - The Requestarr Beta Discord server, and a Discord application with a bot for it, set up as in [section 2](#2-create-your-discord-bot) (Server Members Intent on, invited with the same permissions). You need its bot token, application ID and the server's ID.
-- **GitHub's registry in Container Manager.** The image is `ghcr.io/requestarr/requestarr`, on GitHub's registry only. In **Container Manager → Registry → Settings**, `ghcr.io` should be listed; if it isn't, **Add**: name `GitHub`, address `https://ghcr.io`. Once the package is public on GitHub it needs no login. While it's private, give that entry your GitHub user and, as the password, a token that can only read packages (GitHub → Settings → Developer settings → Personal access tokens → classic, **read:packages**).
 - **A GitHub key for bug reports:** a fine-grained token with only Issues: read and write on Requestarr/Requestarr (GitHub: Settings, Developer settings, Fine-grained tokens). Beta files every report on GitHub with it; it goes on the container (B.2), never in the web app.
 - **A folder for Requestarr's data.** In **File Station**, in the `docker` shared folder, create `requestarr-beta`. Its settings, database and backups live there, where you can see and back them up. Requestarr runs as its own user inside the container, not as you, so let it write there: right-click the folder, **Properties → Permission → Create**, user or group **Everyone**, tick **Read** and **Write**, apply to this folder, sub-folders and files, **Done**, **Save**.
 
 ### B.1 Download the image
 
-1. **Container Manager → Registry → Settings**: select `ghcr.io` and press **Use**. Container Manager searches only the registry in use, so this is what lets it find the image. Close **Settings**.
-2. In **Registry**, search for `requestarr/requestarr`, select it and press **Download**.
+The image is on Docker Hub, Container Manager's own registry, which is also what lets its **Update** button work (B.6).
+
+1. **Container Manager → Registry.** If **Registry → Settings** has another registry in use, select **Docker Hub** and press **Use**.
+2. Search for `requestarr/requestarr`, select it and press **Download**.
 3. Choose the tag **`beta`** and **Apply**.
 
-If the search finds nothing (some versions of Container Manager can't search GitHub's registry), use **Image → Add → Add from URL** with `ghcr.io/requestarr/requestarr:beta` instead. If that won't download either, set it up as a project with the compose file instead (B.9), which always downloads.
+If the search finds nothing, use **Image → Add → Add from URL** with `requestarr/requestarr:beta` instead.
 
-When you're done, put **Use** back on Docker Hub (Registry → Settings) if you install other things from there.
-
-**Check:** **Image** lists `ghcr.io/requestarr/requestarr` with the tag `beta`.
+**Check:** **Image** lists `requestarr/requestarr` with the tag `beta`.
 
 ### B.2 Run it
 
-In **Image**, select `ghcr.io/requestarr/requestarr:beta` and press **Run**. Each screen:
+In **Image**, select `requestarr/requestarr:beta` and press **Run**. Each screen:
 
 1. **General settings:** **Container name** `requestarr-beta`. Tick **Enable auto-restart**. Leave the resources as they are. **Next.**
 2. **Advanced settings:**
@@ -988,7 +987,7 @@ The setup then says Requestarr is ready. Finish under **Settings → Connections
 
 Every change is recorded on **Settings → Changes**. Keys and tokens are kept in Requestarr's own database; a saved token shows only its last four characters. The beta server's card in **Settings → Connections** says, read-only, **Beta server: set by the beta image**.
 
-**A beta set up before the beta image said so** (one set to **Beta** by hand) keeps working. Update `ghcr.io/requestarr/requestarr:beta` once (B.6); the image then says it's beta, and the saved choice is dropped.
+**A beta set up before the beta image said so** (one set to **Beta** by hand) keeps working. Update `requestarr/requestarr:beta` once (B.6); the image then says it's beta, and the saved choice is dropped.
 
 **Check:** the web app shows the BETA strip; **Settings → Connections** shows both Sonarr and Radarr cards Connected (**Test All Connections** tests them again and shows the result on their cards); **System → Status** has no Discord, Sonarr, Radarr or webhook warnings; and in Sonarr and Radarr, **Settings → Connect** lists **Requestarr Beta (availability)**. Requestarr adds that connection itself, named for beta so it can be told apart from production's Requestarr later. Its **Test** passes.
 
@@ -1015,22 +1014,22 @@ Then add yourself and the testers from the admin panel's member picker ([5.5](#5
 
 These need the beta server, so they aren't on the QA checklist. Check them once beta runs, and the update after its next build:
 
-- **The image:** Container Manager found and downloaded `ghcr.io/requestarr/requestarr:beta` (B.1), or one of its fallbacks did.
+- **The image:** Container Manager found and downloaded `requestarr/requestarr:beta` from Docker Hub (B.1), or **Add from URL** did.
 - **The folder's permission is enough:** the container's log ends with "Application started", with no access denied under `/config` (B.2).
 - **The web app** on port 19797 shows the BETA strip (B.3).
 - **The connection in production:** production's Sonarr and Radarr list **Requestarr Beta (availability)** under **Settings → Connect**, and its **Test** passes (B.3).
 - **The GitHub key reaches beta:** a report sent with **Report a problem** gets a card with its GitHub link (the key set on the container in B.2).
-- **Updates:** when the next build reaches beta, **Image** shows **Update available** on it (B.6), or downloading it again works.
+- **Updates:** when the next build reaches beta, **Image** shows **Update available** on `requestarr/requestarr:beta`, and **Update** brings `requestarr-beta` up on the new build with its settings and data (B.6).
 - **Skipping Sonarr or Radarr** (on a fresh install, if you try it): **Skip for now** in the setup's third step finishes the setup, and **Settings → Connections** shows only the **+** card under Media managers.
 
 ### B.6 Updating
 
-Updates happen only when you ask, never on a schedule. When a new build reaches beta:
+Updates happen only when you press **Update**, never on a schedule. When a new build reaches beta:
 
-1. **Container Manager → Image.** Container Manager checks its images now and then, and `ghcr.io/requestarr/requestarr:beta` shows **Update available**.
+1. **Container Manager → Image.** `requestarr/requestarr:beta` shows **Update available**. Container Manager checks Docker Hub now and then, so it can take some hours to appear.
 2. Select it and press **Update**. Container Manager downloads the new build and recreates `requestarr-beta` from it with the same settings: name, port, folder, time zone and keys. Everything in the folder carries over.
 
-**If Update doesn't appear** (Container Manager doesn't always check other registries than Docker Hub): download the tag again (**Registry**, `requestarr/requestarr`, **Download**, tag `beta`, which replaces the old image), then in **Container**, stop `requestarr-beta`, **Action → Delete** it (its folder keeps all its data), and **Run** the image again as in B.2.
+**Only if Update never appears:** in **Registry**, download `requestarr/requestarr` with the tag `beta` again (it replaces the old image). Then in **Container**, stop `requestarr-beta`, **Action → Delete** it (its folder keeps all its data), and **Run** the image again as in B.2.
 
 **Before it changes anything, Requestarr backs up its data.** When it starts on a newer build than the one that last ran, it takes a backup first; the web app lists it under **System → Backup** as an **Update** backup.
 
@@ -1040,9 +1039,21 @@ Updates happen only when you ask, never on a schedule. When a new build reaches 
 
 Each build sent to the beta has its own number, counting every build: 0.7.0005 is the fifth. A release is that same build, with the same number, so what production runs is exactly what the beta testers ran.
 
+### Switching from GitHub's registry (once)
+
+A beta installed from `ghcr.io/requestarr/requestarr:beta` (GitHub's registry) never shows **Update available**: Container Manager checks Docker Hub only. Move it to Docker Hub's copy once, after a build has reached beta with Docker Hub's copy. The folder keeps all its data, so nothing else changes:
+
+1. **Registry**: search for `requestarr/requestarr`, **Download**, tag **`beta`**, **Apply** (as in B.1).
+2. **Container**: select `requestarr-beta` and press **Action → Stop**.
+3. Press **Edit** and write down the values of `TZ` and `REQUESTARR_GITHUB_ISSUES_TOKEN` under **Environment**. Close it with **Cancel**.
+4. Press **Action → Delete** and confirm. The folder `docker/requestarr-beta` stays.
+5. **Image**: select `requestarr/requestarr:beta`, press **Run** and fill in the same settings as before (B.2): name `requestarr-beta`, auto-restart, port `19797` for `9797`, the folder `docker/requestarr-beta` at `/config`, and the two environment values.
+
+**Check:** the web app on port 19797 has all its requests and members, and **System → Status** shows the build's number. Then select `ghcr.io/requestarr/requestarr:beta` in **Image** and **Delete** it: nothing uses it any more. Updates from now on are B.6.
+
 ### B.7 Going to a specific build
 
-To run one particular build, for example to skip a bad one: **Registry**, `requestarr/requestarr`, **Download**, and choose that build's number as the tag (for example `0.7.0004`). Then in **Container**, stop `requestarr-beta`, **Action → Delete** it, and **Run** `ghcr.io/requestarr/requestarr:0.7.0004` as in B.2, with the same name, port, folder, time zone and keys. It stays on that build until you run the `beta` image again the same way.
+To run one particular build, for example to skip a bad one: **Registry**, `requestarr/requestarr`, **Download**, and choose that build's number as the tag (for example `0.7.0046`). Then in **Container**, stop `requestarr-beta`, **Action → Delete** it, and **Run** `requestarr/requestarr:0.7.0046` as in B.2, with the same name, port, folder, time zone and keys. It stays on that build until you run the `beta` image again the same way. Builds from before Docker Hub's copy (0.7.0045 and earlier) are on GitHub's registry only: **Image → Add → Add from URL** with `ghcr.io/requestarr/requestarr:0.7.0045`.
 
 **Check:** **System → Status** shows that build's number.
 
@@ -1061,7 +1072,7 @@ If an older build starts on a newer database without the restore, Requestarr kee
 
 ### B.9 With a compose file instead
 
-If you'd rather keep the container's settings in a file, [`deploy/beta/compose.yaml`](../deploy/beta/compose.yaml) runs the same container: **Container Manager → Project → Create**, name `requestarr-beta`, a path for the project (for example `/docker/requestarr-beta-project`), **Create docker-compose.yml**, paste the whole file and fill in its values block (port, time zone, and the data folder made in What you need, with its permission), then **Next** and **Done**. Then the first-run setup (B.3) as above. To update, the project's **Action → Build** downloads the newest `beta` and restarts on it; a specific build is its number in place of `beta` on the `image:` line, then **Build**.
+If you'd rather keep the container's settings in a file, [`deploy/beta/compose.yaml`](../deploy/beta/compose.yaml) runs the same container: **Container Manager → Project → Create**, name `requestarr-beta`, a path for the project (for example `/docker/requestarr-beta-project`), **Create docker-compose.yml**, paste the whole file and fill in its values block (port, time zone, and the data folder made in What you need, with its permission), then **Next** and **Done**. Then the first-run setup (B.3) as above. To update, **Image**, `requestarr/requestarr:beta`, **Update**, as in B.6; a specific build is its number in place of `beta` on the `image:` line, then the project's **Action → Build**.
 
 ### Taking the beta down
 

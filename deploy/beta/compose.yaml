@@ -7,7 +7,8 @@
 # Fill in the values block just below, then Next and Done. Requestarr's own settings (your sign-in, which server this
 # is, the Discord bot, and the address and key of each Sonarr and Radarr) are made in its web app's first-run setup.
 #
-#   Newest beta build:  the project's Action, then Build (pull_policy below fetches the newest image first).
+#   Newest beta build:  Container Manager's Image, requestarr/requestarr:beta, Update (the setup guide, B.6).
+#                       Elsewhere, docker compose up -d (pull_policy below fetches the newest image first).
 #   A specific build:   change ":beta" on the image line to the build number, for example ":0.7.0004", then Build.
 #   Going back:         set the older build number, Build, then restore the backup Requestarr took before the update
 #                       (System, then Backup, in its web app).
@@ -31,9 +32,9 @@ name: requestarr-beta
 
 services:
   requestarr:
-    image: ghcr.io/requestarr/requestarr:beta
+    image: requestarr/requestarr:beta # Docker Hub's: Container Manager offers Update only for Docker Hub images.
     container_name: requestarr-beta
-    # Build always checks for a newer image under the tag above, so updating is one action.
+    # Starting it always checks for a newer image under the tag above.
     pull_policy: always
     environment:
       TZ: *timezone

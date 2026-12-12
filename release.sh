@@ -438,7 +438,7 @@ promote_staging() {
     sed -n "/^## $number /,/^## [0-9]/p" "$work/release/CHANGELOG.md" | sed '$d' | sed 's/^/    /'
     echo "Versions staging gets:"
     echo "$versions"
-    echo "Published as ghcr.io/requestarr/requestarr:beta and :$number (v$number is already on the goal's dev commit). qa is merged back into dev."
+    echo "Published as ghcr.io/requestarr/requestarr:beta and :$number, copied to Docker Hub's requestarr/requestarr (v$number is already on the goal's dev commit). qa is merged back into dev."
     [ -z "$security" ] || echo "A security fix in something Requestarr ships is in this build: its For admins section says so."
     echo "$gate"
     if [ "$dry" = 1 ]; then
@@ -474,9 +474,9 @@ promote_staging() {
     fetch
     merge_into qa dev
     echo "Staging is now build $number ($(git rev-parse --short origin/staging)). Next: the Image workflow publishes"
-    echo "      ghcr.io/requestarr/requestarr:beta and :$number (gh run list --workflow image.yml);"
+    echo "      ghcr.io/requestarr/requestarr:beta and :$number and copies them to Docker Hub (gh run list --workflow image.yml);"
     echo "      .\\docker\\dev.ps1 up (or docker/dev.sh up) so QA drops what staging now has;"
-    echo "      on the server: Container Manager, the requestarr-beta project, Action then Build (docs/setup-guide.md, Running the beta)."
+    echo "      on the server: Container Manager, Image, requestarr/requestarr:beta, Update (docs/setup-guide.md, B.6)."
 }
 
 ship_it() {
@@ -495,7 +495,7 @@ ship_it() {
 
     echo "Shipping build $number: main moves to staging @ $short."
     echo "The Image workflow adds ghcr.io/requestarr/requestarr:${number%.*} and :latest to :$number, the image staging"
-    echo "published from this same commit. Nothing is rebuilt, so production runs the file the testers ran."
+    echo "published from this same commit, and copies them to Docker Hub. Nothing is rebuilt, so production runs the file the testers ran."
     echo "The next build sent to testers is a minor up: $(numbers next --shipped "$number")."
     if [ "$dry" = 1 ]; then
         echo "Dry run: nothing pushed, no pull request opened; main stays at $(git rev-parse --short origin/main)."
