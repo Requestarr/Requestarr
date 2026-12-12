@@ -16,6 +16,13 @@ written then; the versions after it, 0.4.0 to 0.6.0, never reached the testers a
 0.7.0004 on, every finished goal's build takes the next number, the beta and the release carry the number of the build
 promoted to them, and a beta heading names the goals' builds it includes.
 
+## Unreleased
+
+### For admins
+
+#### Fixed
+- **Beta updates in Container Manager:** Update available never showed for the beta. Its image is now on Docker Hub too, so Update installs each new build. Switch to it once, as the setup guide says.
+
 ## 0.7.0045 (2026-12-06), with 0.7.0028 to 0.7.0045
 
 ### For users

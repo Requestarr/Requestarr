@@ -232,6 +232,15 @@ def record(number, sha):
 # ---- published images ---------------------------------------------------------------------------------------------
 
 IMAGE = "ghcr.io/requestarr/requestarr"
+# Docker Hub's copy: Synology's Container Manager offers Update only for Docker Hub images, so every tag published on
+# GitHub's registry is copied there as the same image (docs/development.md#published-images).
+HUB = "docker.io/requestarr/requestarr"
+
+
+def hub_copies(plan):
+    """Each tag the plan publishes on GitHub's registry and its name on Docker Hub, as space-separated source>copy."""
+    published = [ref for ref in plan["tags"].split(",") + [plan.get("beta", "")] if ref]
+    return " ".join("%s>%s:%s" % (ref, HUB, ref.rsplit(":", 1)[1]) for ref in published)
 
 
 def top_number(changelog):
@@ -695,6 +704,12 @@ def self_test():
          "main only ships a commit staging published"),
         (image_plan("workflow_dispatch", "x", "abc1234567", "", {}, first, "test-a").get("label") == "0.7.0004-test.abc1234",
          "a test publish is labelled, not numbered"),
+        (hub_copies(staging) == "%s:0.7.0004>%s:0.7.0004 %s:beta>%s:beta" % (IMAGE, HUB, IMAGE, HUB),
+         "staging's number and beta are copied to Docker Hub under the same tags"),
+        (hub_copies(ship) == "%s:0.7>%s:0.7 %s:latest>%s:latest" % (IMAGE, HUB, IMAGE, HUB),
+         "and ship it's release tags"),
+        (hub_copies(image_plan("workflow_dispatch", "x", "abc1234567", "", {}, first, "test-a")) == "%s:test-a>%s:test-a" % (IMAGE, HUB),
+         "a test publish is copied under its test tag"),
     ]
     # A goal's dev commit dev1 numbered 0.7.0004; the release commit rel sits right on top of it, on qa and staging.
     after = lambda numbered, sha: (numbered, sha) in {("dev1", "rel"), ("dev1", "dev1")}
@@ -771,6 +786,8 @@ def main(argv):
         with open("CHANGELOG.md", encoding="utf-8") as handle:
             plan = image_plan(args[1], args[2], args[3], handle.read(), remote_tags(), next_from_git(),
                               args[4] if len(args) == 5 else "", release_of)
+        if "error" not in plan:
+            plan["copies"] = hub_copies(plan)
         for key, value in plan.items():
             print("%s=%s" % (key, value))
         return 1 if "error" in plan else 0

@@ -1,6 +1,7 @@
 name: Image
 
-# Publishes Requestarr's container image to GitHub's container registry (docs/development.md#published-images):
+# Publishes Requestarr's container image to GitHub's container registry, and copies every tag to Docker Hub
+# (docs/development.md#published-images):
 #   push to staging (a promotion): builds the number on top of the changelog, the one the goal's commit on dev took
 #     (docs/development.md#versions), as ghcr.io/requestarr/requestarr:0.7.0004, and publishes :beta as that same image
 #     plus one layer saying it's beta (docker/beta.Dockerfile), never rebuilt
@@ -183,3 +184,34 @@ jobs:
             docker rm -f "check-${platform#linux/}" >/dev/null
           done
           echo "No secret files, variables or build steps; both platforms start." >> "$GITHUB_STEP_SUMMARY"
+
+      # Docker Hub's copy: Synology's Container Manager offers Update only for Docker Hub images. Each tag published
+      # above is copied as the same image (never rebuilt), then read back without a login to show it's identical and
+      # public. The token is the Docker Hub account requestarr's (repository secret DOCKERHUB_TOKEN). Without it a
+      # staging or main push in Requestarr's repository fails; a test tag or a fork only lists what it would copy.
+      - name: Copy to Docker Hub
+        env:
+          COPIES: ${{ steps.tags.outputs.copies }}
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TOKEN" ]; then
+            for pair in $COPIES; do echo "Would copy ${pair%%>*} to ${pair#*>}"; done
+            if [ "$GITHUB_REPOSITORY" = Requestarr/Requestarr ] && [ "$EVENT" = push ]; then
+              echo "::error::no Docker Hub token: set the repository secret DOCKERHUB_TOKEN (docs/development.md#published-images)"; exit 1
+            fi
+            echo "::notice::Dry run: no Docker Hub token, nothing copied."
+            exit 0
+          fi
+          echo "$TOKEN" | docker login docker.io --username requestarr --password-stdin
+          for pair in $COPIES; do docker buildx imagetools create --tag "${pair#*>}" "${pair%%>*}"; done
+          docker logout
+          # An empty Docker config for the copy: read with no saved login at all, as Container Manager reads it.
+          anonymous=$(mktemp -d)
+          for pair in $COPIES; do
+            source=$(docker buildx imagetools inspect "${pair%%>*}" --format '{{ json .Manifest }}' | jq -r .digest)
+            copy=$(DOCKER_CONFIG="$anonymous" docker buildx imagetools inspect "${pair#*>}" --format '{{ json .Manifest }}' | jq -r .digest)
+            if [ "$source" != "$copy" ]; then echo "::error::${pair#*>} is $copy, not ${pair%%>*}'s $source"; exit 1; fi
+            echo "\`${pair#*>}\` is \`${pair%%>*}\` ($source), readable without a login." | tee -a "$GITHUB_STEP_SUMMARY"
+          done
