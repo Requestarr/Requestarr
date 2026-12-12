@@ -1072,7 +1072,7 @@ If an older build starts on a newer database without the restore, Requestarr kee
 
 ### B.9 With a compose file instead
 
-If you'd rather keep the container's settings in a file, [`deploy/beta/compose.yaml`](../deploy/beta/compose.yaml) runs the same container: **Container Manager → Project → Create**, name `requestarr-beta`, a path for the project (for example `/docker/requestarr-beta-project`), **Create docker-compose.yml**, paste the whole file and fill in its values block (port, time zone, and the data folder made in What you need, with its permission), then **Next** and **Done**. Then the first-run setup (B.3) as above. To update, **Image**, `requestarr/requestarr:beta`, **Update**, as in B.6; a specific build is its number in place of `beta` on the `image:` line, then the project's **Action → Build**.
+If you'd rather keep the container's settings in a file, [`deploy/beta/compose.yaml`](../deploy/beta/compose.yaml) runs the same container: **Container Manager → Project → Create**, name `requestarr-beta`, a path for the project (for example `/docker/requestarr-beta-project`), **Create docker-compose.yml**, paste the whole file and fill in its values block (port, time zone, and the data folder made in What you need, with its permission), then **Next** and **Done**. Then the first-run setup (B.3) as above. To update, **Image**, `requestarr/requestarr:beta`, **Update** (B.6) downloads the new build, then the project's **Action → Build** starts it. A specific build is its number in place of `beta` on the `image:` line, then **Action → Build**.
 
 ### Taking the beta down
 

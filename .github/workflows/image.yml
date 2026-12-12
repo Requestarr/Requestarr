@@ -206,10 +206,12 @@ jobs:
           fi
           echo "$TOKEN" | docker login docker.io --username requestarr --password-stdin
           for pair in $COPIES; do docker buildx imagetools create --tag "${pair#*>}" "${pair%%>*}"; done
-          docker logout docker.io
+          docker logout
+          # An empty Docker config for the copy: read with no saved login at all, as Container Manager reads it.
+          anonymous=$(mktemp -d)
           for pair in $COPIES; do
             source=$(docker buildx imagetools inspect "${pair%%>*}" --format '{{ json .Manifest }}' | jq -r .digest)
-            copy=$(docker buildx imagetools inspect "${pair#*>}" --format '{{ json .Manifest }}' | jq -r .digest)
+            copy=$(DOCKER_CONFIG="$anonymous" docker buildx imagetools inspect "${pair#*>}" --format '{{ json .Manifest }}' | jq -r .digest)
             if [ "$source" != "$copy" ]; then echo "::error::${pair#*>} is $copy, not ${pair%%>*}'s $source"; exit 1; fi
             echo "\`${pair#*>}\` is \`${pair%%>*}\` ($source), readable without a login." | tee -a "$GITHUB_STEP_SUMMARY"
           done

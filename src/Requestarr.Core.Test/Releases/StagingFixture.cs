@@ -56,7 +56,7 @@ namespace Requestarr.Core.Test.Releases
 
             // Docker Hub's copy, for Container Manager's Update button: every published tag, the same image, checked without a login.
             image.Should().Contain("name: Copy to Docker Hub").And.Contain("COPIES: ${{ steps.tags.outputs.copies }}").And.Contain("secrets.DOCKERHUB_TOKEN")
-                .And.Contain("--username requestarr").And.Contain("docker logout docker.io");
+                .And.Contain("--username requestarr").And.Contain("DOCKER_CONFIG=\"$anonymous\" docker buildx imagetools inspect");
             Read(".github", "build_numbers.py").Should().Contain("HUB = \"docker.io/requestarr/requestarr\"").And.Contain("plan[\"copies\"] = hub_copies(plan)");
         }
 
