@@ -11,6 +11,10 @@ namespace Requestarr.Core.Users
         public string DiscordRoleId { get; set; }
         public string PrivateChannelId { get; set; }
         public string PanelMessageId { get; set; }
+
+        // The welcome message above the panel: what to do next, kept current (MemberWelcome).
+        public string WelcomeMessageId { get; set; }
+
         public DateTime Added { get; set; }
         public DateTime? StatusChanged { get; set; }
 

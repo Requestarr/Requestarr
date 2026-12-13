@@ -108,10 +108,13 @@ namespace Requestarr.Core.Test.Discord
         {
             await AddUser(Alice, music: "approval");
 
-            // One message: the panel is the welcome, and it never lists music before Lidarr exists.
-            ChannelFor(Alice).Messages.Should().ContainSingle();
-            var welcome = PanelIn(ChannelFor(Alice)).Content;
-            welcome.Should().Contain($"<@{Alice}>").And.Contain("Movies (needs approval)").And.NotContain("Music").And.NotContain("Comics");
+            // The welcome first, telling the member, then the panel; neither lists music before Lidarr exists.
+            ChannelFor(Alice).Messages.Should().HaveCount(2);
+            var welcome = ChannelFor(Alice).Messages[0];
+            welcome.Quiet.Should().BeFalse();
+            welcome.Content.Should().StartWith($"Welcome, <@{Alice}>!").And.Contain("ask for a movie or show").And.NotContain("music");
+            ChannelFor(Alice).MessageIds[0].ToString().Should().Be(UserFor(Alice).WelcomeMessageId);
+            PanelIn(ChannelFor(Alice)).Content.Should().Contain("Movies (needs approval)").And.NotContain("Music").And.NotContain("Comics");
         }
 
         [Test]

@@ -28,7 +28,7 @@ namespace Requestarr.Core.Test.Discord
         {
             Channel.Pinned.Should().BeEmpty("panels are always the newest message, so they aren't pinned");
             PanelsIn(Channel, PanelRoutes.MyRequests).Should().Be(1);
-            PanelIn(Channel).Content.Should().Contain("Requestarr · alice").And.Contain($"Welcome <@{Alice}>").And.Contain("Movies (needs approval), TV (needs approval)");
+            PanelIn(Channel).Content.Should().Contain("Requestarr · alice").And.Contain("Movies (needs approval), TV (needs approval)").And.NotContain("Welcome");
             PanelButtons.Should().Equal(DiscordText.PanelMyRequests, DiscordText.PanelMyLimits, DiscordText.PanelHelp);
             UserFor(Alice).PanelMessageId.Should().Be(Channel.MessageIds.Last().ToString());
         }

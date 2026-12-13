@@ -59,6 +59,9 @@ namespace Requestarr.Core.Imports
         // One member's imported requests in their own channel, once: asked for by them (/history) or an admin.
         ServiceResult PostMember(int userId, Actor actor);
 
+        // How many of an active member's imported requests have no card in their channel yet, posted or on its way.
+        int NotInChannel(int userId);
+
         // The whole server's: every imported request not posted where it belongs yet, in the feed and in its requester's
         // channel, and whatever was left waiting.
         ServiceResult PostServer(Actor actor);
@@ -173,6 +176,18 @@ namespace Requestarr.Core.Imports
             }
 
             return _posts.Waiting().Any(p => p.ChannelId == user.PrivateChannelId) ? StillPosting() : ServiceResult.Fail(DiscordText.HistoryAlreadyPosted);
+        }
+
+        public int NotInChannel(int userId)
+        {
+            if (_users.Find(userId) is not { Status: UserStatus.Active, PrivateChannelId: { } channel })
+            {
+                return 0;
+            }
+
+            var known = _posts.Known(HistoryDestination.Channel, channel);
+
+            return ImportedFor(userId).Count(r => !known.Contains(r.Id));
         }
 
         public ServiceResult PostServer(Actor actor)

@@ -68,6 +68,7 @@ namespace Requestarr.Core.Users
         private readonly IBackendService _backends;
         private readonly IAuditService _audit;
         private readonly IPanelService _panels;
+        private readonly IMemberWelcome _welcome;
         private readonly IEventAggregator _events;
         private readonly Logger _logger;
 
@@ -81,6 +82,7 @@ namespace Requestarr.Core.Users
                                      IBackendService backends,
                                      IAuditService audit,
                                      IPanelService panels,
+                                     IMemberWelcome welcome,
                                      IEventAggregator events,
                                      Logger logger)
         {
@@ -94,6 +96,7 @@ namespace Requestarr.Core.Users
             _backends = backends;
             _audit = audit;
             _panels = panels;
+            _welcome = welcome;
             _events = events;
             _logger = logger;
         }
@@ -159,7 +162,8 @@ namespace Requestarr.Core.Users
 
             var rows = SaveAccess(user.Id, access);
 
-            // The pinned panel is the welcome: one message, kept in step with the user's access.
+            // The welcome first, so a new channel opens with it (and tells them), then the panel below it.
+            await _welcome.EnsureAsync(user.Id, ping: true);
             await _panels.RefreshUserPanelAsync(user);
 
             var accessSummary = string.Join(", ", rows.Where(r => ContentTypes.IsOffered(r.ContentType)).Select(r => $"{r.ContentType}={r.State}"));

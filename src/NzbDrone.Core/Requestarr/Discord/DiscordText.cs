@@ -127,6 +127,7 @@ namespace Requestarr.Core.Discord
         // Requesting
         public const string RequestNotFound = "That request doesn't exist.";
         public const string NotYourRequest = "You can only cancel your own requests.";
+        public const string NotYourOldRequests = "Only the member whose channel this is can bring over their old requests.";
         public const string NothingFound = "Nothing found. Try different words, or request by ID.";
         public const string TitleNotFound = "That title wasn't found.";
         public const string ChooseSeasons = "Pick at least one season, or future seasons.";
@@ -691,14 +692,69 @@ namespace Requestarr.Core.Discord
         public const string TmdbIsForMovies = "tmdb: IDs are for movies. Pick the Movies type, or use tvdb: for TV.";
         public const string TvdbIsForTv = "tvdb: IDs are for TV. Pick the TV type, or use tmdb: for movies.";
 
-        // The one pinned message in a user's channel: welcome, real access, buttons. No how-to text.
-        public static string UserPanel(string discordUserId, string name, IEnumerable<UserMediaAccess> allowed)
+        // The panel, always the newest message in a user's channel: real access, buttons. The welcome above it says what to
+        // do next.
+        public static string UserPanel(string name, IEnumerable<UserMediaAccess> allowed)
         {
             var list = allowed.OrderBy(a => a.ContentType).Select(a => $"{Label(a.ContentType)} ({Label(a.State)})").ToList();
             var can = list.Any() ? "You can request: " + string.Join(", ", list) + "." : NothingToRequest;
-            var hello = discordUserId != null ? $"Welcome <@{discordUserId}>! " : string.Empty;
 
-            return $"**Requestarr · {name}**\n{hello}This is your private request channel; only you and the admins can see it.\n{can}";
+            return $"**Requestarr · {name}**\n{can}";
+        }
+
+        // The first message in a member's channel (the wording the owner approved, 2026-12-13): each line only when the
+        // member can use it, commands as mentions they can click.
+        public record MemberWelcomeParts(string DiscordUserId, IReadOnlyList<ContentType> CanRequest, bool CanReportEpisodes, MediaServerProvider? LinkOffer, int OldRequests);
+
+        public static string MemberWelcome(MemberWelcomeParts parts)
+        {
+            var commands = new List<string>();
+
+            if (parts.CanRequest.Any())
+            {
+                commands.Add($"{CommandMentions.Of("request")} ask for {RequestableThings(parts.CanRequest)}");
+            }
+
+            commands.Add($"{CommandMentions.Of("history")} see what you've asked for");
+
+            if (parts.CanReportEpisodes)
+            {
+                commands.Add($"{CommandMentions.Of(BadEpisodes.BadEpisodeRoutes.Command)} report a broken episode so it's replaced");
+            }
+
+            commands.Add($"{CommandMentions.Of("help")} everything else");
+
+            var sections = new List<string> { $"Welcome, <@{parts.DiscordUserId}>! This is your private request channel.", string.Join("\n", commands) };
+
+            if (parts.LinkOffer is { } server)
+            {
+                sections.Add($"No {server} access yet? Press {PanelLinkPlex} below and enter your {server} username or email. An admin will approve it.");
+            }
+
+            if (parts.OldRequests > 0)
+            {
+                var yours = parts.OldRequests == 1 ? "Your 1 request from the old one is saved" : $"Your {parts.OldRequests} requests from the old one are saved";
+                sections.Add($"New bot, same requests. This server switched to a new request bot. {yours}, and you can see them here as cards if you want them.");
+            }
+
+            return string.Join("\n\n", sections);
+        }
+
+        public static string BringOverLabel(int oldRequests) => $"Bring over my old requests ({oldRequests})";
+
+        // "a movie, show or music", "a show", "music": what /request asks for, by what the member can request.
+        private static string RequestableThings(IReadOnlyList<ContentType> types)
+        {
+            var things = types.OrderBy(t => t).Select(t => t switch
+            {
+                ContentType.Movie => "movie",
+                ContentType.Tv => "show",
+                ContentType.Music => "music",
+                _ => Label(t).ToLowerInvariant()
+            }).ToList();
+            var list = things.Count == 1 ? things[0] : string.Join(", ", things.Take(things.Count - 1)) + " or " + things[^1];
+
+            return things[0] is "movie" or "show" ? "a " + list : list;
         }
 
         public static string UserLine(RequestarrUser user, IEnumerable<UserMediaAccess> access) =>

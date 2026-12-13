@@ -8,19 +8,18 @@ using Requestarr.Core.Test.Discord.Harness;
 
 namespace Requestarr.Core.Test.Welcome
 {
-    // The panel that welcomes a member in their private channel: the one message there, showing their real access and
-    // buttons, with no how-to text.
+    // The panel in a member's private channel: below their welcome, showing their real access and buttons, with no how-to
+    // text (the welcome above it has that).
     [TestFixture]
     public class MemberPanelFixture : RequestCardScenario
     {
         private string Panel => PanelIn(ChannelFor(Alice)).Content;
 
         [Test]
-        public void the_welcome_is_the_one_panel()
+        public void the_channel_holds_the_welcome_then_the_one_panel()
         {
-            ChannelFor(Alice).Messages.Should().ContainSingle();
-            ChannelFor(Alice).MessageIds.Single().ToString().Should().Be(UserFor(Alice).PanelMessageId);
-            Panel.Should().Contain($"Welcome <@{Alice}>!").And.Contain("You can request: Movies (needs approval), TV (needs approval).");
+            ChannelFor(Alice).MessageIds.Select(id => id.ToString()).Should().Equal(UserFor(Alice).WelcomeMessageId, UserFor(Alice).PanelMessageId);
+            Panel.Should().Contain("You can request: Movies (needs approval), TV (needs approval).");
         }
 
         [Test]
@@ -37,7 +36,7 @@ namespace Requestarr.Core.Test.Welcome
 
             await SetAccess(Alice, "movie", "off");
             Panel.Should().Contain(DiscordText.NothingToRequest);
-            ChannelFor(Alice).Messages.Should().ContainSingle();
+            ChannelFor(Alice).Messages.Should().HaveCount(2, "the welcome and the panel, each edited in place");
         }
 
         [Test]
@@ -66,7 +65,7 @@ namespace Requestarr.Core.Test.Welcome
 
             await Mocker.Resolve<IPanelService>().EnsureAllAsync();
 
-            ChannelFor(Alice).Messages.Should().ContainSingle();
+            ChannelFor(Alice).Messages.Should().HaveCount(2, "the welcome and the panel");
             Panel.Should().NotContain("/request").And.Contain("You can request");
         }
     }
