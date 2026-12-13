@@ -930,7 +930,7 @@ Working on Requestarr itself, or testing a build by hand? Two local stacks, each
 
 For the project owner: an always-on Requestarr for early access testers, on its own Discord server (Requestarr Beta). It uses **your production Sonarr and Radarr**: one library, so testers request from the titles you already have, and nothing downloads twice. It runs the published `beta` image, which only ever holds builds you passed in QA ([release flow](development.md#release-flow)).
 
-It's one container, installed the way you'd install Sonarr or Radarr from a registry: the image from GitHub's registry, then a name, a port, a folder, your time zone and the GitHub key for bug reports. No compose file, no other files, no shell. Everything else is set in its web app.
+It's one container, installed the way you'd install Sonarr or Radarr from a registry: the image from Docker Hub, then a name, a port, a folder, your time zone and the GitHub key for bug reports. No compose file, no other files, no shell. Everything else is set in its web app.
 
 **Production's files are safe by default.** Requestarr deletes nothing in Sonarr or Radarr until you turn on **Delete files** (B.4). Until then a removal that's agreed only waits in the admin queue for you to delete it by hand.
 
@@ -1053,7 +1053,7 @@ A beta installed from `ghcr.io/requestarr/requestarr:beta` (GitHub's registry) n
 
 ### B.7 Going to a specific build
 
-To run one particular build, for example to skip a bad one: **Registry**, `requestarr/requestarr`, **Download**, and choose that build's number as the tag (for example `0.7.0046`). Then in **Container**, stop `requestarr-beta`, **Action → Delete** it, and **Run** `requestarr/requestarr:0.7.0046` as in B.2, with the same name, port, folder, time zone and keys. It stays on that build until you run the `beta` image again the same way. Builds from before Docker Hub's copy (0.7.0045 and earlier) are on GitHub's registry only: **Image → Add → Add from URL** with `ghcr.io/requestarr/requestarr:0.7.0045`.
+To run one particular build, for example to skip a bad one: **Registry**, `requestarr/requestarr`, **Download**, and choose that build's number as the tag (for example `0.7.0046`). Then in **Container**, stop `requestarr-beta`, **Action → Delete** it, and **Run** `requestarr/requestarr:0.7.0046` as in B.2, with the same name, port, folder, time zone and keys. It stays on that build until you run the `beta` image again the same way. Builds from before Docker Hub's copy (0.7.0044 and earlier) are on GitHub's registry only: **Image → Add → Add from URL** with `ghcr.io/requestarr/requestarr:0.7.0044`.
 
 **Check:** **System → Status** shows that build's number.
 
