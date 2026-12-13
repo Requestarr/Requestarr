@@ -278,6 +278,27 @@ export interface PortalSearchResults {
   members: PortalMember[];
 }
 
+// Why a member is suggested for one of the media server's users.
+type ServerUserMatch = 'same' | 'close' | 'none';
+
+// Someone the media server is shared with who isn't linked to a member yet, with the member suggested.
+export interface PortalServerUser {
+  id: string;
+  username: string;
+  email: string;
+  memberId: number | null;
+  match: ServerUserMatch;
+}
+
+// The connected media server's unlinked users and the members they can be linked to.
+export interface PortalServerUsers {
+  // Why the server's list couldn't be read.
+  error?: string;
+  server: string;
+  users: PortalServerUser[];
+  members: { id: number; name: string }[];
+}
+
 // Someone in the Discord server who isn't onboarded yet, for Add member.
 export interface PortalServerMember {
   discordId: string;

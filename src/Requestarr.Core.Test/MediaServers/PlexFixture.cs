@@ -187,6 +187,20 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void a_share_taken_over_changes_its_libraries_and_is_never_ended()
+        {
+            Mocker.GetMock<IPlexTv>().Setup(t => t.SectionIds("token", ServerId)).Returns(new Dictionary<string, int> { ["1"] = 101 });
+            Mocker.GetMock<IPlexTv>().Setup(t => t.UpdateShare("token", ServerId, "share-1", It.IsAny<IReadOnlyCollection<int>>())).Returns(true);
+
+            Subject.Adopt("share-1", new[] { "1" }).Should().Be("share-1");
+            Subject.Adopt("share-1", new[] { "9" }).Should().Be("share-1", "none of these is on the server: the share stays as it is");
+
+            Mocker.GetMock<IPlexTv>().Verify(t => t.UpdateShare("token", ServerId, "share-1", It.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { 101 }))), Times.Once());
+            Mocker.GetMock<IPlexTv>().Verify(t => t.Unshare(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never());
+            Mocker.GetMock<IPlexTv>().Verify(t => t.Invite(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<int>>()), Times.Never());
+        }
+
+        [Test]
         public void the_address_is_the_one_typed_or_the_one_plex_gives()
         {
             Subject.AddressOf(_settings).Should().Be(Address);

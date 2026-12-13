@@ -75,6 +75,14 @@ Each person then gets the member card's onboarding, as `/admin user` gives it: t
 
 The Members list has the same picking as Requests: a box on every row, the bar with **Suspend**, **Unsuspend** and **Change access** for everyone picked (only those everyone picked can have), and each row's own actions beside its status: Onboard, Change access, Suspend or Unsuspend, and Remove, through the same services as the member card.
 
+### The media server's users
+
+While a media server is connected, **Members** in the sidebar opens into two pages, as Sonarr's Settings does: **Members**, the list above, and one named after the server (**Plex users**). It lists everyone the server is already shared with who isn't a member's account yet, laid out like Sonarr's Library Import: a box, the user (name and email), a member picker and a tag saying why that member is there: **Same name**, **Close name**, **You picked** or **No match**. Requestarr suggests a member by comparing the user's name and the part of their email before the @ with each member's name and Discord name, ignoring case, accents and punctuation, and gives each member to one user at most. Only members with a channel and no account on that server can be picked.
+
+Rows with a suggestion start ticked, those with **No match** unticked; picking a member ticks the row, and picking one already on another row clears it there. **Link N confirmed** links every ticked row, one after another, and says who was linked and who wasn't; **Refresh from Plex** reads the server's list again. Linking keeps the share the account already has and sends no invite; the member's access then decides which libraries it has, as for any linked account. With no media server connected, the page isn't in the sidebar and its address says so.
+
+Every other way of linking (the member's page, the member's own **Link Plex** once approved, `/admin user`) also finds an account the server already shares and keeps its share instead of inviting it again.
+
 ## Acting on requests where they're listed
 
 As in Sonarr and Radarr, every row in the Requests page's Overview, Posters and Table views has its actions beside its title and status: the most likely one as its own button (**Approve** while it waits, **Start removal** once it's there or for history), and a menu with exactly what the request's own page offers for its state (the same rules, so they never disagree). A list has no links to Sonarr or Radarr: **Open in Sonarr** (named from the request's media manager) is in the toolbar of the request's own page, where it's disabled with the reason when there's nothing to open (not added yet, removed, no address a browser can open). Links there has only the outside sites.

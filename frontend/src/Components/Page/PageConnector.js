@@ -5,7 +5,7 @@ import { withRouter } from 'react-router-dom';
 import { createSelector } from 'reselect';
 import { fetchTranslations, saveDimensions, setIsSidebarVisible } from 'Store/Actions/appActions';
 import { fetchCustomFilters } from 'Store/Actions/customFilterActions';
-import { fetchGeneralSettings, fetchUISettings } from 'Store/Actions/settingsActions';
+import { fetchGeneralSettings, fetchMediaServers, fetchUISettings } from 'Store/Actions/settingsActions';
 import { fetchStatus } from 'Store/Actions/systemActions';
 import { fetchTags } from 'Store/Actions/tagActions';
 import createDimensionsSelector from 'Store/Selectors/createDimensionsSelector';
@@ -104,12 +104,19 @@ const selectErrors = createSelector(
   }
 );
 
+// The connected media server's name (Plex), for the Members menu; null while none is connected.
+const selectMediaServer = createSelector(
+  (state) => state.settings.mediaServers.items,
+  (items) => items.find((item) => item.enable)?.implementation ?? null
+);
+
 function createMapStateToProps() {
   return createSelector(
     (state) => state.settings.ui.item.enableColorImpairedMode,
     selectIsPopulated,
     selectErrors,
     selectAppProps,
+    selectMediaServer,
     createDimensionsSelector(),
     createSystemStatusSelector(),
     (
@@ -117,6 +124,7 @@ function createMapStateToProps() {
       isPopulated,
       errors,
       app,
+      mediaServer,
       dimensions,
       systemStatus
     ) => {
@@ -124,6 +132,7 @@ function createMapStateToProps() {
         ...app,
         ...errors,
         isPopulated,
+        mediaServer,
         isSmallScreen: dimensions.isSmallScreen,
         authenticationEnabled: systemStatus.authentication !== 'none',
         enableColorImpairedMode
@@ -151,6 +160,9 @@ function createMapDispatchToProps(dispatch, props) {
     },
     dispatchFetchTranslations() {
       dispatch(fetchTranslations());
+    },
+    dispatchFetchMediaServers() {
+      dispatch(fetchMediaServers());
     },
     onResize(dimensions) {
       dispatch(saveDimensions(dimensions));
@@ -183,6 +195,9 @@ class PageConnector extends Component {
       this.props.dispatchFetchStatus();
       this.props.dispatchFetchTranslations();
     }
+
+    // Not waited for: only the Members menu reads it.
+    this.props.dispatchFetchMediaServers();
   }
 
   //
@@ -204,6 +219,7 @@ class PageConnector extends Component {
       dispatchFetchGeneralSettings,
       dispatchFetchStatus,
       dispatchFetchTranslations,
+      dispatchFetchMediaServers,
       ...otherProps
     } = this.props;
 
@@ -241,6 +257,7 @@ PageConnector.propTypes = {
   dispatchFetchGeneralSettings: PropTypes.func.isRequired,
   dispatchFetchStatus: PropTypes.func.isRequired,
   dispatchFetchTranslations: PropTypes.func.isRequired,
+  dispatchFetchMediaServers: PropTypes.func.isRequired,
   onSidebarVisibleChange: PropTypes.func.isRequired
 };
 

@@ -14,6 +14,16 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - With Plex connected and not linked: how to ask for Plex.
     - With old requests: Bring over my old requests (N); pressed, one card each, then it goes.
   - Checked automatically: the live member welcome check.
+- **Link the server's users**
+  - Steps:
+    1. Connect Plex, then open Members, then Plex users.
+    2. Tick the suggested matches.
+    3. Press Link confirmed.
+  - Expect:
+    - Each user with a suggested member and a tag.
+    - Users with no match start unticked.
+    - Linked users leave the list; no new invite is sent.
+  - Checked automatically: the live plex users check.
 - **Updates in a container**
   - Steps:
     1. In the web app, open System, then Updates.

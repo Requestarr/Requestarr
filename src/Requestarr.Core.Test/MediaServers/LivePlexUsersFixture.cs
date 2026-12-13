@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using FluentAssertions;
+using Moq;
+using NUnit.Framework;
+using NzbDrone.Core.Messaging.Events;
+using Requestarr.Core.Audit;
+using Requestarr.Core.Discord.Gateway;
+using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.MediaServers;
+using Requestarr.Core.Portal;
+using Requestarr.Core.Test.Framework;
+using Requestarr.Core.Users;
+using Requestarr.Test.Common.Categories;
+
+namespace Requestarr.Core.Test.MediaServers
+{
+    // Live: Members, then Plex users, against the dev stack's stand-in for plex.tv. Three made-up accounts the test Plex is
+    // already shared with (one named as a member is, one nearly, one nobody's) are listed with their suggested member; the
+    // two suggested are linked from the page, and the sharing that follows keeps each account's own share: the stand-in
+    // made no share and sent no invite, nobody was told of one, and both members read back as linked to that share. The
+    // check's shares end afterwards, pass or fail. Never runs in CI (ManualTest). Needs the dev stack's Plex up
+    // (docker\dev.ps1 -Stack dev up); Discord isn't used.
+    //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LivePlexUsersFixture" --logger "console;verbosity=detailed"
+    [TestFixture]
+    [ManualTest]
+    public class LivePlexUsersFixture : DbTest
+    {
+        private const string Same = "automated-check-chad";
+        private const string Near = "automated-check-zoee";
+        private const string Nobody = "automated-check-stranger";
+        private static readonly Actor Admin = Actor.Web("qa-checks");
+
+        [Test]
+        public async Task plex_users_link_to_members_without_an_invite()
+        {
+            if (!await LivePlexSharingFixture.StandInReadyAsync())
+            {
+                Assert.Ignore("the dev stack's test Plex isn't up (docker\\dev.ps1 -Stack dev up)");
+            }
+
+            try
+            {
+                var plexTv = ConnectPlex(out var token, out var serverId);
+                var shared = Share(plexTv, token, serverId);
+                var members = AddMembers();
+                var linked = ListAndLink(members);
+                await ReadBackAsync(shared, members, linked);
+            }
+            finally
+            {
+                foreach (var account in new[] { Same, Near, Nobody })
+                {
+                    await LivePlexSharingFixture.EndStandInSharesAsync("username", account);
+                }
+
+                Log("[cleanup] the check's shares are gone from the stand-in");
+            }
+        }
+
+        // Signed in at the stand-in with the test Plex picked and its movie library mapped, the way the app's settings do.
+        private PlexTv ConnectPlex(out string token, out string serverId)
+        {
+            UseRealHttp();
+            token = LivePlexSharingFixture.SignInAtStandIn(Mocker, out var plexTv);
+            var server = plexTv.Servers(token).Single();
+            serverId = server.Id;
+            var libraries = plexTv.SectionIds(token, server.Id).Keys.Select(key => new PlexLibrary { Key = key, Title = key, Type = ContentType.Movie }).ToList();
+            var definition = new MediaServerDefinition { Id = 1, Name = "Plex", Implementation = nameof(Plex), Enable = true, Settings = new PlexSettings { AuthToken = token, ServerId = server.Id, Libraries = libraries } };
+            var plex = Mocker.Resolve<Plex>();
+            plex.Definition = definition;
+            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition> { definition });
+            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.GetInstance(definition)).Returns(plex);
+            Log($"[plex] signed in at the stand-in, {server.Name} picked, {libraries.Count} libraries shared with movie access");
+
+            return plexTv;
+        }
+
+        // The accounts the server already shares, as the admin shared them in Plex before Requestarr.
+        private static Dictionary<string, string> Share(PlexTv plexTv, string token, string serverId)
+        {
+            var sections = plexTv.SectionIds(token, serverId).Values.Take(1).ToList();
+            var shared = new[] { Same, Near, Nobody }.ToDictionary(a => a, a => plexTv.Invite(token, serverId, a, sections));
+            Log($"[shared] {string.Join(", ", shared.Select(s => $"{s.Key} (share {s.Value})"))}");
+
+            return shared;
+        }
+
+        // Onboarded members (a channel and a Discord account each; Discord itself isn't reached), every type allowed.
+        private Dictionary<string, int> AddMembers()
+        {
+            UseRealRepositories();
+            var members = new Dictionary<string, int>();
+
+            foreach (var (name, discordName) in new[] { ("Chad", Same), ("Zoë", "automated-check-zoe"), ("Pat", "pat") })
+            {
+                var user = Mocker.Resolve<IRequestarrUserRepository>().Insert(new RequestarrUser { DisplayName = name, Status = UserStatus.Active, PrivateChannelId = (1000 + members.Count).ToString(), Added = DateTime.UtcNow });
+                Mocker.Resolve<IUserIdentityRepository>().Insert(new UserIdentity { UserId = user.Id, Provider = UserIdentity.DiscordProvider, ExternalId = (2000 + members.Count).ToString(), Username = discordName, Linked = DateTime.UtcNow });
+                Mocker.Resolve<IUserMediaAccessRepository>().Insert(new UserMediaAccess { UserId = user.Id, ContentType = ContentType.Movie, State = AccessState.AutoApprove });
+                members[name] = user.Id;
+            }
+
+            return members;
+        }
+
+        // The page's list, then Link confirmed for the two suggested, as the page sends them.
+        private Dictionary<string, int> ListAndLink(Dictionary<string, int> members)
+        {
+            var page = Mocker.Resolve<PortalServerUsersService>();
+            var list = page.List();
+            var ours = list.Users.Where(u => u.Username.StartsWith("automated-check-")).ToList();
+            Log($"[list] {list.Server} users: {string.Join("; ", ours.Select(u => $"{u.Username} → {Name(members, u.MemberId)} ({u.Match})"))}");
+
+            ours.Single(u => u.Username == Same).Should().Match<PortalServerUser>(u => u.MemberId == members["Chad"] && u.Match == ServerUserMatch.Same);
+            ours.Single(u => u.Username == Near).Should().Match<PortalServerUser>(u => u.MemberId == members["Zoë"] && u.Match == ServerUserMatch.Close);
+            ours.Single(u => u.Username == Nobody).Should().Match<PortalServerUser>(u => u.MemberId == null && u.Match == ServerUserMatch.None);
+
+            var linked = ours.Where(u => u.MemberId != null).ToDictionary(u => u.Username, u => u.MemberId.Value);
+
+            foreach (var (account, memberId) in linked)
+            {
+                var result = page.Link(memberId, account, Admin);
+                Log($"[link] {account} → {Name(members, memberId)}: {result.Message}");
+                result.Success.Should().BeTrue();
+            }
+
+            return linked;
+        }
+
+        // The stand-in holds the same three shares it had (no new one), nobody was told of an invite, and each member is
+        // linked to the share their account already had; the page no longer lists them.
+        private async Task ReadBackAsync(Dictionary<string, string> shared, Dictionary<string, int> members, Dictionary<string, int> linked)
+        {
+            using var read = JsonDocument.Parse(await LivePlexSharingFixture.StandIn.GetStringAsync("/stand-in/shares"));
+            var now = read.RootElement.GetProperty("shares").EnumerateArray()
+                .Where(s => s.GetProperty("username").GetString()?.StartsWith("automated-check-") == true)
+                .ToDictionary(s => s.GetProperty("username").GetString(), s => s.GetProperty("id").GetString());
+            Log($"[no invite] the stand-in's shares for the check's accounts: {string.Join(", ", now.Select(s => $"{s.Key} (share {s.Value})"))}");
+            now.Should().BeEquivalentTo(shared, "linking keeps each account's own share: none made, nobody invited again");
+
+            Mocker.GetMock<IDiscordGuildGateway>().Verify(g => g.SendMessageAsync(It.IsAny<ulong>(), It.IsAny<InteractionReply>()), Times.Never(), "nobody hears of an invite");
+
+            foreach (var (account, memberId) in linked)
+            {
+                var link = Mocker.Resolve<IMediaServerAccountRepository>().Find(memberId, MediaServerProvider.Plex);
+                Log($"[linked] {Name(members, memberId)}: {link.Username}, share {link.RemoteShareId}, {link.ShareStatus}");
+                link.RemoteShareId.Should().Be(shared[account]);
+                link.ShareStatus.Should().Be(ShareStatus.Active);
+            }
+
+            var left = Mocker.Resolve<PortalServerUsersService>().List().Users.Where(u => u.Username.StartsWith("automated-check-")).Select(u => u.Username).ToList();
+            Log($"[list] after linking: {string.Join(", ", left)}");
+            left.Should().Equal(Nobody);
+        }
+
+        private void UseRealRepositories()
+        {
+            Mocker.SetConstant<IRequestarrUserRepository>(Mocker.Resolve<RequestarrUserRepository>());
+            Mocker.SetConstant<IUserIdentityRepository>(Mocker.Resolve<UserIdentityRepository>());
+            Mocker.SetConstant<IUserMediaAccessRepository>(Mocker.Resolve<UserMediaAccessRepository>());
+            Mocker.SetConstant<IMediaServerAccountRepository>(Mocker.Resolve<MediaServerAccountRepository>());
+            Mocker.SetConstant<IAuditRepository>(Mocker.Resolve<AuditRepository>());
+            Mocker.SetConstant<IAuditService>(Mocker.Resolve<AuditService>());
+            Mocker.SetConstant<IUserManagementService>(Mocker.Resolve<UserManagementService>());
+            Mocker.SetConstant<IPortalMemberActions>(Mocker.Resolve<PortalMemberActions>());
+
+            // A link is shared as the app does it: the sharing hears of it at once.
+            var sharing = Mocker.Resolve<MediaServerSharing>();
+            sharing.QuietPeriod = TimeSpan.Zero;
+            Mocker.GetMock<IEventAggregator>().Setup(e => e.PublishEvent(It.IsAny<MediaServerLinkedEvent>())).Callback<MediaServerLinkedEvent>(sharing.HandleAsync);
+            Mocker.GetMock<Backends.IBackendService>().Setup(b => b.DefaultAccess(It.IsAny<ContentType>())).Returns(AccessState.Off);
+        }
+
+        private static string Name(Dictionary<string, int> members, int? id) => members.FirstOrDefault(m => m.Value == id).Key ?? "nobody";
+
+        private static void Log(string line) => TestContext.Progress.WriteLine(line);
+    }
+}
