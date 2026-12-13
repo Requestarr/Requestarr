@@ -61,10 +61,11 @@ for line in "${forbidden[@]}"; do
 done
 
 started=$(grep -o "Starting Requestarr - .* - Version [^ ]*" <<<"$log" | sed 's/.* - Version //' | head -1)
-shown=$(api system/status | field version)
+status=$(api system/status)
+shown=$(field version <<<"$status")
 mechanism=$(api config/host | field updateMechanism)
-package=$(api system/status | field packageUpdateMechanism)
-message=$(api system/status | field packageUpdateMechanismMessage)
+package=$(field packageUpdateMechanism <<<"$status")
+message=$(field packageUpdateMechanismMessage <<<"$status")
 
 [ "$started" = "$expected" ] || problems+=("the log's startup line says version $started, not $expected")
 [ "$shown" = "$expected" ] || problems+=("System, Status says version $shown, not $expected")
