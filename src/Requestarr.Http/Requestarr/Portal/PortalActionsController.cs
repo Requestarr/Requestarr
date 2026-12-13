@@ -43,12 +43,14 @@ namespace Requestarr.Http.Portal
         private readonly IPortalActions _actions;
         private readonly IPortalMemberActions _members;
         private readonly IPortalOnboarding _onboarding;
+        private readonly IPortalServerUsers _serverUsers;
 
-        public PortalActionsController(IPortalActions actions, IPortalMemberActions members, IPortalOnboarding onboarding)
+        public PortalActionsController(IPortalActions actions, IPortalMemberActions members, IPortalOnboarding onboarding, IPortalServerUsers serverUsers)
         {
             _actions = actions;
             _members = members;
             _onboarding = onboarding;
+            _serverUsers = serverUsers;
         }
 
         [HttpPost("/api/v1/portal/requests/{id:int}/approve")]
@@ -142,6 +144,12 @@ namespace Requestarr.Http.Portal
         [Produces("application/json")]
         public async Task<IActionResult> ServerMembers() =>
             await _members.ServerMembersAsync() is { } people ? Json(people) : Conflict(new { message = "The Discord bot isn't connected, so the server's people can't be listed." });
+
+        // The connected media server's users who aren't linked to a member, each with the member suggested.
+        [HttpGet("/api/v1/portal/server-users")]
+        [Produces("application/json")]
+        public IActionResult ServerUsers() =>
+            _serverUsers.List() is { } users ? Json(users) : Conflict(new { message = "No media server is connected." });
 
         [HttpGet("/api/v1/portal/members/room")]
         [Produces("application/json")]

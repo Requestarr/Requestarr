@@ -75,6 +75,7 @@ class Page extends Component {
       children,
       isSmallScreen,
       isSidebarVisible,
+      mediaServer,
       enableColorImpairedMode,
       authenticationEnabled,
       onSidebarToggle,
@@ -96,6 +97,7 @@ class Page extends Component {
               location={location}
               isSmallScreen={isSmallScreen}
               isSidebarVisible={isSidebarVisible}
+              mediaServer={mediaServer}
               onSidebarVisibleChange={onSidebarVisibleChange}
             />
 
@@ -127,6 +129,7 @@ Page.propTypes = {
   children: PropTypes.node.isRequired,
   isSmallScreen: PropTypes.bool.isRequired,
   isSidebarVisible: PropTypes.bool.isRequired,
+  mediaServer: PropTypes.string,
   isUpdated: PropTypes.bool.isRequired,
   isDisconnected: PropTypes.bool.isRequired,
   enableColorImpairedMode: PropTypes.bool.isRequired,

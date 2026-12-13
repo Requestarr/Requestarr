@@ -99,6 +99,8 @@ namespace Requestarr.Core.MediaServers
                 : _plexTv.Invite(Settings.AuthToken, Settings.ServerId, username, sections);
         }
 
+        public override IReadOnlyList<MediaServerShare> Shares() => _plexTv.Shares(Settings.AuthToken, Settings.ServerId);
+
         private List<int> SectionsFor(IReadOnlyCollection<string> libraries)
         {
             if (libraries.Count == 0)

@@ -119,6 +119,15 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void the_servers_shares_list_each_accounts_name_and_email()
+        {
+            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK,
+                "<MediaContainer><SharedServer id=\"41\" username=\"Alice\" email=\"alice@example.com\" /><SharedServer id=\"42\" email=\"new@example.com\" /></MediaContainer>"));
+
+            Subject.Shares("token", "abc").Should().Equal(new MediaServerShare("41", "Alice", "alice@example.com"), new MediaServerShare("42", string.Empty, "new@example.com"));
+        }
+
+        [Test]
         public void a_share_the_member_left_is_reported_gone_and_ending_it_again_is_fine()
         {
             Answers((HttpMethod.Put, "/shared_servers/41", HttpStatusCode.NotFound, ""), (HttpMethod.Delete, "/shared_servers/41", HttpStatusCode.NotFound, ""));

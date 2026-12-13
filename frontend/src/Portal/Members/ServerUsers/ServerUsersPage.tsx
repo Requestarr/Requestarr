@@ -1,0 +1,86 @@
+import React, { useCallback, useMemo } from 'react';
+import { SelectProvider, useSelect } from 'App/SelectContext';
+import Alert from 'Components/Alert';
+import LoadingIndicator from 'Components/Loading/LoadingIndicator';
+import PageContent from 'Components/Page/PageContent';
+import PageContentBody from 'Components/Page/PageContentBody';
+import { kinds } from 'Helpers/Props';
+import translate from 'Utilities/String/translate';
+import { PortalServerUsers } from '../../PortalTypes';
+import usePortal from '../../usePortal';
+import ServerUsersTable, { Row } from './ServerUsersTable';
+import ServerUsersToolbar from './ServerUsersToolbar';
+import { useLink, usePicks } from './useServerUserLinks';
+
+interface UsersProps {
+  list: PortalServerUsers;
+  rows: Row[];
+  isRefreshing: boolean;
+  reload: () => void;
+}
+
+function Users({ list, rows, isRefreshing, reload }: UsersProps) {
+  const [{ selectedState }] = useSelect();
+  const { picks, onPick } = usePicks(rows);
+  const { isLinking, outcome, link } = useLink(reload);
+  const confirmed = rows.filter((r) => selectedState[r.id] && picks[r.id] != null);
+  const onLinkPress = useCallback(() => {
+    const names = new Map(list.members.map((m) => [m.id, m.name]));
+    link(confirmed.map((r) => ({ memberId: picks[r.id] as number, username: r.username || r.email })), names);
+  }, [confirmed, picks, list.members, link]);
+
+  return (
+    <PageContent title={translate('PortalServerUsers', { server: list.server })}>
+      <ServerUsersToolbar
+        server={list.server}
+        confirmed={confirmed.length}
+        isRefreshing={isRefreshing}
+        isLinking={isLinking}
+        onRefreshPress={reload}
+        onLinkPress={onLinkPress}
+      />
+      <PageContentBody>
+        {outcome ? (
+          <Alert kind={outcome.isDone ? kinds.SUCCESS : kinds.DANGER}>{outcome.message}</Alert>
+        ) : null}
+        {rows.length ? (
+          <ServerUsersTable list={list} rows={rows} picks={picks} onPick={onPick} />
+        ) : (
+          <Alert kind={kinds.INFO}>{translate('PortalEveryoneLinked', { server: list.server })}</Alert>
+        )}
+      </PageContentBody>
+    </PageContent>
+  );
+}
+
+// Members, then the media server's users: everyone it's shared with who isn't a member's account yet, each with the
+// member whose name matches, linked together without inviting anyone again.
+function ServerUsersPage() {
+  const { data, isLoading, hasError, reload } = usePortal<PortalServerUsers>('server-users');
+  const rows = useMemo(
+    () => (data?.users ?? []).map((user, index) => ({ ...user, shareId: user.id, id: index + 1 })),
+    [data]
+  );
+
+  if (hasError) {
+    return (
+      <PageContent title={translate('PortalMembers')}>
+        <PageContentBody>
+          <Alert kind={kinds.INFO}>{translate('PortalNoMediaServer')}</Alert>
+        </PageContentBody>
+      </PageContent>
+    );
+  }
+
+  if (!data) {
+    return <LoadingIndicator />;
+  }
+
+  return (
+    <SelectProvider items={rows}>
+      <Users list={data} rows={rows} isRefreshing={isLoading} reload={reload} />
+    </SelectProvider>
+  );
+}
+
+export default ServerUsersPage;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Requestarr.Core.Audit;
@@ -16,6 +17,9 @@ namespace Requestarr.Http.Portal
     // (each change in Changes).
     public record BulkMembersBody(List<int> Ids, string Action, List<MemberAccessChange> Changes);
 
+    // Each of the media server's users picked, with the member to link them to.
+    public record ServerUserLink(int MemberId, string Username);
+
     public record BulkFailure(int Id, string Message);
 
     // How many of the picks it did, and why each of the others was refused.
@@ -30,11 +34,13 @@ namespace Requestarr.Http.Portal
 
         private readonly IPortalActions _actions;
         private readonly IPortalMemberActions _members;
+        private readonly IPortalServerUsers _serverUsers;
 
-        public PortalBulkController(IPortalActions actions, IPortalMemberActions members)
+        public PortalBulkController(IPortalActions actions, IPortalMemberActions members, IPortalServerUsers serverUsers)
         {
             _actions = actions;
             _members = members;
+            _serverUsers = serverUsers;
         }
 
         [HttpPost("/api/v1/portal/requests/bulk")]
@@ -46,6 +52,17 @@ namespace Requestarr.Http.Portal
         [Produces("application/json")]
         public async Task<IActionResult> Members([FromBody] BulkMembersBody body) =>
             MemberAction(body) is { } act ? Json(await EachAsync(body.Ids, act)) : BadRequest(new { message = UnknownAction });
+
+        // The media server's users picked, each linked to their member; a failure names the member.
+        [HttpPost("/api/v1/portal/server-users/link")]
+        [Produces("application/json")]
+        public async Task<IActionResult> LinkServerUsers([FromBody] List<ServerUserLink> links)
+        {
+            var picked = links ?? new List<ServerUserLink>();
+            var byMember = picked.GroupBy(l => l.MemberId).ToDictionary(g => g.Key, g => g.Last().Username);
+
+            return Json(await EachAsync(byMember.Keys.ToList(), (id, admin) => Task.FromResult(_serverUsers.Link(id, byMember[id], admin))));
+        }
 
         private Func<int, Actor, Task<ServiceResult>> RequestAction(BulkRequestsBody body) => body?.Action switch
         {

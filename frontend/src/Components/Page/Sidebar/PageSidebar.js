@@ -25,10 +25,22 @@ const links = [
     to: '/requests'
   },
 
+  // Like Settings: the members, and the connected media server's users to link (only while one is connected).
   {
     iconName: icons.INTERACTIVE,
     title: () => translate('PortalMembers'),
-    to: '/members'
+    to: '/members',
+    children: [
+      {
+        title: () => translate('PortalMembers'),
+        to: '/members'
+      },
+      {
+        title: ({ mediaServer }) => translate('PortalServerUsers', { server: mediaServer }),
+        to: '/members/server-users',
+        needsMediaServer: true
+      }
+    ]
   },
 
   // Sonarr's Activity menu: what waits on an admin, people asking to join, and everything Requestarr recorded.
@@ -155,6 +167,23 @@ function getActiveParent(pathname) {
   });
 
   return activeParent;
+}
+
+// The children shown: one that needs a media server only while one is connected. A single child is no group.
+function visibleChildren(link, mediaServer) {
+  const children = (link.children || [])
+    .filter((child) => !child.needsMediaServer || mediaServer)
+    .map((child) => ({ ...child, title: () => child.title({ mediaServer }) }));
+
+  return children.length > 1 ? children : null;
+}
+
+// The child whose address is the longest start of this one: /members/server-users isn't also /members.
+function activeChildTo(children, pathname) {
+  return _.maxBy(
+    children.filter((child) => pathname.startsWith(child.to)),
+    (child) => child.to.length
+  )?.to;
 }
 
 function hasActiveChildLink(link, pathname) {
@@ -426,6 +455,7 @@ class PageSidebar extends Component {
 
                 const isActiveParent = activeParent === link.to;
                 const hasActiveChild = hasActiveChildLink(link, pathname);
+                const children = visibleChildren(link, this.props.mediaServer);
 
                 return (
                   <PageSidebarItem
@@ -436,18 +466,18 @@ class PageSidebar extends Component {
                     statusComponent={isActiveParent || !childStatusComponent ? link.statusComponent : childStatusComponent}
                     isActive={pathname === link.to && !hasActiveChild}
                     isActiveParent={isActiveParent}
-                    isParentItem={!!link.children}
+                    isParentItem={!!children}
                     onPress={this.onItemPress}
                   >
                     {
-                      link.children && link.to === activeParent &&
-                        link.children.map((child) => {
+                      children && link.to === activeParent &&
+                        children.map((child) => {
                           return (
                             <PageSidebarItem
                               key={child.to}
                               title={child.title}
                               to={child.to}
-                              isActive={pathname.startsWith(child.to)}
+                              isActive={child.to === activeChildTo(children, pathname)}
                               isParentItem={false}
                               isChildItem={true}
                               statusComponent={child.statusComponent}
@@ -473,6 +503,7 @@ PageSidebar.propTypes = {
   location: locationShape.isRequired,
   isSmallScreen: PropTypes.bool.isRequired,
   isSidebarVisible: PropTypes.bool.isRequired,
+  mediaServer: PropTypes.string,
   onSidebarVisibleChange: PropTypes.func.isRequired
 };
 

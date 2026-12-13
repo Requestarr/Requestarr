@@ -53,6 +53,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             _server = new Mock<IMediaServer>();
             _server.SetupGet(s => s.Provider).Returns(MediaServerProvider.Plex);
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare>());
             _server.Setup(s => s.LibrariesFor(It.IsAny<IReadOnlyCollection<ContentType>>()))
                 .Returns<IReadOnlyCollection<ContentType>>(types => Mapped.Where(m => types.Contains(m.Type)).Select(m => m.Library).ToList());
             _server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()))
@@ -86,6 +87,23 @@ namespace Requestarr.Core.Test.MediaServers
             Posted(MemberChannel).Should().ContainSingle().Which.Should().Contain("Movies, TV Shows, Anime").And.Contain("Accept it in Plex");
             Posted(AdminChannel).Should().ContainSingle().Which.Should().Contain("**Alice**: Plex invite sent to `alice`");
             Audited(MediaServerSharing.InviteAction).Should().Be("Plex alice: Movies, TV Shows, Anime");
+        }
+
+        [Test]
+        public void an_account_the_server_already_shares_keeps_that_share_and_nobody_hears_of_an_invite()
+        {
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new("41", "Alice", "alice@example.com") });
+            _server.Setup(s => s.Share("alice", "41", It.IsAny<IReadOnlyCollection<string>>())).Returns("41");
+
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            _server.Verify(s => s.Share("alice", "41", Keys("1", "2", "3")), Times.Once());
+            _server.Verify(s => s.Share("alice", null, It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
+            _account.RemoteShareId.Should().Be("41");
+            _account.ShareStatus.Should().Be(ShareStatus.Active);
+            Posted(MemberChannel).Should().BeEmpty();
+            Posted(AdminChannel).Should().BeEmpty();
+            Audited(MediaServerSharing.ShareAction).Should().Be("Plex alice: Movies, TV Shows, Anime");
         }
 
         [Test]

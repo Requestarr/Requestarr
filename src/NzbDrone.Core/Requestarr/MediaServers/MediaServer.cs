@@ -20,6 +20,16 @@ namespace Requestarr.Core.MediaServers
     // One of a media server's libraries: the server's key for it and its name.
     public record MediaServerLibrary(string Key, string Title);
 
+    // An account the server is shared with: the share's id, and the account's name and email as the server lists them
+    // (either may be empty, as for an invite sent to an email not yet accepted).
+    public record MediaServerShare(string Id, string Username, string Email)
+    {
+        // Whether this share went to the account a member gave, by its name or its email.
+        public bool IsFor(string account) =>
+            !string.IsNullOrEmpty(account) &&
+            (string.Equals(Username, account, StringComparison.OrdinalIgnoreCase) || string.Equals(Email, account, StringComparison.OrdinalIgnoreCase));
+    }
+
     // A media server members are shared libraries on: Plex now, Jellyfin later, as Servarr providers. Everything
     // Requestarr does with one goes through this interface, so the pages and the wording stay the same for each. A
     // failure is a MediaServerException saying why in the admin's words.
@@ -33,6 +43,9 @@ namespace Requestarr.Core.MediaServers
         // Shares exactly these libraries with the member's account on the server, inviting it when it has no share yet
         // (shareId null), or stops sharing when there are none. The share's id on the server, null once nothing is shared.
         string Share(string username, string shareId, IReadOnlyCollection<string> libraries);
+
+        // Everyone the server is shared with, as the server lists them.
+        IReadOnlyList<MediaServerShare> Shares();
     }
 
     // What every media server does, as the media managers' MediaManagerBase: its default settings and its settings typed.
@@ -67,6 +80,8 @@ namespace Requestarr.Core.MediaServers
         public abstract IReadOnlyList<MediaServerLibrary> LibrariesFor(IReadOnlyCollection<ContentType> types);
 
         public abstract string Share(string username, string shareId, IReadOnlyCollection<string> libraries);
+
+        public abstract IReadOnlyList<MediaServerShare> Shares();
 
         // A test that failed, under the field it's about.
         protected static ValidationResult Failed(string field, string problem) =>

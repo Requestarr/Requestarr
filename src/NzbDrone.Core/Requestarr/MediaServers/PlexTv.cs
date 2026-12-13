@@ -43,6 +43,9 @@ namespace Requestarr.Core.MediaServers
         bool UpdateShare(string token, string serverId, string shareId, IReadOnlyCollection<int> sectionIds);
 
         void Unshare(string token, string serverId, string shareId);
+
+        // Every account the server is shared with, invites not yet accepted included.
+        IReadOnlyList<MediaServerShare> Shares(string token, string serverId);
     }
 
     public class PlexTv : IPlexTv
@@ -162,12 +165,14 @@ namespace Requestarr.Core.MediaServers
             Send(request);
         }
 
+        public IReadOnlyList<MediaServerShare> Shares(string token, string serverId) =>
+            ReadXml(XmlRequest($"api/servers/{serverId}/shared_servers", token), xml => xml.Descendants("SharedServer")
+                .Select(s => new MediaServerShare((string)s.Attribute("id"), (string)s.Attribute("username") ?? string.Empty, (string)s.Attribute("email") ?? string.Empty))
+                .ToList());
+
         // The account's share of the server, found by the name or email it went to (plex.tv lists both); null when none.
         private string FindShare(string token, string serverId, string username) =>
-            ReadXml(XmlRequest($"api/servers/{serverId}/shared_servers", token), xml => xml.Descendants("SharedServer")
-                .Where(s => Is(s, "username", username) || Is(s, "email", username))
-                .Select(s => (string)s.Attribute("id"))
-                .LastOrDefault());
+            Shares(token, serverId).LastOrDefault(s => s.IsFor(username))?.Id;
 
         private HttpRequest XmlRequest(string resource, string token) =>
             Builder(resource, token).Accept(Xml).Build();
@@ -180,9 +185,6 @@ namespace Requestarr.Core.MediaServers
 
             return request;
         }
-
-        private static bool Is(XElement share, string attribute, string username) =>
-            string.Equals((string)share.Attribute(attribute), username, StringComparison.OrdinalIgnoreCase);
 
         // A local connection first (Requestarr usually runs beside the server), never Plex's relay.
         private static string AddressOf(JToken resource) =>

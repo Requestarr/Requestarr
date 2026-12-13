@@ -242,7 +242,10 @@ namespace Requestarr.Core.MediaServers
                 account.RemoteShareId = null;
             }
 
-            var previous = account.RemoteShareId;
+            // An account the server is already shared with (the admin shared it themselves, or linked a member to one of
+            // the server's users) keeps that share: linking it never sends an invite.
+            var existing = account.RemoteShareId == null && keys.Count > 0 ? server.Shares().LastOrDefault(s => s.IsFor(account.Username))?.Id : null;
+            var previous = account.RemoteShareId ?? existing;
 
             account.RemoteShareId = server.Share(account.Username, previous, keys);
 
@@ -255,6 +258,10 @@ namespace Requestarr.Core.MediaServers
             if (invited)
             {
                 account.ShareStatus = ShareStatus.Invited;
+            }
+            else if (existing != null && account.RemoteShareId == existing)
+            {
+                account.ShareStatus = ShareStatus.Active;
             }
             else if (wasShared && account.RemoteShareId == null)
             {
