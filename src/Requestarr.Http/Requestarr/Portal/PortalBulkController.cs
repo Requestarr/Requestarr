@@ -58,8 +58,7 @@ namespace Requestarr.Http.Portal
         [Produces("application/json")]
         public async Task<IActionResult> LinkServerUsers([FromBody] List<ServerUserLink> links)
         {
-            var picked = links ?? new List<ServerUserLink>();
-            var byMember = picked.GroupBy(l => l.MemberId).ToDictionary(g => g.Key, g => g.Last().Username);
+            var byMember = (links ?? new List<ServerUserLink>()).GroupBy(l => l.MemberId).ToDictionary(g => g.Key, g => g.Last().Username);
 
             return Json(await EachAsync(byMember.Keys.ToList(), (id, admin) => Task.FromResult(_serverUsers.Link(id, byMember[id], admin))));
         }

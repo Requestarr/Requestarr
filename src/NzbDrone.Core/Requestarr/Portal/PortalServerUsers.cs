@@ -76,7 +76,9 @@ namespace Requestarr.Core.Portal
                 .ThenBy(u => Shown(u), StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            return new PortalServerUsers(server.Provider.ToString(), users, members.Select(m => new PortalLinkableMember(m.Member.Id, m.Member.DisplayName)).ToList());
+            var linkable = members.Select(m => new PortalLinkableMember(m.Member.Id, m.Member.DisplayName)).ToList();
+
+            return new PortalServerUsers(server.Provider.ToString(), users, linkable);
         }
 
         public ServiceResult Link(int memberId, string username, Actor admin)

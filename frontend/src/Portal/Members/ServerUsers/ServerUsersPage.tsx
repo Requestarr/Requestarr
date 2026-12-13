@@ -23,8 +23,9 @@ function Users({ list, rows, isRefreshing, reload }: UsersProps) {
   const [{ selectedState }] = useSelect();
   const { picks, onPick } = usePicks(rows);
   const { isLinking, outcome, link } = useLink(reload);
-  const confirmed = rows.filter(
-    (r) => selectedState[r.id] && picks[r.id] != null
+  const confirmed = useMemo(
+    () => rows.filter((r) => selectedState[r.id] && picks[r.id] != null),
+    [rows, selectedState, picks]
   );
   const onLinkPress = useCallback(() => {
     const names = new Map(list.members.map((m) => [m.id, m.name]));
