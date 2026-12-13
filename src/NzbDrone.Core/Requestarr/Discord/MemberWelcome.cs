@@ -35,9 +35,6 @@ namespace Requestarr.Core.Discord
         Task EnsureAsync(int userId, bool ping = false);
     }
 
-    // What each member's welcome shows now, and where, so none is edited to what it already says.
-    internal record WelcomeShown(ulong Channel, ulong MessageId, string Shows);
-
     public class MemberWelcome : IMemberWelcome,
                                  IHandleAsync<DiscordReadyEvent>,
                                  IHandleAsync<MemberOnboardedEvent>,
@@ -57,9 +54,10 @@ namespace Requestarr.Core.Discord
         private readonly IDiscordGuildGateway _gateway;
         private readonly Logger _logger;
 
-        // One update at a time for each member, and what each welcome shows now, so none is edited to what it already says.
+        // One update at a time for each member, and what each welcome shows now and where, so none is edited to what it
+        // already says.
         private readonly ConcurrentDictionary<int, SemaphoreSlim> _gates = new();
-        private readonly ConcurrentDictionary<int, WelcomeShown> _shown = new();
+        private readonly ConcurrentDictionary<int, (ulong Channel, ulong MessageId, string Shows)> _shown = new();
 
         public MemberWelcome(IRequestarrUserRepository users,
                              IUserIdentityRepository identities,
@@ -142,7 +140,7 @@ namespace Requestarr.Core.Discord
             var shows = Shows(welcome);
             ulong.TryParse(user.WelcomeMessageId, out var stored);
 
-            if (_shown.TryGetValue(userId, out var shown) && shown == new WelcomeShown(channel, stored, shows))
+            if (_shown.TryGetValue(userId, out var shown) && shown == (channel, stored, shows))
             {
                 return;
             }
@@ -168,7 +166,7 @@ namespace Requestarr.Core.Discord
                 _users.SetFields(user, u => u.WelcomeMessageId);
             }
 
-            _shown[userId] = new WelcomeShown(channel, id, shows);
+            _shown[userId] = (channel, id, shows);
         }
 
         // The welcome already in the channel, brought up to date, or null when there's none: the one saved, or else the
