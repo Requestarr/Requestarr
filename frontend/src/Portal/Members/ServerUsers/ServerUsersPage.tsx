@@ -23,14 +23,24 @@ function Users({ list, rows, isRefreshing, reload }: UsersProps) {
   const [{ selectedState }] = useSelect();
   const { picks, onPick } = usePicks(rows);
   const { isLinking, outcome, link } = useLink(reload);
-  const confirmed = rows.filter((r) => selectedState[r.id] && picks[r.id] != null);
+  const confirmed = rows.filter(
+    (r) => selectedState[r.id] && picks[r.id] != null
+  );
   const onLinkPress = useCallback(() => {
     const names = new Map(list.members.map((m) => [m.id, m.name]));
-    link(confirmed.map((r) => ({ memberId: picks[r.id] as number, username: r.username || r.email })), names);
+    link(
+      confirmed.map((r) => ({
+        memberId: picks[r.id] as number,
+        username: r.username || r.email,
+      })),
+      names
+    );
   }, [confirmed, picks, list.members, link]);
 
   return (
-    <PageContent title={translate('PortalServerUsers', { server: list.server })}>
+    <PageContent
+      title={translate('PortalServerUsers', { server: list.server })}
+    >
       <ServerUsersToolbar
         server={list.server}
         confirmed={confirmed.length}
@@ -41,12 +51,21 @@ function Users({ list, rows, isRefreshing, reload }: UsersProps) {
       />
       <PageContentBody>
         {outcome ? (
-          <Alert kind={outcome.isDone ? kinds.SUCCESS : kinds.DANGER}>{outcome.message}</Alert>
+          <Alert kind={outcome.isDone ? kinds.SUCCESS : kinds.DANGER}>
+            {outcome.message}
+          </Alert>
         ) : null}
         {rows.length ? (
-          <ServerUsersTable list={list} rows={rows} picks={picks} onPick={onPick} />
+          <ServerUsersTable
+            list={list}
+            rows={rows}
+            picks={picks}
+            onPick={onPick}
+          />
         ) : (
-          <Alert kind={kinds.INFO}>{translate('PortalEveryoneLinked', { server: list.server })}</Alert>
+          <Alert kind={kinds.INFO}>
+            {translate('PortalEveryoneLinked', { server: list.server })}
+          </Alert>
         )}
       </PageContentBody>
     </PageContent>
@@ -56,11 +75,19 @@ function Users({ list, rows, isRefreshing, reload }: UsersProps) {
 // Members, then the media server's users: everyone it's shared with who isn't a member's account yet, each with the
 // member whose name matches, linked together without inviting anyone again.
 function ServerUsersPage() {
-  const { data, isLoading, hasError, reload } = usePortal<PortalServerUsers>('server-users');
+  const { data, isLoading, hasError, reload } =
+    usePortal<PortalServerUsers>('server-users');
   const rows = useMemo(
-    () => (data?.users ?? []).map((user, index) => ({ ...user, shareId: user.id, id: index + 1 })),
+    () =>
+      (data?.users ?? []).map((user, index) => ({
+        ...user,
+        shareId: user.id,
+        id: index + 1,
+      })),
     [data]
   );
+  // Who's listed: once someone is linked (or shared anew), the picks start again from the suggestions.
+  const listed = rows.map((r) => r.shareId).join();
 
   if (hasError) {
     return (
@@ -77,7 +104,7 @@ function ServerUsersPage() {
   }
 
   return (
-    <SelectProvider items={rows}>
+    <SelectProvider key={listed} items={rows}>
       <Users list={data} rows={rows} isRefreshing={isLoading} reload={reload} />
     </SelectProvider>
   );

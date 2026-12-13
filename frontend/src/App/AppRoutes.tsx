@@ -6,9 +6,9 @@ import AccessRequestsPage from 'Portal/AccessRequests/AccessRequestsPage';
 import AuditLogPage from 'Portal/Audit/AuditLogPage';
 import SettingsChangesMoved from 'Portal/Audit/SettingsChangesMoved';
 import AddMembersPage from 'Portal/Members/AddMembers/AddMembersPage';
-import ServerUsersPage from 'Portal/Members/ServerUsers/ServerUsersPage';
 import MemberDetailPage from 'Portal/Members/MemberDetailPage';
 import MembersPage from 'Portal/Members/MembersPage';
+import ServerUsersPage from 'Portal/Members/ServerUsers/ServerUsersPage';
 import OutagesPage from 'Portal/Outages/OutagesPage';
 import QueuePage from 'Portal/Queue/QueuePage';
 import RequestDetailPage from 'Portal/Requests/RequestDetailPage';
@@ -88,7 +88,11 @@ function AppRoutes() {
 
       <Route exact={true} path="/members/add" component={AddMembersPage} />
 
-      <Route exact={true} path="/members/server-users" component={ServerUsersPage} />
+      <Route
+        exact={true}
+        path="/members/server-users"
+        component={ServerUsersPage}
+      />
 
       <Route path="/members/:id" component={MemberDetailPage} />
 

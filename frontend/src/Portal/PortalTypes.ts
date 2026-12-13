@@ -279,7 +279,7 @@ export interface PortalSearchResults {
 }
 
 // Why a member is suggested for one of the media server's users.
-export type ServerUserMatch = 'same' | 'close' | 'none';
+type ServerUserMatch = 'same' | 'close' | 'none';
 
 // Someone the media server is shared with who isn't linked to a member yet, with the member suggested.
 export interface PortalServerUser {

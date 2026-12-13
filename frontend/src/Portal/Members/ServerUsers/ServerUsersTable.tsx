@@ -13,7 +13,10 @@ import SelectCell from '../../Components/Select/SelectCell';
 import { PortalServerUser, PortalServerUsers } from '../../PortalTypes';
 
 // One of the server's users as a row: Servarr's select state keys rows by a number.
-export type Row = PortalServerUser & { id: number; shareId: string };
+export type Row = Omit<PortalServerUser, 'id'> & {
+  id: number;
+  shareId: string;
+};
 
 const NOBODY = 'none';
 
@@ -90,7 +93,12 @@ interface ServerUsersTableProps {
 }
 
 // The server's unlinked users, as Sonarr's Library Import lists folders: a box, the item, and a picker for its match.
-function ServerUsersTable({ list, rows, picks, onPick }: ServerUsersTableProps) {
+function ServerUsersTable({
+  list,
+  rows,
+  picks,
+  onPick,
+}: ServerUsersTableProps) {
   const [{ allSelected, allUnselected }, selectDispatch] = useSelect();
   const choices = [
     { key: NOBODY, value: translate('None') },

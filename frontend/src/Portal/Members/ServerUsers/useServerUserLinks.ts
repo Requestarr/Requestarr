@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useSelect } from 'App/SelectContext';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SelectDispatch, useSelect } from 'App/SelectContext';
 import { callApi } from 'Settings/Requestarr/requestarrApi';
 import translate from 'Utilities/String/translate';
 import { Row } from './ServerUsersTable';
@@ -16,39 +16,52 @@ export interface LinkOutcome {
   message: string;
 }
 
-// The member picked for each row, starting from the suggestions, with the suggested rows ticked; a member picked on one
-// row leaves any other, so linking never links one member twice.
-export function usePicks(rows: Row[]) {
-  const [picks, setPicks] = useState<Record<number, number | null>>({});
-  const [, selectDispatch] = useSelect();
+function tick(selectDispatch: SelectDispatch, id: number, isSelected: boolean) {
+  selectDispatch({ type: 'toggleSelected', id, isSelected, shiftKey: false });
+}
 
+// The member picked for each row: the suggestion until the admin picks another. A row is ticked while it has a member;
+// a member picked on one row leaves any other, so linking never links one member twice. The page starts afresh when
+// the list itself changes.
+export function usePicks(rows: Row[]) {
+  const [overrides, setOverrides] = useState<Record<number, number | null>>({});
+  const [, selectDispatch] = useSelect();
+  const picks = useMemo(
+    () =>
+      Object.fromEntries(
+        rows.map((r) => [
+          r.id,
+          r.id in overrides ? overrides[r.id] : r.memberId,
+        ])
+      ),
+    [rows, overrides]
+  );
+  const tickedFor = useRef<Row[] | null>(null);
+
+  // Opened or read again (Refresh): the ticks follow the picks, once for each reading.
   useEffect(() => {
-    setPicks(Object.fromEntries(rows.map((r) => [r.id, r.memberId])));
-    selectDispatch({ type: 'unselectAll' });
-    rows
-      .filter((r) => r.memberId !== null)
-      .forEach(({ id }) =>
-        selectDispatch({ type: 'toggleSelected', id, isSelected: true, shiftKey: false })
-      );
-  }, [rows, selectDispatch]);
+    if (tickedFor.current !== rows) {
+      tickedFor.current = rows;
+      rows.forEach(({ id }) => tick(selectDispatch, id, picks[id] != null));
+    }
+  }, [rows, picks, selectDispatch]);
 
   const onPick = useCallback(
     (rowId: number, memberId: number | null) => {
-      setPicks((current) => {
-        const next = { ...current, [rowId]: memberId };
-        Object.keys(next)
-          .map(Number)
-          .filter((id) => id !== rowId && memberId !== null && next[id] === memberId)
-          .forEach((id) => {
-            next[id] = null;
-            selectDispatch({ type: 'toggleSelected', id, isSelected: false, shiftKey: false });
-          });
-
-        return next;
-      });
-      selectDispatch({ type: 'toggleSelected', id: rowId, isSelected: memberId !== null, shiftKey: false });
+      const cleared = rows
+        .filter(
+          (r) => r.id !== rowId && memberId !== null && picks[r.id] === memberId
+        )
+        .map((r) => r.id);
+      setOverrides((current) => ({
+        ...current,
+        ...Object.fromEntries(cleared.map((id) => [id, null])),
+        [rowId]: memberId,
+      }));
+      cleared.forEach((id) => tick(selectDispatch, id, false));
+      tick(selectDispatch, rowId, memberId !== null);
     },
-    [selectDispatch]
+    [rows, picks, selectDispatch]
   );
 
   return { picks, onPick };
@@ -59,15 +72,23 @@ export function useLink(onLinked: () => void) {
   const [isLinking, setIsLinking] = useState(false);
   const [outcome, setOutcome] = useState<LinkOutcome>();
   const link = useCallback(
-    (links: { memberId: number; username: string }[], names: Map<number, string>) => {
+    (
+      links: { memberId: number; username: string }[],
+      names: Map<number, string>
+    ) => {
       setIsLinking(true);
       callApi<LinkAnswer>('/portal/server-users/link', 'POST', links).then(
         (answer) => {
           setIsLinking(false);
-          const failed = answer.failed.map((f) => `${names.get(f.id)}: ${f.message}`);
+          const failed = answer.failed.map(
+            (f) => `${names.get(f.id)}: ${f.message}`
+          );
           setOutcome({
             isDone: failed.length === 0,
-            message: [translate('PortalLinkedCount', { count: answer.done }), ...failed].join(' '),
+            message: [
+              translate('PortalLinkedCount', { count: answer.done }),
+              ...failed,
+            ].join(' '),
           });
           onLinked();
         },
