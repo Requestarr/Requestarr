@@ -8,6 +8,8 @@ name: Image
 #   push to main (only on the owner's "ship it"): builds nothing; adds :0.7 and :latest to the image staging published
 #     from the same commit, so production runs the exact file the testers ran
 #   Run workflow on any branch with a tag starting "test-": that tag only, for trying the workflow (delete it after).
+#   Run workflow with a published build's number (0.7.0045): builds nothing; copies that build, and beta when beta is
+#     still that build, to Docker Hub (for builds published before Docker Hub's copy existed).
 # Two architectures: linux/amd64 (most home servers and NAS boxes) and linux/arm64 (Raspberry Pi 4 and 5, ARM NAS
 # boxes, Apple silicon), the same pair the other Servarr apps publish.
 on:
@@ -16,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: A test tag to publish this branch under, starting "test-" (nothing else is tagged)
+        description: A test tag starting "test-" to publish this branch under, or a published build's number to copy to Docker Hub
         required: true
 
 permissions:
@@ -185,20 +187,35 @@ jobs:
           done
           echo "No secret files, variables or build steps; both platforms start." >> "$GITHUB_STEP_SUMMARY"
 
+      # Copying a published build by hand: beta goes too only while beta is still that build.
+      - name: Beta too, when it's this build
+        id: copies
+        if: steps.tags.outputs.mode == 'copy'
+        env:
+          COPIES: ${{ steps.tags.outputs.copies }}
+          NUMBER: ${{ steps.tags.outputs.number }}
+        run: |
+          set -euo pipefail
+          beta=$(docker buildx imagetools inspect "$IMAGE:beta" --format '{{ json .Image }}' | jq -r 'if has("config") then . else [.[]][0] end | .config.Labels["org.opencontainers.image.version"]')
+          if [ "$beta" = "$NUMBER" ]; then COPIES="$COPIES $IMAGE:beta>docker.io/requestarr/requestarr:beta"; else echo "Beta is $beta, not $NUMBER: beta isn't copied."; fi
+          echo "copies=$COPIES" >> "$GITHUB_OUTPUT"
+
       # Docker Hub's copy: Synology's Container Manager offers Update only for Docker Hub images. Each tag published
       # above is copied as the same image (never rebuilt), then read back without a login to show it's identical and
       # public. The token is the Docker Hub account requestarr's (repository secret DOCKERHUB_TOKEN). Without it a
-      # staging or main push in Requestarr's repository fails; a test tag or a fork only lists what it would copy.
+      # staging or main push, or a copy by hand, in Requestarr's repository fails; a test tag or a fork only lists what
+      # it would copy.
       - name: Copy to Docker Hub
         env:
-          COPIES: ${{ steps.tags.outputs.copies }}
+          COPIES: ${{ steps.copies.outputs.copies || steps.tags.outputs.copies }}
           TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           EVENT: ${{ github.event_name }}
+          MODE: ${{ steps.tags.outputs.mode }}
         run: |
           set -euo pipefail
           if [ -z "$TOKEN" ]; then
             for pair in $COPIES; do echo "Would copy ${pair%%>*} to ${pair#*>}"; done
-            if [ "$GITHUB_REPOSITORY" = Requestarr/Requestarr ] && [ "$EVENT" = push ]; then
+            if [ "$GITHUB_REPOSITORY" = Requestarr/Requestarr ] && { [ "$EVENT" = push ] || [ "$MODE" = copy ]; }; then
               echo "::error::no Docker Hub token: set the repository secret DOCKERHUB_TOKEN (docs/development.md#published-images)"; exit 1
             fi
             echo "::notice::Dry run: no Docker Hub token, nothing copied."

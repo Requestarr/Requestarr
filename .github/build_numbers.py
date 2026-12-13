@@ -259,7 +259,7 @@ def release_of(numbered, sha):
 
 
 def image_plan(event, branch, sha, changelog, tags, upcoming, test_tag="", built_from=same_commit):
-    """What the Image workflow does: {"mode": "build" or "retag", "number", "label", "tags", "source", "beta"}, or
+    """What the Image workflow does: {"mode": "build", "retag" or "copy", "number", "label", "tags", "source", "beta"}, or
     {"error": why}. Beta: staging's beta tag, which goes on the built image plus one layer that says it's beta (the one
     deliberate difference from the image production ships). Staging builds the image for the number on top of its
     changelog: the number the goal's dev commit was given (the release commit sits right on top of it). Main never
@@ -289,8 +289,16 @@ def image_plan(event, branch, sha, changelog, tags, upcoming, test_tag="", built
     if event == "workflow_dispatch" and re.fullmatch(r"test-[a-z0-9.-]+", test_tag or ""):
         return {"mode": "build", "number": text(upcoming), "label": label("test", sha, tags, upcoming),
                 "source": "", "tags": "%s:%s" % (IMAGE, test_tag)}
+    # A build published before Docker Hub's copy existed: copied there by hand, never rebuilt (the workflow adds beta
+    # when beta is still that build).
+    if event == "workflow_dispatch" and re.fullmatch(r"\d+\.\d+\.\d{4}", test_tag or ""):
+        if parse_version(test_tag) not in parse(changelog)[2]:
+            return {"error": "%s isn't a build in the changelog, so it was never published" % test_tag}
+        return {"mode": "copy", "number": test_tag, "label": test_tag, "source": "%s:%s" % (IMAGE, test_tag),
+                "tags": "%s:%s" % (IMAGE, test_tag), "beta": ""}
     if event == "workflow_dispatch":
-        return {"error": "a test tag starts with 'test-' and has only lowercase letters, digits, dots and dashes"}
+        return {"error": "the tag is a published build's number (0.7.0045), or a test tag: 'test-' then only "
+                         "lowercase letters, digits, dots and dashes"}
     return {"error": "images are published from staging and main only (or a test tag by hand)"}
 
 
@@ -710,6 +718,10 @@ def self_test():
          "and ship it's release tags"),
         (hub_copies(image_plan("workflow_dispatch", "x", "abc1234567", "", {}, first, "test-a")) == "%s:test-a>%s:test-a" % (IMAGE, HUB),
          "a test publish is copied under its test tag"),
+        (hub_copies(image_plan("workflow_dispatch", "dev", "abc1234567", released["CHANGELOG.md"], {}, first, "0.7.0004"))
+         == "%s:0.7.0004>%s:0.7.0004" % (IMAGE, HUB), "a published build is copied to Docker Hub by hand, not rebuilt"),
+        ("error" in image_plan("workflow_dispatch", "dev", "abc1234567", released["CHANGELOG.md"], {}, first, "0.7.0009"),
+         "but only a build the changelog has"),
     ]
     # A goal's dev commit dev1 numbered 0.7.0004; the release commit rel sits right on top of it, on qa and staging.
     after = lambda numbered, sha: (numbered, sha) in {("dev1", "rel"), ("dev1", "dev1")}
