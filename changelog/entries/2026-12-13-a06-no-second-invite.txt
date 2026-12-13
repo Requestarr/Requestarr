@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **No second invite:** linking a member whose account your media server already shares now keeps that share, instead of inviting them again.

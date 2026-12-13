@@ -25,12 +25,16 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 ### For admins
 
+#### New
+- **Your media server's users:** Members now has a second page listing everyone your media server is shared with who isn't a member's account yet, each with a suggested member. Tick the right ones and link them in one go, with no new invite.
+
 #### Fixed
 - **Beta updates in Container Manager:** Update available never showed for the beta. Its image is now on Docker Hub too, so Update installs each new build. Switch to it once, as the setup guide says.
 - **Updates in a container:** Requestarr no longer switches itself to its own updater each time it starts. System, Updates now says updates come from Container Manager, and nothing updates from inside.
 - **Version numbers:** the log, backups and System, Status show the build number as Discord does (0.7.0045), not 0.7.45 with a different number after it.
 - **Discord warning at start:** the log no longer warns that the bot's startup is holding up its connection to Discord. The bot still sets up its server, names and what's new the same way.
 - **Link Plex straight away:** connecting or removing a Plex server now updates every member's panel at once, instead of after the next restart.
+- **No second invite:** linking a member whose account your media server already shares now keeps that share, instead of inviting them again.
 
 ## 0.7.0045 (2026-12-06), with 0.7.0028 to 0.7.0045
 
