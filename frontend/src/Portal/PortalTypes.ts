@@ -292,6 +292,8 @@ export interface PortalServerUser {
 
 // The connected media server's unlinked users and the members they can be linked to.
 export interface PortalServerUsers {
+  // Why the server's list couldn't be read.
+  error?: string;
   server: string;
   users: PortalServerUser[];
   members: { id: number; name: string }[];

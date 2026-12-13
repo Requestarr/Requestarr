@@ -454,8 +454,8 @@ class PageSidebar extends Component {
                   null;
 
                 const isActiveParent = activeParent === link.to;
-                const hasActiveChild = hasActiveChildLink(link, pathname);
                 const children = visibleChildren(link, this.props.mediaServer);
+                const hasActiveChild = hasActiveChildLink({ children }, pathname);
 
                 return (
                   <PageSidebarItem

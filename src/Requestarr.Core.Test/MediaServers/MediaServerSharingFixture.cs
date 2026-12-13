@@ -93,17 +93,29 @@ namespace Requestarr.Core.Test.MediaServers
         public void an_account_the_server_already_shares_keeps_that_share_and_nobody_hears_of_an_invite()
         {
             _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new("41", "Alice", "alice@example.com") });
-            _server.Setup(s => s.Share("alice", "41", It.IsAny<IReadOnlyCollection<string>>())).Returns("41");
+            _server.Setup(s => s.Adopt("41", It.IsAny<IReadOnlyCollection<string>>())).Returns("41");
 
             Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
 
-            _server.Verify(s => s.Share("alice", "41", Keys("1", "2", "3")), Times.Once());
-            _server.Verify(s => s.Share("alice", null, It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
+            _server.Verify(s => s.Adopt("41", Keys("1", "2", "3")), Times.Once());
+            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
             _account.RemoteShareId.Should().Be("41");
             _account.ShareStatus.Should().Be(ShareStatus.Active);
             Posted(MemberChannel).Should().BeEmpty();
             Posted(AdminChannel).Should().BeEmpty();
             Audited(MediaServerSharing.ShareAction).Should().Be("Plex alice: Movies, TV Shows, Anime");
+        }
+
+        [Test]
+        public void a_share_the_server_no_longer_has_is_replaced_by_an_invite()
+        {
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new("41", "alice", "") });
+            _server.Setup(s => s.Share("alice", null, It.IsAny<IReadOnlyCollection<string>>())).Returns("42");
+
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            _account.RemoteShareId.Should().Be("42");
+            _account.ShareStatus.Should().Be(ShareStatus.Invited);
         }
 
         [Test]

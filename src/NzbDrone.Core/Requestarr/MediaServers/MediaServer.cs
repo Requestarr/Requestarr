@@ -44,6 +44,11 @@ namespace Requestarr.Core.MediaServers
         // (shareId null), or stops sharing when there are none. The share's id on the server, null once nothing is shared.
         string Share(string username, string shareId, IReadOnlyCollection<string> libraries);
 
+        // Takes over a share the server already has (one the admin made outside Requestarr): its libraries become these.
+        // Never an invite, and never the end of it: when none of these is on the server, the share is left as it is. The
+        // share's id, or null when the server no longer has it.
+        string Adopt(string shareId, IReadOnlyCollection<string> libraries);
+
         // Everyone the server is shared with, as the server lists them.
         IReadOnlyList<MediaServerShare> Shares();
     }
@@ -80,6 +85,8 @@ namespace Requestarr.Core.MediaServers
         public abstract IReadOnlyList<MediaServerLibrary> LibrariesFor(IReadOnlyCollection<ContentType> types);
 
         public abstract string Share(string username, string shareId, IReadOnlyCollection<string> libraries);
+
+        public abstract string Adopt(string shareId, IReadOnlyCollection<string> libraries);
 
         public abstract IReadOnlyList<MediaServerShare> Shares();
 

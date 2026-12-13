@@ -10,19 +10,47 @@ import { PortalServerUsers } from '../../PortalTypes';
 import usePortal from '../../usePortal';
 import ServerUsersTable, { Row } from './ServerUsersTable';
 import ServerUsersToolbar from './ServerUsersToolbar';
-import { useLink, usePicks } from './useServerUserLinks';
+import { LinkOutcome, useLink, usePicks } from './useServerUserLinks';
 
 interface UsersProps {
   list: PortalServerUsers;
   rows: Row[];
   isRefreshing: boolean;
   reload: () => void;
+  linking: ReturnType<typeof useLink>;
 }
 
-function Users({ list, rows, isRefreshing, reload }: UsersProps) {
+function Body({
+  list,
+  rows,
+  picks,
+  onPick,
+}: { list: PortalServerUsers; rows: Row[] } & ReturnType<typeof usePicks>) {
+  if (list.error) {
+    return <Alert kind={kinds.DANGER}>{list.error}</Alert>;
+  }
+
+  return rows.length ? (
+    <ServerUsersTable list={list} rows={rows} picks={picks} onPick={onPick} />
+  ) : (
+    <Alert kind={kinds.INFO}>
+      {translate('PortalEveryoneLinked', { server: list.server })}
+    </Alert>
+  );
+}
+
+function Outcome({ outcome }: { outcome?: LinkOutcome }) {
+  return outcome ? (
+    <Alert kind={outcome.isDone ? kinds.SUCCESS : kinds.DANGER}>
+      {outcome.message}
+    </Alert>
+  ) : null;
+}
+
+function Users({ list, rows, isRefreshing, reload, linking }: UsersProps) {
   const [{ selectedState }] = useSelect();
   const { picks, onPick } = usePicks(rows);
-  const { isLinking, outcome, link } = useLink(reload);
+  const { isLinking, outcome, link } = linking;
   const confirmed = useMemo(
     () => rows.filter((r) => selectedState[r.id] && picks[r.id] != null),
     [rows, selectedState, picks]
@@ -51,23 +79,8 @@ function Users({ list, rows, isRefreshing, reload }: UsersProps) {
         onLinkPress={onLinkPress}
       />
       <PageContentBody>
-        {outcome ? (
-          <Alert kind={outcome.isDone ? kinds.SUCCESS : kinds.DANGER}>
-            {outcome.message}
-          </Alert>
-        ) : null}
-        {rows.length ? (
-          <ServerUsersTable
-            list={list}
-            rows={rows}
-            picks={picks}
-            onPick={onPick}
-          />
-        ) : (
-          <Alert kind={kinds.INFO}>
-            {translate('PortalEveryoneLinked', { server: list.server })}
-          </Alert>
-        )}
+        <Outcome outcome={outcome} />
+        <Body list={list} rows={rows} picks={picks} onPick={onPick} />
       </PageContentBody>
     </PageContent>
   );
@@ -78,6 +91,8 @@ function Users({ list, rows, isRefreshing, reload }: UsersProps) {
 function ServerUsersPage() {
   const { data, isLoading, hasError, reload } =
     usePortal<PortalServerUsers>('server-users');
+  // Above the list, which starts afresh once someone is linked: the outcome stays to be read.
+  const linking = useLink(reload);
   const rows = useMemo(
     () =>
       (data?.users ?? []).map((user, index) => ({
@@ -106,7 +121,13 @@ function ServerUsersPage() {
 
   return (
     <SelectProvider key={listed} items={rows}>
-      <Users list={data} rows={rows} isRefreshing={isLoading} reload={reload} />
+      <Users
+        list={data}
+        rows={rows}
+        isRefreshing={isLoading}
+        reload={reload}
+        linking={linking}
+      />
     </SelectProvider>
   );
 }

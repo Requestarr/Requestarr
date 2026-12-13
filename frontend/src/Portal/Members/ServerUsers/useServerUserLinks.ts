@@ -38,9 +38,9 @@ export function usePicks(rows: Row[]) {
   );
   const tickedFor = useRef<Row[] | null>(null);
 
-  // Opened or read again (Refresh): the ticks follow the picks, once for each reading.
+  // Opened, or listing others: the ticks follow the picks. Refreshed to the same list, the admin's ticks stay.
   useEffect(() => {
-    if (tickedFor.current !== rows) {
+    if (tickedFor.current === null) {
       tickedFor.current = rows;
       rows.forEach(({ id }) => tick(selectDispatch, id, picks[id] != null));
     }

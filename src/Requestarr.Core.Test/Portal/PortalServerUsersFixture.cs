@@ -68,6 +68,25 @@ namespace Requestarr.Core.Test.Portal
         }
 
         [Test]
+        public void an_account_renamed_on_the_server_since_it_was_linked_isnt_offered_again()
+        {
+            _accounts.Add(new MediaServerAccount { UserId = 50, Provider = MediaServerProvider.Plex, Username = "old-name", RemoteShareId = "3" });
+
+            Subject.List().Users.Select(u => u.Username).Should().Equal("oneradchad");
+        }
+
+        [Test]
+        public void a_server_that_cant_be_read_says_why_instead_of_listing_nobody()
+        {
+            _server.Setup(s => s.Shares()).Throws(new MediaServerException("plex.tv couldn't be reached."));
+
+            var list = Subject.List();
+
+            list.Error.Should().Be("plex.tv couldn't be reached.");
+            list.Users.Should().BeEmpty();
+        }
+
+        [Test]
         public void nothing_is_listed_while_no_media_server_is_connected()
         {
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition>());

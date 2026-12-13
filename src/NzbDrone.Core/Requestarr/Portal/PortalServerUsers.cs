@@ -22,7 +22,8 @@ namespace Requestarr.Core.Portal
     public record PortalLinkableMember(int Id, string Name);
 
     // The connected server's name (as its provider is called) with its unlinked users and the members to pick from.
-    public record PortalServerUsers(string Server, IReadOnlyList<PortalServerUser> Users, IReadOnlyList<PortalLinkableMember> Members);
+    // Error: why the server's list couldn't be read (its users then empty).
+    public record PortalServerUsers(string Server, IReadOnlyList<PortalServerUser> Users, IReadOnlyList<PortalLinkableMember> Members, string Error = null);
 
     public interface IPortalServerUsers
     {
@@ -63,8 +64,21 @@ namespace Requestarr.Core.Portal
                 return null;
             }
 
+            IReadOnlyList<MediaServerShare> shares;
+
+            try
+            {
+                shares = server.Shares();
+            }
+            catch (MediaServerException ex)
+            {
+                return new PortalServerUsers(server.Provider.ToString(), Array.Empty<PortalServerUser>(), Array.Empty<PortalLinkableMember>(), ex.Message);
+            }
+
             var linked = _accounts.All().Where(a => a.Provider == server.Provider).ToList();
-            var unlinked = server.Shares().Where(s => !linked.Any(a => s.IsFor(a.Username))).ToList();
+
+            // Linked by name or email, or by the share itself (its account renamed on the server since).
+            var unlinked = shares.Where(s => !linked.Any(a => s.IsFor(a.Username) || s.Id == a.RemoteShareId)).ToList();
             var members = Linkable(linked);
             var suggested = ServerUserMatching.Suggest(unlinked, members.Select(m => (m.Member.Id, m.Names)).ToList());
 
