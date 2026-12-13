@@ -114,10 +114,19 @@ jobs:
           context: .
           file: docker/Dockerfile
           push: false
+          load: true
           tags: requestarr:ci
+          # A number only for the check below; nothing built here is published.
+          build-args: |
+            BUILD_NUMBER=0.7.9999
+            RELEASE_VERSION=0.7.9999
           cache-from: type=gha
           # Saving the layers takes minutes and most of the cache's space, so only dev's, which every pull request reads.
           cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'type=gha,mode=max' || '' }}
+      # The image installed the way the setup guide's B.2 installs the beta: a clean log, its version as people read it,
+      # updates from the container.
+      - name: Start it as the setup guide installs it
+        run: docker/image-as-installed.sh requestarr:ci 0.7.9999
 
   # Fails a change that adds a credential. The full history was scanned when this was added.
   secrets:

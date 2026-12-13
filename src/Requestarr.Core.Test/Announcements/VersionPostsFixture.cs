@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
+using NzbDrone.Common.EnvironmentInfo;
 using NzbDrone.Core.Configuration;
 using Requestarr.Core.Announcements;
 using Requestarr.Core.Discord;
@@ -335,7 +336,7 @@ namespace Requestarr.Core.Test.Announcements
         public async Task qa_shows_unreleased_as_everything_since_the_last_beta_and_a_folded_version_loses_its_card()
         {
             Environment("qa", "0.5.6");
-            Mocker.GetMock<IReleaseEnvironment>().Setup(e => e.Shown(It.IsAny<Version>())).Returns<Version>(v => v == new Version(0, 7, 4) ? "0.7.0004-qa.4f2a9c1" : Changelog.Display(v));
+            Mocker.GetMock<IReleaseEnvironment>().Setup(e => e.Shown(It.IsAny<Version>())).Returns<Version>(v => v == new Version(0, 7, 4) ? "0.7.0004-qa.4f2a9c1" : BuildInfo.Display(v));
             await Discord.SendMessageAsync(AdminChannel, new InteractionReply { Content = "something else in the channel" });
             await StartOn("0.7.4", Pending + "\n## 0.5.6 (2026-11-13)\n\n### For admins\n- **Testers have it:** yes.\n");
             AdminHeaders.Should().Equal(new[] { "0.6.0", "0.7.4" }, "Unreleased shows with every version staging doesn't have yet");

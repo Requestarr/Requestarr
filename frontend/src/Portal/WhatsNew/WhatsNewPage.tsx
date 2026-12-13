@@ -1,10 +1,16 @@
 import React from 'react';
+import { useSelector } from 'react-redux';
 import FieldSet from 'Components/FieldSet';
+import Icon from 'Components/Icon';
+import InlineMarkdown from 'Components/Markdown/InlineMarkdown';
 import NotFound from 'Components/NotFound';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageSectionContent from 'Components/Page/PageSectionContent';
+import { icons } from 'Helpers/Props';
+import createSystemStatusSelector from 'Store/Selectors/createSystemStatusSelector';
 import updateStyles from 'System/Updates/UpdateChanges.css';
+import updatesStyles from 'System/Updates/Updates.css';
 import translate from 'Utilities/String/translate';
 import { useDayText } from '../Components/useDateText';
 import { PortalChange, PortalVersion } from '../PortalTypes';
@@ -100,6 +106,34 @@ function renderVersions(versions: PortalVersion[]) {
   return <Versions versions={versions} />;
 }
 
+// Updates by something outside Requestarr: in a container, its image (the image's package_info says so and how). Shown
+// the way Sonarr's Updates page shows its external updater: an icon and the message, above the versions.
+const BUILT_IN_UPDATERS = ['builtIn', 'script'];
+
+function ExternalUpdater() {
+  const { packageUpdateMechanism, packageUpdateMechanismMessage } = useSelector(
+    createSystemStatusSelector()
+  );
+
+  if (
+    !packageUpdateMechanism ||
+    BUILT_IN_UPDATERS.includes(packageUpdateMechanism)
+  ) {
+    return null;
+  }
+
+  return (
+    <div className={updatesStyles.messageContainer}>
+      <Icon name={icons.INFO} size={30} />
+      <div className={updatesStyles.message}>
+        <InlineMarkdown
+          data={packageUpdateMechanismMessage || translate('DockerUpdater')}
+        />
+      </div>
+    </div>
+  );
+}
+
 // System, Updates: what changed in each version, newest first, as Sonarr's Updates page lists them: the update cards'
 // Read changes, both sections, as the admin channel has them, each grouped into New, Fixed and Changed.
 function WhatsNewPage() {
@@ -108,6 +142,7 @@ function WhatsNewPage() {
   return (
     <PageContent title={translate('Updates')}>
       <PageContentBody>
+        <ExternalUpdater />
         {result.isNotFound ? (
           <NotFound message={translate('PortalNotFound')} />
         ) : (

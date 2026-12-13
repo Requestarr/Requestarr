@@ -121,13 +121,13 @@ namespace Requestarr.Core.Qa
                 var r = records[e.Key];
                 var report = r.BugReportId.HasValue && reports.TryGetValue(r.BugReportId.Value, out var found) ? found : null;
                 var checkedBy = e.Checker.Automated ? QaChecker.AutomationName : "owner";
-                return new QaChecklistItemState(e.Key, Changelog.Display(e.Version), e.Name, r.State.ToString(), r.ByName, r.At, r.BugReportId, report?.IssueUrl, checkedBy, e.Checker.Check, e.Checker.Reason, r.Evidence, r.EvidenceFiles ?? new List<string>())
+                return new QaChecklistItemState(e.Key, BuildInfo.Display(e.Version), e.Name, r.State.ToString(), r.ByName, r.At, r.BugReportId, report?.IssueUrl, checkedBy, e.Checker.Check, e.Checker.Reason, r.Evidence, r.EvidenceFiles ?? new List<string>())
                 {
                     ByAutomation = QaChecker.IsAutomation(r)
                 };
             }).ToList();
 
-            return new QaChecklistState(_environment.IconSet, Versions().Select(v => Changelog.Display(v.Version)).ToList(), entries.Count, passed, failing, Carried(records), New(records), complete, last?.ByName, last?.At, items)
+            return new QaChecklistState(_environment.IconSet, Versions().Select(v => BuildInfo.Display(v.Version)).ToList(), entries.Count, passed, failing, Carried(records), New(records), complete, last?.ByName, last?.At, items)
             {
                 Checkers = Checkers(entries, records)
             };
@@ -184,7 +184,7 @@ namespace Requestarr.Core.Qa
                     _items.SetFields(record, r => r.MessageId);
                 }
 
-                _logger.Info("QA checklist posted: {0} item(s) for {1}", entries.Count, string.Join(", ", Versions().Select(v => Changelog.Display(v.Version))));
+                _logger.Info("QA checklist posted: {0} item(s) for {1}", entries.Count, string.Join(", ", Versions().Select(v => BuildInfo.Display(v.Version))));
             }
             catch (Exception ex)
             {
@@ -289,7 +289,7 @@ namespace Requestarr.Core.Qa
             foreach (var entry in entries)
             {
                 records[entry.Key] = _items.FindByKey(entry.Key) ??
-                    _items.Insert(new QaChecklistItem { ItemKey = entry.Key, Version = Changelog.Display(entry.Version), Name = entry.Name, State = QaItemState.Pending, AddedOn = RunningBuild() });
+                    _items.Insert(new QaChecklistItem { ItemKey = entry.Key, Version = BuildInfo.Display(entry.Version), Name = entry.Name, State = QaItemState.Pending, AddedOn = RunningBuild() });
             }
 
             return records;

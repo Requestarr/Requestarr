@@ -105,6 +105,7 @@ namespace Requestarr.Core.Discord.Gateway
         private readonly IEventAggregator _eventAggregator;
         private readonly Logger _logger;
         private readonly SemaphoreSlim _startLock = new(1, 1);
+        private readonly SemaphoreSlim _readyLock = new(1, 1);
 
         private DiscordWatchdog _watchdog;
         private Timer _watchdogTimer;
@@ -313,8 +314,18 @@ namespace Requestarr.Core.Discord.Gateway
             return Task.CompletedTask;
         }
 
-        private async Task OnReady()
+        // Discord.Net runs Ready on its gateway task and warns when a handler holds it there. The server setup takes
+        // seconds (channels, commands, panels, what's new), so it runs beside the gateway, one setup at a time.
+        private Task OnReady()
         {
+            _ = Task.Run(SetUpAfterReadyAsync);
+            return Task.CompletedTask;
+        }
+
+        private async Task SetUpAfterReadyAsync()
+        {
+            await _readyLock.WaitAsync();
+
             try
             {
                 await LearnApplicationAsync();
@@ -331,6 +342,10 @@ namespace Requestarr.Core.Discord.Gateway
             {
                 _logger.Error(ex, "Discord server setup failed");
                 SetState(DiscordBotState.Failed, ex.Message);
+            }
+            finally
+            {
+                _readyLock.Release();
             }
         }
 

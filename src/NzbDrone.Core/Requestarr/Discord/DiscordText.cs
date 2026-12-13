@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using NzbDrone.Common.EnvironmentInfo;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
@@ -1337,7 +1338,7 @@ namespace Requestarr.Core.Discord
         // QA's card for Unreleased: everything since the last build the beta testers got.
         public const string SinceLastBeta = "since the last beta";
 
-        public static string VersionNotFound(Version version) => $"Requestarr {version}'s changes aren't in this version of Requestarr.";
+        public static string VersionNotFound(Version version) => $"Requestarr {BuildInfo.Display(version)}'s changes aren't in this version of Requestarr.";
 
         // The welcome channel: what Requestarr is, and buttons to ask for access. Everyone in the server reads it.
         public const string RequestAccessLabel = "Request access";

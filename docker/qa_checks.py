@@ -86,6 +86,7 @@ class Check:
 CHECKS = {
     "web app status page": Check("web", "status_page", "web-app"),
     "web app header": Check("web", "header_logo", "web-app"),
+    "web app container updates": Check("web", "container_updates", "web-app"),
     "web app sign-in and sign-out": Check("web", "sign_in_and_out", "web-app"),
     "web app general settings": Check("web", "general_settings", "web-app"),
     "web app sign-in page": Check("web", "sign_in_page", "web-app"),

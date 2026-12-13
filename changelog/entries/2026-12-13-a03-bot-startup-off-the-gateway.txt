@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **Discord warning at start:** the log no longer warns that the bot's startup is holding up its connection to Discord. The bot still sets up its server, names and what's new the same way.

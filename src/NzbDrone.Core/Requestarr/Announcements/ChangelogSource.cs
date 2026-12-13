@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using NzbDrone.Common.EnvironmentInfo;
 
 namespace Requestarr.Core.Announcements
 {
@@ -59,7 +60,7 @@ namespace Requestarr.Core.Announcements
         {
             var sections = Changelog.Sections(text);
             var entries = sections.SelectMany(s => s.Lines.Select((line, i) => new ChangelogEntry(
-                $"{(s.Version == null ? Changelog.UnreleasedHeading : Changelog.Display(s.Version))}-{line.Audience}-{i:D3}",
+                $"{(s.Version == null ? Changelog.UnreleasedHeading : BuildInfo.Display(s.Version))}-{line.Audience}-{i:D3}",
                 line.Audience,
                 line.Kind,
                 s.Version,

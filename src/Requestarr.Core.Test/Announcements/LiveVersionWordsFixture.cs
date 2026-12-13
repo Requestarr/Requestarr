@@ -8,6 +8,7 @@ using FluentAssertions;
 using Moq;
 using NLog;
 using NUnit.Framework;
+using NzbDrone.Common.EnvironmentInfo;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Announcements;
 using Requestarr.Core.Discord;
@@ -75,7 +76,7 @@ namespace Requestarr.Core.Test.Announcements
                 var announcements = Announcements(gateway, guildSetup.Object, version);
 
                 // The cards as an earlier build posted them: one more line, so a different main change and count.
-                var heading = $"## {Changelog.Display(version)} (";
+                var heading = $"## {BuildInfo.Display(version)} (";
                 var adminsAt = shipped.IndexOf("### For admins\n", shipped.IndexOf(heading, StringComparison.Ordinal), StringComparison.Ordinal) + "### For admins\n".Length;
                 var before = shipped.Insert(adminsAt, TestLine);
                 var old = Changelog.Parse(before).Single(v => v.Version == version);

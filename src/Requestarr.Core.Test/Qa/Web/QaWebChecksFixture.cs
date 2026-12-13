@@ -127,6 +127,30 @@ namespace Requestarr.Core.Test.Qa.Web
             credit.Should().Be("This product uses the TMDB API but is not endorsed or certified by TMDB.");
         });
 
+        // System, Updates in the container (the dev stack runs the published image's Dockerfile): it says where updates
+        // come from, and offers no update of its own.
+        [Test]
+        public Task container_updates() => CheckAsync(nameof(container_updates), async (browser, check) =>
+        {
+            await SignInAsync(browser);
+            string line = null;
+
+            foreach (var theme in Themes)
+            {
+                await browser.SetThemeAsync(theme);
+                await browser.GoAsync(Url + "/system/updates");
+                await browser.WaitForAsync("!!document.querySelector('[class*=\"messageContainer\"]')");
+                line = await browser.EvalAsync<string>("document.querySelector('[class*=\"messageContainer\"]').innerText.trim()");
+                await check.ShotAsync(browser, theme);
+            }
+
+            var install = await browser.EvalAsync<bool>("[...document.querySelectorAll('button')].some(b => /install/i.test(b.innerText))");
+            check.Saw($"System, Updates says: \"{line}\"; an Install button: {(install ? "yes" : "none")}.");
+
+            line.Should().Be("Updates come from the container: in Container Manager, Image, then Update.");
+            install.Should().BeFalse("a container is updated from its image, never from inside");
+        });
+
         // The admin portal's pages: Requests, Members, Activity (Queue, Access requests, History) and System (Outages,
         // What's new) load in both themes
         // with their tables or their "nothing yet" lines, and a request's and a member's own page open from the lists

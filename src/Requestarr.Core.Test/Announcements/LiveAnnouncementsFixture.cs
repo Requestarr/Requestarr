@@ -9,6 +9,7 @@ using Discord;
 using FluentAssertions;
 using NLog;
 using NUnit.Framework;
+using NzbDrone.Common.EnvironmentInfo;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Admin;
 using Requestarr.Core.Anime;
@@ -251,7 +252,7 @@ namespace Requestarr.Core.Test.Announcements
                 {
                     var posted = (await CardMessages(adminRest, VersionAudience.Admins)).Single();
                     var fresh = VersionCards.Collapsed(running, VersionAudience.Admins, DateTime.UtcNow.Year, label);
-                    var stale = new InteractionReply { Embeds = new List<InteractionEmbed> { new() { Title = $"Requestarr {Changelog.Display(current)} · {running.Admins.Count + running.Users.Count} changes for admins", Color = VersionCards.AdminsColor } }, Buttons = fresh.Reply.Buttons };
+                    var stale = new InteractionReply { Embeds = new List<InteractionEmbed> { new() { Title = $"Requestarr {BuildInfo.Display(current)} · {running.Admins.Count + running.Users.Count} changes for admins", Color = VersionCards.AdminsColor } }, Buttons = fresh.Reply.Buttons };
                     await gateway.EditMessageAsync(adminChannel, posted.Id, stale);
                     Log($"[titles] set the posted card back to an old title: \"{(await adminRest.GetMessageAsync(posted.Id)).Embeds.First().Title}\"");
                     await announcements.PostVersionNotesAsync();
@@ -269,7 +270,7 @@ namespace Requestarr.Core.Test.Announcements
                 var next = new Version(current.Major, current.Minor, current.Build + 1);
                 announcements.CurrentVersion = () => new Version(next.Major, next.Minor, next.Build, 0);
                 var today = DateTime.UtcNow.Date;
-                announcements.Changelog = () => ChangelogSource.FromMarkdown($"## {Changelog.Display(next)} ({today:yyyy-MM-dd})\n\n### For users\n- **Live check:** this is how something new is announced to you.\n- **Several changes:** a card names the main one and says how many more.\n\n### For admins\n- **Full list:** admins get every line.\n\n" + shipped);
+                announcements.Changelog = () => ChangelogSource.FromMarkdown($"## {BuildInfo.Display(next)} ({today:yyyy-MM-dd})\n\n### For users\n- **Live check:** this is how something new is announced to you.\n- **Several changes:** a card names the main one and says how many more.\n\n### For admins\n- **Full list:** admins get every line.\n\n" + shipped);
                 await announcements.PostVersionNotesAsync();
                 await announcements.PostVersionNotesAsync();
                 var adminAfter = await Cards(adminRest, VersionAudience.Admins);
@@ -277,7 +278,7 @@ namespace Requestarr.Core.Test.Announcements
                 Log($"[upgrade] simulated upgrade to {next}, started twice: admin cards {adminAfter.Count}, user cards {usersAfter.Count}; stored version {guildSetup.GetConfig().AnnouncedVersion}");
                 adminAfter.ForEach(t => Log($"[upgrade]   admin, read back: \"{t}\""));
                 usersAfter.ForEach(t => Log($"[upgrade]   users, read back: \"{t}\""));
-                var dated = $"Requestarr {Changelog.Display(next)} · {today.ToString("MMMM d", System.Globalization.CultureInfo.InvariantCulture)}";
+                var dated = $"Requestarr {BuildInfo.Display(next)} · {today.ToString("MMMM d", System.Globalization.CultureInfo.InvariantCulture)}";
                 adminAfter.Should().ContainSingle("the new version replaces the old card, once, even across restarts")
                     .Which.Should().Be($"{dated} | Full list, and 2 more");
                 usersAfter.Should().ContainSingle().Which.Should().Be($"{dated} | Live check, and 1 more");

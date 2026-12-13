@@ -102,7 +102,7 @@ namespace Requestarr.Core.Updates
             }
         }
 
-        public static string Shown(Version version) => Announcements.Changelog.Display(DatabaseOrigin.Build(version));
+        public static string Shown(Version version) => BuildInfo.Display(DatabaseOrigin.Build(version));
 
         // Null for a new database, which has nothing to back up.
         public static DatabaseOrigin Origin(SQLiteConnection connection)
@@ -144,7 +144,7 @@ namespace Requestarr.Core.Updates
             connection.Execute($"VACUUM INTO '{database.Replace("'", "''")}'");
 
             var info = Path.Combine(temp, "INFO");
-            File.WriteAllText(info, $"v{BuildInfo.Version}\n{DateTime.Now:yyyy-MM-dd HH:mm:ss}\nTaken before updating the database\n");
+            File.WriteAllText(info, $"v{BuildInfo.Display(BuildInfo.Version)}\n{DateTime.Now:yyyy-MM-dd HH:mm:ss}\nTaken before updating the database\n");
             var files = new List<string> { database, info };
 
             var configPath = _appFolderInfo.GetConfigPath();
@@ -156,7 +156,7 @@ namespace Requestarr.Core.Updates
                 files.Add(config);
             }
 
-            var zip = Path.Combine(folder, $"requestarr_backup_v{BuildInfo.Version}_{DateTime.Now:yyyy.MM.dd_HH.mm.ss}.zip");
+            var zip = Path.Combine(folder, $"requestarr_backup_v{BuildInfo.Display(BuildInfo.Version)}_{DateTime.Now:yyyy.MM.dd_HH.mm.ss}.zip");
             _archive.CreateZip(zip, files);
             Directory.Delete(temp, true);
 

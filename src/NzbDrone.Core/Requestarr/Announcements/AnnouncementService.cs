@@ -176,7 +176,7 @@ namespace Requestarr.Core.Announcements
             catch (Exception ex)
             {
                 // Whatever wasn't posted is tried again on the next start.
-                _logger.Warn(ex, "Could not post what's new in {0}", current);
+                _logger.Warn(ex, "Could not post what's new in {0}", BuildInfo.Display(current));
             }
         }
 
@@ -306,7 +306,7 @@ namespace Requestarr.Core.Announcements
                 {
                     await AnnounceAsync(version, adminChannel, VersionAudience.Admins, shownAdmin.Contains(version.Version));
                     await AnnounceAsync(version, users, VersionAudience.Users, version.Users.Count == 0 || shownUsers.Contains(version.Version));
-                    _logger.Info("Announced what's new in {0} ({1} for users, {2} for admins)", version.Version, version.Users.Count, version.Admins.Count);
+                    _logger.Info("Announced what's new in {0} ({1} for users, {2} for admins)", BuildInfo.Display(version.Version), version.Users.Count, version.Admins.Count);
                 }
 
                 // Recorded one version at a time, so a failure part way never posts a version twice.
@@ -347,7 +347,7 @@ namespace Requestarr.Core.Announcements
                 }
             }
 
-            _logger.Info("What's new ({0}): {1}", mode, news.Count == 0 ? "no versions to show" : string.Join(", ", news.Select(v => v.Version)));
+            _logger.Info("What's new ({0}): {1}", mode, news.Count == 0 ? "no versions to show" : string.Join(", ", news.Select(v => BuildInfo.Display(v.Version))));
         }
 
         // One version's card in one channel, unless the channel got it before; recorded one card at a time, so a failure

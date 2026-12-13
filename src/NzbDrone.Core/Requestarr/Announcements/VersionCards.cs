@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using NzbDrone.Common.EnvironmentInfo;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
 
@@ -44,7 +45,7 @@ namespace Requestarr.Core.Announcements
         // file as it was published with that build (docs/development.md#changelog).
         public const string ComposeLead = "**New compose file:**";
 
-        public static string ComposeFile(Version version) => $"https://github.com/Requestarr/Requestarr/blob/v{Changelog.Display(version)}/deploy/beta/compose.yaml";
+        public static string ComposeFile(Version version) => $"https://github.com/Requestarr/Requestarr/blob/v{BuildInfo.Display(version)}/deploy/beta/compose.yaml";
 
         private static bool IsComposeLine(string line) => line.StartsWith(ComposeLead, StringComparison.Ordinal);
 
@@ -58,7 +59,7 @@ namespace Requestarr.Core.Announcements
         // both sections, admins' lines first.
         public static VersionCard Collapsed(ChangelogVersion version, VersionAudience audience, int thisYear, string shown = null)
         {
-            var title = DiscordText.VersionCardTitle(shown ?? Changelog.Display(version.Version), version.Date, thisYear);
+            var title = DiscordText.VersionCardTitle(shown ?? BuildInfo.Display(version.Version), version.Date, thisYear);
             var lines = audience == VersionAudience.Admins ? version.Admins.Concat(version.Users).ToList() : version.Users.ToList();
             var description = DiscordText.VersionCardSummary(MainChange(lines[0].Text), lines.Count - 1);
 
@@ -108,7 +109,7 @@ namespace Requestarr.Core.Announcements
                 sections.Add((Changelog.AdminsHeading, Grouped(version.Admins, l => WithComposeLink(l, version.Version)), AdminsColor));
             }
 
-            var title = $"## {DiscordText.VersionCardFullTitle(shown ?? Changelog.Display(version.Version), version.Date)}\n";
+            var title = $"## {DiscordText.VersionCardFullTitle(shown ?? BuildInfo.Display(version.Version), version.Date)}\n";
             var cards = new List<InteractionCard>();
 
             foreach (var (heading, lines, color) in sections)

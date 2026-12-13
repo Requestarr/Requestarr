@@ -375,6 +375,19 @@ function Image-Line([string]$project) {
     return "$($labels.'org.opencontainers.image.ref.name') @ $($revision.Substring(0, 7)) (version $($labels.'org.opencontainers.image.version'))"
 }
 
+# Lines the published image once logged on every start, which its stack never may: Requestarr turning its update setting
+# back to its own updater, and the bot's startup holding up Discord's connection (docker/image-as-installed.sh reads a
+# fresh install's log; only a stack has a bot).
+$ForbiddenLogLines = @('not supported in the current configuration', 'A Ready handler is blocking the gateway task')
+
+function Log-Line {
+    $name = Requestarr-Name $script:Info.Project
+    $log = if ($name) { (docker logs $name 2>&1 | ForEach-Object { "$_" }) -join "`n" } else { '' }
+    $found = @($ForbiddenLogLines | Where-Object { $log.Contains($_) })
+    Write-Host ('{0,-26} {1}' -f 'log', $(if ($found) { "says: $($found -join '; ')" } else { 'none of the forbidden lines' }))
+    return $found.Count -eq 0
+}
+
 function Check {
     $info = $script:Info
     $s = $info.Secrets
@@ -406,6 +419,7 @@ function Check {
         Write-Host '(install Python 3 to see the bot and server here)'
     }
     Test-Member 'status'
+    $ok = (Log-Line) -and $ok
     Write-Host ''
     Write-Host '== Test backends'
     $ok = (Status-Line 'sonarr-test system/status' "$sonarr/api/v3/system/status" $s['SONARR_TEST_API_KEY'] @('appName', 'version', 'authentication')) -and $ok

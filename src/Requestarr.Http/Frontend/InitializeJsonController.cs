@@ -52,7 +52,7 @@ namespace Requestarr.Http.Frontend
             builder.AppendLine($"  \"apiRoot\": \"{_urlBase}/api/v1\",");
             builder.AppendLine($"  \"apiKey\": \"{_apiKey}\",");
             builder.AppendLine($"  \"release\": \"{BuildInfo.Release}\",");
-            builder.AppendLine($"  \"version\": \"{BuildInfo.Version.ToString()}\",");
+            builder.AppendLine($"  \"version\": \"{BuildInfo.Shown}\",");
             builder.AppendLine($"  \"releaseVersion\": \"{_environment.Shown(BuildInfo.Version)}\",");
             builder.AppendLine($"  \"instanceName\": \"{_configFileProvider.InstanceName.ToString()}\",");
             builder.AppendLine($"  \"theme\": \"{_configFileProvider.Theme.ToString()}\",");
