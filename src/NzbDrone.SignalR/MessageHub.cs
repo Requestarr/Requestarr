@@ -50,7 +50,7 @@ namespace NzbDrone.SignalR
                 Name = "version",
                 Body = new
                 {
-                    Version = BuildInfo.Version.ToString()
+                    Version = BuildInfo.Shown
                 }
             };
 

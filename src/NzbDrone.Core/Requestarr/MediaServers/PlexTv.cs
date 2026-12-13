@@ -243,7 +243,7 @@ namespace Requestarr.Core.MediaServers
                 .Accept(HttpAccept.Json)
                 .SetHeader("X-Plex-Client-Identifier", _config.PlexClientIdentifier)
                 .SetHeader("X-Plex-Product", Product)
-                .SetHeader("X-Plex-Version", BuildInfo.Version.ToString());
+                .SetHeader("X-Plex-Version", BuildInfo.Shown);
 
             return token == null ? builder : builder.SetHeader("X-Plex-Token", token);
         }

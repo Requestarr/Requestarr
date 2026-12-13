@@ -48,8 +48,11 @@ COPY --from=backend /app/bin /app/bin
 COPY --from=frontend /src/_output/UI /app/bin/UI
 COPY LICENSE /app/LICENSE
 
-# Updates come from new images, never from inside the container.
+# Updates come from new images, never from inside the container. The setting says so, and package_info (Servarr's,
+# as linuxserver's and hotio's images ship it) tells Requestarr the install is Docker's: without it Requestarr turns the
+# setting back to its own updater on every start. Its message is what the Updates page shows.
 ENV REQUESTARR__UPDATE__MECHANISM=Docker
+RUN printf 'UpdateMethod=Docker\nUpdateMethodMessage=Updates come from the container: in Container Manager, Image, then Update.\n' > /app/package_info
 
 # How the build shows its version: its number (0.7.0004), or for a dev or QA build the next number and its commit
 # (0.7.0004-dev.4f2a9c1). Set by the Image workflow and the local stacks' scripts.

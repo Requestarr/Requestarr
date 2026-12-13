@@ -34,9 +34,6 @@ namespace Requestarr.Core.Announcements
         public const string AdminsHeading = "For admins";
         public const string UnreleasedHeading = "Unreleased";
 
-        // From 0.7 a version's last part is a running build number people see with four digits; before, x.y.z.
-        private static readonly Version FirstBuildNumbered = new(0, 7);
-
         // The day in a heading's brackets, whatever follows them.
         private static readonly Regex HeadingDate = new(@"^\((?<day>\d{4}-\d{2}-\d{2})\)");
 
@@ -122,15 +119,6 @@ namespace Requestarr.Core.Announcements
 
         // The version a build announces: major.minor.build (.NET's revision is left out).
         public static Version Release(Version build) => new(build.Major, build.Minor, Math.Max(build.Build, 0));
-
-        // How people see a version: 0.7.0004 from 0.7 on (.NET reads it as 0.7.4), the old 0.6.0 before.
-        public static string Display(Version version)
-        {
-            var release = Release(version);
-            var buildFormat = release >= FirstBuildNumbered ? "D4" : "D";
-
-            return $"{release.Major}.{release.Minor}.{release.Build.ToString(buildFormat, CultureInfo.InvariantCulture)}";
-        }
     }
 
     // The versions a server has announced, stored as "0.2.1,0.2.3,0.2.4". Every version up to the lowest one counts as

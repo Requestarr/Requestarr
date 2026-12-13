@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
+using NzbDrone.Common.EnvironmentInfo;
 using NzbDrone.Core.Configuration;
 
 namespace Requestarr.Core.Announcements
@@ -54,11 +54,7 @@ namespace Requestarr.Core.Announcements
         // QA only: staging's versions ("0.1.0,0.2.0,..."), from the staging branch's changelog when the QA stack starts.
         public const string StagedVersionsVariable = "REQUESTARR_STAGED_VERSIONS";
 
-        // The build's label, set in the image when it is built: its number, then for dev and QA the stack, and for a dev
-        // build between goals (a commit without a number) its commit too.
-        public const string ReleaseVersionVariable = "REQUESTARR_RELEASE_VERSION";
-
-        private static readonly Regex Label = new(@"^(?<number>\d+\.\d+\.\d+)(?:-(?:dev|qa)|-(?:dev|qa|test)\.[0-9a-f]{7,40})?$");
+        public const string ReleaseVersionVariable = BuildInfo.ReleaseVersionVariable;
 
         private readonly IConfigService _config;
 
@@ -102,13 +98,7 @@ namespace Requestarr.Core.Announcements
             _ => Production
         };
 
-        public string Shown(Version version)
-        {
-            var number = Changelog.Display(version);
-            var match = Label.Match((Variable(ReleaseVersionVariable) ?? string.Empty).Trim());
-
-            return match.Success && match.Groups["number"].Value == number ? match.Value : number;
-        }
+        public string Shown(Version version) => BuildInfo.ShownAs(version, Variable(ReleaseVersionVariable));
 
         public IReadOnlySet<Version> Staged => (Variable(StagedVersionsVariable) ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

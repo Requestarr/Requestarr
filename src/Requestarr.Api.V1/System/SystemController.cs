@@ -61,7 +61,7 @@ namespace Requestarr.Api.V1.System
             {
                 AppName = BuildInfo.AppName,
                 InstanceName = _configFileProvider.InstanceName,
-                Version = BuildInfo.Version.ToString(),
+                Version = BuildInfo.Shown,
                 Copyright = BuildInfo.Copyright,
                 BuildTime = BuildInfo.BuildDateTime,
                 IsDebug = BuildInfo.IsDebug,

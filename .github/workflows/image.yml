@@ -186,6 +186,9 @@ jobs:
             docker rm -f "check-${platform#linux/}" >/dev/null
           done
           echo "No secret files, variables or build steps; both platforms start." >> "$GITHUB_STEP_SUMMARY"
+          # Installed as the setup guide's B.2 does (linux/amd64): a clean log, the version as people read it, updates
+          # from the container.
+          docker/image-as-installed.sh "$REF" "${{ steps.tags.outputs.label }}" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Copying a published build by hand: beta goes too only while beta is still that build.
       - name: Beta too, when it's this build

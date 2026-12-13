@@ -50,6 +50,12 @@ namespace Requestarr.Core.Test.Releases
             image.Should().Contain("  contents: read").And.NotContain("git push", "publishing takes no number: the goal's commit on dev has it");
             image.Should().Contain("docker buildx imagetools create").And.Contain("if: steps.tags.outputs.mode == 'build'", "ship it retags staging's image and never builds");
             dockerfile.Should().Contain($"ENV {ReleaseEnvironment.ReleaseVersionVariable}=$RELEASE_VERSION").And.Contain("-p:RequestarrVersion=\"$BUILD_NUMBER\"");
+
+            // The image says its updates come from the container (Servarr's package_info), and the checks start it the way
+            // the setup guide's B.2 installs it, on every pull request and on what's published.
+            dockerfile.Should().Contain("UpdateMethod=Docker").And.Contain("> /app/package_info");
+            Read(".github", "workflows", "build.yml").Should().Contain("docker/image-as-installed.sh requestarr:ci");
+            image.Should().Contain("docker/image-as-installed.sh \"$REF\"");
             Read(".github", "build_numbers.py").Should().Contain("test-[a-z0-9.-]+", "a hand-run publishes only a test tag");
             image.Should().Contain("org.opencontainers.image.source=").And.Contain("secret-looking environment variable").And.Contain("answers /ping");
             dockerfile.Should().Contain("FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk").And.Contain("ARG TARGETARCH");

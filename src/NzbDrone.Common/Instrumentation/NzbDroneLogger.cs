@@ -11,8 +11,11 @@ namespace NzbDrone.Common.Instrumentation
 {
     public static class NzbDroneLogger
     {
-        private const string FileLogLayout = @"${date:format=yyyy-MM-dd HH\:mm\:ss.f}|${level}|${logger}|${message}${onexception:inner=${newline}${newline}[v${assembly-version}] ${exception:format=ToString}${newline}${exception:format=Data}${newline}}";
-        private const string ConsoleFormat = "[${level}] ${logger}: ${message} ${onexception:inner=${newline}${newline}[v${assembly-version}] ${exception:format=ToString}${newline}${exception:format=Data}${newline}}";
+        // Requestarr: an exception's lines carry the build as people see it (0.7.0005), not .NET's 0.7.5.11935, whose last
+        // part differs between assemblies (BuildInfo.Shown).
+        private static readonly string ExceptionLayout = "${onexception:inner=${newline}${newline}[v" + BuildInfo.Shown + "] ${exception:format=ToString}${newline}${exception:format=Data}${newline}}";
+        private static readonly string FileLogLayout = @"${date:format=yyyy-MM-dd HH\:mm\:ss.f}|${level}|${logger}|${message}" + ExceptionLayout;
+        private static readonly string ConsoleFormat = "[${level}] ${logger}: ${message} " + ExceptionLayout;
 
         private static readonly CleansingConsoleLogLayout CleansingConsoleLayout = new(ConsoleFormat);
         private static readonly CleansingClefLogLayout ClefLogLayout = new();
@@ -67,7 +70,7 @@ namespace NzbDrone.Common.Instrumentation
         {
             var target = new DebuggerTarget();
             target.Name = "debuggerLogger";
-            target.Layout = "[${level}] [${threadid}] ${logger}: ${message} ${onexception:inner=${newline}${newline}[v${assembly-version}] ${exception:format=ToString}${newline}${exception:format=Data}${newline}}";
+            target.Layout = "[${level}] [${threadid}] ${logger}: ${message} " + ExceptionLayout;
 
             var loggingRule = new LoggingRule("*", LogLevel.Trace, target);
 

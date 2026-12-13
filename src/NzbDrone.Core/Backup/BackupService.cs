@@ -77,7 +77,7 @@ namespace NzbDrone.Core.Backup
             }
 
             var dateNow = DateTime.Now;
-            var backupFilename = $"requestarr_backup_v{BuildInfo.Version}_{dateNow:yyyy.MM.dd_HH.mm.ss}.zip";
+            var backupFilename = $"requestarr_backup_v{BuildInfo.Display(BuildInfo.Version)}_{dateNow:yyyy.MM.dd_HH.mm.ss}.zip";
             var backupPath = Path.Combine(backupFolder, backupFilename);
 
             Cleanup();
@@ -221,7 +221,7 @@ namespace NzbDrone.Core.Backup
             var tempFile = Path.Combine(_backupTempFolder, "INFO");
 
             var builder = new StringBuilder();
-            builder.AppendLine($"v{BuildInfo.Version}");
+            builder.AppendLine($"v{BuildInfo.Display(BuildInfo.Version)}");
             builder.AppendLine($"{dateNow:yyyy-MM-dd HH:mm:ss}");
 
             _diskProvider.WriteAllText(tempFile, builder.ToString());

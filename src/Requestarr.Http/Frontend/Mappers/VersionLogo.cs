@@ -2,7 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using Requestarr.Core.Announcements;
+using NzbDrone.Common.EnvironmentInfo;
 
 namespace Requestarr.Http.Frontend.Mappers
 {
@@ -21,7 +21,7 @@ namespace Requestarr.Http.Frontend.Mappers
         public const int Width = LogoX + LogoWidth;
         public const string Green = "#2EA043";
 
-        public static string Text(Version version) => "v" + Changelog.Display(version);
+        public static string Text(Version version) => "v" + BuildInfo.Display(version);
 
         // The font size in pixels: the branch labels' size, smaller only when the text would be too long.
         public static double FontSize(string text)

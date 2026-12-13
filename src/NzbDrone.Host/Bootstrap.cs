@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Data.SQLite;
 using System.IO;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -49,7 +48,7 @@ namespace NzbDrone.Host
             {
                 Logger.Info("Starting Requestarr - {0} - Version {1}",
                             Environment.ProcessPath,
-                            Assembly.GetExecutingAssembly().GetName().Version);
+                            BuildInfo.Shown);
 
                 var startupContext = new StartupContext(args);
                 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
