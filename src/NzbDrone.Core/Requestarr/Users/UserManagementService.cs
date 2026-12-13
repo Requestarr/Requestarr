@@ -310,6 +310,9 @@ namespace Requestarr.Core.Users
 
             _audit.Record(actor, "user.unsuspend", "user", user.Id.ToString());
 
+            // Their old requests can be brought over again.
+            await _welcome.EnsureAsync(user.Id);
+
             return ServiceResult.Ok(DiscordText.UserUnsuspendedDone(user.DisplayName));
         }
 

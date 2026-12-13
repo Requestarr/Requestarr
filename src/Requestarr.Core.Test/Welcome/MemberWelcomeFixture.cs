@@ -172,6 +172,55 @@ namespace Requestarr.Core.Test.Welcome
             WelcomeOf(Alice).Quiet.Should().BeTrue("nobody is pinged for a welcome added to a channel they've had for a while");
         }
 
+        [Test]
+        public void a_welcome_whose_saved_id_is_lost_is_found_again_and_never_posted_twice()
+        {
+            var user = UserFor(Alice);
+            var first = user.WelcomeMessageId;
+            user.WelcomeMessageId = null;
+            Mocker.Resolve<IRequestarrUserRepository>().SetFields(user, u => u.WelcomeMessageId);
+
+            Welcomes.HandleAsync(new DiscordReadyEvent());
+
+            ChannelFor(Alice).Messages.Count(m => m.Content.StartsWith("Welcome, ")).Should().Be(1);
+            UserFor(Alice).WelcomeMessageId.Should().Be(first);
+        }
+
+        [Test]
+        public void a_start_with_nothing_changed_leaves_every_welcome_unedited()
+        {
+            var fresh = Mocker.Resolve<MemberWelcome>();
+
+            fresh.HandleAsync(new DiscordReadyEvent());
+
+            ChannelFor(Alice).Edited.Should().BeEmpty("an edit would mark it edited for nothing");
+        }
+
+        [Test]
+        public void a_change_before_the_welcome_is_posted_posts_none()
+        {
+            var user = UserFor(Alice);
+            Discord.DeleteMessageAsync(ChannelOf(Alice), ulong.Parse(user.WelcomeMessageId)).GetAwaiter().GetResult();
+
+            Welcomes.HandleAsync(new ModelEvent<UserMediaAccess>(new UserMediaAccess { UserId = user.Id }, ModelAction.Updated));
+            Welcomes.HandleAsync(new MediaServerLinkedEvent(user.Id));
+
+            ChannelFor(Alice).Messages.Should().NotContain(m => m.Content.StartsWith("Welcome, "), "only onboarding, which pings them, and the start post one");
+        }
+
+        [Test]
+        public void old_requests_queued_or_cancelled_another_way_update_the_note()
+        {
+            _oldRequests = 2;
+            Welcomes.HandleAsync(new ImportedHistoryChangedEvent(new[] { ChannelOf(Alice).ToString() }));
+            WelcomeOf(Alice).Buttons.Should().ContainSingle().Which.Label.Should().Be("Bring over my old requests (2)");
+
+            _oldRequests = 0;
+            Welcomes.HandleAsync(new ImportedHistoryChangedEvent(null));
+            WelcomeOf(Alice).Content.Should().NotContain("New bot");
+            WelcomeOf(Alice).Buttons.Should().BeEmpty();
+        }
+
         private FakeInteraction BringOver(ulong member, ulong by) =>
             FakeInteraction.Button($"{MemberWelcomeRoutes.BringOver}:{UserFor(member).Id}").By(by).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(member));
 

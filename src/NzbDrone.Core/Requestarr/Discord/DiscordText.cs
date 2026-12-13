@@ -724,7 +724,7 @@ namespace Requestarr.Core.Discord
 
             commands.Add($"{CommandMentions.Of("help")} everything else");
 
-            var sections = new List<string> { $"Welcome, <@{parts.DiscordUserId}>! This is your private request channel.", string.Join("\n", commands) };
+            var sections = new List<string> { $"{MemberWelcomeGreeting(parts.DiscordUserId)} This is your private request channel.", string.Join("\n", commands) };
 
             if (parts.LinkOffer is { } server)
             {
@@ -739,6 +739,9 @@ namespace Requestarr.Core.Discord
 
             return string.Join("\n\n", sections);
         }
+
+        // How a member's welcome starts, which also finds it in their channel again.
+        public static string MemberWelcomeGreeting(string discordUserId) => $"Welcome, <@{discordUserId}>!";
 
         public static string BringOverLabel(int oldRequests) => $"Bring over my old requests ({oldRequests})";
 

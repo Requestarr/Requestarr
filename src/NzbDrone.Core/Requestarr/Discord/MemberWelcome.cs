@@ -26,13 +26,17 @@ namespace Requestarr.Core.Discord
 
     // The first message in a member's channel: what to do next, only what they can use. One per member, edited in place
     // (never posted twice) when what it says changes: a media server connected or removed, their link, their access, their
-    // old requests brought over. The panel stays the channel's newest message below it.
+    // old requests posted or brought over. The panel stays the channel's newest message below it. Only onboarding (which
+    // tells them) and the start (for channels made before) post one; every other change edits the one there.
     public interface IMemberWelcome
     {
         // Posts the member's welcome, or brings the one they have up to date (a failure is logged, never thrown). ping: the
         // member is told (a new channel).
         Task EnsureAsync(int userId, bool ping = false);
     }
+
+    // What each member's welcome shows now, and where, so none is edited to what it already says.
+    internal record WelcomeShown(ulong Channel, ulong MessageId, string Shows);
 
     public class MemberWelcome : IMemberWelcome,
                                  IHandleAsync<DiscordReadyEvent>,
@@ -41,7 +45,8 @@ namespace Requestarr.Core.Discord
                                  IHandleAsync<ModelEvent<UserMediaAccess>>,
                                  IHandleAsync<ProviderAddedEvent<IMediaServer>>,
                                  IHandleAsync<ProviderUpdatedEvent<IMediaServer>>,
-                                 IHandleAsync<ProviderDeletedEvent<IMediaServer>>
+                                 IHandleAsync<ProviderDeletedEvent<IMediaServer>>,
+                                 IHandleAsync<ImportedHistoryChangedEvent>
     {
         private readonly IRequestarrUserRepository _users;
         private readonly IUserIdentityRepository _identities;
@@ -52,9 +57,9 @@ namespace Requestarr.Core.Discord
         private readonly IDiscordGuildGateway _gateway;
         private readonly Logger _logger;
 
-        // One update at a time for each member, and what each welcome shows now, so nothing is edited to what it says.
+        // One update at a time for each member, and what each welcome shows now, so none is edited to what it already says.
         private readonly ConcurrentDictionary<int, SemaphoreSlim> _gates = new();
-        private readonly ConcurrentDictionary<int, string> _shown = new();
+        private readonly ConcurrentDictionary<int, WelcomeShown> _shown = new();
 
         public MemberWelcome(IRequestarrUserRepository users,
                              IUserIdentityRepository identities,
@@ -75,14 +80,16 @@ namespace Requestarr.Core.Discord
             _logger = logger;
         }
 
-        public async Task EnsureAsync(int userId, bool ping = false)
+        public Task EnsureAsync(int userId, bool ping = false) => KeepAsync(userId, ping, post: true);
+
+        private async Task KeepAsync(int userId, bool ping, bool post)
         {
             var gate = _gates.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
             await gate.WaitAsync();
 
             try
             {
-                await EnsureLockedAsync(userId, ping);
+                await KeepLockedAsync(userId, ping, post);
             }
             catch (Exception ex)
             {
@@ -96,65 +103,99 @@ namespace Requestarr.Core.Discord
         }
 
         // Every member's welcome once the bot is in its server and knows its commands: existing channels get theirs here.
-        public void HandleAsync(DiscordReadyEvent message) => EnsureAll(refreshPanels: false);
+        public void HandleAsync(DiscordReadyEvent message) => KeepAll(refreshPanels: false, post: true);
 
         // Onboarding may have queued their old requests already.
-        public void HandleAsync(MemberOnboardedEvent message) => Ensure(message.UserId);
+        public void HandleAsync(MemberOnboardedEvent message) => Update(message.UserId);
 
-        public void HandleAsync(MediaServerLinkedEvent message) => Ensure(message.UserId);
+        public void HandleAsync(MediaServerLinkedEvent message) => Update(message.UserId);
 
-        public void HandleAsync(ModelEvent<UserMediaAccess> message) => Ensure(message.Model?.UserId);
+        public void HandleAsync(ModelEvent<UserMediaAccess> message) => Update(message.Model?.UserId);
 
         // A media server connected, changed or removed: Link Plex comes and goes on every member's panel and welcome.
-        public void HandleAsync(ProviderAddedEvent<IMediaServer> message) => EnsureAll(refreshPanels: true);
+        public void HandleAsync(ProviderAddedEvent<IMediaServer> message) => KeepAll(refreshPanels: true, post: false);
 
-        public void HandleAsync(ProviderUpdatedEvent<IMediaServer> message) => EnsureAll(refreshPanels: true);
+        public void HandleAsync(ProviderUpdatedEvent<IMediaServer> message) => KeepAll(refreshPanels: true, post: false);
 
-        public void HandleAsync(ProviderDeletedEvent<IMediaServer> message) => EnsureAll(refreshPanels: true);
+        public void HandleAsync(ProviderDeletedEvent<IMediaServer> message) => KeepAll(refreshPanels: true, post: false);
 
-        private async Task EnsureLockedAsync(int userId, bool ping)
+        // Old requests posted, queued, imported or cancelled: the note and its count follow.
+        public void HandleAsync(ImportedHistoryChangedEvent message)
+        {
+            foreach (var user in Members().Where(u => message.ChannelIds == null || message.ChannelIds.Contains(u.PrivateChannelId)))
+            {
+                Update(user.Id);
+            }
+        }
+
+        private async Task KeepLockedAsync(int userId, bool ping, bool post)
         {
             var user = _users.Find(userId);
+            var discordId = user == null ? null : _identities.GetForUser(user.Id).FirstOrDefault(i => i.Provider == UserIdentity.DiscordProvider)?.ExternalId;
 
-            if (user is not { PrivateChannelId: not null } || user.Status == UserStatus.Removed || !ulong.TryParse(user.PrivateChannelId, out var channel) ||
-                Welcome(user, ping) is not { } welcome)
+            if (user == null || user.Status == UserStatus.Removed || !ulong.TryParse(user.PrivateChannelId, out var channel) || discordId == null)
             {
                 return;
             }
 
+            var welcome = Welcome(user, discordId, ping);
             var shows = Shows(welcome);
+            ulong.TryParse(user.WelcomeMessageId, out var stored);
 
-            if (ulong.TryParse(user.WelcomeMessageId, out var existing))
+            if (_shown.TryGetValue(userId, out var shown) && shown == new WelcomeShown(channel, stored, shows))
             {
-                if (_shown.TryGetValue(userId, out var shown) && shown == shows)
-                {
-                    return;
-                }
-
-                if (await _gateway.EditMessageAsync(channel, existing, welcome))
-                {
-                    _shown[userId] = shows;
-                    return;
-                }
+                return;
             }
 
-            // None yet, or someone deleted it: a new one. Only a new channel's comes first; an older channel's is posted
-            // below what's there (Discord can't put a message above earlier ones), and its panel moves below it.
-            user.WelcomeMessageId = (await _gateway.SendMessageAsync(channel, welcome)).ToString();
-            _users.SetFields(user, u => u.WelcomeMessageId);
-            _shown[userId] = shows;
+            var kept = await KeepExistingAsync(channel, stored, DiscordText.MemberWelcomeGreeting(discordId), welcome);
+
+            // None yet, or someone deleted it: a new one, only where one may be posted. Only a new channel's comes first; an
+            // older channel's is posted below what's there (Discord can't put a message above earlier ones), and its panel
+            // moves below it.
+            if (kept == null && post)
+            {
+                kept = await _gateway.SendMessageAsync(channel, welcome);
+            }
+
+            if (kept is not { } id)
+            {
+                return;
+            }
+
+            if (id != stored)
+            {
+                user.WelcomeMessageId = id.ToString();
+                _users.SetFields(user, u => u.WelcomeMessageId);
+            }
+
+            _shown[userId] = new WelcomeShown(channel, id, shows);
         }
 
-        // Null for someone without a Discord account to greet.
-        private InteractionReply Welcome(RequestarrUser user, bool ping)
+        // The welcome already in the channel, brought up to date, or null when there's none: the one saved, or else the
+        // bot's oldest greeting to this member there (a database reset or restore loses the saved one). Any other copy
+        // goes. One that already shows this isn't edited, which would only mark it "edited".
+        private async Task<ulong?> KeepExistingAsync(ulong channel, ulong stored, string greeting, InteractionReply welcome)
         {
-            var discordId = _identities.GetForUser(user.Id).FirstOrDefault(i => i.Provider == UserIdentity.DiscordProvider)?.ExternalId;
+            var own = await _gateway.GetOwnMessagesAsync(channel, PanelService.PanelScan);
+            var copies = own.Where(m => m.Id == stored || (m.Content?.StartsWith(greeting, StringComparison.Ordinal) ?? false)).ToList();
+            var keep = copies.FirstOrDefault(m => m.Id == stored) ?? copies.FirstOrDefault();
 
-            if (discordId == null)
+            foreach (var copy in copies.Where(c => c != keep))
             {
-                return null;
+                await _gateway.DeleteMessageAsync(channel, copy.Id);
             }
 
+            if (keep != null)
+            {
+                return PanelService.Shows(keep, welcome) || await _gateway.EditMessageAsync(channel, keep.Id, welcome) ? keep.Id : null;
+            }
+
+            // Older than the scan reaches in a busy channel: edited where it is (false once it's gone).
+            return stored != 0 && await _gateway.EditMessageAsync(channel, stored, welcome) ? stored : null;
+        }
+
+        private InteractionReply Welcome(RequestarrUser user, string discordId, bool ping)
+        {
             var canRequest = CanRequest(user);
             var oldRequests = _history.NotInChannel(user.Id);
             var parts = new DiscordText.MemberWelcomeParts(discordId, canRequest, canRequest.Contains(ContentType.Tv), _panels.LinkOffer(user), oldRequests);
@@ -181,25 +222,28 @@ namespace Requestarr.Core.Discord
         private static string Shows(InteractionReply welcome) =>
             welcome.Content + "|" + string.Join("|", welcome.Buttons.Select(b => b.CustomId + b.Label));
 
-        private void Ensure(int? userId)
+        // Edits the welcome they have; posts none.
+        private void Update(int? userId)
         {
             if (userId is { } id)
             {
-                EnsureAsync(id).GetAwaiter().GetResult();
+                KeepAsync(id, ping: false, post: false).GetAwaiter().GetResult();
             }
         }
 
-        private void EnsureAll(bool refreshPanels)
+        private void KeepAll(bool refreshPanels, bool post)
         {
-            foreach (var user in _users.All().Where(u => u.PrivateChannelId != null && u.Status != UserStatus.Removed))
+            foreach (var user in Members())
             {
                 if (refreshPanels)
                 {
                     _panels.RefreshUserPanelAsync(user).GetAwaiter().GetResult();
                 }
 
-                EnsureAsync(user.Id).GetAwaiter().GetResult();
+                KeepAsync(user.Id, ping: false, post).GetAwaiter().GetResult();
             }
         }
+
+        private IEnumerable<RequestarrUser> Members() => _users.All().Where(u => u.PrivateChannelId != null && u.Status != UserStatus.Removed);
     }
 }
