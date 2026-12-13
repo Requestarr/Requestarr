@@ -252,6 +252,23 @@ image_line() {
         | sed -E 's/@ ([0-9a-f]{7})[0-9a-f]+/@ \1/'
 }
 
+# Lines the published image once logged on every start, which its stack never may: Requestarr turning its update setting
+# back to its own updater, and the bot's startup holding up Discord's connection (docker/image-as-installed.sh reads a
+# fresh install's log; only a stack has a bot).
+FORBIDDEN_LOG_LINES=("not supported in the current configuration" "A Ready handler is blocking the gateway task")
+
+log_line() {
+    local name log found=()
+    name=$(requestarr_name)
+    log=$([ -n "$name" ] && docker logs "$name" 2>&1 || true)
+    for line in "${FORBIDDEN_LOG_LINES[@]}"; do
+        if grep -qF "$line" <<<"$log"; then found+=("$line"); fi
+    done
+    if [ ${#found[@]} -eq 0 ]; then printf '%-26s %s\n' "log" "none of the forbidden lines"; return 0; fi
+    printf '%-26s says: %s\n' "log" "$(IFS=';'; echo "${found[*]}")"
+    return 1
+}
+
 check() {
     local rq="http://localhost:$STACK_REQUESTARR_PORT"
     local sonarr="http://localhost:$STACK_SONARR_TEST_PORT"
@@ -275,6 +292,7 @@ check() {
     echo "== Discord ($STACK_NAME bot and server)"
     python -I "$DIR/discord-status.py" "$PROJECT" || ok=1
     test_member status
+    log_line || ok=1
     echo
     echo "== Test backends"
     status_line "sonarr-test system/status" "$sonarr/api/v3/system/status" "$SONARR_TEST_API_KEY" "appName,version,authentication" || ok=1

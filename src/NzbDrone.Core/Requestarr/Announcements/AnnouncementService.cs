@@ -176,7 +176,7 @@ namespace Requestarr.Core.Announcements
             catch (Exception ex)
             {
                 // Whatever wasn't posted is tried again on the next start.
-                _logger.Warn(ex, "Could not post what's new in {0}", current);
+                _logger.Warn(ex, "Could not post what's new in {0}", BuildInfo.Display(current));
             }
         }
 
