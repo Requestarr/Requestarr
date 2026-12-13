@@ -11,6 +11,7 @@ import { kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import SelectCell from '../../Components/Select/SelectCell';
 import { PortalServerUser, PortalServerUsers } from '../../PortalTypes';
+import styles from './ServerUsersTable.css';
 
 // One of the server's users as a row: Servarr's select state keys rows by a number.
 export type Row = Omit<PortalServerUser, 'id'> & {
@@ -70,7 +71,7 @@ function UserRow({ row, picked, choices, onPick }: RowProps) {
         {row.username || row.email}
         {row.username && row.email ? <div>{row.email}</div> : null}
       </TableRowCell>
-      <TableRowCell>
+      <TableRowCell className={styles.member}>
         <SelectInput
           name={`member-${row.id}`}
           value={picked === null ? NOBODY : String(picked)}

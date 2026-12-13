@@ -1,0 +1,6 @@
+/* Sonarr's AddNewSeries/Import list gives each picker a fixed width; on a phone the table scrolls instead. */
+.member {
+  composes: cell from '~Components/Table/Cells/TableRowCell.css';
+
+  min-width: 200px;
+}
