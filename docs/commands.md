@@ -103,9 +103,13 @@ For TV, the status repeats which seasons were requested.
 - **Remove your request?** comes when the admin wants to remove something you requested: **Yes, remove it** or **No, keep it**; no answer by the date shown counts as yes.
 - Everyone asked gets the outcome. A removed title can be requested again any time.
 
+### Your welcome
+
+The first message in your channel says what you can do there: the commands you can use (click one to start it), and how to ask for Plex access while you don't have it. It changes in place when your access, your Plex link or the server's media server changes. If the server's old request bot had requests of yours, it says so, with **Bring over my old requests**: press it and each one is posted in your channel as a card, oldest first, once. Then the note and the button go.
+
 ### Your panel
 
-One message, always the newest in your channel. It welcomes you and shows what you can request, always matching your access.
+One message, always the newest in your channel. It shows what you can request, always matching your access.
 
 | Button | What it does |
 |---|---|

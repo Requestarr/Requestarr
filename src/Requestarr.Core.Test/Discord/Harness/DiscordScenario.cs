@@ -111,6 +111,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<IConnectionMonitor>(Mocker.Resolve<ConnectionMonitor>());
             Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
             Mocker.SetConstant<IPanelService>(Mocker.Resolve<PanelService>());
+            Mocker.SetConstant<IMemberWelcome>(Mocker.Resolve<MemberWelcome>());
             Mocker.SetConstant<IUserManagementService>(Mocker.Resolve<UserManagementService>());
             Mocker.SetConstant<Requestarr.Core.Access.IAccessRequestService>(Mocker.Resolve<Requestarr.Core.Access.AccessRequestService>());
             Mocker.SetConstant<IAnimeService>(Mocker.Resolve<AnimeService>());
@@ -140,6 +141,7 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<OutageHandler>(),
                 Mocker.Resolve<RemovalHandler>(),
                 Mocker.Resolve<WelcomeHandler>(),
+                Mocker.Resolve<MemberWelcomeHandler>(),
                 Mocker.Resolve<AccessRequestHandler>(),
                 Mocker.Resolve<VersionCardHandler>(),
                 Mocker.Resolve<LanguageSwitchHandler>(),

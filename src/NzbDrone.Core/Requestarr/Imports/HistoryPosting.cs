@@ -49,6 +49,17 @@ namespace Requestarr.Core.Imports
         public OnboardHistory History { get; }
     }
 
+    // Imported requests were queued for, or dropped from, these channels (null: any member's, as after an import).
+    public class ImportedHistoryChangedEvent : IEvent
+    {
+        public ImportedHistoryChangedEvent(IReadOnlyCollection<string> channelIds)
+        {
+            ChannelIds = channelIds;
+        }
+
+        public IReadOnlyCollection<string> ChannelIds { get; }
+    }
+
     public interface IHistoryPosting
     {
         HistoryPostingStatus Status();
@@ -58,6 +69,9 @@ namespace Requestarr.Core.Imports
 
         // One member's imported requests in their own channel, once: asked for by them (/history) or an admin.
         ServiceResult PostMember(int userId, Actor actor);
+
+        // How many of an active member's imported requests have no card in their channel yet, posted or on its way.
+        int NotInChannel(int userId);
 
         // The whole server's: every imported request not posted where it belongs yet, in the feed and in its requester's
         // channel, and whatever was left waiting.
@@ -91,6 +105,7 @@ namespace Requestarr.Core.Imports
         private readonly IHistorySettings _settings;
         private readonly IAuditService _audit;
         private readonly IManageCommandQueue _commands;
+        private readonly IEventAggregator _events;
         private readonly Logger _logger;
         private readonly object _lock = new();
         private readonly object _queueing = new();
@@ -114,6 +129,7 @@ namespace Requestarr.Core.Imports
                               IHistorySettings settings,
                               IAuditService audit,
                               IManageCommandQueue commands,
+                              IEventAggregator events,
                               Logger logger)
         {
             _posts = posts;
@@ -125,6 +141,7 @@ namespace Requestarr.Core.Imports
             _settings = settings;
             _audit = audit;
             _commands = commands;
+            _events = events;
             _logger = logger;
         }
 
@@ -140,8 +157,13 @@ namespace Requestarr.Core.Imports
             }
         }
 
-        public void QueueImport(int afterRequestId) =>
+        public void QueueImport(int afterRequestId)
+        {
             Queue(now => FeedRows(_requests.All().Where(r => r.Imported && r.Id > afterRequestId), now));
+
+            // The import's new requests are anyone's to bring over.
+            _events.PublishEvent(new ImportedHistoryChangedEvent(null));
+        }
 
         public ServiceResult PostMember(int userId, Actor actor)
         {
@@ -173,6 +195,18 @@ namespace Requestarr.Core.Imports
             }
 
             return _posts.Waiting().Any(p => p.ChannelId == user.PrivateChannelId) ? StillPosting() : ServiceResult.Fail(DiscordText.HistoryAlreadyPosted);
+        }
+
+        public int NotInChannel(int userId)
+        {
+            if (_users.Find(userId) is not { Status: UserStatus.Active, PrivateChannelId: { } channel })
+            {
+                return 0;
+            }
+
+            var known = _posts.Known(HistoryDestination.Channel, channel);
+
+            return ImportedFor(userId).Count(r => !known.Contains(r.Id));
         }
 
         public ServiceResult PostServer(Actor actor)
@@ -304,6 +338,7 @@ namespace Requestarr.Core.Imports
                 Grow(rows.Count, waiting);
             }
 
+            Changed(rows);
             Start();
 
             return rows;
@@ -551,6 +586,7 @@ namespace Requestarr.Core.Imports
         private void Drop(List<HistoryPost> rows)
         {
             _posts.DeleteMany(rows);
+            Changed(rows);
 
             lock (_lock)
             {
@@ -624,6 +660,7 @@ namespace Requestarr.Core.Imports
         {
             var waiting = _posts.Waiting();
             _posts.DeleteMany(waiting);
+            Changed(waiting);
 
             if (_feedStarted)
             {
@@ -635,6 +672,17 @@ namespace Requestarr.Core.Imports
             {
                 _state = HistoryPostingState.Idle;
                 _total = _posted;
+            }
+        }
+
+        // Members' channels that gained or lost queued cards: their welcome's count of old requests changes.
+        private void Changed(IEnumerable<HistoryPost> rows)
+        {
+            var channels = rows.Where(r => r.Destination == HistoryDestination.Channel).Select(r => r.ChannelId).Distinct().ToList();
+
+            if (channels.Count > 0)
+            {
+                _events.PublishEvent(new ImportedHistoryChangedEvent(channels));
             }
         }
 

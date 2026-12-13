@@ -59,6 +59,9 @@ namespace Requestarr.Core.Discord
         Task RefreshAdminPanelAsync();
         Task RefreshUserPanelAsync(RequestarrUser user);
         InteractionReply UserPanel(RequestarrUser user);
+
+        // The media server a member can ask to be linked to from their panel; null when there's none.
+        MediaServerProvider? LinkOffer(RequestarrUser user);
         InteractionReply WelcomePanel();
 
         // The bot posted something in a channel: its panel moves below it, shortly after (several posts in a row move
@@ -90,7 +93,6 @@ namespace Requestarr.Core.Discord
         private readonly IGuildSetupService _guildSetup;
         private readonly IDiscordGuildConfigRepository _configs;
         private readonly IRequestarrUserRepository _users;
-        private readonly IUserIdentityRepository _identities;
         private readonly IUserMediaAccessRepository _access;
         private readonly IMediaServerAccountRepository _accounts;
         private readonly IMediaServerConnections _mediaServers;
@@ -105,7 +107,6 @@ namespace Requestarr.Core.Discord
                             IGuildSetupService guildSetup,
                             IDiscordGuildConfigRepository configs,
                             IRequestarrUserRepository users,
-                            IUserIdentityRepository identities,
                             IUserMediaAccessRepository access,
                             IMediaServerAccountRepository accounts,
                             IMediaServerConnections mediaServers,
@@ -119,7 +120,6 @@ namespace Requestarr.Core.Discord
             _guildSetup = guildSetup;
             _configs = configs;
             _users = users;
-            _identities = identities;
             _access = access;
             _accounts = accounts;
             _mediaServers = mediaServers;
@@ -193,14 +193,15 @@ namespace Requestarr.Core.Discord
             // Types with an instance that has connected at least once; others aren't shown to users.
             var allowed = access.Where(a => ContentTypes.IsOffered(a.ContentType) && _backends.EverConnected(a.ContentType) && a.State != AccessState.Off).ToList();
 
-            // Link Plex only while a Plex server is connected and their account isn't linked yet.
-            var offerPlex = _mediaServers.IsConnected(MediaServerProvider.Plex) && !_accounts.GetForUser(user.Id).Any();
-            var discordId = _identities.GetForUser(user.Id).FirstOrDefault(i => i.Provider == UserIdentity.DiscordProvider)?.ExternalId;
-
+            var offerPlex = LinkOffer(user) != null;
             var buttons = PanelButtons.User.Where(b => b != PanelButtons.LinkPlex || offerPlex).Select(b => b.ToButton()).ToList();
 
-            return new InteractionReply { Content = DiscordText.UserPanel(discordId, user.DisplayName, allowed), Buttons = buttons };
+            return new InteractionReply { Content = DiscordText.UserPanel(user.DisplayName, allowed), Buttons = buttons };
         }
+
+        // Link Plex only while a Plex server is connected and their account isn't linked yet.
+        public MediaServerProvider? LinkOffer(RequestarrUser user) =>
+            _mediaServers.IsConnected(MediaServerProvider.Plex) && !_accounts.GetForUser(user.Id).Any() ? MediaServerProvider.Plex : null;
 
         // What Requestarr is, Request access, and one button per media server the admin has connected.
         public InteractionReply WelcomePanel()

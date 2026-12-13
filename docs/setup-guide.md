@@ -534,7 +534,7 @@ A server set up before this version is moved over on the next start: the "Reques
 - **`#requestarr-announcements`** and the **Requestarr Members** role: news for every member, read-only for them (5.8).
 You can rename the channels. Requestarr tracks them by ID, and puts a channel back in its group on the next start if it was moved out.
 
-**Panels stay at the bottom.** Every panel (the admin panel, each member's panel, the welcome message and the blocked channel's message) is always the newest message in its channel, where people look: whenever Requestarr posts something else there, the panel moves below it a moment later, without pinging anyone. Panels aren't pinned, because they're always last anyway and every re-pin would add a "pinned a message" notice.
+**Panels stay at the bottom.** Every panel (the admin panel, each member's panel, the welcome channel's message and the blocked channel's message) is always the newest message in its channel, where people look: whenever Requestarr posts something else there, the panel moves below it a moment later, without pinging anyone. Panels aren't pinned, because they're always last anyway and every re-pin would add a "pinned a message" notice.
 
 The feed card's buttons are only those valid now, and every click is checked again on the server:
 

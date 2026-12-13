@@ -1,0 +1,3 @@
+audience: users
+kind: new
+line: **A welcome in your channel:** the first message in your request channel now says what you can do there, with commands you can click. If you had requests with the old bot, a button brings them over as cards.

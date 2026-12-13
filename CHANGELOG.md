@@ -18,6 +18,11 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 ## Unreleased
 
+### For users
+
+#### New
+- **A welcome in your channel:** the first message in your request channel now says what you can do there, with commands you can click. If you had requests with the old bot, a button brings them over as cards.
+
 ### For admins
 
 #### Fixed
@@ -25,6 +30,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Updates in a container:** Requestarr no longer switches itself to its own updater each time it starts. System, Updates now says updates come from Container Manager, and nothing updates from inside.
 - **Version numbers:** the log, backups and System, Status show the build number as Discord does (0.7.0045), not 0.7.45 with a different number after it.
 - **Discord warning at start:** the log no longer warns that the bot's startup is holding up its connection to Discord. The bot still sets up its server, names and what's new the same way.
+- **Link Plex straight away:** connecting or removing a Plex server now updates every member's panel at once, instead of after the next restart.
 
 ## 0.7.0045 (2026-12-06), with 0.7.0028 to 0.7.0045
 

@@ -399,7 +399,12 @@ namespace Requestarr.Core.Discord.Gateway
             // Discord takes that call for a server one at a time.
             if (ChannelLayout.CheckLane.Length == 0)
             {
-                await guild.BulkOverwriteApplicationCommandAsync(DiscordCommandDefinitions.Build().ToArray());
+                var registered = await guild.BulkOverwriteApplicationCommandAsync(DiscordCommandDefinitions.Build().ToArray());
+                CommandMentions.Learn(registered.Select(c => (c.Name, c.Id)));
+            }
+            else
+            {
+                CommandMentions.Learn((await guild.GetApplicationCommandsAsync()).Select(c => (c.Name, c.Id)));
             }
 
             await _panels.Value.EnsureAllAsync();

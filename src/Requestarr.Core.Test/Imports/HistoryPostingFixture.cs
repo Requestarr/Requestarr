@@ -67,6 +67,21 @@ namespace Requestarr.Core.Test.Imports
             Mocker.Resolve<IRequestRepository>().Insert(new Request { OwnerUserId = owner.Id, Title = title, ContentType = ContentType.Movie, Status = status, Imported = true, Requested = DateTime.UtcNow.AddDays(-daysAgo) });
 
         [Test]
+        public void a_members_old_requests_not_in_their_channel_count_until_they_are_queued()
+        {
+            Imported(_alice, "Older", 30);
+            Imported(_alice, "Newer", 1);
+            Imported(_bob, "Bob's", 10);
+
+            Subject.NotInChannel(_alice.Id).Should().Be(2);
+            Subject.NotInChannel(_bob.Id).Should().Be(0, "only an onboarded member has a channel to bring them into");
+
+            Subject.PostMember(_alice.Id, Admin);
+
+            Subject.NotInChannel(_alice.Id).Should().Be(0, "posted or on their way, they're never counted again");
+        }
+
+        [Test]
         public void members_channels_and_the_feed_get_every_imported_request_once_oldest_first_and_silent()
         {
             Imported(_alice, "Newer", 1);

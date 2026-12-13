@@ -108,6 +108,7 @@ CHECKS = {
     "live plex.tv stand-in": Check("live", "LivePlexTvStandInFixture", "admin", ("[compare]",)),
     "live member renames": Check("live", "LiveMemberRenamesFixture", "admin", ("[stored]", "[history]", "[search]", "[channel]", "[portal]")),
     "live member channels": Check("live", "LiveDiscordFixture", "admin", ("[add]", "[permissions]", "[move]", "[group]")),
+    "live member welcome": Check("live", "LiveMemberWelcomeFixture", "admin", ("[new]", "[access]", "[plex]", "[no server]", "[old]", "[already]", "[start]")),
     "live shared library": Check("live", "LiveRemovalFixture", "admin", ("[shared]",)),
     "live deleting turned off": Check("live", "LiveRemovalFixture", "admin", ("[by-hand]",)),
     "live history removal": Check("live", "LiveRemovalFixture", "admin", ("[history]",)),
@@ -171,7 +172,7 @@ LIVE_LANES = [
     # with the throwaway Plex test accounts, one after another (they share the test member's Plex account).
     ["LiveQaFixture", "LiveVersionWordsFixture", "LiveMemberRenamesFixture", "LivePlexSharingFixture", "LivePlexTvStandInFixture",
      "LivePlexTvSharingFixture"],  # 260, 10, 35, 55, 35, 120 (after the web checks)
-    ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture"],  # 265, 115, 20
+    ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture", "LiveMemberWelcomeFixture"],  # 265, 115, 20, 20
     ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture", "LiveImportRoleFixture"],  # about 100, 135, 145, 35
     ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture",
      "LiveDeletedTitleFixture"],  # about 90, 120, 80, 75, 30
@@ -183,7 +184,7 @@ LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # The checks that use no test Sonarr or Radarr (a lane of only these gets none), and those that add titles to them, so
 # they start with them empty (some checks leave their titles there on purpose).
 NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFixture", "LiveImportRoleFixture", "LivePlexSharingFixture",
-               "LivePlexTvStandInFixture", "LivePlexTvSharingFixture"}
+               "LivePlexTvStandInFixture", "LivePlexTvSharingFixture", "LiveMemberWelcomeFixture"}
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
                "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",

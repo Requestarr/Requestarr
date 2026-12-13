@@ -41,7 +41,8 @@ namespace Requestarr.Core.Test.Welcome
             await Panels.KeepLastAsync(ChannelOf(Alice));
 
             ChannelFor(Alice).MessageIds.Last().ToString().Should().Be(UserFor(Alice).PanelMessageId);
-            ChannelFor(Alice).Messages.First().Content.Should().Be("Dune (2021) is ready to watch");
+            ChannelFor(Alice).Messages[1].Content.Should().Be("Dune (2021) is ready to watch");
+            ChannelFor(Alice).MessageIds[0].ToString().Should().Be(UserFor(Alice).WelcomeMessageId, "the welcome stays first");
             PanelsIn(ChannelFor(Alice), PanelRoutes.MyRequests).Should().Be(1);
         }
 
