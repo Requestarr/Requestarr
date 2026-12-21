@@ -33,6 +33,9 @@ namespace Requestarr.Core.Upgrades
 
         public static string AlreadyBest(string title) => $"{title} is already the best quality this server keeps.";
 
+        // To the admin who approves an ask the title has caught up with; Deny closes it.
+        public static string AlreadyThere(string title, string to) => $"{title} is already {to} or better, so there's nothing to upgrade.";
+
         public static string UnknownQuality(string title) => $"Can't tell what quality {title} is, so it can't be upgraded.";
 
         public static string AlreadyAsked(string title) => $"An upgrade for {title} is already waiting for an admin.";
@@ -58,6 +61,15 @@ namespace Requestarr.Core.Upgrades
         public static string Approved(UpgradeAsk ask) => $"Approved: {ask.Title} goes to {ask.ToLabel}.";
 
         public static string Denied(UpgradeAsk ask, string asker) => $"Denied: {ask.Title} stays at {ask.FromLabel}. {asker} has been told.";
+
+        // Nothing came in the connection's time. Has: what the member still has, null when there's no copy yet.
+        public static string NothingBetter(string title, int days, string has) =>
+            $"No better copy of {title} turned up in {Days(days)}." + (has == null ? string.Empty : $" You still have {has}.");
+
+        public static string NothingBetterCard(TitleUpgrade upgrade, int days, string instance, string asker) =>
+            $"⬆️ No better copy of **{upgrade.Title}** turned up on {instance} in {Days(days)}. {asker} asked for {upgrade.ToLabel}.";
+
+        private static string Days(int days) => days == 1 ? "1 day" : $"{days} days";
 
         // A profile's meaning, when its name has one: " (streaming copy)".
         private static string Meaning(TieredProfile profile) => string.IsNullOrEmpty(profile.Quality?.Meaning) ? string.Empty : $" ({profile.Quality.Meaning})";

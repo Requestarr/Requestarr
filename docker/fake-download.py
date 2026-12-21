@@ -1,8 +1,8 @@
 """Make a title in a local stack's TEST Radarr or Sonarr look downloaded, the way a real download is imported.
 
-    fake-download.py movie "<title>"
+    fake-download.py movie "<title>" [<quality>]
     fake-download.py tv "<title>" <season>
-    fake-download.py music "<artist>" "<album>"
+    fake-download.py music "<artist>" "<album>" [<quality>]
     fake-download.py blackhole on|off
 
 A placeholder video file (sparse: it takes no disk space) is created in a staging folder inside the test
@@ -12,6 +12,8 @@ exactly as it sees a real download (and its backup poll would find it too). TV: 
 the season that has no file yet, each named Title.S01E02.1080p.WEB-DL.x264-FAKE, the release name Sonarr
 records for the import. Music: every track of the album that has no file yet, each a second of silence in a WAV
 file (Lidarr reads the file, so it can't be empty), handed to Lidarr's Manual Import for the album's monitored release.
+A quality, by the app's own name for it (Bluray-1080p, FLAC), imports a copy of that quality over the files already
+there, as an upgrade does.
 
 blackhole on makes the folders a Torrent Blackhole download client in the test Sonarr writes to
 (BLACKHOLE_TORRENTS, BLACKHOLE_WATCH), owned by its app user; off removes them, with what was written there.
@@ -134,20 +136,29 @@ def staging(name, folder, title_folder):
     docker_exec(name, "1000:1000", "sh", "-c", f"rm -rf '{folder}' && mkdir -p '{folder}' '{title_folder}'")
 
 
-def manual_import(api, files):
-    command = api.call("POST", "command", {"name": "ManualImport", "importMode": "move", "files": files})
+def manual_import(api, files, **options):
+    command = api.call("POST", "command", {"name": "ManualImport", "importMode": "move", "files": files, **options})
     state = api.wait_command(command)
     if state.get("status") != "completed":
         fail(f"{api.name}'s Manual Import ended as {state.get('status')}: {state.get('message') or state.get('exception') or ''}")
 
 
-def movie(title):
+def quality_named(api, name):
+    """The app's quality of this name, as an import carries it."""
+    known = [d["quality"] for d in api.call("GET", "qualitydefinition")]
+    found = next((q for q in known if q["name"].lower() == name.lower()), None)
+    if found is None:
+        fail(f"{api.name} has no quality named {name} (it has {', '.join(q['name'] for q in known)})")
+    return {"quality": found, "revision": {"version": 1, "real": 0, "isRepack": False}}
+
+
+def movie(title, quality=None):
     app = APPS["movie"]
     name = container(app["service"])
     api = Api(app)
     item = find(api.call("GET", "movie"), title, "movie")
     label = f"{item['title']} ({item.get('year')})"
-    if item.get("hasFile"):
+    if item.get("hasFile") and not quality:
         print(f"{label} already has a file in the test Radarr; nothing to do.")
         return
 
@@ -161,15 +172,18 @@ def movie(title):
     if not candidates:
         fail("Radarr didn't see the placeholder file")
     candidate = candidates[0]
+    chosen = quality_named(api, quality) if quality else candidate["quality"]
+    before = (item.get("movieFile") or {}).get("id")
     manual_import(api, [{"path": candidate["path"], "folderName": candidate.get("folderName"), "movieId": item["id"],
-                         "quality": candidate["quality"], "languages": candidate.get("languages") or [], "releaseGroup": "FAKE", "indexerFlags": 0}])
+                         "quality": chosen, "languages": candidate.get("languages") or [], "releaseGroup": "FAKE", "indexerFlags": 0}])
 
     for _ in range(30):
-        if api.call("GET", f"movie/{item['id']}").get("hasFile"):
+        file_now = (api.call("GET", f"movie/{item['id']}").get("movieFile") or {}).get("id")
+        if file_now and file_now != before:
             break
         time.sleep(1)
     else:
-        fail("Radarr took the import but the movie still has no file")
+        fail("Radarr took the import but the movie doesn't have the new file")
 
     print(f"Imported a placeholder file for {label} into the test Radarr ({item['path']}), the way a real download is imported.")
     print("Radarr sends its import webhook to Requestarr now; Requestarr's backup poll would also find it.")
@@ -236,7 +250,7 @@ def silence(path):
         out.writeframes(bytes(4 * SILENCE_RATE * SILENCE_SECONDS))
 
 
-def music(artist_name, album_title):
+def music(artist_name, album_title, quality=None):
     app = APPS["music"]
     name = container(app["service"])
     api = Api(app)
@@ -245,9 +259,9 @@ def music(artist_name, album_title):
     release = next((r for r in album.get("releases", []) if r.get("monitored")), None)
     if release is None:
         fail(f"{album['title']} has no monitored release in the test Lidarr")
-    missing = [t for t in api.call("GET", "track", albumId=album["id"], albumReleaseId=release["id"]) if not t.get("hasFile")]
+    tracks = [t for t in api.call("GET", "track", albumId=album["id"], albumReleaseId=release["id"]) if quality or not t.get("hasFile")]
     label = f"{album['title']} by {artist['artistName']}"
-    if not missing:
+    if not tracks:
         print(f"Every track of {label} already has a file; nothing to do.")
         return
 
@@ -256,7 +270,7 @@ def music(artist_name, album_title):
     # Lidarr keeps the file's name, and may still hold the path of a file it deleted with its artist: a new name each run.
     run = int(time.time())
     with tempfile.TemporaryDirectory() as local:
-        for track in missing:
+        for track in tracks:
             path = os.path.join(local, f"{safe(artist['artistName'])} - {safe(album['title'])} - {int(track['trackNumber']):02d} - {safe(track['title'])} - {run}.wav")
             silence(path)
             out = subprocess.run(["docker", "cp", path, f"{name}:{folder}/"], capture_output=True, text=True)
@@ -264,15 +278,16 @@ def music(artist_name, album_title):
                 fail(f"couldn't copy a placeholder into {name}: {out.stderr.strip()}")
     docker_exec(name, "0", "chown", "-R", "1000:1000", folder)
 
-    by_number = {int(t["trackNumber"]): t["id"] for t in missing}
+    by_number = {int(t["trackNumber"]): t["id"] for t in tracks}
+    chosen = quality_named(api, quality) if quality else None
     files = []
     for candidate in api.call("GET", "manualimport", folder=folder, filterExistingFiles="false", replaceExistingFiles="false"):
         number = int(re.search(r" - (\d+) - ", candidate["path"]).group(1))
         files.append({"path": candidate["path"], "artistId": artist["id"], "albumId": album["id"], "albumReleaseId": release["id"],
-                      "trackIds": [by_number[number]], "quality": candidate["quality"], "indexerFlags": 0, "disableReleaseSwitching": True})
+                      "trackIds": [by_number[number]], "quality": chosen or candidate["quality"], "indexerFlags": 0, "disableReleaseSwitching": True})
     if not files:
         fail("Lidarr didn't see the placeholder files")
-    manual_import(api, files)
+    manual_import(api, files, replaceExistingFiles=bool(quality))
 
     for _ in range(30):
         if all(t.get("hasFile") for t in api.call("GET", "track", albumId=album["id"], albumReleaseId=release["id"]) if t["id"] in by_number.values()):
@@ -281,7 +296,7 @@ def music(artist_name, album_title):
     else:
         fail("Lidarr took the import but not every track has a file")
 
-    print(f"Imported placeholder files for {len(missing)} track(s) of {label} into the test Lidarr, the way a real download is imported.")
+    print(f"Imported placeholder files for {len(tracks)} track(s) of {label} into the test Lidarr, the way a real download is imported.")
 
 
 def blackhole(state):
@@ -295,16 +310,16 @@ def blackhole(state):
 
 
 def main(args):
-    if len(args) == 2 and args[0] == "movie":
-        movie(args[1])
+    if len(args) in (2, 3) and args[0] == "movie":
+        movie(*args[1:])
     elif len(args) == 3 and args[0] == "tv" and args[2].isdigit():
         tv(args[1], int(args[2]))
-    elif len(args) == 3 and args[0] == "music":
-        music(args[1], args[2])
+    elif len(args) in (3, 4) and args[0] == "music":
+        music(*args[1:])
     elif len(args) == 2 and args[0] == "blackhole" and args[1] in ("on", "off"):
         blackhole(args[1])
     else:
-        fail('usage: fake-download movie "<title>" | fake-download tv "<title>" <season> | fake-download music "<artist>" "<album>" | fake-download blackhole on|off')
+        fail('usage: fake-download movie "<title>" [<quality>] | fake-download tv "<title>" <season> | fake-download music "<artist>" "<album>" [<quality>] | fake-download blackhole on|off')
 
 
 if __name__ == "__main__":

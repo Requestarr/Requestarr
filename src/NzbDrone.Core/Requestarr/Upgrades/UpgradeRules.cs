@@ -39,6 +39,9 @@ namespace Requestarr.Core.Upgrades
         public const string Lossy = "Lossy";
         public const string Lossless = "Lossless";
 
+        public const int DefaultGiveUpDays = 7;
+        public const int MaxGiveUpDays = 365;
+
         public static readonly IReadOnlyList<string> Video = new[] { Sd, Hd720, Hd1080, Uhd };
         public static readonly IReadOnlyList<string> Music = new[] { Lossy, Lossless };
 

@@ -4,6 +4,35 @@ What the owner tests on the QA server, in Discord, before a build goes to stagin
 
 Every pull request adds its items under Unreleased, the way it adds its changelog lines. Each item is a bold name, numbered Steps (at most 5, one short action each), Expect bullets (at most 4, one thing to see each) and a line saying who checks it: the automated checks, naming the check that verifies it (run before every promotion to QA), or the owner, with the reason a person has to (it needs human eyes, the behavior wanted isn't settled, or the automated checks couldn't verify it). No sentence over 20 words and no item over 80; a longer item is two items. Unreleased is what to test since the last build the beta testers got: a change to something an Unreleased item already tests rewrites that item instead of adding another. The promotion to staging gives them the build's number. See docs/development.md#qa-checklist.
 
+## Unreleased
+- **An upgrade finishes on its own**
+  - Steps:
+    1. Type /upgrade and a movie with a 1080p WEB copy; press Upgrade.
+    2. Look at the movie's quality profile in Radarr.
+    3. When the better copy is in, look again.
+  - Expect:
+    - First, a profile named Requestarr upgrade and your choice.
+    - Then a profile that includes the new quality.
+    - The Requestarr upgrade profile is gone.
+  - Checked automatically: the live upgrade check.
+- **An upgrade that finds nothing**
+  - Steps:
+    1. Set Give up after to 1 day on a Radarr.
+    2. Type /upgrade and a movie; press Upgrade.
+    3. Wait a day with nothing better found.
+  - Expect:
+    - Your channel says no better copy turned up in 1 day.
+    - The movie is back on its own profile.
+    - The admin feed has a card about it.
+  - Checked automatically: the live upgrade check.
+- **How long upgrades wait**
+  - Steps:
+    1. In the web app, open Settings, then Connections.
+    2. Open a Radarr and scroll to Upgrades.
+  - Expect:
+    - Give up after (days) says 7.
+  - Checked automatically: the web app connection windows check.
+
 ## 0.7.0050 (2026-12-21)
 - **Replacing an episode**
   - Steps:

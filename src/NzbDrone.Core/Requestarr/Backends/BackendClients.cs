@@ -65,7 +65,13 @@ namespace Requestarr.Core.Backends
         // Music, read for a removal: the artist's albums in Lidarr by Requestarr's numbers for them, named; Seasons and
         // SeasonsWithFiles then hold those numbers, as a show's hold its seasons.
         public IReadOnlyDictionary<int, string> AlbumNames { get; init; }
+
+        // The quality profile it's on.
+        public int? QualityProfileId { get; init; }
     }
+
+    // A library title's file, and its quality as the app describes it (id, name, resolution, source).
+    public record LibraryFile(int Id, Newtonsoft.Json.Linq.JObject Quality);
 
     // What EnsureWebhookAsync did to Requestarr's webhook connection on an instance.
     public enum WebhookChange
@@ -207,6 +213,13 @@ namespace Requestarr.Core.Backends
 
         // Moves a library title to another quality profile; the rest of it is sent back unchanged.
         Task SetQualityProfileAsync(BackendSettings settings, int itemId, int qualityProfileId);
+
+        // A new quality profile (its ID back), and removing one; the app refuses to remove one a title is on.
+        Task<int> CreateQualityProfileAsync(BackendSettings settings, Newtonsoft.Json.Linq.JObject profile);
+        Task DeleteQualityProfileAsync(BackendSettings settings, int profileId);
+
+        // A library title's files.
+        Task<List<LibraryFile>> GetFilesAsync(BackendSettings settings, int itemId);
 
         // The app's own Mark as failed on a grab: it blocklists that release, so it isn't picked again.
         Task MarkFailedAsync(BackendSettings settings, int historyId);
@@ -459,7 +472,8 @@ namespace Requestarr.Core.Backends
         protected abstract object SearchCommand(int itemId);
 
         public async Task<List<LibraryTitle>> GetLibraryAsync(BackendSettings settings) =>
-            (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, ItemResource) ?? new List<Newtonsoft.Json.Linq.JObject>()).Select(LibraryTitleOf).ToList();
+            (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, ItemResource) ?? new List<Newtonsoft.Json.Linq.JObject>())
+            .Select(item => LibraryTitleOf(item) with { QualityProfileId = (int?)item["qualityProfileId"] }).ToList();
 
         public async Task<MediaLookupResult> GetItemAsync(BackendSettings settings, int itemId)
         {
@@ -495,6 +509,20 @@ namespace Requestarr.Core.Backends
             item["qualityProfileId"] = qualityProfileId;
             await PutAsync(settings, $"{ItemResource}/{itemId}", item);
         }
+
+        public async Task<int> CreateQualityProfileAsync(BackendSettings settings, Newtonsoft.Json.Linq.JObject profile) =>
+            (int)Newtonsoft.Json.Linq.JObject.Parse(await PostAsync(settings, "qualityprofile", profile))["id"];
+
+        public Task DeleteQualityProfileAsync(BackendSettings settings, int profileId) => DeleteAsync(settings, $"qualityprofile/{profileId}");
+
+        public async Task<List<LibraryFile>> GetFilesAsync(BackendSettings settings, int itemId) =>
+            (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, FileResource, (QueueItemParameter, itemId)) ?? new List<Newtonsoft.Json.Linq.JObject>())
+            .Select(f => new LibraryFile((int)f["id"], f["quality"]?["quality"] as Newtonsoft.Json.Linq.JObject))
+            .Where(f => f.Quality != null)
+            .ToList();
+
+        // The app's list of a title's files: moviefile, episodefile or trackfile.
+        protected abstract string FileResource { get; }
 
         public Task MarkFailedAsync(BackendSettings settings, int historyId) => PostAsync(settings, $"history/failed/{historyId}", null);
 
@@ -828,6 +856,8 @@ namespace Requestarr.Core.Backends
 
         protected override string ItemResource => "movie";
 
+        protected override string FileResource => "moviefile";
+
         protected override string ExternalIdParameter => "tmdbId";
 
         protected override string QueueItemParameter => "movieId";
@@ -963,6 +993,8 @@ namespace Requestarr.Core.Backends
         }
 
         protected override string ItemResource => "series";
+
+        protected override string FileResource => "episodefile";
 
         protected override string ExternalIdParameter => "tvdbId";
 

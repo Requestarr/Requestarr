@@ -10,6 +10,7 @@ using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Requests;
+using Requestarr.Core.Upgrades;
 
 namespace Requestarr.Core.Settings
 {
@@ -17,8 +18,9 @@ namespace Requestarr.Core.Settings
     // other requests (they stop until an admin gives that to another), and whether it's the type's only instance.
     public record InstanceDeletionPreview(string Name, string Implementation, int OpenRequests, bool TakesAllOther, bool IsLast);
 
-    // WebhookProblem: why Requestarr's Connect entry couldn't be removed from it (it couldn't be reached), or null.
-    public record InstanceDeleteResult(bool Deleted, string Problem, string WebhookProblem, int OpenRequests);
+    // LeftThere: what the admin must undo in it by hand, because it couldn't be reached (Requestarr's Connect entry, titles
+    // on its upgrade profiles), or null.
+    public record InstanceDeleteResult(bool Deleted, string Problem, string LeftThere, int OpenRequests);
 
     public interface IInstanceDeletion
     {
@@ -28,8 +30,9 @@ namespace Requestarr.Core.Settings
 
     // Deletes a Sonarr or Radarr, as Sonarr deletes a provider, but keeps its history: its row stays as deleted (gone
     // from every list and picker), and every request that went to it still shows where it went. Requestarr's Connect
-    // entry in it is removed when it can be reached; Requestarr's anime tags and fix profiles stay on the series that use
-    // them. Requests still waiting on it are marked as needing a new home, so the admin queue lists them.
+    // entry in it is removed when it can be reached, and titles waiting on an /upgrade go back to their own quality
+    // profiles; Requestarr's anime tags and fix profiles stay on the series that use them. Requests still waiting on it
+    // are marked as needing a new home, so the admin queue lists them.
     public class InstanceDeletion : IInstanceDeletion
     {
         public const string DeleteAction = "instance.delete";
@@ -39,6 +42,7 @@ namespace Requestarr.Core.Settings
         private readonly IRequestRepository _requests;
         private readonly IProvisioningService _provisioning;
         private readonly IConfigFileProvider _configFile;
+        private readonly ITitleUpgradeService _upgrades;
         private readonly IAuditService _audit;
         private readonly Logger _logger;
 
@@ -47,6 +51,7 @@ namespace Requestarr.Core.Settings
                                 IRequestRepository requests,
                                 IProvisioningService provisioning,
                                 IConfigFileProvider configFile,
+                                ITitleUpgradeService upgrades,
                                 IAuditService audit,
                                 Logger logger)
         {
@@ -55,6 +60,7 @@ namespace Requestarr.Core.Settings
             _requests = requests;
             _provisioning = provisioning;
             _configFile = configFile;
+            _upgrades = upgrades;
             _audit = audit;
             _logger = logger;
         }
@@ -84,7 +90,9 @@ namespace Requestarr.Core.Settings
                 return new InstanceDeleteResult(false, problem, null, 0);
             }
 
-            var webhookProblem = await RemoveWebhookAsync(instance);
+            var titles = await _upgrades.EndAllAsync(instance);
+            var webhook = await RemoveWebhookAsync(instance);
+            var leftThere = string.Join(" ", new[] { TitlesLeft(instance, titles), webhook }.Where(p => p != null));
             var open = OpenRequests(instance);
 
             foreach (var request in open)
@@ -105,7 +113,7 @@ namespace Requestarr.Core.Settings
             _audit.Record(actor, DeleteAction, "instance", instance.Id.ToString(), described);
             await _backends.CheckAllAsync();
 
-            return new InstanceDeleteResult(true, null, webhookProblem, open.Count);
+            return new InstanceDeleteResult(true, null, leftThere.Length > 0 ? leftThere : null, open.Count);
         }
 
         // On the member's own request message too, so it names no server.
@@ -134,6 +142,10 @@ namespace Requestarr.Core.Settings
 
             return instance == null || instance.IsDeleted ? "That instance no longer exists." : null;
         }
+
+        private static string TitlesLeft(BackendInstance instance, IReadOnlyList<string> titles) => titles.Count == 0
+            ? null
+            : $"Give these another quality profile in {instance.Name} yourself, they're still on Requestarr's upgrade profiles: {string.Join(", ", titles)}.";
 
         private async Task<string> RemoveWebhookAsync(BackendInstance instance)
         {

@@ -113,6 +113,8 @@ namespace Requestarr.Core.Backends
 
         protected override string ItemResource => "artist";
 
+        protected override string FileResource => "trackfile";
+
         protected override string QueueItemParameter => "artistId";
 
         protected override (string Key, object Value) QueueDetail => ("includeAlbum", true);

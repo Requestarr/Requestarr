@@ -1,0 +1,3 @@
+audience: users
+kind: new
+line: **No better copy found:** when an upgrade you asked for finds nothing better, your channel now tells you, and what you still have.

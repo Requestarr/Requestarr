@@ -22,7 +22,8 @@ namespace Requestarr.Core.Settings
                                 InstancePurpose Purpose, bool Enabled, bool PollingOnly, bool AnimeEnabled, string AnimeLanguage,
                                 string DubRequired, string DubIgnored, string SubRequired, string SubIgnored, string BrowserUrl = null,
                                 AccessState DefaultAccess = AccessState.NeedsApproval, string MetadataProfile = null,
-                                string ApplySeriesFixes = SeriesFixDefaults.Global, IReadOnlyList<UpgradeRule> Upgrades = null);
+                                string ApplySeriesFixes = SeriesFixDefaults.Global, IReadOnlyList<UpgradeRule> Upgrades = null,
+                                int UpgradeGiveUpDays = UpgradeTiers.DefaultGiveUpDays);
 
     // The API key is never shown back, only whether one is saved.
     public record InstanceView(int Id, InstanceInput Settings, bool ApiKeySet);
@@ -177,12 +178,23 @@ namespace Requestarr.Core.Settings
                 return "The address for links starts with http:// or https://, for example https://tv.example.com.";
             }
 
+            if (MembersProblem(input) is { } problem)
+            {
+                return problem;
+            }
+
+            return existing == null && string.IsNullOrWhiteSpace(input.ApiKey) ? $"Paste the API key from {input.Implementation}'s Settings, General." : null;
+        }
+
+        // What members may do there: their access, and how long their upgrades wait.
+        private static string MembersProblem(InstanceInput input)
+        {
             if (!Enum.IsDefined(input.DefaultAccess))
             {
                 return "Choose Approved automatically, Needs approval or Off for new members.";
             }
 
-            return existing == null && string.IsNullOrWhiteSpace(input.ApiKey) ? $"Paste the API key from {input.Implementation}'s Settings, General." : null;
+            return input.UpgradeGiveUpDays is < 1 or > UpgradeTiers.MaxGiveUpDays ? $"Give up after 1 to {UpgradeTiers.MaxGiveUpDays} days." : null;
         }
 
         private static string AnimeProblem(InstanceInput input) =>
@@ -270,7 +282,8 @@ namespace Requestarr.Core.Settings
                 ("dub terms", $"{InstanceInputs.Terms(settings.DubRequired)} / {InstanceInputs.Terms(settings.DubIgnored)}"),
                 ("sub terms", $"{InstanceInputs.Terms(settings.SubRequired)} / {InstanceInputs.Terms(settings.SubIgnored)}"),
                 ("apply series fixes", SeriesFixDefaults.Words(settings.ApplySeriesFixes)),
-                ("upgrades", UpgradeTiers.Words(settings.Upgrades, instance.Implementation))
+                ("upgrades", UpgradeTiers.Words(settings.Upgrades, instance.Implementation)),
+                ("upgrades give up after (days)", settings.UpgradeGiveUpDays.ToString())
             };
         }
 
@@ -298,7 +311,8 @@ namespace Requestarr.Core.Settings
                 SubRequired = TermList(input.SubRequired),
                 SubIgnored = TermList(input.SubIgnored),
                 ApplySeriesFixes = lidarr ? SeriesFixDefaults.Global : SeriesFixDefaults.Key(input.ApplySeriesFixes),
-                Upgrades = UpgradeTiers.Normalize(input.Upgrades ?? saved?.Upgrades, input.Implementation)
+                Upgrades = UpgradeTiers.Normalize(input.Upgrades ?? saved?.Upgrades, input.Implementation),
+                UpgradeGiveUpDays = input.UpgradeGiveUpDays
             };
         }
 
@@ -346,7 +360,8 @@ namespace Requestarr.Core.Settings
                 settings.DefaultAccess,
                 settings.MetadataProfile,
                 settings.ApplySeriesFixes,
-                settings.Upgrades);
+                settings.Upgrades,
+                settings.UpgradeGiveUpDays);
         }
 
         public static string Terms(IEnumerable<string> terms) => terms == null ? string.Empty : string.Join(", ", terms);

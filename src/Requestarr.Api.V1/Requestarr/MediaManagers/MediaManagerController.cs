@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -8,6 +9,7 @@ using Requestarr.Core.Availability;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Backends.MediaManagers;
 using Requestarr.Core.Settings;
+using Requestarr.Core.Upgrades;
 using Requestarr.Http;
 using Requestarr.Http.REST;
 
@@ -22,15 +24,18 @@ namespace Requestarr.Api.V1.MediaManagers
         IHandle<AvailabilityWebhooksCheckedEvent>
     {
         private readonly IInstanceDeletion _deletion;
+        private readonly ITitleUpgradeService _upgrades;
 
         public MediaManagerController(IBroadcastSignalRMessage signalRBroadcaster,
                                       IMediaManagerFactory factory,
                                       MediaManagerResourceMapper resourceMapper,
                                       MediaManagerBulkResourceMapper bulkResourceMapper,
-                                      IInstanceDeletion deletion)
+                                      IInstanceDeletion deletion,
+                                      ITitleUpgradeService upgrades)
             : base(signalRBroadcaster, factory, "mediamanager", resourceMapper, bulkResourceMapper)
         {
             _deletion = deletion;
+            _upgrades = upgrades;
         }
 
         // The signed-in admin, for the change record an add or change writes.
@@ -45,6 +50,11 @@ namespace Requestarr.Api.V1.MediaManagers
         [HttpGet("{id:int}/deletion")]
         [Produces("application/json")]
         public ActionResult<InstanceDeletionPreview> Deletion(int id) => _deletion.Preview(id) is { } preview ? preview : NotFound();
+
+        // The quality profiles /upgrade made there, for its Upgrades section.
+        [HttpGet("{id:int}/upgradeprofiles")]
+        [Produces("application/json")]
+        public Task<IReadOnlyList<UpgradeProfileUse>> UpgradeProfiles(int id) => _upgrades.ProfilesAsync(id);
 
         public override object DeleteProvider(int id)
         {

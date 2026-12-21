@@ -25,6 +25,7 @@ namespace Requestarr.Core.Backends.MediaManagers
         public const string SeriesFixSection = "seriesFixes";
         public const string VideoUpgradesSection = "videoUpgrades";
         public const string MusicUpgradesSection = "musicUpgrades";
+        public const string UpgradesSection = "upgrades";
     }
 
     // A Sonarr's or Radarr's Apply series fixes: the server's setting, or on or off for the connection.

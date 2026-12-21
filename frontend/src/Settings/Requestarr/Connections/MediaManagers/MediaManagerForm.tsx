@@ -33,13 +33,15 @@ export {
 
 // The schema's sections (MediaManagerActions on the server): Sonarr's own fields (series type and the default anime
 // language), the anime ones, Lidarr's own (its metadata profile), Sonarr's and Radarr's Apply series fixes, and the
-// Upgrades rows (resolutions for Sonarr and Radarr, lossy and lossless for Lidarr: the schema sends each its own).
+// Upgrades rows (resolutions for Sonarr and Radarr, lossy and lossless for Lidarr: the schema sends each its own), then
+// what every app's upgrades have.
 const SONARR_SECTION = 'sonarr';
 const ANIME_SECTION = 'anime';
 const LIDARR_SECTION = 'lidarr';
 const SERIES_FIX_SECTION = 'seriesFixes';
 const VIDEO_UPGRADES_SECTION = 'videoUpgrades';
 const MUSIC_UPGRADES_SECTION = 'musicUpgrades';
+const UPGRADES_SECTION = 'upgrades';
 const SONARR = 'Sonarr';
 const LIDARR = 'Lidarr';
 
@@ -232,8 +234,11 @@ function MediaManagerField({ field, locked, onChange, ...extras }: FieldProps) {
 }
 
 // Lidarr's tiers are lossy and lossless; Sonarr's and Radarr's are resolutions.
-function upgradeSectionFor(app: string) {
-  return app === LIDARR ? MUSIC_UPGRADES_SECTION : VIDEO_UPGRADES_SECTION;
+function upgradeSectionsFor(app: string) {
+  return [
+    app === LIDARR ? MUSIC_UPGRADES_SECTION : VIDEO_UPGRADES_SECTION,
+    UPGRADES_SECTION,
+  ];
 }
 
 interface MediaManagerFormProps {
@@ -321,8 +326,9 @@ function MediaManagerForm({ settings, isReadOnly }: MediaManagerFormProps) {
       )}
 
       <UpgradeRows
-        fields={item.fields.filter(
-          (field) => field.section === upgradeSectionFor(app)
+        id={item.id?.value}
+        fields={item.fields.filter((field) =>
+          upgradeSectionsFor(app).includes(field.section ?? '')
         )}
         locked={locked}
         onChange={onFieldChange}

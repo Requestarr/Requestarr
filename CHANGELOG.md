@@ -18,10 +18,21 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 ## Unreleased
 
+### For users
+
+#### New
+- **No better copy found:** when an upgrade you asked for finds nothing better, your channel now tells you, and what you still have.
+
 ### For admins
+
+#### New
+- **Give up after (days):** each connection's Upgrades says how long an upgrade waits for a better copy, 7 days to start with. Then the title goes back to its own quality profile, and the member and the admin feed are told.
 
 #### Fixed
 - **Updating the beta on a Synology:** Container Manager never offers Update for the beta, only for finished releases. The setup guide now has the steps that work: download the beta image again, then reset the container. Your settings and data stay.
+
+#### Changed
+- **Upgrades need no setup in your apps:** each upgrade looks for its better copy on a temporary quality profile Requestarr makes, then moves the title to one that fits and deletes the temporary one. Your profiles are never changed, and Upgrades Allowed can stay off.
 
 ## 0.7.0050 (2026-12-21), with 0.7.0046 to 0.7.0050
 

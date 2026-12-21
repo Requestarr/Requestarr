@@ -220,6 +220,9 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.WaitForAsync($"!!{Upgrades}");
             await browser.RunAsync($"{Upgrades}.scrollIntoView()");
             check.Saw($"the Radarr window's Upgrades: {await browser.EvalAsync<string>($"[...{Upgrades}.querySelectorAll('[class*=\"FormGroup-group\"]')].map(g => g.innerText.replace(/\\s+/g, ' ').trim() + (g.querySelector('input[type=checkbox]')?.checked ? ' (ticked)' : ' (not ticked)')).join(' | ')")}");
+            var giveUp = await browser.EvalAsync<string>($"(() => {{ const g = [...{Upgrades}.querySelectorAll('[class*=\"FormGroup-group\"]')].at(-1); return g.innerText.trim() + ': ' + g.querySelector('input')?.value; }})()");
+            check.Saw($"the last row: {giveUp}");
+            giveUp.Should().Be("Give up after (days): 7", "it isn't followed by a list of profiles before any upgrade");
             await check.ShotAsync(browser, "radarr-upgrades");
             await AnswerAsync(browser, "Cancel", true);
         }

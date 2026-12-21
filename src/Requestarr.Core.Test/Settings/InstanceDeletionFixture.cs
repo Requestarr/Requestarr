@@ -10,6 +10,7 @@ using Requestarr.Core.Provisioning;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Settings;
 using Requestarr.Core.Test.Framework;
+using Requestarr.Core.Upgrades;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Test.Settings
@@ -37,6 +38,8 @@ namespace Requestarr.Core.Test.Settings
                 new() { Id = 11, BackendId = 1, Status = RequestStatus.Approved, Title = "Downloading" },
                 new() { Id = 12, BackendId = 1, Status = RequestStatus.Available, Title = "Done" }
             };
+
+            Mocker.GetMock<ITitleUpgradeService>().Setup(u => u.EndAllAsync(It.IsAny<BackendInstance>())).ReturnsAsync(new List<string>());
 
             var repository = Mocker.GetMock<IBackendRepository>();
             repository.Setup(r => r.Find(1)).Returns(_main);
@@ -82,11 +85,12 @@ namespace Requestarr.Core.Test.Settings
         public async Task an_unreachable_instance_is_still_deleted_and_says_to_remove_the_connect_entry_by_hand()
         {
             _api.Setup(a => a.RemoveWebhookAsync(It.IsAny<BackendSettings>(), It.IsAny<string>())).ThrowsAsync(new BackendException("refused"));
+            Mocker.GetMock<ITitleUpgradeService>().Setup(u => u.EndAllAsync(_anime)).ReturnsAsync(new[] { "Bleach (2004)" });
 
             var result = await Subject.DeleteAsync(2, Admin);
 
             result.Deleted.Should().BeTrue();
-            result.WebhookProblem.Should().Contain("remove \"Requestarr\" under Sonarr's Settings, then Connect, yourself");
+            result.LeftThere.Should().StartWith("Give these another quality profile in Sonarr Anime yourself").And.Contain("Bleach (2004)").And.Contain("remove \"Requestarr\" under Sonarr's Settings, then Connect, yourself");
             _anime.IsDeleted.Should().BeTrue();
             _anime.Name.Should().Be("Sonarr Anime (deleted 2)", "an earlier deleted instance has the first name");
             Requestarr.Test.Common.ExceptionVerification.ExpectedWarns(1);

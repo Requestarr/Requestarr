@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
 using NLog;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Audit;
@@ -14,9 +16,8 @@ using Requestarr.Core.Users;
 namespace Requestarr.Core.Upgrades
 {
     // /upgrade: a member picks a better copy of a library title on its card. The connection's Upgrades setting decides,
-    // per tier, what the card offers (UpgradeMenus): automatic moves the title to the better quality profile and searches
-    // at once (the app swaps the files in as it finds them); needs approval waits in the admin queue, as a music quality
-    // switch does.
+    // per tier, what the card offers (UpgradeMenus): automatic starts the upgrade at once (TitleUpgradeService); needs
+    // approval waits in the admin queue, as a music quality switch does.
     public interface IUpgradeService
     {
         // The title (its connection and ID there) and every step up it can take; a message instead when there's none.
@@ -41,6 +42,8 @@ namespace Requestarr.Core.Upgrades
         public const string DenyAction = "title.upgrade.deny";
 
         private readonly IUpgradeAskRepository _asks;
+        private readonly ITitleUpgradeRepository _upgrades;
+        private readonly ITitleUpgradeService _titles;
         private readonly IBackendService _backends;
         private readonly IRequestService _requests;
         private readonly IDiscordGuildGateway _gateway;
@@ -50,6 +53,8 @@ namespace Requestarr.Core.Upgrades
         private readonly Logger _logger;
 
         public UpgradeService(IUpgradeAskRepository asks,
+                              ITitleUpgradeRepository upgrades,
+                              ITitleUpgradeService titles,
                               IBackendService backends,
                               IRequestService requests,
                               IDiscordGuildGateway gateway,
@@ -59,6 +64,8 @@ namespace Requestarr.Core.Upgrades
                               Logger logger)
         {
             _asks = asks;
+            _upgrades = upgrades;
+            _titles = titles;
             _backends = backends;
             _requests = requests;
             _gateway = gateway;
@@ -88,8 +95,9 @@ namespace Requestarr.Core.Upgrades
                     return UpgradeView.Refused(UpgradeText.TitleNotFound);
                 }
 
-                var profiles = QualityTiers.Sort(instance.Implementation, await api.GetQualityProfileDetailsAsync(instance.Config));
-                var menu = UpgradeMenus.Menu(profiles, item.QualityProfileId, UpgradeTiers.Normalize(instance.Config.Upgrades, instance.Implementation));
+                var profiles = await api.GetQualityProfileDetailsAsync(instance.Config);
+                var files = await api.GetFilesAsync(instance.Config, itemId);
+                var menu = Menu(instance, itemId, item.QualityProfileId ?? 0, profiles, files);
                 var title = Titles.WithYear(item.Title, item.Year);
 
                 if (menu.From == null)
@@ -105,6 +113,23 @@ namespace Requestarr.Core.Upgrades
                 return UpgradeView.Refused(UpgradeText.AppUnavailable(instance.Name));
             }
         }
+
+        // What the title has is what its files are; with none yet, what its profile gets (the one it was on, while an upgrade
+        // runs). The steps up are the owner's own profiles: the ones Requestarr made are never a choice.
+        private UpgradeMenu Menu(BackendInstance instance, int itemId, int profileId, IReadOnlyList<JObject> profiles, IReadOnlyList<LibraryFile> files)
+        {
+            var tiered = QualityTiers.Sort(instance.Implementation, profiles);
+            var has = QualityTiers.MostHave(instance.Implementation, files);
+            var ownProfileId = _upgrades.RunningFor(instance.Id, itemId)?.OriginalProfileId ?? profileId;
+            var from = has != null
+                ? QualityTiers.OfQuality(instance.Implementation, profileId, has)
+                : tiered.FirstOrDefault(p => p.Id == ownProfileId);
+            var offered = profiles.Where(p => !RequestarrProfiles.IsRequestarrs((string)p["name"]) && (has == null || IsAbove(p, has))).Select(p => (int)p["id"]).ToHashSet();
+
+            return UpgradeMenus.Menu(tiered.Where(p => offered.Contains(p.Id)).ToList(), from, UpgradeTiers.Normalize(instance.Config.Upgrades, instance.Implementation));
+        }
+
+        private static bool IsAbove(JObject profile, JObject quality) => RequestarrProfiles.CutoffPlace(profile) > RequestarrProfiles.Place(profile, RequestarrProfiles.IdOf(quality));
 
         public async Task<ServiceResult> UpgradeAsync(RequestarrUser user, Actor actor, int backendId, int itemId, int profileId)
         {
@@ -123,7 +148,7 @@ namespace Requestarr.Core.Upgrades
 
             var target = new Target(view.Instance, itemId, view.Title, view.Menu.From, option.To);
 
-            return option.NeedsApproval ? await AskAsync(user, actor, target, option, view.PosterUrl) : await ApplyAsync(target, actor);
+            return option.NeedsApproval ? await AskAsync(user, actor, target, option, view.PosterUrl) : await ApplyAsync(target, user.Id, actor);
         }
 
         private async Task<ServiceResult> AskAsync(RequestarrUser user, Actor actor, Target target, UpgradeOption option, string posterUrl)
@@ -171,7 +196,7 @@ namespace Requestarr.Core.Upgrades
             Decide(ask, UpgradeAskStatus.Approved, admin, adminName);
             var from = new TieredProfile(ask.FromProfileId, null, 0, 0, ask.FromLabel);
             var to = new TieredProfile(ask.ToProfileId, ask.ToTier, 0, 0, ask.ToLabel);
-            var result = await ApplyAsync(new Target(_backends.Find(ask.BackendId), ask.ItemId, ask.Title, from, to), admin);
+            var result = await ApplyAsync(new Target(_backends.Find(ask.BackendId), ask.ItemId, ask.Title, from, to), ask.UserId, admin);
 
             if (!result.Success)
             {
@@ -219,9 +244,8 @@ namespace Requestarr.Core.Upgrades
             return ask.Status == UpgradeAskStatus.Pending ? null : ServiceResult.Fail(UpgradeText.AskAlreadyDecided(ask));
         }
 
-        // The upgrade itself: the title's quality profile in the app, then a search, so better files come in and replace
-        // the ones there as they're found.
-        private async Task<ServiceResult> ApplyAsync(Target target, Actor actor)
+        // The upgrade itself, for the member who asked.
+        private async Task<ServiceResult> ApplyAsync(Target target, int userId, Actor actor)
         {
             if (target.Instance is not { Enable: true })
             {
@@ -230,9 +254,12 @@ namespace Requestarr.Core.Upgrades
 
             try
             {
-                var api = _backends.ApiFor(target.Instance);
-                await api.SetQualityProfileAsync(target.Instance.Config, target.ItemId, target.To.Id);
-                await api.SearchAsync(target.Instance.Config, target.ItemId);
+                var started = await _titles.StartAsync(new UpgradeStart(target.Instance, target.ItemId, target.Title, userId, target.To.Id, target.From.Label, target.To.Label));
+
+                if (started != UpgradeStarted.Yes)
+                {
+                    return ServiceResult.Fail(started == UpgradeStarted.Gone ? UpgradeText.ChoiceGone : UpgradeText.AlreadyThere(target.Title, target.To.Label));
+                }
             }
             catch (BackendException ex)
             {
@@ -303,7 +330,7 @@ namespace Requestarr.Core.Upgrades
             }
         }
 
-        private static string Subject(int backendId, int itemId) => $"{backendId}:{itemId}";
+        public static string Subject(int backendId, int itemId) => $"{backendId}:{itemId}";
 
         // The title in the app an upgrade is for, and the profiles it goes from and to.
         private sealed record Target(BackendInstance Instance, int ItemId, string Title, TieredProfile From, TieredProfile To);

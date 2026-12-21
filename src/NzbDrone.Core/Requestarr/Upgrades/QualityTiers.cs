@@ -41,21 +41,64 @@ namespace Requestarr.Core.Upgrades
 
             foreach (var profile in profiles)
             {
-                var best = CutoffQualities(profile).OrderByDescending(Resolution).ThenByDescending(SourceGrade).FirstOrDefault();
-
-                if (best == null || Resolution(best) <= 0)
+                if (BestVideo(profile) is { } best && Resolution(best) > 0)
                 {
-                    continue;
+                    tiered.Add(VideoQuality((int)profile["id"], best));
                 }
-
-                var index = TierIndex(Resolution(best));
-                var tier = UpgradeTiers.Video[index];
-                var quality = QualityNames.Describe((string)best["name"]);
-                tiered.Add(new TieredProfile((int)profile["id"], tier, index, SourceGrade(best), $"{UpgradeTiers.Display(tier)} {quality.Name}", quality));
             }
 
             return tiered;
         }
+
+        private static JObject BestVideo(JObject profile) => CutoffQualities(profile).OrderByDescending(Resolution).ThenByDescending(SourceGrade).FirstOrDefault();
+
+        private static TieredProfile VideoQuality(int profileId, JObject quality)
+        {
+            var index = TierIndex(Resolution(quality));
+            var tier = UpgradeTiers.Video[index];
+            var name = QualityNames.Describe((string)quality["name"]);
+
+            return new TieredProfile(profileId, tier, index, SourceGrade(quality), $"{UpgradeTiers.Display(tier)} {name.Name}", name);
+        }
+
+        // The quality a profile upgrades to; a group's best one.
+        public static JObject CutoffQuality(string implementation, JObject profile) =>
+            implementation == BackendImplementations.Lidarr ? CutoffQualities(profile).LastOrDefault() : BestVideo(profile);
+
+        // The tier of one quality, by its place in UpgradeTiers; null when it has none (Unknown).
+        public static int? TierOf(string implementation, JObject quality)
+        {
+            if (implementation != BackendImplementations.Lidarr)
+            {
+                return Resolution(quality) > 0 ? TierIndex(Resolution(quality)) : null;
+            }
+
+            var name = (string)quality["name"] ?? string.Empty;
+
+            return name.Equals("Unknown", StringComparison.OrdinalIgnoreCase) ? null : MusicIndex(LosslessQualities.Contains(name));
+        }
+
+        // One quality placed in its tier, for a title on this profile that has it. Lidarr's grades only rank profiles, so a
+        // quality of its has none.
+        public static TieredProfile OfQuality(string implementation, int profileId, JObject quality)
+        {
+            if (implementation != BackendImplementations.Lidarr)
+            {
+                return VideoQuality(profileId, quality);
+            }
+
+            var index = TierOf(implementation, quality) ?? 0;
+            var name = QualityNames.Describe((string)quality["name"]);
+
+            return new TieredProfile(profileId, UpgradeTiers.Music[index], index, -1, name.Name, name);
+        }
+
+        // The quality most of a title's files have; null when it has no files, or none in a tier.
+        public static JObject MostHave(string implementation, IReadOnlyList<LibraryFile> files) =>
+            files.Where(f => TierOf(implementation, f.Quality) != null)
+                .GroupBy(f => RequestarrProfiles.IdOf(f.Quality)).OrderByDescending(g => g.Count()).FirstOrDefault()?.First().Quality;
+
+        private static int MusicIndex(bool lossless) => lossless ? 1 : 0;
 
         private static List<TieredProfile> Music(IReadOnlyList<JObject> profiles)
         {
@@ -65,7 +108,7 @@ namespace Requestarr.Core.Upgrades
             {
                 var cutoff = CutoffQualities(profile).ToList();
                 var lossless = cutoff.Any(q => LosslessQualities.Contains((string)q["name"] ?? string.Empty));
-                var index = lossless ? 1 : 0;
+                var index = MusicIndex(lossless);
 
                 var quality = QualityNames.Describe(CutoffName(profile) ?? rank.Name);
                 return new TieredProfile(rank.Id, UpgradeTiers.Music[index], index, (rank.Cutoff * CutoffWeight) + rank.Best, quality.Name, quality);
@@ -139,8 +182,8 @@ namespace Requestarr.Core.Upgrades
     // title's tier (a better copy) rather than moving up.
     public record UpgradeOption(TieredProfile To, bool NeedsApproval, bool Within);
 
-    // Every step up the connection's Upgrades setting allows from the profile a title is on (From), best first. Null
-    // From: the title's profile can't be placed in a tier.
+    // Every step up the connection's Upgrades setting allows from what a title has (From), best first. Null From: that
+    // can't be placed in a tier.
     public record UpgradeMenu(TieredProfile From, IReadOnlyList<UpgradeOption> Options)
     {
         public IReadOnlyList<UpgradeOption> In(int tierIndex) => Options.Where(o => o.To.TierIndex == tierIndex).ToList();
@@ -156,10 +199,8 @@ namespace Requestarr.Core.Upgrades
         // Better copies within the title's tier follow that tier's Better copies rule; each higher tier its Moving up
         // rule, skipped when turned off. Two profiles a member would read the same way (both 4K Remux) show as one, and
         // one that reads the same as the title's own isn't offered: it would change nothing they can see.
-        public static UpgradeMenu Menu(IReadOnlyList<TieredProfile> profiles, int? currentId, IReadOnlyList<UpgradeRule> rules)
+        public static UpgradeMenu Menu(IReadOnlyList<TieredProfile> profiles, TieredProfile from, IReadOnlyList<UpgradeRule> rules)
         {
-            var from = profiles.FirstOrDefault(p => p.Id == currentId);
-
             if (from == null)
             {
                 return new UpgradeMenu(null, Array.Empty<UpgradeOption>());
