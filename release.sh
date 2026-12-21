@@ -262,21 +262,22 @@ check_promotion() {
         || { echo "::error::A promotion to $target needs a 'Requested by:' line naming who asked and their words (./release.sh writes it)."; return 1; }
 }
 
-# Waits for the build check (what the branch rules require) on a pull request and requires it to have passed: a pull
-# request's run, not one by hand on the same commit, which checks no promotion. It's only listed once the jobs it sums up
-# have finished, and gh's --required doesn't see checks that repository rulesets require, so it's looked up by name.
+# Waits for every pull request's Build run on a commit and requires them all to have passed. The staging promotion opens
+# two pull requests on one commit, and GitHub refuses a push while either's build check is unfinished. It reads the runs,
+# not the build checks: a build check is only listed once the jobs it sums up have finished, so a missing one looks like
+# none to wait for. Only pull requests' runs count: one by hand on the same commit checks no promotion.
 wait_for_build() {
-    local state="" waited
+    local runs="" waited
     for ((waited = 0; waited < 3600; waited += 30)); do
         sleep 30
-        state=$(gh pr checks "$1" --json name,state,event --jq '[.[] | select(.name == "build" and .event == "pull_request")][0].state // ""' || true)
-        case "$state" in
-            "" | QUEUED | PENDING | WAITING | REQUESTED | IN_PROGRESS) ;;
-            *) break ;;
-        esac
+        runs=$(gh run list --commit "$1" --workflow build.yml --event pull_request --json status,conclusion,url \
+            --jq '.[] | (if .status == "completed" then .conclusion else "unfinished" end) + " " + .url' || true)
+        if [ -n "$runs" ] && ! grep -q '^unfinished ' <<< "$runs"; then
+            break
+        fi
     done
-    echo "build: ${state:-not reported}"
-    [ "$state" = "SUCCESS" ]
+    echo "build: ${runs:-not reported}"
+    [ -n "$runs" ] && ! grep -qv '^success ' <<< "$runs"
 }
 
 # can_move <branch> <commit>: the branch can fast-forward to the commit.
@@ -300,7 +301,7 @@ open_pull_request() {
 # marks the pull request merged).
 fast_forward() {
     echo "Waiting for the build check on $1…"
-    wait_for_build "$1" || die "the build check didn't pass; $3 is unchanged"
+    wait_for_build "$2" || die "the build check didn't pass; $3 is unchanged"
     git push origin "$2:refs/heads/$3"
     sleep 5
     echo "Pull request: $1 ($(gh pr view "$1" --json state --jq .state))"
@@ -564,7 +565,7 @@ merge_into() {
     sleep 10
 
     echo "Waiting for the build check…"
-    wait_for_build "$url" || die "the build check didn't pass; nothing merged"
+    wait_for_build "$(git rev-parse "$head")" || die "the build check didn't pass; nothing merged"
     # A merge commit (never squash): the branch below then contains the release commit itself, which drift looks for.
     gh pr merge "$url" --merge --delete-branch
     git fetch -q origin "$to"
