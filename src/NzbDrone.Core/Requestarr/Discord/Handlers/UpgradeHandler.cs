@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Requestarr.Core.Backends;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Library;
 using Requestarr.Core.Upgrades;
@@ -20,15 +19,13 @@ namespace Requestarr.Core.Discord.Handlers
         private readonly ICallerResolver _callers;
         private readonly IUpgradeService _upgrades;
         private readonly ILibraryPicker _picker;
-        private readonly IBackendService _backends;
         private readonly IUserManagementService _users;
 
-        public UpgradeHandler(ICallerResolver callers, IUpgradeService upgrades, ILibraryPicker picker, IBackendService backends, IUserManagementService users)
+        public UpgradeHandler(ICallerResolver callers, IUpgradeService upgrades, ILibraryPicker picker, IUserManagementService users)
         {
             _callers = callers;
             _upgrades = upgrades;
             _picker = picker;
-            _backends = backends;
             _users = users;
         }
 
@@ -68,7 +65,7 @@ namespace Requestarr.Core.Discord.Handlers
             }
 
             return RequestHandler.ParseRequestType(interaction.GetOption<string>(TypeOption)) is { } type && _picker.CanUse(user, type)
-                ? await _picker.TitleChoicesAsync(type, typed, false)
+                ? await _picker.TitleChoicesAsync(type, typed, withFiles: false)
                 : Array.Empty<InteractionChoice>();
         }
 
@@ -92,9 +89,7 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
-            // A title from the type's own connections only: a value typed by hand can't reach another kind's.
-            if (LibraryPicker.KeyOf(interaction.GetOption<string>(TitleOption)) is not { } key ||
-                _backends.Find(key.BackendId)?.Implementation != BackendImplementations.ForContentType(type))
+            if (_picker.TitleOf(type, interaction.GetOption<string>(TitleOption)) is not { } key)
             {
                 await responder.Ephemeral(UpgradeText.TitleNotFound);
                 return;

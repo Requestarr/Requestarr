@@ -117,7 +117,7 @@ namespace Requestarr.Core.Upgrades
             var ask = _asks.Insert(new UpgradeAsk
             {
                 BackendId = target.Instance.Id,
-                ContentType = ContentTypeOf(target.Instance),
+                ContentType = DiscordText.TypeOf(target.Instance),
                 ItemId = target.ItemId,
                 Title = target.Title,
                 PosterUrl = posterUrl,
@@ -283,13 +283,6 @@ namespace Requestarr.Core.Upgrades
                 _logger.Debug(ex, "Could not edit the card for upgrade ask {0}", ask.Id);
             }
         }
-
-        private static ContentType ContentTypeOf(BackendInstance instance) => instance.Implementation switch
-        {
-            BackendImplementations.Sonarr => ContentType.Tv,
-            BackendImplementations.Lidarr => ContentType.Music,
-            _ => ContentType.Movie
-        };
 
         private static string Subject(int backendId, int itemId) => $"{backendId}:{itemId}";
 

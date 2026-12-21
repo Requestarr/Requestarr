@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Requestarr.Core.Backends;
 using Requestarr.Core.BadEpisodes;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Library;
@@ -38,14 +37,12 @@ namespace Requestarr.Core.Discord.Handlers
         private readonly ICallerResolver _callers;
         private readonly IEpisodeFlagService _flags;
         private readonly ILibraryPicker _picker;
-        private readonly IBackendService _backends;
 
-        public ReplaceHandler(ICallerResolver callers, IEpisodeFlagService flags, ILibraryPicker picker, IBackendService backends)
+        public ReplaceHandler(ICallerResolver callers, IEpisodeFlagService flags, ILibraryPicker picker)
         {
             _callers = callers;
             _flags = flags;
             _picker = picker;
-            _backends = backends;
         }
 
         public IEnumerable<(InteractionKind Kind, string Route)> Routes => new[]
@@ -154,7 +151,7 @@ namespace Requestarr.Core.Discord.Handlers
 
             if (interaction.FocusedOption == TitleOption)
             {
-                return await _picker.TitleChoicesAsync(type, typed, true);
+                return await _picker.TitleChoicesAsync(type, typed, withFiles: true);
             }
 
             if (TitleKey(interaction, type) is not { } title)
@@ -209,12 +206,8 @@ namespace Requestarr.Core.Discord.Handlers
         private static ContentType? TypeOf(DiscordInteraction interaction) =>
             RequestHandler.ParseRequestType(interaction.GetOption<string>(TypeOption)) is { } type && ContentTypes.IsOffered(type) ? type : null;
 
-        // A title from the type's own connections only: a value typed by hand can't reach another kind's.
         private (int BackendId, int ItemId)? TitleKey(DiscordInteraction interaction, ContentType type) =>
-            LibraryPicker.KeyOf(interaction.GetOption<string>(TitleOption)) is { } key &&
-            _backends.Find(key.BackendId)?.Implementation == BackendImplementations.ForContentType(type)
-                ? key
-                : null;
+            _picker.TitleOf(type, interaction.GetOption<string>(TitleOption));
 
         private ReplacePick PickOf(DiscordInteraction interaction, ContentType? type)
         {

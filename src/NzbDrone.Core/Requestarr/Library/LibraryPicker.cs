@@ -28,6 +28,10 @@ namespace Requestarr.Core.Library
 
         // Titles matching what's typed, at most a menu's worth; withFiles: only titles that have something downloaded.
         Task<IReadOnlyList<InteractionChoice>> TitleChoicesAsync(ContentType type, string typed, bool withFiles);
+
+        // A title option's value as a title on one of the type's connections: its connection and its ID there. Null for
+        // anything typed by hand, so a value can't reach another kind's connection.
+        (int BackendId, int ItemId)? TitleOf(ContentType type, string value);
     }
 
     public class LibraryPicker : ILibraryPicker
@@ -81,8 +85,11 @@ namespace Requestarr.Core.Library
             return picks.Select(p => new InteractionChoice(several ? $"{p.Label} · {p.Instance.Name}" : p.Label, $"{p.Instance.Id}:{p.Title.Id}")).ToList();
         }
 
+        public (int BackendId, int ItemId)? TitleOf(ContentType type, string value) =>
+            KeyOf(value) is { } key && _backends.Find(key.BackendId)?.Implementation == BackendImplementations.ForContentType(type) ? key : null;
+
         // A title option's value: its connection and its ID there; null for anything typed by hand.
-        public static (int BackendId, int ItemId)? KeyOf(string value)
+        private static (int BackendId, int ItemId)? KeyOf(string value)
         {
             var parts = value?.Split(':');
 

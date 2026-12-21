@@ -34,21 +34,19 @@ function choicesOf(field: Field) {
 // What a member's /upgrade may do, a row a tier as Sonarr's quality profile lists its qualities: moving a title up into
 // the tier, and the better-copies toggle beside it.
 function UpgradeRows({ fields, locked, onChange }: UpgradeRowsProps) {
-  const tiers = fields
-    .filter((field) => field.name.startsWith(MOVE_UP))
-    .map((field) => field.name.slice(MOVE_UP.length));
+  const moveUps = fields.filter((field) => field.name.startsWith(MOVE_UP));
 
-  if (!tiers.length) {
+  if (!moveUps.length) {
     return null;
   }
 
-  const fieldOf = (name: string) => fields.find((f) => f.name === name);
-
   return (
     <FieldSet legend={translate('InstanceUpgrades')}>
-      {tiers.map((tier) => {
-        const moveUp = fieldOf(`${MOVE_UP}${tier}`) as Field;
-        const within = fieldOf(`${WITHIN}${tier}`);
+      {moveUps.map((moveUp) => {
+        const tier = moveUp.name.slice(MOVE_UP.length);
+        const within = fields.find(
+          (field) => field.name === `${WITHIN}${tier}`
+        );
 
         return (
           <FormGroup key={tier}>
