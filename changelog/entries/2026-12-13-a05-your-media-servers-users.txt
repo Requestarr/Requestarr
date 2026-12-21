@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0050
 line: **Your media server's users:** Members now has a second page listing everyone your media server is shared with who isn't a member's account yet, each with a suggested member. Tick the right ones and link them in one go, with no new invite.

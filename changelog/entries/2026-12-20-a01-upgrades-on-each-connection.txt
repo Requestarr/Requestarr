@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0050
 line: **Upgrades on each connection:** for each quality tier, choose whether members' /upgrade moves a title up at once, waits for your approval or is turned off, and whether better copies within the tier need you. 4K needs your approval to start with; asks come to the admin queue.

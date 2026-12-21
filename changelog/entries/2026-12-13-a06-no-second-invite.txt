@@ -1,3 +1,4 @@
 audience: admins
 kind: fixed
+build: 0.7.0050
 line: **No second invite:** linking a member your media server already shares with keeps their share and every library they had, adding only what their access gives. Their download setting stays as you set it, and Requestarr only ever removes libraries it added.

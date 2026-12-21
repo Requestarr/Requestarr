@@ -1,3 +1,4 @@
 audience: users
 kind: new
+build: 0.7.0050
 line: **Better copies:** type /upgrade and a title in your channel. A card shows what you have and only what's better, in plain words, with the best picked. It starts right away, or waits for an admin's OK when the server asks for one.

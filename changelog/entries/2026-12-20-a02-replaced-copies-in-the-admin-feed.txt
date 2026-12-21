@@ -1,5 +1,6 @@
 audience: admins
 kind: new
+build: 0.7.0050
 replaces: 2026-12-01-a01-bad-episodes-in-the-admin-feed
 line: **Replaced copies in the admin feed:** when a member replaces a bad episode, movie or song, the admin feed shows a card with who did it, the title, the reason and how the replacement ended. It happens at once, with nothing for you to approve, and the audit log records it.
 line_if_seen: **Replaced copies in the admin feed:** the feed's card now covers movies and music as well as episodes, and is headed Bad copy replaced.

@@ -1,3 +1,4 @@
 audience: users
 kind: fixed
+build: 0.7.0050
 line: **Empty lists explained:** /request, /replace and /upgrade no longer show an empty list when you can't use them where you are, for example outside your own channel. The list says why.
