@@ -1058,11 +1058,20 @@ def run(args):
     with open(os.path.join(out, "results.json"), "w", encoding="utf-8") as handle:
         json.dump({"commit": commit, "only": only, "suite": suite, "live": {f: passed for f, (passed, _) in live.items()},
                    "results": results, "reviewed": False, "timings": timings, "seconds": round(total)}, handle, indent=2)
-    report(results, out, total)
-    return 0
+    failed = failures(suite, live)
+    report(results, failed, out, total)
+    return 1 if failed or not all(r["passed"] for r in results) else 0
 
 
-def report(results, out, total):
+def failures(suite, live):
+    """What failed beside the checklist's items: the full suite (None: this run left it out) and live checks."""
+    failed = ["the full suite"] if suite and not suite.get("ok") else []
+    return failed + ["the live check " + fixture for fixture, (passed, _) in sorted(live.items()) if not passed]
+
+
+def report(results, failed, out, total):
+    for name in failed:
+        print("FAIL  " + name)
     for r in results:
         shots = ", ".join(os.path.basename(s) for s in r["screenshots"]) or "no screenshots"
         print("%s  %-32s the %s check (%s)" % ("PASS" if r["passed"] else "FAIL", r["name"], r["check"], shots))
@@ -1376,6 +1385,8 @@ def self_test():
                                                                 {"databaseId": 1, "status": "completed", "conclusion": "success"}]) == 1),
         ("a run still going is waited for", usable_run([{"databaseId": 3, "status": "in_progress", "conclusion": ""}]) == 3),
         ("a failed run isn't used again", usable_run([{"databaseId": 2, "status": "completed", "conclusion": "failure"}]) is None),
+        ("a run names the live checks and suite that failed", failures({"ok": False}, {"B": (False, ""), "A": (True, "")}) == ["the full suite", "the live check B"]),
+        ("a partial run has no suite to fail", failures(None, {"A": (True, "")}) == []),
         ("a ready run", not_ready(ready, "abc") == []),
         ("a failed item refuses", any("\"Build number\" failed" in r for r in not_ready(dict(ready, results=[dict(ready["results"][0], passed=False)]), "abc"))),
         ("a failed live check refuses", any("LiveQaFixture failed" in r for r in not_ready(dict(ready, live=dict(ready["live"], LiveQaFixture=False)), "abc"))),

@@ -43,6 +43,9 @@ namespace Requestarr.Core.Test.Qa
     [ManualTest]
     public class LiveQaFixture : DbTest
     {
+        // One passed, three failed.
+        private const int ItemsNeeded = 4;
+
         [Test]
         public async Task checklist_failing_item_bug_reports_limit_and_completion_in_the_dev_server()
         {
@@ -126,9 +129,9 @@ namespace Requestarr.Core.Test.Qa
 
             // Dev shows only the running version's items: the check runs as version 0.0.0, which no section has, so the
             // Unreleased items (what the next build tests) are its checklist, and its builds are labelled as test builds.
-            // It passes one item and fails three more.
-            var text = QaChecklist.Embedded().Replace("\r\n", "\n");
+            // It passes one item and fails three more, so a build with fewer items gets some of the check's own.
             var tested = new Version(0, 0, 0);
+            var text = WithEnoughItems(QaChecklist.Embedded().Replace("\r\n", "\n"), tested);
             checklist.ChecklistText = () => text;
             checklist.CurrentVersion = () => tested;
             build = "0.0.0-test.1111111";
@@ -401,6 +404,23 @@ namespace Requestarr.Core.Test.Qa
         }
 
         // What GET /api/v1/qa/checklist returns, for docker/qa-gate.py's QA_GATE_FILE.
+        // The checklist with at least ItemsNeeded items under Unreleased.
+        private static string WithEnoughItems(string text, Version tested)
+        {
+            const string heading = "## Unreleased\n";
+
+            if (!text.Contains(heading))
+            {
+                text = text.Insert(text.IndexOf("\n## ", StringComparison.Ordinal) + 1, heading + "\n");
+            }
+
+            var has = QaChecklist.Parse(text, tested).SingleOrDefault(v => v.Version == tested)?.Items.Count ?? 0;
+            var own = Enumerable.Range(1, Math.Max(0, ItemsNeeded - has))
+                .Select(n => $"- **Live check item {n}**\n  - Steps:\n    1. Look at this card.\n  - Expect:\n    - It's here.\n  - Checked automatically: the live upgrade check.\n");
+
+            return text.Replace(heading, heading + string.Concat(own));
+        }
+
         private static void Save(string dir, string name, QaChecklistService checklist, IBugReportRepository reports)
         {
             var state = checklist.State();
