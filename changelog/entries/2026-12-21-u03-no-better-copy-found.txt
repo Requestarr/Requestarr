@@ -1,3 +1,4 @@
 audience: users
 kind: new
+build: 0.7.0053
 line: **No better copy found:** when an upgrade you asked for finds nothing better, your channel now tells you, and what you still have.
