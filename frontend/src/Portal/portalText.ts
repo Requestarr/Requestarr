@@ -58,6 +58,7 @@ const QUEUE_KINDS: Record<string, string> = {
   accessRequest: 'PortalQueueAccessRequest',
   languageSwitch: 'PortalQueueLanguageSwitch',
   qualitySwitch: 'PortalQueueQualitySwitch',
+  upgradeAsk: 'PortalQueueUpgradeAsk',
 };
 
 function capitalised(code: string) {

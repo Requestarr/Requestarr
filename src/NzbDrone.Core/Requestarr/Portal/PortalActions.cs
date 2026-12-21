@@ -45,6 +45,8 @@ namespace Requestarr.Core.Portal
         Task<Music.QualityChoices> QualitiesForAsync(int requestId);
         Task<ServiceResult> ApproveQualityAskAsync(int askId, Actor admin);
         Task<ServiceResult> DenyQualityAskAsync(int askId, Actor admin);
+        Task<ServiceResult> ApproveUpgradeAskAsync(int askId, Actor admin);
+        Task<ServiceResult> DenyUpgradeAskAsync(int askId, Actor admin);
 
         // Seasons empty: the whole title. Force deletes now instead of asking the requester or holding a vote. A request
         // Sonarr and Radarr don't have (history) runs the same removal on its record: passing drops it from the lists.
@@ -73,6 +75,7 @@ namespace Requestarr.Core.Portal
         private readonly IConnectionMonitor _monitor;
         private readonly ILanguageSwitchService _languageSwitches;
         private readonly Music.IQualitySwitchService _qualitySwitches;
+        private readonly Upgrades.IUpgradeService _upgrades;
         private readonly ISeriesFixService _fixes;
 
         public PortalActions(IRequestService requests,
@@ -81,6 +84,7 @@ namespace Requestarr.Core.Portal
                              IConnectionMonitor monitor,
                              ILanguageSwitchService languageSwitches,
                              Music.IQualitySwitchService qualitySwitches,
+                             Upgrades.IUpgradeService upgrades,
                              ISeriesFixService fixes)
         {
             _requests = requests;
@@ -89,6 +93,7 @@ namespace Requestarr.Core.Portal
             _monitor = monitor;
             _languageSwitches = languageSwitches;
             _qualitySwitches = qualitySwitches;
+            _upgrades = upgrades;
             _fixes = fixes;
         }
 
@@ -153,6 +158,10 @@ namespace Requestarr.Core.Portal
         public Task<ServiceResult> ApproveQualityAskAsync(int askId, Actor admin) => _qualitySwitches.ApproveAsync(askId, admin, NameOf(admin));
 
         public Task<ServiceResult> DenyQualityAskAsync(int askId, Actor admin) => _qualitySwitches.DenyAsync(askId, admin, NameOf(admin));
+
+        public Task<ServiceResult> ApproveUpgradeAskAsync(int askId, Actor admin) => _upgrades.ApproveAsync(askId, admin, NameOf(admin));
+
+        public Task<ServiceResult> DenyUpgradeAskAsync(int askId, Actor admin) => _upgrades.DenyAsync(askId, admin, NameOf(admin));
 
         public async Task<ServiceResult> StartRemovalAsync(int requestId, IReadOnlyCollection<int> seasons, bool force, Actor admin)
         {

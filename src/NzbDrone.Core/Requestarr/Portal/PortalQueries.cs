@@ -51,6 +51,7 @@ namespace Requestarr.Core.Portal
         private readonly IAccessRequestRepository _accessRequests;
         private readonly ILanguageSwitchRepository _languageAsks;
         private readonly Music.IQualitySwitchRepository _qualityAsks;
+        private readonly Upgrades.IUpgradeAskRepository _upgradeAsks;
         private readonly IAdminQueue _queue;
         private readonly IAuditSettings _auditSettings;
         private readonly ISeriesFixService _fixes;
@@ -72,6 +73,7 @@ namespace Requestarr.Core.Portal
             IAccessRequestRepository accessRequests,
             ILanguageSwitchRepository languageAsks,
             Music.IQualitySwitchRepository qualityAsks,
+            Upgrades.IUpgradeAskRepository upgradeAsks,
             IAdminQueue queue,
             IAuditSettings auditSettings,
             ISeriesFixService fixes,
@@ -92,6 +94,7 @@ namespace Requestarr.Core.Portal
             _accessRequests = accessRequests;
             _languageAsks = languageAsks;
             _qualityAsks = qualityAsks;
+            _upgradeAsks = upgradeAsks;
             _queue = queue;
             _auditSettings = auditSettings;
             _fixes = fixes;
@@ -386,6 +389,9 @@ namespace Requestarr.Core.Portal
                 : null,
             'q' => _qualityAsks.Find(item.Id) is { } quality
                 ? new PortalQueueItem(item.Key, "qualitySwitch", item.Since, $"{quality.Title} · {quality.FromName} to {quality.QualityName}", names.GetValueOrDefault(quality.UserId), quality.RequestId, quality.UserId)
+                : null,
+            'u' => _upgradeAsks.Find(item.Id) is { } upgrade
+                ? new PortalQueueItem(item.Key, "upgradeAsk", item.Since, $"{upgrade.Title} · {upgrade.FromLabel} to {upgrade.ToLabel}", names.GetValueOrDefault(upgrade.UserId), null, upgrade.UserId)
                 : null,
             _ => null
         };

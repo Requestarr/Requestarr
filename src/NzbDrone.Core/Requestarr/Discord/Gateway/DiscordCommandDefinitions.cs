@@ -44,6 +44,13 @@ namespace Requestarr.Core.Discord.Gateway
                 .AddOption(new SlashCommandOptionBuilder().WithName(Handlers.BadEpisodeHandler.NoteOption).WithDescription(DiscordText.Commands.OptionNote)
                     .WithType(ApplicationCommandOptionType.String).WithRequired(false).WithMaxLength(Handlers.BadEpisodeHandler.NoteLength));
 
+            var upgrade = new SlashCommandBuilder()
+                .WithName(Upgrades.UpgradeRoutes.Command)
+                .WithDescription(Upgrades.UpgradeText.Command)
+                .WithContextTypes(InteractionContextType.Guild)
+                .AddOption(Autocompleted(Handlers.UpgradeHandler.TypeOption, Upgrades.UpgradeText.OptionType))
+                .AddOption(Autocompleted(Handlers.UpgradeHandler.TitleOption, Upgrades.UpgradeText.OptionTitle));
+
             var help = new SlashCommandBuilder()
                 .WithName("help")
                 .WithDescription(DiscordText.Commands.Help)
@@ -61,7 +68,7 @@ namespace Requestarr.Core.Discord.Gateway
                 .AddOption(Sub("history", DiscordText.Commands.AdminHistory).AddOption(Member().WithRequired(false).WithDescription(DiscordText.Commands.OptionHistoryMember)))
                 .AddOption(Sub("help", DiscordText.Commands.AdminHelp));
 
-            return new ApplicationCommandProperties[] { request.Build(), history.Build(), badEpisode.Build(), help.Build(), admin.Build() };
+            return new ApplicationCommandProperties[] { request.Build(), history.Build(), badEpisode.Build(), upgrade.Build(), help.Build(), admin.Build() };
         }
 
         public record CommandLeaf(string Path, string Description, IReadOnlyList<(string Name, bool Required)> Options)
