@@ -33,16 +33,20 @@ namespace Requestarr.Core.Discord.Gateway
                 .WithDescription(DiscordText.Commands.History)
                 .WithContextTypes(InteractionContextType.Guild);
 
-            var badEpisode = new SlashCommandBuilder()
-                .WithName(BadEpisodes.BadEpisodeRoutes.Command)
-                .WithDescription(DiscordText.Commands.BadEpisode)
+            // Discord lists required options first: the season and episode (TV) and the album and track (music) follow.
+            var replace = new SlashCommandBuilder()
+                .WithName(BadEpisodes.ReplaceRoutes.Command)
+                .WithDescription(DiscordText.Commands.Replace)
                 .WithContextTypes(InteractionContextType.Guild)
-                .AddOption(Autocompleted(Handlers.BadEpisodeHandler.ShowOption, DiscordText.Commands.OptionShow))
-                .AddOption(Autocompleted(Handlers.BadEpisodeHandler.SeasonOption, DiscordText.Commands.OptionSeason))
-                .AddOption(Autocompleted(Handlers.BadEpisodeHandler.EpisodeOption, DiscordText.Commands.OptionEpisode))
+                .AddOption(Autocompleted(Handlers.ReplaceHandler.TypeOption, DiscordText.Commands.OptionReplaceType))
+                .AddOption(Autocompleted(Handlers.ReplaceHandler.TitleOption, DiscordText.Commands.OptionReplaceTitle))
                 .AddOption(Reason())
-                .AddOption(new SlashCommandOptionBuilder().WithName(Handlers.BadEpisodeHandler.NoteOption).WithDescription(DiscordText.Commands.OptionNote)
-                    .WithType(ApplicationCommandOptionType.String).WithRequired(false).WithMaxLength(Handlers.BadEpisodeHandler.NoteLength));
+                .AddOption(Autocompleted(Handlers.ReplaceHandler.SeasonOption, DiscordText.Commands.OptionSeason).WithRequired(false))
+                .AddOption(Autocompleted(Handlers.ReplaceHandler.EpisodeOption, DiscordText.Commands.OptionEpisode).WithRequired(false))
+                .AddOption(Autocompleted(Handlers.ReplaceHandler.AlbumOption, DiscordText.Commands.OptionAlbum).WithRequired(false))
+                .AddOption(Autocompleted(Handlers.ReplaceHandler.TrackOption, DiscordText.Commands.OptionTrack).WithRequired(false))
+                .AddOption(new SlashCommandOptionBuilder().WithName(Handlers.ReplaceHandler.NoteOption).WithDescription(DiscordText.Commands.OptionNote)
+                    .WithType(ApplicationCommandOptionType.String).WithRequired(false).WithMaxLength(Handlers.ReplaceHandler.NoteLength));
 
             var upgrade = new SlashCommandBuilder()
                 .WithName(Upgrades.UpgradeRoutes.Command)
@@ -68,7 +72,7 @@ namespace Requestarr.Core.Discord.Gateway
                 .AddOption(Sub("history", DiscordText.Commands.AdminHistory).AddOption(Member().WithRequired(false).WithDescription(DiscordText.Commands.OptionHistoryMember)))
                 .AddOption(Sub("help", DiscordText.Commands.AdminHelp));
 
-            return new ApplicationCommandProperties[] { request.Build(), history.Build(), badEpisode.Build(), upgrade.Build(), help.Build(), admin.Build() };
+            return new ApplicationCommandProperties[] { request.Build(), history.Build(), replace.Build(), upgrade.Build(), help.Build(), admin.Build() };
         }
 
         public record CommandLeaf(string Path, string Description, IReadOnlyList<(string Name, bool Required)> Options)
@@ -115,10 +119,10 @@ namespace Requestarr.Core.Discord.Gateway
 
         private static SlashCommandOptionBuilder Reason()
         {
-            var reason = new SlashCommandOptionBuilder().WithName(Handlers.BadEpisodeHandler.ReasonOption).WithDescription(DiscordText.Commands.OptionReason)
+            var reason = new SlashCommandOptionBuilder().WithName(Handlers.ReplaceHandler.ReasonOption).WithDescription(DiscordText.Commands.OptionReason)
                 .WithType(ApplicationCommandOptionType.String).WithRequired(true);
 
-            foreach (var (value, label, _) in Handlers.BadEpisodeHandler.Reasons)
+            foreach (var (value, label, _) in Handlers.ReplaceHandler.Reasons)
             {
                 reason.AddChoice(label, value);
             }

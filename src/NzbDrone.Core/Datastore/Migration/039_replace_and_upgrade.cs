@@ -5,7 +5,7 @@ namespace NzbDrone.Core.Datastore.Migration
 {
     // Requestarr: /replace takes over from /bad-episode, for movies and music too. A flag says which kind of title it's
     // about; every flag made before was an episode (ContentType.Tv, 2), so they carry over as they are. A music flag
-    // names its album, and a whole album's files. /upgrade asks that need an admin wait in UpgradeAsks, as a music
+    // names its album, and every track file it dropped. /upgrade asks that need an admin wait in UpgradeAsks, as a music
     // quality switch does.
     [Migration(39)]
     public class replace_and_upgrade : NzbDroneMigrationBase
@@ -17,6 +17,7 @@ namespace NzbDrone.Core.Datastore.Migration
             Alter.Table("EpisodeFlags")
                 .AddColumn("ContentType").AsInt32().NotNullable().WithDefaultValue(Tv)
                 .AddColumn("AlbumId").AsInt32().Nullable()
+                .AddColumn("Album").AsString().Nullable()
                 .AddColumn("OldFileIds").AsString().Nullable();
 
             Create.TableForModel("UpgradeAsks")
