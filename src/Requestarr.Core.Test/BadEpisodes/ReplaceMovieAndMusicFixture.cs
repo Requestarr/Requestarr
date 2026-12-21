@@ -71,6 +71,17 @@ namespace Requestarr.Core.Test.BadEpisodes
         }
 
         [Test]
+        public async Task a_movie_the_app_unmonitors_when_its_file_goes_is_monitored_again()
+        {
+            await Harness.SendAsync(Replace(Alice));
+            Radarr.Monitored[MovieId] = false;
+
+            await Flags.CheckAsync();
+
+            Radarr.Monitored[MovieId].Should().BeTrue();
+        }
+
+        [Test]
         public async Task a_member_without_movie_access_is_refused_and_not_offered_movies()
         {
             await SetAccess(Alice, "movie", "off");
@@ -136,6 +147,16 @@ namespace Requestarr.Core.Test.BadEpisodes
 
             Lidarr.DeletedTrackFiles.Should().BeEquivalentTo(new[] { 7101, 7102 });
             run.LastReply.Content.Should().Contain("Replacing Kid A (2000) by Radiohead (Audio problem).");
+        }
+
+        [Test]
+        public async Task a_track_typed_instead_of_picked_replaces_nothing()
+        {
+            var run = await Harness.SendAsync(Replace(Alice, "Kid A"));
+
+            Lidarr.DeletedTrackFiles.Should().BeEmpty();
+            Lidarr.ReplaceSearches.Should().BeEmpty();
+            run.LastReply.Content.Should().Be(DiscordText.FlagMusicNotFound);
         }
 
         [Test]

@@ -195,6 +195,7 @@ namespace Requestarr.Core.BadEpisodes
                     EpisodeId = pick.ItemId,
                     OldFileId = file,
                     OldFileIds = new List<int> { file },
+                    EpisodeMonitored = movie.Monitored,
                     Show = Titles.WithYear(movie.Title, movie.Year),
                     HistoryMark = ReplaceHistory.Mark(history)
                 },
@@ -215,7 +216,14 @@ namespace Requestarr.Core.BadEpisodes
         public async Task<bool> GrabbedSinceAsync(BackendInstance instance, EpisodeFlag flag) =>
             ReplaceHistory.GrabbedAfter(await _radarr.GetMovieHistoryAsync(instance.Config, flag.SeriesId), flag.HistoryMark, _ => true);
 
-        public Task KeepMonitoredAsync(BackendInstance instance, EpisodeFlag flag) => Task.CompletedTask;
+        // Radarr can unmonitor a movie whose file is deleted; a monitored one stays monitored, so it's still downloaded later.
+        public async Task KeepMonitoredAsync(BackendInstance instance, EpisodeFlag flag)
+        {
+            if (flag.EpisodeMonitored && await _radarr.GetItemAsync(instance.Config, flag.SeriesId) is { Monitored: false })
+            {
+                await _radarr.SetMonitoredAsync(instance.Config, flag.SeriesId, true);
+            }
+        }
     }
 
     // Lidarr: an album's track files, or one track's. Lidarr searches and grabs whole albums, so the album is searched for

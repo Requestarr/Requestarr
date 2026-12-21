@@ -100,6 +100,10 @@ namespace Requestarr.Core.Backends
         public int? QualityProfileId { get; set; }
         public int? MetadataProfileId { get; set; }
 
+        // A library title read from its app: whether the app looks for it (a movie the app unmonitors when its file is
+        // deleted would never be downloaded again).
+        public bool Monitored { get; set; }
+
         // Set when the title is already in the instance's library.
         public int? LibraryId { get; set; }
         public bool HasFile { get; set; }
@@ -470,6 +474,7 @@ namespace Requestarr.Core.Backends
 
                 var title = ItemOf(item);
                 title.QualityProfileId ??= (int?)item["qualityProfileId"];
+                title.Monitored = (bool?)item["monitored"] ?? false;
 
                 return title;
             }

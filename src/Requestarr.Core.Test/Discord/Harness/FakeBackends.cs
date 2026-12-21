@@ -216,6 +216,11 @@ namespace Requestarr.Core.Test.Discord.Harness
                 item.QualityProfileId = profile;
             }
 
+            if (item != null)
+            {
+                item.Monitored = Monitored.GetValueOrDefault(itemId, true);
+            }
+
             return item;
         });
 

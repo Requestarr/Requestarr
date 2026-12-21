@@ -220,8 +220,8 @@ namespace Requestarr.Core.Discord.Handlers
             {
                 ContentType.Tv when Number(interaction, SeasonOption) is { } season && Number(interaction, EpisodeOption) is { } episode =>
                     new ReplacePick(kind, title.BackendId, title.ItemId, Season: season, Episode: episode),
-                ContentType.Music when Number(interaction, AlbumOption) is { } album =>
-                    new ReplacePick(kind, title.BackendId, title.ItemId, AlbumId: album, TrackId: Number(interaction, TrackOption) ?? 0),
+                ContentType.Music when Number(interaction, AlbumOption) is { } album && TrackOf(interaction) is { } track =>
+                    new ReplacePick(kind, title.BackendId, title.ItemId, AlbumId: album, TrackId: track),
                 ContentType.Movie => new ReplacePick(kind, title.BackendId, title.ItemId),
                 _ => null
             };
@@ -235,6 +235,11 @@ namespace Requestarr.Core.Discord.Handlers
             ContentType.Music => DiscordText.FlagMusicNotFound,
             _ => DiscordText.FlagShowNotFound
         };
+
+        // The track picked, or 0 for the whole album when none is. Anything typed by hand instead of picked is no track,
+        // never the whole album: replacing a whole album deletes every one of its files.
+        private static int? TrackOf(DiscordInteraction interaction) =>
+            string.IsNullOrEmpty(interaction.GetOption<string>(TrackOption)) ? 0 : Number(interaction, TrackOption);
 
         private static int? Number(DiscordInteraction interaction, string option) =>
             int.TryParse(interaction.GetOption<string>(option), out var value) ? value : null;
