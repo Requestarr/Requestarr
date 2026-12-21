@@ -1,31 +1,27 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Requestarr.Core.Backends;
 using Requestarr.Core.BadEpisodes;
+using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Library;
+using Requestarr.Core.Requests;
+using Requestarr.Core.Upgrades;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Discord.Handlers
 {
-    // /replace {type} {title} {reason} [season] [episode] [album] [track] [note]: a member in their own channel replaces a
-    // bad copy of anything downloaded: an episode, a movie, or an album or one of its tracks. Type offers only the kinds
-    // the member can use; the title and its parts are autocompleted from that kind's connections. The replacement starts
-    // at once. Unfollow on the flag's message undoes the follow the flag made.
+    // /replace {title}: a member in their own channel replaces a bad copy of anything downloaded: an episode, a movie, or
+    // an album or one of its tracks. Title is autocompleted from every kind the member can use; the rest is picked on a
+    // card only they see (ReplaceCards). Replace starts the replacement at once and posts its message in the channel,
+    // which later news replaces. Unfollow on that message undoes the follow the replacement made.
     public class ReplaceHandler : IInteractionHandler
     {
-        public const string TypeOption = "type";
         public const string TitleOption = "title";
-        public const string ReasonOption = "reason";
-        public const string SeasonOption = "season";
-        public const string EpisodeOption = "episode";
-        public const string AlbumOption = "album";
-        public const string TrackOption = "track";
-        public const string NoteOption = "note";
         public const int NoteLength = 200;
 
-        // The reason option's choices: their values, and what each means.
+        // The reason menu's choices: their values, and what each means.
         public static readonly IReadOnlyList<(string Value, string Label, FlagReason Reason)> Reasons = new[]
         {
             ("version", DiscordText.ReasonWrongVersionChoice, FlagReason.WrongVersion),
@@ -34,22 +30,34 @@ namespace Requestarr.Core.Discord.Handlers
             ("other", DiscordText.ReasonOtherChoice, FlagReason.Other)
         };
 
+        private static readonly IReadOnlyList<(string Value, string Label)> ReasonChoices = Reasons.Select(r => (r.Value, r.Label)).ToList();
+
         private readonly ICallerResolver _callers;
         private readonly IEpisodeFlagService _flags;
         private readonly ILibraryPicker _picker;
+        private readonly IBackendService _backends;
+        private readonly IDiscordGuildGateway _gateway;
 
-        public ReplaceHandler(ICallerResolver callers, IEpisodeFlagService flags, ILibraryPicker picker)
+        public ReplaceHandler(ICallerResolver callers, IEpisodeFlagService flags, ILibraryPicker picker, IBackendService backends, IDiscordGuildGateway gateway)
         {
             _callers = callers;
             _flags = flags;
             _picker = picker;
+            _backends = backends;
+            _gateway = gateway;
         }
 
         public IEnumerable<(InteractionKind Kind, string Route)> Routes => new[]
         {
             (InteractionKind.SlashCommand, ReplaceRoutes.Command),
             (InteractionKind.Autocomplete, ReplaceRoutes.Command),
-            (InteractionKind.Button, ReplaceRoutes.Unfollow)
+            (InteractionKind.Button, ReplaceRoutes.Unfollow),
+            (InteractionKind.SelectMenu, ReplaceRoutes.Part),
+            (InteractionKind.SelectMenu, ReplaceRoutes.Piece),
+            (InteractionKind.SelectMenu, ReplaceRoutes.Reason),
+            (InteractionKind.Button, ReplaceRoutes.Go),
+            (InteractionKind.Button, ReplaceRoutes.Cancel),
+            (InteractionKind.ModalSubmit, ReplaceRoutes.Note)
         };
 
         public async Task HandleAsync(DiscordInteraction interaction, IInteractionResponder responder)
@@ -58,7 +66,9 @@ namespace Requestarr.Core.Discord.Handlers
 
             if (interaction.Kind == InteractionKind.Autocomplete)
             {
-                await responder.SuggestAsync(caller.UserDenial == null ? await ChoicesAsync(interaction, caller.User) : Array.Empty<InteractionChoice>());
+                await responder.SuggestAsync(caller.UserDenial is { } denied
+                    ? HandlerSupport.Denied(denied)
+                    : await _picker.TitleChoicesAsync(caller.User, caller.IsAdmin, interaction.GetOption<string>(TitleOption), withFiles: true));
                 return;
             }
 
@@ -68,53 +78,215 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
-            if (interaction.Kind == InteractionKind.Button)
+            switch (interaction.Route)
             {
-                await UnfollowAsync(interaction, responder, caller);
-                return;
+                case ReplaceRoutes.Unfollow:
+                    await UnfollowAsync(interaction, responder, caller);
+                    return;
+                case ReplaceRoutes.Cancel:
+                    await responder.DeferAsync();
+                    await responder.DeleteOriginalAsync();
+                    return;
+                case ReplaceRoutes.Command:
+                    await OpenAsync(interaction, responder, caller);
+                    return;
+                default:
+                    await CardStepAsync(interaction, responder, caller);
+                    return;
             }
-
-            await FlagAsync(interaction, responder, caller);
         }
 
-        private async Task FlagAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller)
+        private async Task OpenAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller)
         {
-            var type = TypeOf(interaction);
-
-            if (type is { } chosenType && !_picker.CanUse(caller.User, chosenType))
+            if (await UsableAsync(_picker.TitleOf(interaction.GetOption<string>(TitleOption)), responder, caller) is not { } key)
             {
-                await responder.Ephemeral(DiscordText.AccessOff(chosenType));
                 return;
             }
 
-            var chosen = interaction.GetOption<string>(ReasonOption);
-            var reason = Reasons.Where(r => r.Value == chosen).Select(r => r.Reason).DefaultIfEmpty(FlagReason.Other).First();
-            var note = interaction.GetOption<string>(NoteOption)?.Trim();
+            // The app is asked for the title and what it has files for, longer than Discord waits for an answer.
+            await responder.DeferAsync(ephemeral: true);
+            await responder.EditAsync(await CardAsync(key, ReplaceState.Start(key.BackendId, key.ItemId)));
+        }
 
-            if (PickOf(interaction, type) is not { } pick)
+        // A pick on the card, Replace, or the form that says what's wrong.
+        private async Task CardStepAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller)
+        {
+            var state = ReplaceState.Parse(interaction.CustomIdArgs);
+
+            if (await UsableAsync(state == null ? null : _picker.TitleOf($"{state.BackendId}:{state.ItemId}"), responder, caller) is not { } key)
             {
-                await responder.Ephemeral(Missing(interaction, type));
                 return;
             }
 
+            if (interaction.Route is ReplaceRoutes.Go or ReplaceRoutes.Note)
+            {
+                await ReplaceAsync(interaction, responder, caller, key, state);
+                return;
+            }
+
+            await responder.DeferAsync();
+            await responder.EditAsync(await CardAsync(key, Picked(state, interaction.Route, interaction.Values.Count > 0 ? interaction.Values[0] : null)));
+        }
+
+        // The title, when the caller can use its kind; otherwise they're told why not, and it's null.
+        private async Task<LibraryKey> UsableAsync(LibraryKey key, IInteractionResponder responder, CallerContext caller)
+        {
+            if (key == null)
+            {
+                await responder.Ephemeral(DiscordText.FlagShowNotFound);
+                return null;
+            }
+
+            if (!_picker.CanUse(caller.User, caller.IsAdmin, key.Type))
+            {
+                await responder.Ephemeral(DiscordText.AccessOff(key.Type));
+                return null;
+            }
+
+            return key;
+        }
+
+        // The card with one more pick: a new season or album starts its episode or track over.
+        private static ReplaceState Picked(ReplaceState state, string route, string value)
+        {
+            var page = ReplaceCards.PageOf(value);
+            int? number = int.TryParse(value, out var parsed) ? parsed : null;
+
+            return route switch
+            {
+                ReplaceRoutes.Part when page != null => state with { PartPage = page.Value },
+                ReplaceRoutes.Part => state with { Part = number, Piece = null, PiecePage = 0 },
+                ReplaceRoutes.Piece when page != null => state with { PiecePage = page.Value },
+                ReplaceRoutes.Piece => state with { Piece = number },
+                _ => state with { Reason = Reasons.Any(r => r.Value == value) ? value : null }
+            };
+        }
+
+        private async Task ReplaceAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller, LibraryKey key, ReplaceState state)
+        {
+            if (!ReplaceCards.Complete(state, key.Type))
+            {
+                await responder.Ephemeral(DiscordText.ReplacePickFirst);
+                return;
+            }
+
+            // A reason that isn't one of the menu's is a card from before a change, or made up.
+            var (picked, _, reason) = Reasons.FirstOrDefault(r => r.Value == state.Reason);
+            interaction.Fields.TryGetValue(ReplaceRoutes.NoteField, out var note);
+
+            if (picked == null)
+            {
+                await responder.Ephemeral(DiscordText.ReplacePickFirst);
+                return;
+            }
+
+            // Discord can't answer a form with another form: a blank one says so instead.
+            if (reason == FlagReason.Other && interaction.Route == ReplaceRoutes.Note && string.IsNullOrWhiteSpace(note))
+            {
+                await responder.Ephemeral(DiscordText.ReplaceNoteNeeded);
+                return;
+            }
+
+            // Other needs a few words on what's wrong: a form asks, and sending it replaces.
             if (reason == FlagReason.Other && string.IsNullOrWhiteSpace(note))
             {
-                await responder.Ephemeral(DiscordText.FlagNoteNeeded);
+                await responder.ShowModalAsync(new InteractionModal
+                {
+                    CustomId = $"{ReplaceRoutes.Note}:{state.Id}",
+                    Title = DiscordText.ReplaceNoteTitle,
+                    Fields = new List<InteractionTextField> { new(ReplaceRoutes.NoteField, DiscordText.ReplaceNoteLabel, MaxLength: NoteLength, Paragraph: false) }
+                });
                 return;
             }
 
-            // The app is asked several things in turn, longer than Discord waits for an answer. The member's own channel is
-            // private to them, so the outcome is a message there, which later news replaces.
-            await responder.DeferAsync();
-            var result = await _flags.FlagAsync(caller.User, HandlerSupport.ActorFor(interaction, caller), pick, reason, note);
+            // The card says it's on its way while the app is asked; the outcome is a message in the member's channel, and
+            // the card goes.
+            await responder.UpdateMessageAsync(new InteractionReply { Content = DiscordText.Replacing, Ephemeral = true });
+            var result = await _flags.FlagAsync(caller.User, HandlerSupport.ActorFor(interaction, caller), PickOf(key, state), reason, note?.Trim());
 
-            await responder.EditAsync(result.Success ? result.Reply : new InteractionReply { Content = result.Message });
-
-            if (result.Success && await responder.MessageIdAsync() is { } messageId)
+            if (!result.Success)
             {
-                _flags.AttachMessage(result.Flag.Id, interaction.ChannelId, messageId);
+                await responder.EditAsync(new InteractionReply { Content = result.Message, Ephemeral = true });
+                return;
             }
+
+            var messageId = await _gateway.SendMessageAsync(interaction.ChannelId, result.Reply);
+            _flags.AttachMessage(result.Flag.Id, interaction.ChannelId, messageId);
+            await responder.DeleteOriginalAsync();
         }
+
+        // Complete: a TV or music pick has both its parts.
+        private static ReplacePick PickOf(LibraryKey key, ReplaceState state) => key.Type switch
+        {
+            ContentType.Tv => new ReplacePick(key.Type, key.BackendId, key.ItemId, Season: state.Part.Value, Episode: state.Piece.Value),
+            ContentType.Music => new ReplacePick(key.Type, key.BackendId, key.ItemId, AlbumId: state.Part.Value, TrackId: state.Piece.Value),
+            _ => new ReplacePick(key.Type, key.BackendId, key.ItemId)
+        };
+
+        // The card for the picks so far, with what the app has files for to pick from.
+        private async Task<InteractionReply> CardAsync(LibraryKey key, ReplaceState state)
+        {
+            var instance = _backends.Find(key.BackendId);
+            MediaLookupResult item;
+
+            try
+            {
+                item = instance == null ? null : await _backends.ApiFor(instance).GetItemAsync(instance.Config, key.ItemId);
+            }
+            catch (BackendException)
+            {
+                return new InteractionReply { Content = UpgradeText.AppUnavailable(instance.Name), Ephemeral = true };
+            }
+
+            if (item == null)
+            {
+                return new InteractionReply { Content = DiscordText.FlagShowNotFound, Ephemeral = true };
+            }
+
+            var (parts, pieces) = key.Type switch
+            {
+                ContentType.Tv => await EpisodeChoicesAsync(key, state),
+                ContentType.Music => await MusicChoicesAsync(key, state),
+                _ => (new List<InteractionSelectOption>(), new List<InteractionSelectOption>())
+            };
+
+            if (key.Type != ContentType.Movie && parts.Count == 0)
+            {
+                return new InteractionReply { Content = key.Type == ContentType.Tv ? DiscordText.FlagEpisodeNotFound : DiscordText.FlagMusicNotFound, Ephemeral = true };
+            }
+
+            return ReplaceCards.Card(new ReplaceView(Titles.WithYear(item.Title, item.Year), key.Type, parts, pieces), state, ReasonChoices);
+        }
+
+        private async Task<(List<InteractionSelectOption> Parts, List<InteractionSelectOption> Pieces)> EpisodeChoicesAsync(LibraryKey show, ReplaceState state)
+        {
+            var episodes = await _flags.EpisodesWithFilesAsync(show.BackendId, show.ItemId);
+            var seasons = episodes.Select(e => e.SeasonNumber).Distinct().OrderBy(s => s)
+                .Select(s => new InteractionSelectOption(s == 0 ? DiscordText.Specials : DiscordText.SeasonLabel(s), s.ToString())).ToList();
+            var inSeason = episodes.Where(e => e.SeasonNumber == state.Part).OrderBy(e => e.EpisodeNumber)
+                .Select(e => new InteractionSelectOption(Label(DiscordText.EpisodeChoice(e.EpisodeNumber, e.Title)), e.EpisodeNumber.ToString())).ToList();
+
+            return (seasons, inSeason);
+        }
+
+        // An album's tracks start with the whole album.
+        private async Task<(List<InteractionSelectOption> Parts, List<InteractionSelectOption> Pieces)> MusicChoicesAsync(LibraryKey artist, ReplaceState state)
+        {
+            var albums = (await _flags.AlbumsWithFilesAsync(artist.BackendId, artist.ItemId)).Select(a => new InteractionSelectOption(Label(a.Label), a.Id.ToString())).ToList();
+
+            if (state.Part is not { } album)
+            {
+                return (albums, new List<InteractionSelectOption>());
+            }
+
+            var tracks = (await _flags.TracksWithFilesAsync(artist.BackendId, album))
+                .Select(t => new InteractionSelectOption(Label(DiscordText.TrackChoice(t.Number, t.Title)), t.Id.ToString()))
+                .Prepend(new InteractionSelectOption(DiscordText.WholeAlbumChoice, "0")).ToList();
+
+            return (albums, tracks);
+        }
+
+        private static string Label(string text) => DiscordLimits.Truncate(text, DiscordLimits.OptionLabelLength);
 
         private async Task UnfollowAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller)
         {
@@ -132,116 +304,5 @@ namespace Requestarr.Core.Discord.Handlers
             await responder.UpdateMessageAsync(result.Reply);
             await responder.Ephemeral(result.Message);
         }
-
-        // The focused option's choices: types the member can use, titles with something downloaded, then that title's
-        // parts with files: a show's seasons and episodes, an artist's albums and their tracks. What's typed narrows each.
-        private async Task<IReadOnlyList<InteractionChoice>> ChoicesAsync(DiscordInteraction interaction, RequestarrUser user)
-        {
-            var typed = interaction.GetOption<string>(interaction.FocusedOption)?.Trim() ?? string.Empty;
-
-            if (interaction.FocusedOption == TypeOption)
-            {
-                return _picker.TypeChoices(user, typed);
-            }
-
-            if (TypeOf(interaction) is not { } type || !_picker.CanUse(user, type))
-            {
-                return Array.Empty<InteractionChoice>();
-            }
-
-            if (interaction.FocusedOption == TitleOption)
-            {
-                return await _picker.TitleChoicesAsync(type, typed, withFiles: true);
-            }
-
-            if (TitleKey(interaction, type) is not { } title)
-            {
-                return Array.Empty<InteractionChoice>();
-            }
-
-            var choices = interaction.FocusedOption switch
-            {
-                SeasonOption or EpisodeOption when type == ContentType.Tv => await EpisodeChoicesAsync(interaction, title),
-                AlbumOption or TrackOption when type == ContentType.Music => await MusicChoicesAsync(interaction, title),
-                _ => Enumerable.Empty<InteractionChoice>()
-            };
-
-            return choices.Where(c => c.Name.Contains(typed, StringComparison.OrdinalIgnoreCase)).Take(DiscordLimits.ChoicesPerMenu).ToList();
-        }
-
-        private async Task<IEnumerable<InteractionChoice>> EpisodeChoicesAsync(DiscordInteraction interaction, (int BackendId, int ItemId) show)
-        {
-            var episodes = await _flags.EpisodesWithFilesAsync(show.BackendId, show.ItemId);
-
-            if (interaction.FocusedOption == SeasonOption)
-            {
-                return episodes.Select(e => e.SeasonNumber).Distinct()
-                    .Select(s => new InteractionChoice(s == 0 ? DiscordText.Specials : DiscordText.SeasonLabel(s), s.ToString()));
-            }
-
-            return int.TryParse(interaction.GetOption<string>(SeasonOption), out var season)
-                ? episodes.Where(e => e.SeasonNumber == season).Select(e => new InteractionChoice(DiscordText.EpisodeChoice(e.EpisodeNumber, e.Title), e.EpisodeNumber.ToString()))
-                : Enumerable.Empty<InteractionChoice>();
-        }
-
-        // An album's tracks start with the whole album.
-        private async Task<IEnumerable<InteractionChoice>> MusicChoicesAsync(DiscordInteraction interaction, (int BackendId, int ItemId) artist)
-        {
-            if (interaction.FocusedOption == AlbumOption)
-            {
-                return (await _flags.AlbumsWithFilesAsync(artist.BackendId, artist.ItemId)).Select(a => new InteractionChoice(a.Label, a.Id.ToString()));
-            }
-
-            if (!int.TryParse(interaction.GetOption<string>(AlbumOption), out var album))
-            {
-                return Enumerable.Empty<InteractionChoice>();
-            }
-
-            var tracks = await _flags.TracksWithFilesAsync(artist.BackendId, album);
-
-            return tracks.Select(t => new InteractionChoice(DiscordText.TrackChoice(t.Number, t.Title), t.Id.ToString()))
-                .Prepend(new InteractionChoice(DiscordText.WholeAlbumChoice, "0"));
-        }
-
-        private static ContentType? TypeOf(DiscordInteraction interaction) =>
-            RequestHandler.ParseRequestType(interaction.GetOption<string>(TypeOption)) is { } type && ContentTypes.IsOffered(type) ? type : null;
-
-        private (int BackendId, int ItemId)? TitleKey(DiscordInteraction interaction, ContentType type) =>
-            _picker.TitleOf(type, interaction.GetOption<string>(TitleOption));
-
-        private ReplacePick PickOf(DiscordInteraction interaction, ContentType? type)
-        {
-            if (type is not { } kind || TitleKey(interaction, kind) is not { } title)
-            {
-                return null;
-            }
-
-            return kind switch
-            {
-                ContentType.Tv when Number(interaction, SeasonOption) is { } season && Number(interaction, EpisodeOption) is { } episode =>
-                    new ReplacePick(kind, title.BackendId, title.ItemId, Season: season, Episode: episode),
-                ContentType.Music when Number(interaction, AlbumOption) is { } album && TrackOf(interaction) is { } track =>
-                    new ReplacePick(kind, title.BackendId, title.ItemId, AlbumId: album, TrackId: track),
-                ContentType.Movie => new ReplacePick(kind, title.BackendId, title.ItemId),
-                _ => null
-            };
-        }
-
-        // Why the pick is incomplete: no title from the list, or a TV or music pick without its parts.
-        private string Missing(DiscordInteraction interaction, ContentType? type) => type switch
-        {
-            { } kind when TitleKey(interaction, kind) == null => DiscordText.FlagShowNotFound,
-            ContentType.Tv => DiscordText.FlagEpisodeNotFound,
-            ContentType.Music => DiscordText.FlagMusicNotFound,
-            _ => DiscordText.FlagShowNotFound
-        };
-
-        // The track picked, or 0 for the whole album when none is. Anything typed by hand instead of picked is no track,
-        // never the whole album: replacing a whole album deletes every one of its files.
-        private static int? TrackOf(DiscordInteraction interaction) =>
-            string.IsNullOrEmpty(interaction.GetOption<string>(TrackOption)) ? 0 : Number(interaction, TrackOption);
-
-        private static int? Number(DiscordInteraction interaction, string option) =>
-            int.TryParse(interaction.GetOption<string>(option), out var value) ? value : null;
     }
 }

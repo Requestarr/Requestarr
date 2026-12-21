@@ -34,26 +34,17 @@ namespace Requestarr.Core.Discord.Gateway
                 .WithDescription(DiscordText.Commands.History)
                 .WithContextTypes(InteractionContextType.Guild);
 
-            // Discord lists required options first: the season and episode (TV) and the album and track (music) follow.
+            // Title only: the rest is picked on a card (ReplaceCards, UpgradeCards).
             var replace = new SlashCommandBuilder()
                 .WithName(BadEpisodes.ReplaceRoutes.Command)
                 .WithDescription(DiscordText.Commands.Replace)
                 .WithContextTypes(InteractionContextType.Guild)
-                .AddOption(Autocompleted(Handlers.ReplaceHandler.TypeOption, DiscordText.Commands.OptionReplaceType))
-                .AddOption(Autocompleted(Handlers.ReplaceHandler.TitleOption, DiscordText.Commands.OptionReplaceTitle))
-                .AddOption(Reason())
-                .AddOption(Autocompleted(Handlers.ReplaceHandler.SeasonOption, DiscordText.Commands.OptionSeason).WithRequired(false))
-                .AddOption(Autocompleted(Handlers.ReplaceHandler.EpisodeOption, DiscordText.Commands.OptionEpisode).WithRequired(false))
-                .AddOption(Autocompleted(Handlers.ReplaceHandler.AlbumOption, DiscordText.Commands.OptionAlbum).WithRequired(false))
-                .AddOption(Autocompleted(Handlers.ReplaceHandler.TrackOption, DiscordText.Commands.OptionTrack).WithRequired(false))
-                .AddOption(new SlashCommandOptionBuilder().WithName(Handlers.ReplaceHandler.NoteOption).WithDescription(DiscordText.Commands.OptionNote)
-                    .WithType(ApplicationCommandOptionType.String).WithRequired(false).WithMaxLength(Handlers.ReplaceHandler.NoteLength));
+                .AddOption(Autocompleted(Handlers.ReplaceHandler.TitleOption, DiscordText.Commands.OptionReplaceTitle));
 
             var upgrade = new SlashCommandBuilder()
                 .WithName(Upgrades.UpgradeRoutes.Command)
                 .WithDescription(Upgrades.UpgradeText.Command)
                 .WithContextTypes(InteractionContextType.Guild)
-                .AddOption(Autocompleted(Handlers.UpgradeHandler.TypeOption, Upgrades.UpgradeText.OptionType))
                 .AddOption(Autocompleted(Handlers.UpgradeHandler.TitleOption, Upgrades.UpgradeText.OptionTitle));
 
             var help = new SlashCommandBuilder()
@@ -117,19 +108,6 @@ namespace Requestarr.Core.Discord.Gateway
 
         private static SlashCommandOptionBuilder Autocompleted(string name, string description) =>
             new SlashCommandOptionBuilder().WithName(name).WithDescription(description).WithType(ApplicationCommandOptionType.String).WithRequired(true).WithAutocomplete(true);
-
-        private static SlashCommandOptionBuilder Reason()
-        {
-            var reason = new SlashCommandOptionBuilder().WithName(Handlers.ReplaceHandler.ReasonOption).WithDescription(DiscordText.Commands.OptionReason)
-                .WithType(ApplicationCommandOptionType.String).WithRequired(true);
-
-            foreach (var (value, label, _) in Handlers.ReplaceHandler.Reasons)
-            {
-                reason.AddChoice(label, value);
-            }
-
-            return reason;
-        }
 
         private static SlashCommandOptionBuilder Member() =>
             new SlashCommandOptionBuilder().WithName("member").WithDescription(DiscordText.Commands.OptionMember).WithType(ApplicationCommandOptionType.User).WithRequired(true);

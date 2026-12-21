@@ -41,14 +41,19 @@ namespace Requestarr.Core.Test.BadEpisodes
             Sonarr.Season(_series, 1, aired: 3, withFiles: 3);
         }
 
-        private FakeInteraction Flag(ulong user, string reason = "picture", string note = null, int episode = 2)
+        // Replace pressed on a card with the season, episode and reason picked; with a note, the form for Other sent.
+        private FakeInteraction Flag(ulong user, string reason = "picture", string note = null, int episode = 2, int season = 1)
         {
-            var command = FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption("type", "tv")
-                .WithOption("title", $"{SonarrInstance.Id}:{_series}").WithOption("season", "1").WithOption("episode", episode.ToString()).WithOption("reason", reason)
-                .By(user).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(user));
+            var state = new ReplaceState(SonarrInstance.Id, _series, season, episode, reason, 0, 0).Id;
+            var press = note == null ? FakeInteraction.Button($"{ReplaceRoutes.Go}:{state}") : FakeInteraction.ModalSubmit($"{ReplaceRoutes.Note}:{state}").WithField(ReplaceRoutes.NoteField, note);
 
-            return note == null ? command : command.WithOption("note", note);
+            return press.By(user).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(user));
         }
+
+        // The replacement's message in the member's channel, and its ID.
+        private InteractionReply Posted(ulong user) => Discord.Channels[ChannelOf(user)].Messages[^1];
+
+        private ulong PostedId(ulong user) => Discord.Channels[ChannelOf(user)].MessageIds[^1];
 
         // Sonarr grabbed the release and imported it as episode 2's file.
         private int GrabbedAndImported()
@@ -70,14 +75,15 @@ namespace Requestarr.Core.Test.BadEpisodes
             Sonarr.DeletedFiles.Should().Equal(file);
             Sonarr.MarkedFailed.Should().Equal(grab);
             Sonarr.EpisodeSearches.Single().Should().Equal(EpisodeTwo.Id);
-            run.Responder.Responses[0].Ephemeral.Should().BeFalse("the flag is a message in the member's own channel");
-            run.LastReply.Content.Should().StartWith(DiscordText.FlagHeader(FlagState.Searching))
+            run.Responder.OriginalDeleted.Should().BeTrue("the card goes once the replacement starts");
+            Posted(Alice).Ephemeral.Should().BeFalse("the flag is a message in the member's own channel");
+            Posted(Alice).Content.Should().StartWith(DiscordText.FlagHeader(FlagState.Searching))
                 .And.Contain("Replacing Severance (2022) S1E2 (Picture problem). The bad copy is removed and blocked, and a new one is on its way.")
                 .And.NotContain(DiscordText.FlagBlockLine(BlockOutcome.Blocked, "Sonarr"));
 
             Feed.Messages[^1].Content.Should().StartWith(DiscordText.FlagFeedHeader("alice")).And.Contain($"**Blocked:** {Release}").And.Contain("on Sonarr");
             AuditTrail.Should().Contain(a => a.Action == "episode.flag" && a.Detail.Contains("Picture problem"));
-            FlagStore.All().Single().MessageId.Should().Be(run.Responder.MessageId.ToString());
+            FlagStore.All().Single().MessageId.Should().Be(PostedId(Alice).ToString());
         }
 
         [Test]
@@ -85,13 +91,13 @@ namespace Requestarr.Core.Test.BadEpisodes
         {
             var file = EpisodeTwo.EpisodeFileId.Value;
 
-            var run = await Harness.SendAsync(Flag(Alice, "version"));
+            await Harness.SendAsync(Flag(Alice, "version"));
 
             Sonarr.DeletedFiles.Should().Equal(file);
             Sonarr.MarkedFailed.Should().BeEmpty();
             Sonarr.EpisodeSearches.Single().Should().Equal(EpisodeTwo.Id);
             FlagStore.All().Single().Block.Should().Be(BlockOutcome.NoRecord);
-            run.LastReply.Content.Should().Contain("The bad copy is removed, and a new one is on its way.")
+            Posted(Alice).Content.Should().Contain("The bad copy is removed, and a new one is on its way.")
                 .And.Contain("Sonarr had no record of which release the file came from, so nothing was blocked.");
             Feed.Messages[^1].Content.Should().Contain("Sonarr had no record of which release the file came from, so nothing was blocked.");
         }
@@ -195,11 +201,11 @@ namespace Requestarr.Core.Test.BadEpisodes
         {
             Sonarr.FailSearches = true;
 
-            var run = await Harness.SendAsync(Flag(Alice));
+            await Harness.SendAsync(Flag(Alice));
 
             Sonarr.DeletedFiles.Should().HaveCount(1, "the bad file still goes");
             FlagStore.All().Single().State.Should().Be(FlagState.SearchFailed);
-            run.LastReply.Content.Should().StartWith(DiscordText.FlagHeader(FlagState.SearchFailed));
+            Posted(Alice).Content.Should().StartWith(DiscordText.FlagHeader(FlagState.SearchFailed));
             Feed.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.SearchFailed));
             ExceptionVerification.ExpectedWarns(1);
         }
@@ -240,15 +246,15 @@ namespace Requestarr.Core.Test.BadEpisodes
         {
             var bobs = RequestStore.Insert(new Request { OwnerUserId = UserFor(Bob).Id, ContentType = ContentType.Tv, Title = "Severance", Year = 2022, TvdbId = Severance, BackendId = SonarrInstance.Id, Status = RequestStatus.Available, Requested = DateTime.UtcNow });
 
-            var run = await Harness.SendAsync(Flag(Alice));
+            await Harness.SendAsync(Flag(Alice));
 
             var follows = Mocker.Resolve<IRequestSubscriberRepository>();
             follows.ForRequest(bobs.Id).Select(s => s.UserId).Should().Equal(UserFor(Alice).Id);
-            run.LastReply.Content.Should().EndWith(DiscordText.NowFollowing("Severance (2022)"));
-            var unfollow = run.LastReply.Buttons.Single();
+            Posted(Alice).Content.Should().EndWith(DiscordText.NowFollowing("Severance (2022)"));
+            var unfollow = Posted(Alice).Buttons.Single();
             unfollow.Label.Should().Be(DiscordText.UnfollowLabel);
 
-            var press = await Harness.SendAsync(FakeInteraction.Button(unfollow.CustomId).By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)).OnMessage(run.Responder.MessageId));
+            var press = await Harness.SendAsync(FakeInteraction.Button(unfollow.CustomId).By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)).OnMessage(PostedId(Alice)));
 
             follows.ForRequest(bobs.Id).Should().BeEmpty();
             press.Responder.Responses[0].Reply.Buttons.Should().BeEmpty();
@@ -263,7 +269,7 @@ namespace Requestarr.Core.Test.BadEpisodes
         [Test]
         public async Task a_show_nobody_requested_is_recorded_from_the_library_and_followed()
         {
-            var run = await Harness.SendAsync(Flag(Alice));
+            await Harness.SendAsync(Flag(Alice));
 
             var record = RequestStore.All().Should().ContainSingle().Subject;
             record.HasRequester.Should().BeFalse();
@@ -274,8 +280,8 @@ namespace Requestarr.Core.Test.BadEpisodes
             record.Seasons.Should().Equal(1);
             Mocker.Resolve<IRequestSubscriberRepository>().ForRequest(record.Id).Select(s => s.UserId).Should().Equal(UserFor(Alice).Id);
 
-            run.LastReply.Content.Should().EndWith(DiscordText.NowFollowing("Severance (2022)"));
-            run.LastReply.Buttons.Single().Label.Should().Be(DiscordText.UnfollowLabel);
+            Posted(Alice).Content.Should().EndWith(DiscordText.NowFollowing("Severance (2022)"));
+            Posted(Alice).Buttons.Single().Label.Should().Be(DiscordText.UnfollowLabel);
             Feed.Messages.Should().Contain(m => m.Embeds.Any(e => e.Description.Contains(DiscordText.NotRequested) && e.Description.Contains("Season 1 in the library")));
         }
 
@@ -315,13 +321,25 @@ namespace Requestarr.Core.Test.BadEpisodes
         }
 
         [Test]
-        public async Task other_needs_a_note()
+        public async Task other_asks_what_is_wrong_before_replacing()
         {
-            (await Harness.SendAsync(Flag(Alice, "other"))).LastReply.Content.Should().Be(DiscordText.FlagNoteNeeded);
+            var form = (await Harness.SendAsync(Flag(Alice, "other"))).Responder.LastModal;
+            form.Title.Should().Be(DiscordText.ReplaceNoteTitle);
+            form.Fields.Single().CustomId.Should().Be(ReplaceRoutes.NoteField);
             Sonarr.DeletedFiles.Should().BeEmpty();
 
-            var run = await Harness.SendAsync(Flag(Alice, "other", "the subtitles are burned in"));
-            run.LastReply.Content.Should().Contain("(Other: the subtitles are burned in)");
+            (await Harness.SendAsync(Flag(Alice, "other", "   "))).LastReply.Content.Should().Be(DiscordText.ReplaceNoteNeeded, "a form can't answer a form");
+            Sonarr.DeletedFiles.Should().BeEmpty();
+
+            await Harness.SendAsync(Flag(Alice, "other", "the subtitles are burned in"));
+            Posted(Alice).Content.Should().Contain("(Other: the subtitles are burned in)");
+        }
+
+        [Test]
+        public async Task a_reason_the_menu_never_had_replaces_nothing()
+        {
+            (await Harness.SendAsync(Flag(Alice, "bogus"))).LastReply.Content.Should().Be(DiscordText.ReplacePickFirst);
+            Sonarr.DeletedFiles.Should().BeEmpty();
         }
 
         [Test]
@@ -329,26 +347,52 @@ namespace Requestarr.Core.Test.BadEpisodes
         {
             Sonarr.Season(_series, 2, aired: 2, withFiles: 0);
 
-            var run = await Harness.SendAsync(Flag(Alice).WithOption("season", "2").WithOption("episode", "1"));
+            var run = await Harness.SendAsync(Flag(Alice, episode: 1, season: 2));
 
             run.LastReply.Content.Should().Be(DiscordText.FlagEpisodeNotFound);
             Sonarr.DeletedFiles.Should().BeEmpty();
         }
 
         [Test]
-        public async Task type_show_season_and_episode_are_suggested_from_the_library()
+        public async Task the_title_is_suggested_and_the_card_asks_the_season_then_the_episode_then_the_reason()
         {
             Sonarr.Season(_series, 2, aired: 2, withFiles: 0);
             var show = $"{SonarrInstance.Id}:{_series}";
-            Task<InteractionRun> Suggest(string option, string typed) => Harness.SendAsync(
-                FakeInteraction.Autocomplete(ReplaceRoutes.Command, option, typed).WithOption("type", option == "type" ? typed : "tv")
-                    .WithOption("title", option == "title" ? typed : show).WithOption("season", "1")
-                    .By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
+            FakeInteraction Mine(FakeInteraction interaction) => interaction.By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice));
 
-            (await Suggest("type", "tv")).Responder.Suggestions.Select(c => c.Value).Should().Equal("tv");
-            (await Suggest("title", "sever")).Responder.Suggestions.Should().Equal(new InteractionChoice("Severance (2022)", show));
-            (await Suggest("season", string.Empty)).Responder.Suggestions.Select(c => c.Name).Should().Equal("Season 1");
-            (await Suggest("episode", "chapter 3")).Responder.Suggestions.Should().Equal(new InteractionChoice("Episode 3: Chapter 3", "3"));
+            var suggested = await Harness.SendAsync(Mine(FakeInteraction.Autocomplete(ReplaceRoutes.Command, "title", "sever")));
+            suggested.Responder.Suggestions.Should().Equal(new InteractionChoice("Severance (2022) · show", show));
+
+            var card = (await Harness.SendAsync(Mine(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption("title", show)))).LastReply;
+            card.Ephemeral.Should().BeTrue("only the member sees the card");
+            card.Content.Should().Be(DiscordText.ReplaceCardText("Severance (2022)"));
+            card.SelectMenu.Options.Select(o => o.Label).Should().Equal("Season 1");
+            card.MoreMenus.Single().Options.Select(o => o.Label).Should().Equal(Reasons);
+            card.Buttons.Select(b => b.Label).Should().Equal(DiscordText.ReplaceLabel, DiscordText.CancelLabel);
+
+            var season = (await Harness.SendAsync(Mine(FakeInteraction.SelectMenu(card.SelectMenu.CustomId, "1")))).LastReply;
+            season.MoreMenus[0].Options.Select(o => o.Label).Should().Equal("Episode 1: Chapter 1", "Episode 2: Chapter 2", "Episode 3: Chapter 3");
+
+            var tooSoon = await Harness.SendAsync(Mine(FakeInteraction.Button(season.Buttons[0].CustomId)));
+            tooSoon.LastReply.Content.Should().Be(DiscordText.ReplacePickFirst);
+
+            var episode = (await Harness.SendAsync(Mine(FakeInteraction.SelectMenu(season.MoreMenus[0].CustomId, "2")))).LastReply;
+            var reason = (await Harness.SendAsync(Mine(FakeInteraction.SelectMenu(episode.MoreMenus[1].CustomId, "picture")))).LastReply;
+            await Harness.SendAsync(Mine(FakeInteraction.Button(reason.Buttons[0].CustomId)));
+
+            Sonarr.EpisodeSearches.Single().Should().Equal(EpisodeTwo.Id);
+            Posted(Alice).Content.Should().Contain("Replacing Severance (2022) S1E2 (Picture problem).");
         }
+
+        [Test]
+        public async Task cancel_closes_the_card()
+        {
+            var run = await Harness.SendAsync(FakeInteraction.Button(ReplaceRoutes.Cancel).By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
+
+            run.Responder.OriginalDeleted.Should().BeTrue();
+            Sonarr.DeletedFiles.Should().BeEmpty();
+        }
+
+        private static readonly string[] Reasons = { DiscordText.ReasonWrongVersionChoice, DiscordText.ReasonPictureChoice, DiscordText.ReasonAudioChoice, DiscordText.ReasonOtherChoice };
     }
 }

@@ -141,7 +141,7 @@ namespace Requestarr.Core.Discord.Help
                 Title = "Replacing a bad copy",
                 Summary = "Wrong version, picture or sound",
                 Visible = v => v.Types.Any(),
-                Intro = _ => "If an episode, a movie or a song is the wrong version (a different cut or edition) or its picture or sound is broken, `/replace` in your channel replaces it: pick the type, the title and what's wrong, then the season and episode for TV, or the album and track for music. " +
+                Intro = _ => "If an episode, a movie or a song is the wrong version (a different cut or edition) or its picture or sound is broken, `/replace` in your channel replaces it: pick the title, then on the card only you see, the season and episode for TV or the album and track for music, and what's wrong. " +
                              "The bad file goes at once, the release it came from is blocked so it isn't picked again, and a search for another version starts. Your channel says when the new version is in, or that none was found.\n" +
                              $"If someone requested the title and you don't follow it yet, you start following it; **{DiscordText.UnfollowLabel}** on that message undoes it.",
                 Commands = new[] { BadEpisodes.ReplaceRoutes.Command }
@@ -152,8 +152,8 @@ namespace Requestarr.Core.Discord.Help
                 Title = "Getting a better copy",
                 Summary = "A higher quality of something downloaded",
                 Visible = v => v.Types.Any(),
-                Intro = _ => "`/upgrade` in your channel asks for a better-quality copy of a title in the library: pick the type and the title. " +
-                             "A better copy at the same resolution comes first, otherwise the next one up. Some upgrades start at once and the new files swap in when they're found; others need an admin's OK, and your channel hears back. " +
+                Intro = _ => "`/upgrade` in your channel asks for a better-quality copy of a title in the library: pick the title, then on the card only you see, the resolution and quality you want. " +
+                             "The best one allowed is picked to start with. Some upgrades start at once and the new files swap in when they're found; others need an admin's OK, and your channel hears back. " +
                              "If the title is already the best this server keeps, it says so.",
                 Commands = new[] { Upgrades.UpgradeRoutes.Command }
             },

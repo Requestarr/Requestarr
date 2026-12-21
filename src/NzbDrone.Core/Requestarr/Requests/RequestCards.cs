@@ -584,7 +584,7 @@ namespace Requestarr.Core.Requests
         // the heading above it.
         public static InteractionReply HistoryCard(Request request, string heading)
         {
-            var lines = new List<string> { DiscordText.ImportedLine(request.Requested), DiscordText.FeedState(request), DiscordText.TypeMark(request) };
+            var lines = new List<string> { DiscordText.ImportedLine(request.Requested), DiscordText.MemberState(request), DiscordText.TypeMark(request) };
             lines.AddRange(SeasonLines(request));
             lines.AddRange(HowItWasAdded(request));
 

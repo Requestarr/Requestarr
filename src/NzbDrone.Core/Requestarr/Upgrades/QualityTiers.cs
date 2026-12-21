@@ -8,8 +8,8 @@ using Requestarr.Core.Music;
 namespace Requestarr.Core.Upgrades
 {
     // A connection's quality profile placed in a tier of UpgradeTiers. Grade ranks it within the tier, higher is better.
-    // Label says what it is in the member's words: a resolution and source such as 1080p WEB, or a Lidarr profile's name.
-    public record TieredProfile(int Id, string Tier, int TierIndex, int Grade, string Label);
+    // Quality is its cutoff in the member's words; Label adds the resolution for Sonarr and Radarr (1080p WEB-DL).
+    public record TieredProfile(int Id, string Tier, int TierIndex, int Grade, string Label, QualityName Quality = null);
 
     // Which tier each quality profile of a connection is. A profile is what it upgrades to, its cutoff: for Sonarr and
     // Radarr the cutoff's resolution is its tier and its source its grade (Remux above Bluray above WEB above HDTV above
@@ -50,7 +50,8 @@ namespace Requestarr.Core.Upgrades
 
                 var index = TierIndex(Resolution(best));
                 var tier = UpgradeTiers.Video[index];
-                tiered.Add(new TieredProfile((int)profile["id"], tier, index, SourceGrade(best), $"{tier} {SourceName(SourceGrade(best))}"));
+                var quality = QualityNames.Describe((string)best["name"]);
+                tiered.Add(new TieredProfile((int)profile["id"], tier, index, SourceGrade(best), $"{UpgradeTiers.Display(tier)} {quality.Name}", quality));
             }
 
             return tiered;
@@ -62,9 +63,12 @@ namespace Requestarr.Core.Upgrades
 
             return profiles.Zip(ranks, (profile, rank) =>
             {
-                var lossless = CutoffQualities(profile).Any(q => LosslessQualities.Contains((string)q["name"] ?? string.Empty));
+                var cutoff = CutoffQualities(profile).ToList();
+                var lossless = cutoff.Any(q => LosslessQualities.Contains((string)q["name"] ?? string.Empty));
                 var index = lossless ? 1 : 0;
-                return new TieredProfile(rank.Id, UpgradeTiers.Music[index], index, (rank.Cutoff * CutoffWeight) + rank.Best, rank.Name);
+
+                var quality = QualityNames.Describe(CutoffName(profile) ?? rank.Name);
+                return new TieredProfile(rank.Id, UpgradeTiers.Music[index], index, (rank.Cutoff * CutoffWeight) + rank.Best, quality.Name, quality);
             }).ToList();
         }
 
@@ -99,15 +103,15 @@ namespace Requestarr.Core.Upgrades
             };
         }
 
-        private static string SourceName(int grade) => grade switch
+        // What the cutoff is called: a group's own name (Lidarr's Lossless), or its one quality's.
+        private static string CutoffName(JObject profile)
         {
-            Remux => "Remux",
-            Bluray => "Bluray",
-            Web => "WEB",
-            Hdtv => "HDTV",
-            Dvd => "DVD",
-            _ => "other"
-        };
+            var cutoff = (int?)profile["cutoff"];
+            var items = (profile["items"] as JArray ?? new JArray()).OfType<JObject>().ToList();
+            var group = items.FirstOrDefault(i => i["quality"] is not JObject && (int?)i["id"] == cutoff);
+
+            return group != null ? (string)group["name"] : (string)items.Select(i => i["quality"]).OfType<JObject>().FirstOrDefault(q => (int?)q["id"] == cutoff)?["name"];
+        }
 
         // The qualities the cutoff stands for: one quality, or every member of the cutoff's group.
         private static IEnumerable<JObject> CutoffQualities(JObject profile)
@@ -131,61 +135,49 @@ namespace Requestarr.Core.Upgrades
         }
     }
 
-    public enum UpgradeOutcome
+    // One step up a member can pick: the profile it goes to, whether an admin must OK it, and whether it stays in the
+    // title's tier (a better copy) rather than moving up.
+    public record UpgradeOption(TieredProfile To, bool NeedsApproval, bool Within);
+
+    // Every step up the connection's Upgrades setting allows from the profile a title is on (From), best first. Null
+    // From: the title's profile can't be placed in a tier.
+    public record UpgradeMenu(TieredProfile From, IReadOnlyList<UpgradeOption> Options)
     {
-        Automatic,
-        NeedsApproval,
+        public IReadOnlyList<UpgradeOption> In(int tierIndex) => Options.Where(o => o.To.TierIndex == tierIndex).ToList();
 
-        // A better profile exists, but every tier with one is turned off.
-        Disabled,
+        // The higher tiers it can move up to, lowest first.
+        public IReadOnlyList<int> HigherTiers => Options.Where(o => !o.Within).Select(o => o.To.TierIndex).Distinct().OrderBy(i => i).ToList();
 
-        // No better profile on the connection.
-        Best,
-
-        // The title's profile isn't one that can be placed in a tier.
-        Unknown
+        public UpgradeOption Find(int profileId) => Options.FirstOrDefault(o => o.To.Id == profileId);
     }
 
-    // What /upgrade does for a title on its profile From: To is the profile it goes to; Within: a better copy in the
-    // same tier rather than a move up.
-    public record UpgradePlan(UpgradeOutcome Outcome, TieredProfile From, TieredProfile To, bool Within);
-
-    public static class UpgradePlans
+    public static class UpgradeMenus
     {
-        // A better copy within the title's tier comes first, the best one there, as that tier's Better copies rule
-        // says. Otherwise the lowest higher tier the connection has a profile for and doesn't turn off, its best profile,
-        // as that tier's Moving up rule says.
-        public static UpgradePlan Plan(IReadOnlyList<TieredProfile> profiles, int? currentId, IReadOnlyList<UpgradeRule> rules)
+        // Better copies within the title's tier follow that tier's Better copies rule; each higher tier its Moving up
+        // rule, skipped when turned off. Two profiles a member would read the same way (both 4K Remux) show as one, and
+        // one that reads the same as the title's own isn't offered: it would change nothing they can see.
+        public static UpgradeMenu Menu(IReadOnlyList<TieredProfile> profiles, int? currentId, IReadOnlyList<UpgradeRule> rules)
         {
             var from = profiles.FirstOrDefault(p => p.Id == currentId);
 
             if (from == null)
             {
-                return new UpgradePlan(UpgradeOutcome.Unknown, null, null, false);
+                return new UpgradeMenu(null, Array.Empty<UpgradeOption>());
             }
 
-            var better = profiles.Where(p => p.TierIndex == from.TierIndex && p.Grade > from.Grade).OrderByDescending(p => p.Grade).FirstOrDefault();
+            var withinApproval = !UpgradeTiers.Rule(rules, from.Tier).Within;
+            var options = profiles.Where(p => p.TierIndex == from.TierIndex && p.Grade > from.Grade)
+                .Select(p => new UpgradeOption(p, withinApproval, true))
+                .Concat(profiles.Where(p => p.TierIndex > from.TierIndex)
+                    .Select(p => (Profile: p, Mode: UpgradeTiers.Rule(rules, p.Tier).MoveUp))
+                    .Where(p => p.Mode != UpgradeMode.Disabled)
+                    .Select(p => new UpgradeOption(p.Profile, p.Mode == UpgradeMode.NeedsApproval, false)))
+                .OrderByDescending(o => o.To.TierIndex).ThenByDescending(o => o.To.Grade).ThenBy(o => o.To.Id)
+                .Where(o => o.To.Label != from.Label)
+                .GroupBy(o => o.To.Label).Select(g => g.First())
+                .ToList();
 
-            if (better != null)
-            {
-                var within = UpgradeTiers.Rule(rules, from.Tier).Within;
-                return new UpgradePlan(within ? UpgradeOutcome.Automatic : UpgradeOutcome.NeedsApproval, from, better, true);
-            }
-
-            var higher = profiles.Where(p => p.TierIndex > from.TierIndex).GroupBy(p => p.TierIndex).OrderBy(g => g.Key).ToList();
-
-            foreach (var tier in higher)
-            {
-                var mode = UpgradeTiers.Rule(rules, tier.First().Tier).MoveUp;
-
-                if (mode != UpgradeMode.Disabled)
-                {
-                    var to = tier.OrderByDescending(p => p.Grade).First();
-                    return new UpgradePlan(mode == UpgradeMode.Automatic ? UpgradeOutcome.Automatic : UpgradeOutcome.NeedsApproval, from, to, false);
-                }
-            }
-
-            return new UpgradePlan(higher.Any() ? UpgradeOutcome.Disabled : UpgradeOutcome.Best, from, null, false);
+            return new UpgradeMenu(from, options);
         }
     }
 }

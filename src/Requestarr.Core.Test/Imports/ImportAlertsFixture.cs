@@ -211,19 +211,24 @@ namespace Requestarr.Core.Test.Imports
 
             await Availability.CheckAllAsync();
 
-            Latest(Alice).Content.Should().Contain("Manual Import required. The admin can see this too.").And.NotContain("..");
+            Latest(Alice).Content.Should().Contain("Dune (2021) stopped downloading. An admin has been told.").And.NotContain("Manual Import");
+            State(CardOf(request.Id)).Should().Be($"{DiscordText.FinalStalled}: {ManualImport.TrimEnd('.')}", "admins see the app's words");
         }
 
         [Test]
-        public void a_reason_ends_once()
+        public void a_member_never_sees_the_apps_own_words()
         {
-            var request = new Request { Id = 432, Title = "Surf's Up 2: WaveMania", Year = 2017, Status = RequestStatus.Approved, Progress = DownloadProgress.Stalled };
+            var request = new Request { Id = 432, Title = "Heat", Year = 1995, Status = RequestStatus.Approved, ProgressDetail = ManualImport, DecisionReason = "Radarr said 400" };
 
-            foreach (var (detail, ending) in new[] { (ManualImport, $": {ManualImport}"), ("no space left", ": no space left."), ("Why?!", ": Why."), (" ... ", ".") })
-            {
-                request.ProgressDetail = detail;
-                DiscordText.RequestProgressNotice(request).Should().Be($"Surf's Up 2: WaveMania (2017) (request #432) stopped downloading{ending}");
-            }
+            request.Progress = DownloadProgress.Stalled;
+            DiscordText.RequestProgressNotice(request).Should().Be("Heat (1995) (request #432) stopped downloading. An admin has been told.");
+            DiscordText.RequestStalledStatus(request).Should().Be("Heat (1995) stopped downloading. An admin has been told.");
+            DiscordText.MemberState(request).Should().Be(DiscordText.FinalStalled, "an imported history card shows no app text");
+
+            request.Progress = DownloadProgress.Failed;
+            DiscordText.RequestProgressNotice(request).Should().NotContain(ManualImport);
+            DiscordText.RequestDownloadFailedStatus(request).Should().NotContain(ManualImport);
+            DiscordText.RequestFailedStatus(request).Should().Be("Heat (1995) couldn't be added. An admin has been told.");
         }
 
         [Test]

@@ -70,7 +70,9 @@ namespace Requestarr.Core.Discord.Handlers
 
             if (interaction.Kind == InteractionKind.Autocomplete)
             {
-                await responder.SuggestAsync(!asAdmin && context.UserDenial == null ? TypeChoices(context, false, interaction.GetOption<string>("type")) : Array.Empty<InteractionChoice>());
+                // Why there's nothing to pick, rather than an empty list.
+                var denied = asAdmin ? DiscordText.RequestInOwnChannel : context.UserDenial;
+                await responder.SuggestAsync(denied != null ? HandlerSupport.Denied(denied) : TypeChoices(context, false, interaction.GetOption<string>("type")));
                 return;
             }
 
@@ -78,8 +80,7 @@ namespace Requestarr.Core.Discord.Handlers
             // request messages already posted here keep working.)
             if (asAdmin && interaction.Kind == InteractionKind.SlashCommand)
             {
-                var own = context.User?.Status == Users.UserStatus.Active ? context.User.PrivateChannelId : null;
-                await responder.Ephemeral(DiscordText.AdminRequestsInOwnChannel(own));
+                await responder.Ephemeral(DiscordText.AdminRequestsInOwnChannel(OwnChannel(context)));
                 return;
             }
 
@@ -94,6 +95,8 @@ namespace Requestarr.Core.Discord.Handlers
 
             await RouteAsync(interaction, responder, caller);
         }
+
+        private static string OwnChannel(CallerContext context) => context.User?.Status == Users.UserStatus.Active ? context.User.PrivateChannelId : null;
 
         // Each step of the request flow, for a caller allowed to take it.
         private async Task RouteAsync(DiscordInteraction interaction, IInteractionResponder responder, RequestCaller caller)

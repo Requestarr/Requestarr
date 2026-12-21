@@ -6,20 +6,32 @@ namespace Requestarr.Core.Upgrades
     public static class UpgradeText
     {
         public const string Command = "Get a better-quality copy of a movie, show or artist";
-        public const string OptionType = "Movie, TV or music (only types you have access to)";
         public const string OptionTitle = "The title, from the whole library";
         public const string TitleNotFound = "That title isn't in the library. Pick one from the list as you type.";
         public const string AskNotFound = "That upgrade ask is gone.";
+        public const string ChoiceGone = "That choice isn't available any more. Run /upgrade again.";
+        public const string PickFirst = "Pick something to change first.";
+        public const string Working = "One moment…";
 
-        public static string Upgrading(string title, string from, string to) => $"Upgrading {title} from {from} to {to}. It'll swap in when it's found.";
+        // The card.
+        public const string ResolutionPlaceholder = "Resolution";
+        public const string QualityPlaceholder = "Quality";
+        public const string UpgradeLabel = "Upgrade";
+        public const string NeedsOk = " (an admin will need to OK it)";
 
-        public static string Asked(UpgradePlan plan) => plan.Within
-            ? $"A better {TierName(plan.To.Tier)} copy needs an admin's OK. Asked. You'll hear back here."
-            : $"Going to {TierName(plan.To.Tier)} needs an admin's OK. Asked. You'll hear back here.";
+        public static string CardText(string title, TieredProfile from) => $"**Upgrade {title}**\nYou have: {from.Label}{Meaning(from)}";
+
+        public static string Keep(TieredProfile from) => $"Keep {from.Quality?.Text ?? from.Label}";
+
+        public static string KeepTier(string tier) => $"Keep {UpgradeTiers.Display(tier)}";
+
+        public static string Upgrading(string title, string to) => $"Upgrading {title} to {to}. It'll swap in when it's found.";
+
+        public static string Asked(UpgradeOption option) => option.Within
+            ? $"A better {TierName(option.To.Tier)} copy needs an admin's OK. Asked. You'll hear back here."
+            : $"Going to {TierName(option.To.Tier)} needs an admin's OK. Asked. You'll hear back here.";
 
         public static string AlreadyBest(string title) => $"{title} is already the best quality this server keeps.";
-
-        public static string TurnedOff(string title) => $"Upgrades for {title} are turned off on this server.";
 
         public static string UnknownQuality(string title) => $"Can't tell what quality {title} is, so it can't be upgraded.";
 
@@ -39,13 +51,16 @@ namespace Requestarr.Core.Upgrades
         public static string AskAlreadyDecided(UpgradeAsk ask) =>
             ask.Status == UpgradeAskStatus.Approved ? $"The upgrade of {ask.Title} was already approved." : $"The upgrade of {ask.Title} was already denied.";
 
-        public static string ApprovedNotice(UpgradeAsk ask) => $"An admin approved it. {Upgrading(ask.Title, ask.FromLabel, ask.ToLabel)}";
+        public static string ApprovedNotice(UpgradeAsk ask) => $"An admin approved it. {Upgrading(ask.Title, ask.ToLabel)}";
 
         public static string DeniedNotice(UpgradeAsk ask) => $"An admin said no to upgrading {ask.Title} to {ask.ToLabel}.";
 
         public static string Approved(UpgradeAsk ask) => $"Approved: {ask.Title} goes to {ask.ToLabel}.";
 
         public static string Denied(UpgradeAsk ask, string asker) => $"Denied: {ask.Title} stays at {ask.FromLabel}. {asker} has been told.";
+
+        // A profile's meaning, when its name has one: " (streaming copy)".
+        private static string Meaning(TieredProfile profile) => string.IsNullOrEmpty(profile.Quality?.Meaning) ? string.Empty : $" ({profile.Quality.Meaning})";
 
         // 2160p is what members call 4K; Lidarr's tiers read in lower case in a sentence.
         private static string TierName(string tier) => tier switch
@@ -62,5 +77,11 @@ namespace Requestarr.Core.Upgrades
         public const string Command = "upgrade";
         public const string Approve = "upgrade-approve";
         public const string Deny = "upgrade-deny";
+
+        // The member's card: the resolution and quality menus, Upgrade and Cancel.
+        public const string Tier = "upgrade-tier";
+        public const string Quality = "upgrade-quality";
+        public const string Go = "upgrade-go";
+        public const string Cancel = "upgrade-cancel";
     }
 }

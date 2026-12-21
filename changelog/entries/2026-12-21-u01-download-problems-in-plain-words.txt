@@ -1,0 +1,3 @@
+audience: users
+kind: changed
+line: **Download problems in plain words:** when a download gets stuck or fails, or a request can't be added, your message now says an admin has been told, instead of showing the app's technical error.

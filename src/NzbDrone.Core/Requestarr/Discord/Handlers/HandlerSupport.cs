@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Discord.Interactions;
@@ -7,6 +8,13 @@ namespace Requestarr.Core.Discord.Handlers
 {
     public static class HandlerSupport
     {
+        // Why there's nothing to pick, as the one suggestion a command's option shows: Discord's own "No options match"
+        // would hide it. Running the command with it says the same.
+        public const string DeniedValue = "-";
+
+        public static IReadOnlyList<InteractionChoice> Denied(string reason) =>
+            new[] { new InteractionChoice(DiscordLimits.Truncate(reason, DiscordLimits.OptionLabelLength), DeniedValue) };
+
         public static ulong? GetSnowflake(this DiscordInteraction interaction, string name)
         {
             if (!interaction.Options.TryGetValue(name, out var value) || value == null)

@@ -53,18 +53,18 @@ namespace Requestarr.Core.Test.Requests
         }
 
         [Test]
-        public async Task autocomplete_offers_nothing_in_the_admin_channel()
+        public async Task autocomplete_says_why_in_the_admin_channel()
         {
             var run = await Harness.SendAsync(FakeInteraction.Autocomplete("request", "type", "").By(FakeDiscordGuild.Owner).InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
 
-            run.Responder.Suggestions.Should().BeEmpty("admins request from their own channel");
+            run.Responder.Suggestions.Select(c => c.Name).Should().Equal(new[] { DiscordText.RequestInOwnChannel }, "admins request from their own channel");
         }
 
         [Test]
-        public async Task autocomplete_offers_nothing_to_people_who_cannot_request_here()
+        public async Task autocomplete_says_why_to_people_who_cannot_request_here()
         {
-            (await Suggest(Alice, channel: ChannelOf(Bob))).Should().BeEmpty();
-            (await Suggest(Moderator, channel: ChannelOf(Alice))).Should().BeEmpty();
+            (await Suggest(Alice, channel: ChannelOf(Bob))).Should().Equal(new[] { Requestarr.Core.Discord.Handlers.HandlerSupport.DeniedValue }, "the one choice says why");
+            (await Suggest(Moderator, channel: ChannelOf(Alice))).Should().Equal(Requestarr.Core.Discord.Handlers.HandlerSupport.DeniedValue);
         }
 
         [Test]

@@ -782,7 +782,7 @@ namespace Requestarr.Core.Requests
 
             await RefreshOrNotify(request, item, sent
                 ? DiscordText.RequestApprovedNotice(request.Label, request.Id)
-                : DiscordText.RequestFailedNotice(request.Label, request.Id, request.DecisionReason));
+                : DiscordText.RequestFailedMemberNotice(request.Label, request.Id));
 
             return sent
                 ? ServiceResult.Ok(DiscordText.AdminApproved(request, DiscordText.RequestSent(request.Label, request.Id, instance.Name)))
@@ -1175,7 +1175,7 @@ namespace Requestarr.Core.Requests
 
             await RefreshOrNotify(request, item, sent
                 ? DiscordText.RequestApprovedNotice(request.Label, request.Id)
-                : DiscordText.RequestFailedNotice(request.Label, request.Id, request.DecisionReason));
+                : DiscordText.RequestFailedMemberNotice(request.Label, request.Id));
 
             return sent || request.Status == RequestStatus.Available
                 ? ServiceResult.Ok(DiscordText.RequestSent(request.Label, request.Id, instance.Name))

@@ -198,7 +198,7 @@ namespace Requestarr.Core.Discord
 
         public static string RequestPendingStatus(Request request) => $"{request.Label} is waiting for the admin's approval." + MusicText.OutsideDefaultNote(request, " ");
 
-        public static string RequestFailedStatus(Request request) => $"{request.Label} couldn't be added: {request.DecisionReason}";
+        public static string RequestFailedStatus(Request request) => $"{request.Label} couldn't be added. An admin has been told.";
 
         public static string RequestCancelledByAdminNotice(string label, int id, string reason) => $"Your request #{id} for {label} was cancelled by the admin{(reason != null ? ": " + reason : string.Empty)}.";
 
@@ -472,7 +472,10 @@ namespace Requestarr.Core.Discord
 
         public static string RequestDeniedNotice(string label, int id, string reason) => $"Your request #{id} for {label} was denied: {reason ?? NoReason}.";
 
+        // The admin's answer keeps the app's error; the member's notice never shows it.
         public static string RequestFailedNotice(string label, int id, string error) => $"Request #{id} for {label} couldn't be added: {error}";
+
+        public static string RequestFailedMemberNotice(string label, int id) => $"Request #{id} for {label} couldn't be added. An admin has been told.";
 
         public static string RequestCancelled(string label, int id) => $"Request #{id} for {label} was cancelled.";
 
@@ -837,11 +840,12 @@ namespace Requestarr.Core.Discord
 
         public static string RequestDownloadingStatus(Request request) => $"{request.Label} is downloading.";
 
+        // A member never sees an app's own words for what went wrong: admins do, on the feed card and in the queue.
         public static string RequestStalledStatus(Request request) =>
-            $"{request.Label} stopped downloading{Because(request.ProgressDetail)}. The admin can see this too.";
+            $"{request.Label} stopped downloading. An admin has been told.";
 
         public static string RequestDownloadFailedStatus(Request request) =>
-            $"The download for {request.Label} failed{Because(request.ProgressDetail)}. Another release is usually tried by itself.";
+            $"The download for {request.Label} failed. Another release is usually tried by itself.";
 
         public static string RequestReadyStatus(Request request) => request.ContentType == ContentType.Movie
             ? $"Good news: {request.Label} is ready to watch."
@@ -862,8 +866,8 @@ namespace Requestarr.Core.Discord
         {
             DownloadProgress.Downloading when request.AvailableSeasons?.Any() == true => $"{request.Label} (request #{request.Id}): {AvailableParts(request)} available now; the rest is downloading.",
             DownloadProgress.Downloading => $"{request.Label} (request #{request.Id}) is downloading.",
-            DownloadProgress.Stalled => $"{request.Label} (request #{request.Id}) stopped downloading{Because(request.ProgressDetail)}.",
-            DownloadProgress.Failed => $"The download for {request.Label} (request #{request.Id}) failed{Because(request.ProgressDetail)}; another release is usually tried.",
+            DownloadProgress.Stalled => $"{request.Label} (request #{request.Id}) stopped downloading. An admin has been told.",
+            DownloadProgress.Failed => $"The download for {request.Label} (request #{request.Id}) failed; another release is usually tried.",
             _ when request.AvailableSeasons?.Any() == true => $"{request.Label} (request #{request.Id}): {AvailableParts(request)} available now.",
             _ => $"{request.Label} (request #{request.Id}) is waiting for a release."
         };
@@ -949,6 +953,15 @@ namespace Requestarr.Core.Discord
             RequestStatus.Removed => FinalRemoved,
             RequestStatus.NotInLibrary => FinalNotInLibrary,
             _ => $"{FinalFailed}{Because(request.DecisionReason)}"
+        };
+
+        // The same, as the requester reads it: never the app's own words for what went wrong.
+        public static string MemberState(Request request) => request switch
+        {
+            { Status: RequestStatus.Approved, Progress: DownloadProgress.Stalled } => FinalStalled,
+            { Status: RequestStatus.Approved, Progress: DownloadProgress.Failed } => FinalDownloadFailed,
+            { Status: RequestStatus.Failed } => FinalFailed,
+            _ => FeedState(request)
         };
 
         public static string FeedMeta(Request request, string owner, string instance) =>
@@ -1288,6 +1301,14 @@ namespace Requestarr.Core.Discord
         public static string RequestChoice(Request request, string owner) =>
             DiscordLimits.Truncate($"#{request.Id} {request.Label} · {Label(request.Status)} · {owner}", DiscordLimits.OptionLabelLength);
 
+        // A library title's kind, after its name in a list of titles: "Heat (1995) · movie".
+        public static string KindWord(ContentType type) => type switch
+        {
+            ContentType.Tv => "show",
+            ContentType.Music => "music",
+            _ => "movie"
+        };
+
         // Connection states: what the admins are told, and what users see while an instance is down.
         public static ContentType TypeOf(Backends.BackendInstance instance) => instance.Implementation switch
         {
@@ -1492,6 +1513,9 @@ namespace Requestarr.Core.Discord
         public static string AdminChannelReady(string channelId) =>
             $"Your request channel is ready: <#{channelId}>. As an admin, what you request there is approved automatically.";
 
+        // The same, as a suggestion under the command, where a channel link can't be shown.
+        public const string RequestInOwnChannel = "This channel is for admin actions. Make your requests in your own channel.";
+
         public static string AdminRequestsInOwnChannel(string channelId) => channelId != null
             ? $"This channel is for admin actions. Make your requests in your own channel: <#{channelId}>."
             : $"This channel is for admin actions. Press **{RequestAccessLabel}** in #{ChannelLayout.WelcomeChannelName} to get your own request channel; as an admin it's ready straight away.";
@@ -1627,13 +1651,30 @@ namespace Requestarr.Core.Discord
         public const string ReasonWrongVersionChoice = "Wrong version (a different cut or edition)";
         public const string ReasonPictureChoice = "Picture problem (colors, artifacts)";
         public const string ReasonAudioChoice = "Audio problem";
-        public const string ReasonOtherChoice = "Other (say what in the note)";
-        public const string FlagNoteNeeded = "Say what's wrong in the note, then try again.";
+        public const string ReasonOtherChoice = "Other (you'll say what)";
         public const string FlagShowNotFound = "That title isn't in the library. Pick one from the list as you type.";
-        public const string FlagEpisodeNotFound = "That episode has no file to replace. Pick the season and episode from the lists as you type.";
+        public const string FlagEpisodeNotFound = "That episode has no file to replace.";
         public const string FlagMovieNoFile = "That movie has no file to replace.";
-        public const string FlagMusicNotFound = "That album or track has no file to replace. Pick the album and track from the lists as you type.";
+        public const string FlagMusicNotFound = "That album or track has no file to replace.";
         public const string WholeAlbumChoice = "The whole album";
+
+        // The /replace card.
+        public const string ReplaceSeasonPlaceholder = "Season";
+        public const string ReplaceEpisodePlaceholder = "Episode";
+        public const string ReplaceAlbumPlaceholder = "Album";
+        public const string ReplaceTrackPlaceholder = "Track";
+        public const string ReplaceReasonPlaceholder = "What's wrong";
+        public const string ReplaceLabel = "Replace";
+        public const string ReplacePickFirst = "Pick everything on the card first.";
+        public const string ReplaceNoteTitle = "What's wrong?";
+        public const string ReplaceNoteLabel = "What's wrong with it";
+        public const string Replacing = "Replacing…";
+        public const string ReplaceNoteNeeded = "Say what's wrong, then press Replace again.";
+        public const string EarlierChoice = "◀ Earlier";
+        public const string LaterChoice = "Later ▶";
+
+        public static string ReplaceCardText(string title) => $"**Replace a bad copy of {title}**";
+
         public const string UnfollowLabel = "Unfollow";
         public const string FlagNotYours = "That's someone else's flag.";
 
@@ -1731,14 +1772,7 @@ namespace Requestarr.Core.Discord
             public const string OptionRequestQuery = "Title to search for, or tmdb:603 / tvdb:12345";
             public const string OptionMember = "The server member";
             public const string Replace = "Replace a bad copy: the wrong version, or picture or sound problems";
-            public const string OptionReplaceType = "Movie, TV or music (only types you have access to)";
             public const string OptionReplaceTitle = "The title, from what's downloaded";
-            public const string OptionSeason = "TV: a season with downloaded episodes";
-            public const string OptionEpisode = "TV: the episode to replace";
-            public const string OptionAlbum = "Music: an album with downloaded tracks";
-            public const string OptionTrack = "Music: one track, or the whole album";
-            public const string OptionReason = "What's wrong with it";
-            public const string OptionNote = "A short note (needed for Other)";
         }
     }
 }

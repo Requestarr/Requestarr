@@ -13,13 +13,17 @@ using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Upgrades
 {
-    // /upgrade: a member asks for a better copy of a library title. The connection's Upgrades setting decides, per tier
-    // (UpgradePlans): automatic moves the title to the better quality profile and searches at once (the app swaps the
-    // files in as it finds them); needs approval waits in the admin queue, as a music quality switch does.
+    // /upgrade: a member picks a better copy of a library title on its card. The connection's Upgrades setting decides,
+    // per tier, what the card offers (UpgradeMenus): automatic moves the title to the better quality profile and searches
+    // at once (the app swaps the files in as it finds them); needs approval waits in the admin queue, as a music quality
+    // switch does.
     public interface IUpgradeService
     {
-        // What happens to the title (its connection and ID there), in the words the member is answered with.
-        Task<ServiceResult> UpgradeAsync(RequestarrUser user, Actor actor, int backendId, int itemId);
+        // The title (its connection and ID there) and every step up it can take; a message instead when there's none.
+        Task<UpgradeView> ViewAsync(int backendId, int itemId);
+
+        // The step up to the profile picked on the card, checked against the setting again, in the member's words.
+        Task<ServiceResult> UpgradeAsync(RequestarrUser user, Actor actor, int backendId, int itemId, int profileId);
 
         // The ask's upgrade goes ahead; whoever asked is told.
         Task<ServiceResult> ApproveAsync(int askId, Actor admin, string adminName);
@@ -66,48 +70,63 @@ namespace Requestarr.Core.Upgrades
 
         public Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
 
-        public async Task<ServiceResult> UpgradeAsync(RequestarrUser user, Actor actor, int backendId, int itemId)
+        public async Task<UpgradeView> ViewAsync(int backendId, int itemId)
         {
             if (_backends.Find(backendId) is not { Enable: true } instance)
             {
-                return ServiceResult.Fail(UpgradeText.TitleNotFound);
+                return UpgradeView.Refused(UpgradeText.TitleNotFound);
             }
 
             var api = _backends.ApiFor(instance);
-            MediaLookupResult item;
-            List<TieredProfile> profiles;
 
             try
             {
-                item = await api.GetItemAsync(instance.Config, itemId);
-                profiles = QualityTiers.Sort(instance.Implementation, await api.GetQualityProfileDetailsAsync(instance.Config));
+                var item = await api.GetItemAsync(instance.Config, itemId);
+
+                if (item == null)
+                {
+                    return UpgradeView.Refused(UpgradeText.TitleNotFound);
+                }
+
+                var profiles = QualityTiers.Sort(instance.Implementation, await api.GetQualityProfileDetailsAsync(instance.Config));
+                var menu = UpgradeMenus.Menu(profiles, item.QualityProfileId, UpgradeTiers.Normalize(instance.Config.Upgrades, instance.Implementation));
+                var title = Titles.WithYear(item.Title, item.Year);
+
+                if (menu.From == null)
+                {
+                    return UpgradeView.Refused(UpgradeText.UnknownQuality(title));
+                }
+
+                return menu.Options.Count == 0 ? UpgradeView.Refused(UpgradeText.AlreadyBest(title)) : new UpgradeView(instance, itemId, title, item.PosterUrl, menu, null);
             }
             catch (BackendException ex)
             {
                 _logger.Warn(ex, "Reading a title or the quality profiles on {0} failed", instance.Name);
-                return ServiceResult.Fail(UpgradeText.AppUnavailable(instance.Name));
+                return UpgradeView.Refused(UpgradeText.AppUnavailable(instance.Name));
             }
-
-            if (item == null)
-            {
-                return ServiceResult.Fail(UpgradeText.TitleNotFound);
-            }
-
-            var title = Titles.WithYear(item.Title, item.Year);
-            var plan = UpgradePlans.Plan(profiles, item.QualityProfileId, UpgradeTiers.Normalize(instance.Config.Upgrades, instance.Implementation));
-            var target = new Target(instance, itemId, title, plan.From, plan.To);
-
-            return plan.Outcome switch
-            {
-                UpgradeOutcome.Automatic => await ApplyAsync(target, actor),
-                UpgradeOutcome.NeedsApproval => await AskAsync(user, actor, target, plan, item.PosterUrl),
-                UpgradeOutcome.Disabled => ServiceResult.Ok(UpgradeText.TurnedOff(title)),
-                UpgradeOutcome.Best => ServiceResult.Ok(UpgradeText.AlreadyBest(title)),
-                _ => ServiceResult.Fail(UpgradeText.UnknownQuality(title))
-            };
         }
 
-        private async Task<ServiceResult> AskAsync(RequestarrUser user, Actor actor, Target target, UpgradePlan plan, string posterUrl)
+        public async Task<ServiceResult> UpgradeAsync(RequestarrUser user, Actor actor, int backendId, int itemId, int profileId)
+        {
+            var view = await ViewAsync(backendId, itemId);
+
+            if (view.Message != null)
+            {
+                return ServiceResult.Fail(view.Message);
+            }
+
+            // What the card offered may have changed since: only a step the setting allows now goes ahead.
+            if (view.Menu.Find(profileId) is not { } option)
+            {
+                return ServiceResult.Fail(UpgradeText.ChoiceGone);
+            }
+
+            var target = new Target(view.Instance, itemId, view.Title, view.Menu.From, option.To);
+
+            return option.NeedsApproval ? await AskAsync(user, actor, target, option, view.PosterUrl) : await ApplyAsync(target, actor);
+        }
+
+        private async Task<ServiceResult> AskAsync(RequestarrUser user, Actor actor, Target target, UpgradeOption option, string posterUrl)
         {
             if (_asks.PendingFor(target.Instance.Id, target.ItemId) != null)
             {
@@ -126,7 +145,7 @@ namespace Requestarr.Core.Upgrades
                 ToProfileId = target.To.Id,
                 ToLabel = target.To.Label,
                 ToTier = target.To.Tier,
-                Within = plan.Within,
+                Within = option.Within,
                 UserId = user.Id,
                 Status = UpgradeAskStatus.Pending,
                 Asked = Clock()
@@ -136,7 +155,7 @@ namespace Requestarr.Core.Upgrades
             await PostCardAsync(ask, user.DisplayName, target.Instance.Name);
             _events.PublishEvent(new AdminQueueChangedEvent());
 
-            return ServiceResult.Ok(UpgradeText.Asked(plan));
+            return ServiceResult.Ok(UpgradeText.Asked(option));
         }
 
         public async Task<ServiceResult> ApproveAsync(int askId, Actor admin, string adminName)
@@ -223,7 +242,7 @@ namespace Requestarr.Core.Upgrades
 
             _audit.Record(actor, UpgradeAction, "title", Subject(target.Instance.Id, target.ItemId), $"{target.Title} on {target.Instance.Name}: {target.From.Label} to {target.To.Label}");
 
-            return ServiceResult.Ok(UpgradeText.Upgrading(target.Title, target.From.Label, target.To.Label));
+            return ServiceResult.Ok(UpgradeText.Upgrading(target.Title, target.To.Label));
         }
 
         private void Decide(UpgradeAsk ask, UpgradeAskStatus status, Actor admin, string adminName)
@@ -288,5 +307,11 @@ namespace Requestarr.Core.Upgrades
 
         // The title in the app an upgrade is for, and the profiles it goes from and to.
         private sealed record Target(BackendInstance Instance, int ItemId, string Title, TieredProfile From, TieredProfile To);
+    }
+
+    // A title on its connection and the steps up its card offers; Message instead when there's nothing to offer.
+    public record UpgradeView(BackendInstance Instance, int ItemId, string Title, string PosterUrl, UpgradeMenu Menu, string Message)
+    {
+        public static UpgradeView Refused(string message) => new(null, 0, null, null, null, message);
     }
 }

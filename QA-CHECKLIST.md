@@ -7,37 +7,45 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
 ## Unreleased
 - **Replacing an episode**
   - Steps:
-    1. In your request channel, type /replace.
-    2. Pick TV, a show, a season, an episode, and Picture problem.
+    1. In your request channel, type /replace and a show's name.
+    2. On the card, pick a season, an episode and Picture problem.
+    3. Press Replace.
   - Expect:
-    - Replacing the show and episode, with the reason.
-    - It says whether the release was blocked, and that you follow the show.
+    - The list marks each title movie, show or music.
+    - The card closes; your channel says it's replacing the episode.
     - A feed card headed Bad copy replaced.
   - Checked automatically: the live replace episode check.
 - **Replacing a movie or a track**
   - Steps:
-    1. Type /replace, pick Movie, a movie, and Picture problem.
-    2. Type /replace, pick Music, an artist, an album, one track.
+    1. Type /replace and a movie; pick Picture problem, press Replace.
+    2. Type /replace and an artist; pick an album, one track, Audio problem.
   - Expect:
+    - A movie's card asks only what's wrong.
     - The bad file is gone and a new search started.
     - For a track, the album's other tracks keep their files.
   - Checked automatically: the live replace movie and music check.
 - **Upgrading a title**
   - Steps:
-    1. Type /upgrade, pick Movie and a movie on a 1080p WEB profile.
-    2. Type /upgrade for an artist on a lossy profile.
+    1. Type /upgrade and a movie on a 1080p WEB profile.
+    2. Press Upgrade.
+    3. Type /upgrade and an artist on a lossy profile; press Upgrade.
   - Expect:
-    - Upgrading the movie from 1080p WEB to 1080p Bluray.
-    - The artist moves to the lossless profile.
+    - You have: 1080p WEB-DL (streaming copy).
+    - Keep choices and only better ones, the best picked.
+    - Upgrading the movie to 1080p Blu-ray.
+    - Music has one menu, no Keep; the artist goes lossless.
   - Checked automatically: the live upgrade check.
 - **Upgrading into 4K**
   - Steps:
-    1. Type /upgrade for a movie at the best 1080p profile.
-    2. In the admin channel, press Approve on its card.
+    1. Type /upgrade and a movie at the best 1080p profile.
+    2. Pick 4K under Resolution, then press Upgrade.
+    3. In the admin channel, press Approve on its card.
+    4. Type /upgrade and the movie again.
   - Expect:
+    - Picking 4K switches the quality list to 4K's.
     - Going to 4K needs an admin's OK. Asked.
-    - After Approve, you're told and the movie is on the 2160p profile.
-    - Once more: it's already the best quality this server keeps.
+    - After Approve, you're told; the movie is on the 4K profile.
+    - Last: it's already the best quality this server keeps.
   - Checked automatically: the live upgrade check.
 - **Upgrades on a connection**
   - Steps:
