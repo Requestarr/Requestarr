@@ -3,13 +3,11 @@ name: Image
 # Publishes Requestarr's container image to GitHub's container registry, and copies every tag to Docker Hub
 # (docs/development.md#published-images):
 #   push to staging (a promotion): builds the number on top of the changelog, the one the goal's commit on dev took
-#     (docs/development.md#versions), as ghcr.io/requestarr/requestarr:0.7.0004, and publishes :beta as that same image
-#     plus one layer saying it's beta (docker/beta.Dockerfile), never rebuilt
-#   push to main (only on the owner's "ship it"): builds nothing; adds :0.7 and :latest to the image staging published
-#     from the same commit, so production runs the exact file the testers ran
+#     (docs/development.md#versions), without a tag, and publishes :beta and :0.7.0004-beta as that same image plus one
+#     layer saying it's beta (docker/beta.Dockerfile), never rebuilt
+#   push to main (only on the owner's "ship it"): builds nothing; puts :0.7.0004, :0.7 and :latest on the image the beta
+#     build was made from, so production runs the exact file the testers ran. A plain number is always production's.
 #   Run workflow on any branch with a tag starting "test-": that tag only, for trying the workflow (delete it after).
-#   Run workflow with a published build's number (0.7.0045): builds nothing; copies that build, and beta when beta is
-#     still that build, to Docker Hub (for builds published before Docker Hub's copy existed).
 # Two architectures: linux/amd64 (most home servers and NAS boxes) and linux/arm64 (Raspberry Pi 4 and 5, ARM NAS
 # boxes, Apple silicon), the same pair the other Servarr apps publish.
 on:
@@ -18,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: A test tag starting "test-" to publish this branch under, or a published build's number to copy to Docker Hub
+        description: A test tag starting "test-" to publish this branch under
         required: true
 
 permissions:
@@ -50,7 +48,7 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           TEST_TAG: ${{ inputs.tag }}
         run: |
-          # .github/build_numbers.py decides: mode (build or retag), number, label, tags, source, beta.
+          # .github/build_numbers.py decides: mode (beta, ship or test), number, label, tags, source.
           if ! plan=$(python3 .github/build_numbers.py image "$EVENT" "$BRANCH" "$GITHUB_SHA" ${TEST_TAG:+"$TEST_TAG"}); then
             echo "::error::$(echo "$plan" | sed -n 's/^error=//p')"
             exit 1
@@ -60,7 +58,7 @@ jobs:
           echo "first=${tags%%,*}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-qemu-action@v3
-        if: steps.tags.outputs.mode == 'build'
+        if: steps.tags.outputs.mode != 'ship'
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -68,34 +66,45 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Ship it: the release tags go on the image staging published from this commit; nothing is built.
-      - name: Add the release tags to staging's image
-        if: steps.tags.outputs.mode == 'retag'
+      # Ship it: the release tags go on the image the beta build of this commit was made from; nothing is built. The beta
+      # image names that image (its digest) in a label, and the registry keeps it without a tag.
+      - name: Add the release tags to the beta build's image
+        if: steps.tags.outputs.mode == 'ship'
         env:
           SOURCE: ${{ steps.tags.outputs.source }}
           TAGS: ${{ steps.tags.outputs.tags }}
         run: |
           set -euo pipefail
-          revision=$(docker buildx imagetools inspect "$SOURCE" --format '{{ json .Image }}' | jq -r 'if has("config") then . else [.[]][0] end | .config.Labels["org.opencontainers.image.revision"]')
+          # An image's org.opencontainers.image.<name> label (every platform has the same ones), or nothing.
+          label() {
+            docker buildx imagetools inspect "$1" --format '{{ json .Image }}' |
+              jq -r --arg name "org.opencontainers.image.$2" 'if has("config") then . else [.[]][0] end | .config.Labels[$name] // ""'
+          }
+          digest=$(label "$SOURCE" base.digest)
+          if [ -z "$digest" ]; then echo "::error::$SOURCE doesn't name the image it was made from, so there's nothing to ship."; exit 1; fi
+          image="$IMAGE@$digest"
+          revision=$(label "$image" revision)
           if [ "$revision" != "$GITHUB_SHA" ]; then
-            echo "::error::$SOURCE was built from $revision, not this commit: only the image staging published from it ships."
+            echo "::error::$SOURCE was built from $revision, not this commit: only the image staging built from it ships."
             exit 1
           fi
           args=()
           for tag in ${TAGS//,/ }; do args+=(--tag "$tag"); done
-          docker buildx imagetools create "${args[@]}" "$SOURCE"
-          echo "Shipped \`$SOURCE\` as \`${TAGS//,/\`, \`}\` (the same image, not rebuilt)." >> "$GITHUB_STEP_SUMMARY"
+          docker buildx imagetools create "${args[@]}" "$image"
+          echo "Shipped \`$SOURCE\`'s image as \`${TAGS//,/\`, \`}\` (not rebuilt)." >> "$GITHUB_STEP_SUMMARY"
 
+      # A test build gets its tag here. Staging's goes up without one: what it publishes is the beta variant below, and
+      # "ship it" gives this image its number.
       - name: Build and push (linux/amd64, linux/arm64)
-        if: steps.tags.outputs.mode == 'build'
+        id: build
+        if: steps.tags.outputs.mode != 'ship'
         uses: docker/build-push-action@v6
         with:
           context: .
           file: docker/Dockerfile
           platforms: linux/amd64,linux/arm64
-          push: true
+          outputs: type=image,push=true,${{ steps.tags.outputs.mode == 'test' && format('name={0}', steps.tags.outputs.tags) || format('push-by-digest=true,name-canonical=true,name={0}', env.IMAGE) }}
           provenance: false
-          tags: ${{ steps.tags.outputs.tags }}
           build-args: |
             BUILD_NUMBER=${{ steps.tags.outputs.number }}
             RELEASE_VERSION=${{ steps.tags.outputs.label }}
@@ -114,10 +123,10 @@ jobs:
           cache-from: type=gha,scope=image
           cache-to: type=gha,scope=image,mode=max
 
-      # Beta: the image just built, unchanged, plus one layer that says it's beta (REQUESTARR_ENVIRONMENT=staging).
-      # Production ships the number's image without it.
+      # Beta: the image just built, unchanged, plus what docker/beta.Dockerfile adds: that it's beta, and how it updates.
+      # Production ships the image without it, found by the base.digest label.
       - name: Publish the beta variant
-        if: steps.tags.outputs.beta != ''
+        if: steps.tags.outputs.mode == 'beta'
         uses: docker/build-push-action@v6
         with:
           context: docker
@@ -125,20 +134,21 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           provenance: false
-          tags: ${{ steps.tags.outputs.beta }}
+          tags: ${{ steps.tags.outputs.tags }}
           build-args: |
-            BASE=${{ steps.tags.outputs.first }}
+            BASE=${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
           labels: |
             org.opencontainers.image.title=Requestarr Beta
             org.opencontainers.image.version=${{ steps.tags.outputs.label }}
             org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.base.digest=${{ steps.build.outputs.digest }}
 
       # Each platform's image, as published: no file that could hold secrets, no secret-looking environment variable or
       # build step, and it starts and answers on its port. The built-in key for The Movie Database is the one file shipped
       # on purpose (the owner's choice): it's there exactly when the repository secret is set, and its contents are never
       # printed. Requestarr's own repository fails without it; a fork builds without one.
       - name: Check the published image
-        if: steps.tags.outputs.mode == 'build'
+        if: steps.tags.outputs.mode != 'ship'
         env:
           REF: ${{ steps.tags.outputs.first }}
           TAGS: ${{ steps.tags.outputs.tags }}
@@ -190,35 +200,21 @@ jobs:
           # from the container.
           docker/image-as-installed.sh "$REF" "${{ steps.tags.outputs.label }}" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # Copying a published build by hand: beta goes too only while beta is still that build.
-      - name: Beta too, when it's this build
-        id: copies
-        if: steps.tags.outputs.mode == 'copy'
-        env:
-          COPIES: ${{ steps.tags.outputs.copies }}
-          NUMBER: ${{ steps.tags.outputs.number }}
-        run: |
-          set -euo pipefail
-          beta=$(docker buildx imagetools inspect "$IMAGE:beta" --format '{{ json .Image }}' | jq -r 'if has("config") then . else [.[]][0] end | .config.Labels["org.opencontainers.image.version"]')
-          if [ "$beta" = "$NUMBER" ]; then COPIES="$COPIES $IMAGE:beta>docker.io/requestarr/requestarr:beta"; else echo "Beta is $beta, not $NUMBER: beta isn't copied."; fi
-          echo "copies=$COPIES" >> "$GITHUB_OUTPUT"
-
-      # Docker Hub's copy: Synology's Container Manager offers Update only for Docker Hub images. Each tag published
-      # above is copied as the same image (never rebuilt), then read back without a login to show it's identical and
-      # public. The token is the Docker Hub account requestarr's (repository secret DOCKERHUB_TOKEN). Without it a
-      # staging or main push, or a copy by hand, in Requestarr's repository fails; a test tag or a fork only lists what
-      # it would copy.
+      # Docker Hub's copy: Container Manager's Registry page searches Docker Hub, and its Update button (for latest) checks
+      # it. Each tag published above is copied as the same image (never rebuilt), then read back without a login to show
+      # it's identical and public. The token is the Docker Hub account requestarr's (repository secret DOCKERHUB_TOKEN).
+      # Without it a staging or main push in Requestarr's repository fails; a test tag or a fork only lists what it would
+      # copy.
       - name: Copy to Docker Hub
         env:
-          COPIES: ${{ steps.copies.outputs.copies || steps.tags.outputs.copies }}
+          COPIES: ${{ steps.tags.outputs.copies }}
           TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           EVENT: ${{ github.event_name }}
-          MODE: ${{ steps.tags.outputs.mode }}
         run: |
           set -euo pipefail
           if [ -z "$TOKEN" ]; then
             for pair in $COPIES; do echo "Would copy ${pair%%>*} to ${pair#*>}"; done
-            if [ "$GITHUB_REPOSITORY" = Requestarr/Requestarr ] && { [ "$EVENT" = push ] || [ "$MODE" = copy ]; }; then
+            if [ "$GITHUB_REPOSITORY" = Requestarr/Requestarr ] && [ "$EVENT" = push ]; then
               echo "::error::no Docker Hub token: set the repository secret DOCKERHUB_TOKEN (docs/development.md#published-images)"; exit 1
             fi
             echo "::notice::Dry run: no Docker Hub token, nothing copied."

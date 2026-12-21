@@ -16,6 +16,13 @@ written then; the versions after it, 0.4.0 to 0.6.0, never reached the testers a
 0.7.0004 on, every finished goal's build takes the next number, the beta and the release carry the number of the build
 promoted to them, and a beta heading names the goals' builds it includes.
 
+## Unreleased
+
+### For admins
+
+#### Fixed
+- **Updating the beta on a Synology:** Container Manager never offers Update for the beta, only for finished releases. The setup guide now has the steps that work: download the beta image again, then reset the container. Your settings and data stay.
+
 ## 0.7.0050 (2026-12-21), with 0.7.0046 to 0.7.0050
 
 ### For users

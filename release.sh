@@ -20,11 +20,11 @@
 #         carries QA's build number (the tag on qa's commit; no new number): a release commit turns Unreleased into
 #         "## 0.7.0011 (date), with 0.7.0005 to 0.7.0011" (the goals' builds it includes) in CHANGELOG.md and
 #         "## 0.7.0011 (date)" in QA-CHECKLIST.md; qa and staging move to it (a pull request each, recording who asked),
-#         and qa is merged back into dev. Staging's push publishes the image as 0.7.0011. Only when the QA gate is clear
+#         and qa is merged back into dev. Staging's push publishes it as beta and 0.7.0011-beta. Only when the QA gate is clear
 #         (qa-gate below), unless the owner overrides it in so many words. A major is taken when the build is numbered.
 #   ./release.sh ship-it "<who asked, and their words>" [--dry-run]
-#         production: main moves to staging's commit, and the Image workflow adds the release tags (0.7, latest) to
-#         the image staging published from it. Nothing is rebuilt; the next build sent to testers is a minor up.
+#         production: main moves to staging's commit, and the Image workflow puts the release tags (0.7.0011, 0.7, latest) on
+#         the image staging built from it. Nothing is rebuilt; the next build sent to testers is a minor up.
 #         --dry-run (on every promotion) says what would move and which number comes out of it, and changes nothing.
 #   ./release.sh next-version
 #         the number the next finished goal takes, and how dev and QA are labelled now
@@ -439,7 +439,7 @@ promote_staging() {
     sed -n "/^## $number /,/^## [0-9]/p" "$work/release/CHANGELOG.md" | sed '$d' | sed 's/^/    /'
     echo "Versions staging gets:"
     echo "$versions"
-    echo "Published as ghcr.io/requestarr/requestarr:beta and :$number, copied to Docker Hub's requestarr/requestarr (v$number is already on the goal's dev commit). qa is merged back into dev."
+    echo "Published as requestarr/requestarr:beta and :$number-beta, on Docker Hub and GitHub's registry (v$number is already on the goal's dev commit). qa is merged back into dev."
     [ -z "$security" ] || echo "A security fix in something Requestarr ships is in this build: its For admins section says so."
     echo "$gate"
     if [ "$dry" = 1 ]; then
@@ -475,9 +475,10 @@ promote_staging() {
     fetch
     merge_into qa dev
     echo "Staging is now build $number ($(git rev-parse --short origin/staging)). Next: the Image workflow publishes"
-    echo "      ghcr.io/requestarr/requestarr:beta and :$number and copies them to Docker Hub (gh run list --workflow image.yml);"
+    echo "      requestarr/requestarr:beta and :$number-beta on GitHub's registry and Docker Hub (gh run list --workflow image.yml);"
     echo "      .\\docker\\dev.ps1 up (or docker/dev.sh up) so QA drops what staging now has;"
-    echo "      on the server: Container Manager, Image, requestarr/requestarr:beta, Update (docs/setup-guide.md, B.6)."
+    echo "      on the server: Container Manager, download requestarr/requestarr's beta tag again, then stop, reset and start"
+    echo "      requestarr-beta (docs/setup-guide.md, B.6)."
 }
 
 ship_it() {
@@ -492,11 +493,14 @@ ship_it() {
     tagged=$(git rev-parse -q --verify "refs/tags/v$number^{commit}" || true)
     [ -n "$number" ] && [ -n "$tagged" ] && git merge-base --is-ancestor "$tagged" "$target" \
         || die "staging @ $short isn't a published build (no tag v$number on it or before it): only a build staging published ships"
+    # Older builds were published under the plain number, which the Image workflow at their commit looks for.
+    git grep -q beta_ref "$target" -- .github/build_numbers.py \
+        || die "build $number was published before beta builds had tags of their own, so it can't ship: send a newer build to staging first"
     can_move main "$target"
 
     echo "Shipping build $number: main moves to staging @ $short."
-    echo "The Image workflow adds ghcr.io/requestarr/requestarr:${number%.*} and :latest to :$number, the image staging"
-    echo "published from this same commit, and copies them to Docker Hub. Nothing is rebuilt, so production runs the file the testers ran."
+    echo "The Image workflow publishes requestarr/requestarr:$number, :${number%.*} and :latest on GitHub's registry and Docker"
+    echo "Hub: the image :$number-beta was made from. Nothing is rebuilt, so production runs the file the testers ran."
     echo "The next build sent to testers is a minor up: $(numbers next --shipped "$number")."
     if [ "$dry" = 1 ]; then
         echo "Dry run: nothing pushed, no pull request opened; main stays at $(git rev-parse --short origin/main)."
@@ -505,11 +509,11 @@ ship_it() {
     branch="promote/main-$number"
     git push -q origin "$target:refs/heads/$branch"
     local url
-    url=$(open_pull_request "$branch" main "Ship build $number" "$(printf 'Moves `main` to `staging` @ `%s` (build %s), exactly, as a fast-forward once the build check passes. The Image workflow then tags the image staging published from this commit as %s and latest; nothing is rebuilt.\n\nRequested by: %s\n' "$short" "$number" "${number%.*}" "$who")")
+    url=$(open_pull_request "$branch" main "Ship build $number" "$(printf 'Moves `main` to `staging` @ `%s` (build %s), exactly, as a fast-forward once the build check passes. The Image workflow then publishes the image staging built from this commit as the number, %s and latest; nothing is rebuilt.\n\nRequested by: %s\n' "$short" "$number" "${number%.*}" "$who")")
     echo "$url"
     fast_forward "$url" "$target" main
     git push -q origin --delete "$branch" || true
-    echo "Production is build $number. The Image workflow retags the image (gh run list --workflow image.yml)."
+    echo "Production is build $number. The Image workflow publishes it (gh run list --workflow image.yml)."
 }
 
 # resolve_merge_back <from> <to>: the merge of <from> into <to> on a branch merge-back/<from>-<commit> (made in a
