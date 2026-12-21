@@ -85,6 +85,7 @@ namespace NzbDrone.Core.Datastore
             Mapper.Entity<Requestarr.Core.BadEpisodes.EpisodeFlag>("EpisodeFlags").RegisterModel();
             Mapper.Entity<Requestarr.Core.Anime.LanguageSwitch>("LanguageSwitches").RegisterModel();
             Mapper.Entity<Requestarr.Core.Music.QualitySwitch>("QualitySwitches").RegisterModel();
+            Mapper.Entity<Requestarr.Core.Upgrades.UpgradeAsk>("UpgradeAsks").RegisterModel();
             Mapper.Entity<Requestarr.Core.TitleSettings.TitleSetting>("TitleSettings").RegisterModel()
                 .Ignore(s => s.IsEmpty);
         }

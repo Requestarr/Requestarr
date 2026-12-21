@@ -19,8 +19,8 @@ namespace Requestarr.Core.Test.Discord
     {
         // What a user with every type sees; Linking Plex only while a Plex server is connected, which the admin's view
         // of user help always shows.
-        private static readonly string[] AllUserTopics = { "request", "seasons", "anime", "follow", "downloads", "bad-episode", "mine", "limits", "removals", "news" };
-        private static readonly string[] EveryUserTopic = { "request", "seasons", "anime", "follow", "downloads", "bad-episode", "mine", "history", "limits", "plex", "removals", "news" };
+        private static readonly string[] AllUserTopics = { "request", "seasons", "anime", "follow", "downloads", "replace", "upgrade", "mine", "limits", "removals", "news" };
+        private static readonly string[] EveryUserTopic = { "request", "seasons", "anime", "follow", "downloads", "replace", "upgrade", "mine", "history", "limits", "plex", "removals", "news" };
         private static readonly string[] AllAdminTopics = { "onboarding", "history", "access", "approvals", "feed", "removing", "announcements", "downloads", "limits", "mediaserver", "anime", "channels", "visibility" };
 
         private static string[] Topics(InteractionRun run) => run.LastReply.SelectMenu.Options.Select(o => o.Value).ToArray();
@@ -50,7 +50,7 @@ namespace Requestarr.Core.Test.Discord
         public async Task topics_a_user_cannot_use_are_not_shown()
         {
             await SetAccess(Alice, "tv", "off");
-            Topics(await UserHelp(Alice)).Should().Equal("request", "follow", "downloads", "mine", "limits", "removals", "news");
+            Topics(await UserHelp(Alice)).Should().Equal("request", "follow", "downloads", "replace", "upgrade", "mine", "limits", "removals", "news");
 
             await Harness.SendAsync(AdminCommand("user mediaserver", Alice).WithOption("service", "plex").WithOption("username", "alice_plex"));
             Topics(await UserHelp(Alice)).Should().NotContain("plex");

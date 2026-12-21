@@ -14,10 +14,10 @@ using Requestarr.Test.Common;
 
 namespace Requestarr.Core.Test.BadEpisodes
 {
-    // /bad-episode over the fake server and the fake Sonarr: the file goes, the grab it came from is marked failed, an
-    // episode search starts, and the member and the admin feed hear how it ends.
+    // /replace on an episode, over the fake server and the fake Sonarr: the file goes, the grab it came from is marked
+    // failed, an episode search starts, and the member and the admin feed hear how it ends.
     [TestFixture]
-    public class BadEpisodeFixture : RequestMessageScenario
+    public class ReplaceEpisodeFixture : RequestMessageScenario
     {
         private const string Release = "Severance.S01E02.1080p.WEB-DL-GOOD";
         private const string Download = "abc123";
@@ -43,8 +43,8 @@ namespace Requestarr.Core.Test.BadEpisodes
 
         private FakeInteraction Flag(ulong user, string reason = "picture", string note = null, int episode = 2)
         {
-            var command = FakeInteraction.SlashCommand(BadEpisodeRoutes.Command)
-                .WithOption("show", $"{SonarrInstance.Id}:{_series}").WithOption("season", "1").WithOption("episode", episode.ToString()).WithOption("reason", reason)
+            var command = FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption("type", "tv")
+                .WithOption("title", $"{SonarrInstance.Id}:{_series}").WithOption("season", "1").WithOption("episode", episode.ToString()).WithOption("reason", reason)
                 .By(user).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(user));
 
             return note == null ? command : command.WithOption("note", note);
@@ -72,10 +72,8 @@ namespace Requestarr.Core.Test.BadEpisodes
             Sonarr.EpisodeSearches.Single().Should().Equal(EpisodeTwo.Id);
             run.Responder.Responses[0].Ephemeral.Should().BeFalse("the flag is a message in the member's own channel");
             run.LastReply.Content.Should().StartWith(DiscordText.FlagHeader(FlagState.Searching))
-                .And.Contain("**Severance (2022)** S01E02 · Chapter 2")
-                .And.Contain("**Reason:** Picture problem")
-                .And.Contain("Sonarr dropped the file and is searching for another version.")
-                .And.Contain(DiscordText.FlagBlockLine(BlockOutcome.Blocked, "Sonarr"));
+                .And.Contain("Replacing Severance (2022) S1E2 (Picture problem). The bad copy is removed and blocked, and a new one is on its way.")
+                .And.NotContain(DiscordText.FlagBlockLine(BlockOutcome.Blocked, "Sonarr"));
 
             Feed.Messages[^1].Content.Should().StartWith(DiscordText.FlagFeedHeader("alice")).And.Contain($"**Blocked:** {Release}").And.Contain("on Sonarr");
             AuditTrail.Should().Contain(a => a.Action == "episode.flag" && a.Detail.Contains("Picture problem"));
@@ -93,7 +91,8 @@ namespace Requestarr.Core.Test.BadEpisodes
             Sonarr.MarkedFailed.Should().BeEmpty();
             Sonarr.EpisodeSearches.Single().Should().Equal(EpisodeTwo.Id);
             FlagStore.All().Single().Block.Should().Be(BlockOutcome.NoRecord);
-            run.LastReply.Content.Should().Contain("Sonarr had no record of which release the file came from, so nothing was blocked.");
+            run.LastReply.Content.Should().Contain("The bad copy is removed, and a new one is on its way.")
+                .And.Contain("Sonarr had no record of which release the file came from, so nothing was blocked.");
             Feed.Messages[^1].Content.Should().Contain("Sonarr had no record of which release the file came from, so nothing was blocked.");
         }
 
@@ -134,7 +133,7 @@ namespace Requestarr.Core.Test.BadEpisodes
 
             FlagStore.All().Single().State.Should().Be(FlagState.NotFound);
             Latest(Alice).Content.Should().StartWith($"<@{Alice}>\n{DiscordText.FlagHeader(FlagState.NotFound)}")
-                .And.Contain("Sonarr found no other version. The episode stays missing, and the admins have been told.");
+                .And.Contain("Sonarr found no other version. It stays missing, and the admins have been told.");
             Feed.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.NotFound));
             ChannelFor(Alice).Messages.Count(m => m.Content?.Contains("Severance (2022)") == true).Should().Be(1, "the flag's message is reposted, not added to");
             AuditTrail.Should().Contain(a => a.Action == "episode.flag.result" && a.Detail.EndsWith("NotFound"));
@@ -187,7 +186,7 @@ namespace Requestarr.Core.Test.BadEpisodes
             await Flags.CheckAsync();
 
             FlagStore.All().Single().State.Should().Be(FlagState.SearchFailed);
-            Latest(Alice).Content.Should().Contain("Sonarr couldn't search for another version. The episode stays missing, and the admins have been told.");
+            Latest(Alice).Content.Should().Contain("Sonarr couldn't search for another version. It stays missing, and the admins have been told.");
             Feed.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.SearchFailed));
         }
 
@@ -218,7 +217,7 @@ namespace Requestarr.Core.Test.BadEpisodes
             await Flags.CheckAsync();
 
             FlagStore.All().Single().State.Should().Be(FlagState.Replaced);
-            Latest(Alice).Content.Should().Contain(DiscordText.FlagHeader(FlagState.Replaced)).And.Contain("The new version is ready to watch.");
+            Latest(Alice).Content.Should().Contain(DiscordText.FlagHeader(FlagState.Replaced)).And.Contain("The new version is ready.");
             Feed.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.Replaced));
         }
 
@@ -233,7 +232,7 @@ namespace Requestarr.Core.Test.BadEpisodes
             await Flags.CheckAsync();
 
             FlagStore.All().Single().State.Should().Be(FlagState.NotArrived);
-            Latest(Alice).Content.Should().Contain("Nothing came in within 7 days. The episode stays missing, and the admins have been told.");
+            Latest(Alice).Content.Should().Contain("Nothing came in within 7 days. It stays missing, and the admins have been told.");
         }
 
         [Test]
@@ -322,7 +321,7 @@ namespace Requestarr.Core.Test.BadEpisodes
             Sonarr.DeletedFiles.Should().BeEmpty();
 
             var run = await Harness.SendAsync(Flag(Alice, "other", "the subtitles are burned in"));
-            run.LastReply.Content.Should().Contain("**Reason:** Other: the subtitles are burned in");
+            run.LastReply.Content.Should().Contain("(Other: the subtitles are burned in)");
         }
 
         [Test]
@@ -337,15 +336,17 @@ namespace Requestarr.Core.Test.BadEpisodes
         }
 
         [Test]
-        public async Task show_season_and_episode_are_suggested_from_the_library()
+        public async Task type_show_season_and_episode_are_suggested_from_the_library()
         {
             Sonarr.Season(_series, 2, aired: 2, withFiles: 0);
             var show = $"{SonarrInstance.Id}:{_series}";
             Task<InteractionRun> Suggest(string option, string typed) => Harness.SendAsync(
-                FakeInteraction.Autocomplete(BadEpisodeRoutes.Command, option, typed).WithOption("show", option == "show" ? typed : show).WithOption("season", "1")
+                FakeInteraction.Autocomplete(ReplaceRoutes.Command, option, typed).WithOption("type", option == "type" ? typed : "tv")
+                    .WithOption("title", option == "title" ? typed : show).WithOption("season", "1")
                     .By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
 
-            (await Suggest("show", "sever")).Responder.Suggestions.Should().Equal(new InteractionChoice("Severance (2022)", show));
+            (await Suggest("type", "tv")).Responder.Suggestions.Select(c => c.Value).Should().Equal("tv");
+            (await Suggest("title", "sever")).Responder.Suggestions.Should().Equal(new InteractionChoice("Severance (2022)", show));
             (await Suggest("season", string.Empty)).Responder.Suggestions.Select(c => c.Name).Should().Equal("Season 1");
             (await Suggest("episode", "chapter 3")).Responder.Suggestions.Should().Equal(new InteractionChoice("Episode 3: Chapter 3", "3"));
         }

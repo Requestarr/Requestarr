@@ -22,7 +22,8 @@ namespace Requestarr.Core.Test.Discord.Harness
             {
                 ["REQUESTARR_COMPOSE_PROJECT"] = LiveDev.ComposeProject,
                 ["RADARR_TEST_PORT"] = new Uri(LiveDev.RadarrUrl).Port.ToString(),
-                ["SONARR_TEST_PORT"] = new Uri(LiveDev.SonarrUrl).Port.ToString()
+                ["SONARR_TEST_PORT"] = new Uri(LiveDev.SonarrUrl).Port.ToString(),
+                ["LIDARR_TEST_PORT"] = new Uri(LiveDev.LidarrUrl).Port.ToString()
             };
             var output = Execute(variables, new[] { python, script }.Concat(arguments).ToArray());
             Log($"[fake-download] fake-download {string.Join(" ", arguments.Select(a => a.Contains(' ') ? $"\"{a}\"" : a))} on {LiveDev.ComposeProject}");

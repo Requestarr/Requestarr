@@ -462,6 +462,17 @@ Each instance's webhook address carries its own token, made from Requestarr's AP
 
 **Polling only.** Leave `webhookUrl` out to poll everything, or set `pollingOnly: true` on one instance (section 4.2). Requestarr then removes its webhook from that instance. Without a provisioning file there's nothing to set: Requestarr reports a download right away when the instance's own Connect test reaches it, and on the timer when it doesn't, and each instance's card says which.
 
+### 4.10 Upgrades
+
+Members' `/upgrade` asks for a better copy of a title. Each Sonarr and Radarr connection has **Upgrades**, one row for each quality tier: **480p**, **720p**, **1080p** and **2160p**. A Lidarr has two rows, **Lossy** and **Lossless**. Each row has two settings of its own:
+
+- **Moving up to this tier:** **Automatic**, **Needs approval** or **Disabled**. New and existing connections start with 480p, 720p and 1080p on Automatic and 2160p on Needs approval; both music rows on Automatic.
+- **Better copies within the tier:** ticked, a better copy within the tier is automatic; unticked, it needs approval. Every row starts ticked, so getting into 2160p can need you while better 2160p copies don't.
+
+**How a profile gets its tier.** Requestarr reads the connection's own quality profiles. A profile is what it upgrades to, its cutoff: the cutoff's resolution is the tier (up to 576 is 480p), and within a tier Remux ranks above Bluray, then WEB, then HDTV, then DVD. A Lidarr profile is Lossless when its cutoff is a lossless quality (FLAC, ALAC, APE, WavPack or WAV), Lossy otherwise, ranked by Lidarr's own order of qualities. A profile whose cutoff has no resolution isn't used. Turn on **Upgrades Allowed** in each profile a title can move to: the app won't swap an existing file for a profile that has it off.
+
+**What `/upgrade` does.** It finds the profile the title is on, then the best profile above it within the tier, if better copies are allowed there. Otherwise it takes the lowest tier above that isn't Disabled and uses its best profile. A tier with no profile on the connection is skipped. Automatic moves the title to that profile and searches at once. Needs approval puts an ask in the admin queue (`/admin requests`, a card in the admin channel and the web app's **Queue**) with **Approve** and **Deny**; the member hears the answer in their channel. One ask waits for each title. When every tier above is Disabled the member is told upgrades are turned off; with nothing above, that it's already the best quality the server keeps.
+
 ## 5. Admin setup in Discord
 
 ### 5.1 Connect the bot
@@ -499,11 +510,12 @@ Requestarr checks admin status itself on every command and button click. What Di
 
 ### 5.3 Who sees which commands
 
-Requestarr registers exactly five commands:
+Requestarr registers exactly six commands:
 
 - **`/request`** is visible to everyone. Its type list is filled in for each person from their own access, so someone without TV access never sees TV. A type also stays hidden until a Sonarr, Radarr or Lidarr for it has connected at least once (5.7).
 - **`/history`** is visible to everyone. In a member's own channel it posts their imported requests there, once (5.15 says where they come from).
-- **`/bad-episode`** is visible to everyone and works for members who can request TV, in their own channel. It replaces a bad episode of any show in the library at once, with no step for you: the Sonarr that has it drops the file, marks the download it came from as failed (Sonarr's own blocklist) and searches again. The admin feed gets a card for each, with the outcome.
+- **`/replace`** is visible to everyone and works in a member's own channel for the kinds they can request. It replaces a bad episode, movie, album or track in the library at once, with no step for you: the app that has it drops the file, marks the download it came from as failed (the app's own blocklist) and searches again. The admin feed gets a card for each, with the outcome.
+- **`/upgrade`** is visible to everyone and works in a member's own channel for the kinds they can request. It moves a title to a better quality profile and searches, or asks you first, as each connection's **Upgrades** setting says (4.10).
 - **`/help`** is visible to everyone. It opens user help, which only the asker can see, filtered to what they can use.
 - **`/admin`** has four parts: `/admin user` opens a member's card, `/admin requests` goes through everything waiting on you one item at a time, `/admin history` posts imported requests in a member's channel (or, without a member, everyone's and the feed's), and `/admin help` opens admin help. It is registered so that only members with **Manage Server** see it, which means ordinary users never do.
 

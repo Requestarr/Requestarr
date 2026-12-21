@@ -704,7 +704,7 @@ namespace Requestarr.Core.Discord
 
         // The first message in a member's channel (the wording the owner approved, 2026-12-13): each line only when the
         // member can use it, commands as mentions they can click.
-        public record MemberWelcomeParts(string DiscordUserId, IReadOnlyList<ContentType> CanRequest, bool CanReportEpisodes, MediaServerProvider? LinkOffer, int OldRequests);
+        public record MemberWelcomeParts(string DiscordUserId, IReadOnlyList<ContentType> CanRequest, MediaServerProvider? LinkOffer, int OldRequests);
 
         public static string MemberWelcome(MemberWelcomeParts parts)
         {
@@ -717,9 +717,11 @@ namespace Requestarr.Core.Discord
 
             commands.Add($"{CommandMentions.Of("history")} see what you've asked for");
 
-            if (parts.CanReportEpisodes)
+            // /replace and /upgrade work on whatever the member has access to, as /request does.
+            if (parts.CanRequest.Any())
             {
-                commands.Add($"{CommandMentions.Of(BadEpisodes.BadEpisodeRoutes.Command)} report a broken episode so it's replaced");
+                commands.Add($"{CommandMentions.Of(BadEpisodes.ReplaceRoutes.Command)} swap out a broken episode, movie or song");
+                commands.Add($"{CommandMentions.Of(Upgrades.UpgradeRoutes.Command)} get a better-quality copy");
             }
 
             commands.Add($"{CommandMentions.Of("help")} everything else");
@@ -1620,14 +1622,18 @@ namespace Requestarr.Core.Discord
 
         private static long Unix(DateTime value) => new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc)).ToUnixTimeSeconds();
 
-        // /bad-episode: a member flags an episode; its file goes, the release it came from is blocked, another is searched for.
-        public const string ReasonWrongVersionChoice = "Wrong version (commentary, a different cut)";
+        // /replace: a member flags a bad copy (an episode, a movie, an album or track); its file goes, the release it came
+        // from is blocked, another is searched for.
+        public const string ReasonWrongVersionChoice = "Wrong version (a different cut or edition)";
         public const string ReasonPictureChoice = "Picture problem (colors, artifacts)";
         public const string ReasonAudioChoice = "Audio problem";
         public const string ReasonOtherChoice = "Other (say what in the note)";
         public const string FlagNoteNeeded = "Say what's wrong in the note, then try again.";
-        public const string FlagShowNotFound = "That show isn't in the library. Pick one from the list as you type.";
+        public const string FlagShowNotFound = "That title isn't in the library. Pick one from the list as you type.";
         public const string FlagEpisodeNotFound = "That episode has no file to replace. Pick the season and episode from the lists as you type.";
+        public const string FlagMovieNoFile = "That movie has no file to replace.";
+        public const string FlagMusicNotFound = "That album or track has no file to replace. Pick the album and track from the lists as you type.";
+        public const string WholeAlbumChoice = "The whole album";
         public const string UnfollowLabel = "Unfollow";
         public const string FlagNotYours = "That's someone else's flag.";
 
@@ -1650,6 +1656,15 @@ namespace Requestarr.Core.Discord
 
         public static string FlagDropFailed(string instance) => $"{instance} couldn't drop the file, so nothing changed. Try again in a minute.";
 
+        // The answer to /replace: what's being replaced and why, and what happened to the bad copy.
+        public static string ReplacingLine(string title, BadEpisodes.FlagReason reason, string note, bool blocked)
+        {
+            var why = string.IsNullOrWhiteSpace(note) ? FlagReasonLabel(reason) : $"{FlagReasonLabel(reason)}: {note.Trim()}";
+            return $"Replacing {title} ({why}). The bad copy is removed{(blocked ? " and blocked" : string.Empty)}, and a new one is on its way.";
+        }
+
+        public static string TrackChoice(int number, string title) => $"{number}. {title}";
+
         public static string EpisodeLabel(int season, int episode, string title)
         {
             var code = $"S{season:00}E{episode:00}";
@@ -1660,7 +1675,7 @@ namespace Requestarr.Core.Discord
 
         public static string FlagHeader(BadEpisodes.FlagState state) => state switch
         {
-            BadEpisodes.FlagState.Searching => "🔁 **Replacing a bad episode**",
+            BadEpisodes.FlagState.Searching => "🔁 **Replacing a bad copy**",
             BadEpisodes.FlagState.Downloading => "⬇️ **Downloading a new version**",
             BadEpisodes.FlagState.Replaced => "✅ **The new version is in**",
             BadEpisodes.FlagState.NotFound => "⚠️ **No other version found**",
@@ -1673,10 +1688,10 @@ namespace Requestarr.Core.Discord
         {
             BadEpisodes.FlagState.Searching => $"{instance} dropped the file and is searching for another version. You'll hear here when it's in.",
             BadEpisodes.FlagState.Downloading => $"{instance} found another version and is downloading it.",
-            BadEpisodes.FlagState.Replaced => "The new version is ready to watch.",
-            BadEpisodes.FlagState.NotFound => $"{instance} found no other version. The episode stays missing, and the admins have been told.",
-            BadEpisodes.FlagState.SearchFailed => $"{instance} couldn't search for another version. The episode stays missing, and the admins have been told.",
-            _ => $"Nothing came in within {days} days. The episode stays missing, and the admins have been told."
+            BadEpisodes.FlagState.Replaced => "The new version is ready.",
+            BadEpisodes.FlagState.NotFound => $"{instance} found no other version. It stays missing, and the admins have been told.",
+            BadEpisodes.FlagState.SearchFailed => $"{instance} couldn't search for another version. It stays missing, and the admins have been told.",
+            _ => $"Nothing came in within {days} days. It stays missing, and the admins have been told."
         };
 
         public static string FlagBlockLine(BadEpisodes.BlockOutcome block, string instance) => block switch
@@ -1690,11 +1705,12 @@ namespace Requestarr.Core.Discord
         public static string FlagFeedBlockLine(BadEpisodes.BlockOutcome block, string release, string instance) =>
             block == BadEpisodes.BlockOutcome.Blocked ? $"**Blocked:** {release}" : FlagBlockLine(block, instance);
 
-        public static string FlagFeedHeader(string member) => $"🚩 **Bad episode flagged** by {member}";
+        public static string FlagFeedHeader(string member) => $"🚩 **Bad copy replaced** by {member}";
 
-        public static string FlagShowLine(string show, string episode) => $"**{show}** {episode}";
+        // part: what of the title (an episode, an album or track), or nothing for a movie.
+        public static string FlagShowLine(string show, string part) => string.IsNullOrEmpty(part) ? $"**{show}**" : $"**{show}** {part}";
 
-        public static string FlagShowLineAt(string show, string episode, string instance) => $"**{show}** {episode} on {instance}";
+        public static string FlagShowLineAt(string show, string part, string instance) => $"{FlagShowLine(show, part)} on {instance}";
 
         public static string NowFollowing(string show) => $"You're now following **{show}**.";
 
@@ -1714,10 +1730,13 @@ namespace Requestarr.Core.Discord
             public const string OptionRequestType = "What to request (only types you have access to)";
             public const string OptionRequestQuery = "Title to search for, or tmdb:603 / tvdb:12345";
             public const string OptionMember = "The server member";
-            public const string BadEpisode = "Replace an episode that's the wrong version or has picture or sound problems";
-            public const string OptionShow = "The show, from the whole library";
-            public const string OptionSeason = "A season with downloaded episodes";
-            public const string OptionEpisode = "The episode to replace";
+            public const string Replace = "Replace a bad copy: the wrong version, or picture or sound problems";
+            public const string OptionReplaceType = "Movie, TV or music (only types you have access to)";
+            public const string OptionReplaceTitle = "The title, from what's downloaded";
+            public const string OptionSeason = "TV: a season with downloaded episodes";
+            public const string OptionEpisode = "TV: the episode to replace";
+            public const string OptionAlbum = "Music: an album with downloaded tracks";
+            public const string OptionTrack = "Music: one track, or the whole album";
             public const string OptionReason = "What's wrong with it";
             public const string OptionNote = "A short note (needed for Other)";
         }

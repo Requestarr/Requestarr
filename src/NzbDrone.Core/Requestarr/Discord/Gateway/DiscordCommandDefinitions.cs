@@ -4,12 +4,13 @@ using Discord;
 
 namespace Requestarr.Core.Discord.Gateway
 {
-    // Exactly five commands, registered on the one configured server (registering replaces
+    // Exactly six commands, registered on the one configured server (registering replaces
     // everything, so older commands disappear):
     //   /request {type} {query}  for everyone; type is autocompleted from the caller's access.
     //   /history                 a member's own imported requests in their channel, once.
-    //   /bad-episode {show} {season} {episode} {reason} [note]  a member replaces a bad episode; show, season and
-    //                            episode are autocompleted from the TV library.
+    //   /replace {type} {title} {reason} [season] [episode] [album] [track] [note]  a member replaces a bad copy of an
+    //                            episode, a movie or music; everything but the reason is autocompleted from the library.
+    //   /upgrade {type} {title}  a member asks for a better-quality copy of a library title.
     //   /help                    user help, for everyone.
     //   /admin user|requests|history|help Manage Server default permission, so non-admins never see it.
     // Visibility is cosmetic: Requestarr re-checks admin and channel on every use.
@@ -33,16 +34,27 @@ namespace Requestarr.Core.Discord.Gateway
                 .WithDescription(DiscordText.Commands.History)
                 .WithContextTypes(InteractionContextType.Guild);
 
-            var badEpisode = new SlashCommandBuilder()
-                .WithName(BadEpisodes.BadEpisodeRoutes.Command)
-                .WithDescription(DiscordText.Commands.BadEpisode)
+            // Discord lists required options first: the season and episode (TV) and the album and track (music) follow.
+            var replace = new SlashCommandBuilder()
+                .WithName(BadEpisodes.ReplaceRoutes.Command)
+                .WithDescription(DiscordText.Commands.Replace)
                 .WithContextTypes(InteractionContextType.Guild)
-                .AddOption(Autocompleted(Handlers.BadEpisodeHandler.ShowOption, DiscordText.Commands.OptionShow))
-                .AddOption(Autocompleted(Handlers.BadEpisodeHandler.SeasonOption, DiscordText.Commands.OptionSeason))
-                .AddOption(Autocompleted(Handlers.BadEpisodeHandler.EpisodeOption, DiscordText.Commands.OptionEpisode))
+                .AddOption(Autocompleted(Handlers.ReplaceHandler.TypeOption, DiscordText.Commands.OptionReplaceType))
+                .AddOption(Autocompleted(Handlers.ReplaceHandler.TitleOption, DiscordText.Commands.OptionReplaceTitle))
                 .AddOption(Reason())
-                .AddOption(new SlashCommandOptionBuilder().WithName(Handlers.BadEpisodeHandler.NoteOption).WithDescription(DiscordText.Commands.OptionNote)
-                    .WithType(ApplicationCommandOptionType.String).WithRequired(false).WithMaxLength(Handlers.BadEpisodeHandler.NoteLength));
+                .AddOption(Autocompleted(Handlers.ReplaceHandler.SeasonOption, DiscordText.Commands.OptionSeason).WithRequired(false))
+                .AddOption(Autocompleted(Handlers.ReplaceHandler.EpisodeOption, DiscordText.Commands.OptionEpisode).WithRequired(false))
+                .AddOption(Autocompleted(Handlers.ReplaceHandler.AlbumOption, DiscordText.Commands.OptionAlbum).WithRequired(false))
+                .AddOption(Autocompleted(Handlers.ReplaceHandler.TrackOption, DiscordText.Commands.OptionTrack).WithRequired(false))
+                .AddOption(new SlashCommandOptionBuilder().WithName(Handlers.ReplaceHandler.NoteOption).WithDescription(DiscordText.Commands.OptionNote)
+                    .WithType(ApplicationCommandOptionType.String).WithRequired(false).WithMaxLength(Handlers.ReplaceHandler.NoteLength));
+
+            var upgrade = new SlashCommandBuilder()
+                .WithName(Upgrades.UpgradeRoutes.Command)
+                .WithDescription(Upgrades.UpgradeText.Command)
+                .WithContextTypes(InteractionContextType.Guild)
+                .AddOption(Autocompleted(Handlers.UpgradeHandler.TypeOption, Upgrades.UpgradeText.OptionType))
+                .AddOption(Autocompleted(Handlers.UpgradeHandler.TitleOption, Upgrades.UpgradeText.OptionTitle));
 
             var help = new SlashCommandBuilder()
                 .WithName("help")
@@ -61,7 +73,7 @@ namespace Requestarr.Core.Discord.Gateway
                 .AddOption(Sub("history", DiscordText.Commands.AdminHistory).AddOption(Member().WithRequired(false).WithDescription(DiscordText.Commands.OptionHistoryMember)))
                 .AddOption(Sub("help", DiscordText.Commands.AdminHelp));
 
-            return new ApplicationCommandProperties[] { request.Build(), history.Build(), badEpisode.Build(), help.Build(), admin.Build() };
+            return new ApplicationCommandProperties[] { request.Build(), history.Build(), replace.Build(), upgrade.Build(), help.Build(), admin.Build() };
         }
 
         public record CommandLeaf(string Path, string Description, IReadOnlyList<(string Name, bool Required)> Options)
@@ -108,10 +120,10 @@ namespace Requestarr.Core.Discord.Gateway
 
         private static SlashCommandOptionBuilder Reason()
         {
-            var reason = new SlashCommandOptionBuilder().WithName(Handlers.BadEpisodeHandler.ReasonOption).WithDescription(DiscordText.Commands.OptionReason)
+            var reason = new SlashCommandOptionBuilder().WithName(Handlers.ReplaceHandler.ReasonOption).WithDescription(DiscordText.Commands.OptionReason)
                 .WithType(ApplicationCommandOptionType.String).WithRequired(true);
 
-            foreach (var (value, label, _) in Handlers.BadEpisodeHandler.Reasons)
+            foreach (var (value, label, _) in Handlers.ReplaceHandler.Reasons)
             {
                 reason.AddChoice(label, value);
             }

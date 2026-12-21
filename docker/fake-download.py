@@ -2,6 +2,7 @@
 
     fake-download.py movie "<title>"
     fake-download.py tv "<title>" <season>
+    fake-download.py music "<artist>" "<album>"
     fake-download.py blackhole on|off
 
 A placeholder video file (sparse: it takes no disk space) is created in a staging folder inside the test
@@ -9,14 +10,15 @@ container, as the container's app user (1000), and handed to Radarr or Sonarr th
 Import. They move it into the title's folder and send their normal import webhook, so Requestarr sees it
 exactly as it sees a real download (and its backup poll would find it too). TV: every aired episode of
 the season that has no file yet, each named Title.S01E02.1080p.WEB-DL.x264-FAKE, the release name Sonarr
-records for the import.
+records for the import. Music: every track of the album that has no file yet, each a second of silence in a WAV
+file (Lidarr reads the file, so it can't be empty), handed to Lidarr's Manual Import for the album's monitored release.
 
 blackhole on makes the folders a Torrent Blackhole download client in the test Sonarr writes to
 (BLACKHOLE_TORRENTS, BLACKHOLE_WATCH), owned by its app user; off removes them, with what was written there.
 A release pushed to such a client is recorded as grabbed, as a real one is.
 
 Only ever touches one local stack's test containers (compose project requestarr-qa or requestarr-dev, from
-REQUESTARR_COMPOSE_PROJECT; services radarr-test and sonarr-test) and their localhost ports. Reads the API
+REQUESTARR_COMPOSE_PROJECT; services radarr-test, sonarr-test and lidarr-test) and their localhost ports. Reads the API
 keys and ports from the environment (dev.ps1 / dev.sh pass them from docker/secrets.env for the chosen
 stack) and never prints them. Needs Python 3 and Docker.
 """
@@ -25,10 +27,12 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import wave
 from datetime import datetime, timezone
 
 STACKS = ("requestarr-qa", "requestarr-dev")
@@ -42,7 +46,12 @@ BLACKHOLE_WATCH = BLACKHOLE_ROOT + "/watch"
 APPS = {
     "movie": {"service": "radarr-test", "app": "Radarr", "port": "RADARR_TEST_PORT", "default_port": "27878", "key": "RADARR_TEST_API_KEY"},
     "tv": {"service": "sonarr-test", "app": "Sonarr", "port": "SONARR_TEST_PORT", "default_port": "28989", "key": "SONARR_TEST_API_KEY"},
+    "music": {"service": "lidarr-test", "app": "Lidarr", "port": "LIDARR_TEST_PORT", "default_port": "28686", "key": "LIDARR_TEST_API_KEY",
+              "api": "v1"},
 }
+# A track's placeholder: a second of silence, CD quality.
+SILENCE_RATE = 44100
+SILENCE_SECONDS = 1
 
 
 def fail(message):
@@ -74,7 +83,7 @@ def docker_exec(name, user, *command):
 
 class Api:
     def __init__(self, app):
-        self.base = f"http://localhost:{os.environ.get(app['port']) or app['default_port']}/api/v3/"
+        self.base = f"http://localhost:{os.environ.get(app['port']) or app['default_port']}/api/{app.get('api', 'v3')}/"
         self.key = os.environ.get(app["key"])
         self.name = app["app"]
         if not self.key:
@@ -219,6 +228,62 @@ def tv(title, season):
     print("requested season is there, as Available. The feed card in #requestarr-feed follows, and shows Delete.")
 
 
+def silence(path):
+    with wave.open(path, "wb") as out:
+        out.setnchannels(2)
+        out.setsampwidth(2)
+        out.setframerate(SILENCE_RATE)
+        out.writeframes(bytes(4 * SILENCE_RATE * SILENCE_SECONDS))
+
+
+def music(artist_name, album_title):
+    app = APPS["music"]
+    name = container(app["service"])
+    api = Api(app)
+    artist = find([{**a, "title": a["artistName"]} for a in api.call("GET", "artist")], artist_name, "artist")
+    album = find(api.call("GET", "album", artistId=artist["id"]), album_title, "album")
+    release = next((r for r in album.get("releases", []) if r.get("monitored")), None)
+    if release is None:
+        fail(f"{album['title']} has no monitored release in the test Lidarr")
+    missing = [t for t in api.call("GET", "track", albumId=album["id"], albumReleaseId=release["id"]) if not t.get("hasFile")]
+    label = f"{album['title']} by {artist['artistName']}"
+    if not missing:
+        print(f"Every track of {label} already has a file; nothing to do.")
+        return
+
+    folder = f"/data/downloads/fake-music-{album['id']}"
+    staging(name, folder, artist["path"])
+    # Lidarr keeps the file's name, and may still hold the path of a file it deleted with its artist: a new name each run.
+    run = int(time.time())
+    with tempfile.TemporaryDirectory() as local:
+        for track in missing:
+            path = os.path.join(local, f"{safe(artist['artistName'])} - {safe(album['title'])} - {int(track['trackNumber']):02d} - {safe(track['title'])} - {run}.wav")
+            silence(path)
+            out = subprocess.run(["docker", "cp", path, f"{name}:{folder}/"], capture_output=True, text=True)
+            if out.returncode != 0:
+                fail(f"couldn't copy a placeholder into {name}: {out.stderr.strip()}")
+    docker_exec(name, "0", "chown", "-R", "1000:1000", folder)
+
+    by_number = {int(t["trackNumber"]): t["id"] for t in missing}
+    files = []
+    for candidate in api.call("GET", "manualimport", folder=folder, filterExistingFiles="false", replaceExistingFiles="false"):
+        number = int(re.search(r" - (\d+) - ", candidate["path"]).group(1))
+        files.append({"path": candidate["path"], "artistId": artist["id"], "albumId": album["id"], "albumReleaseId": release["id"],
+                      "trackIds": [by_number[number]], "quality": candidate["quality"], "indexerFlags": 0, "disableReleaseSwitching": True})
+    if not files:
+        fail("Lidarr didn't see the placeholder files")
+    manual_import(api, files)
+
+    for _ in range(30):
+        if all(t.get("hasFile") for t in api.call("GET", "track", albumId=album["id"], albumReleaseId=release["id"]) if t["id"] in by_number.values()):
+            break
+        time.sleep(1)
+    else:
+        fail("Lidarr took the import but not every track has a file")
+
+    print(f"Imported placeholder files for {len(missing)} track(s) of {label} into the test Lidarr, the way a real download is imported.")
+
+
 def blackhole(state):
     name = container(APPS["tv"]["service"])
     if state == "on":
@@ -234,10 +299,12 @@ def main(args):
         movie(args[1])
     elif len(args) == 3 and args[0] == "tv" and args[2].isdigit():
         tv(args[1], int(args[2]))
+    elif len(args) == 3 and args[0] == "music":
+        music(args[1], args[2])
     elif len(args) == 2 and args[0] == "blackhole" and args[1] in ("on", "off"):
         blackhole(args[1])
     else:
-        fail('usage: fake-download movie "<title>" | fake-download tv "<title>" <season> | fake-download blackhole on|off')
+        fail('usage: fake-download movie "<title>" | fake-download tv "<title>" <season> | fake-download music "<artist>" "<album>" | fake-download blackhole on|off')
 
 
 if __name__ == "__main__":

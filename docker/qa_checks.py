@@ -132,7 +132,9 @@ CHECKS = {
     "live request messages": Check("live", "LiveRequestMessageFixture", "requests", ("[all seasons]",)),
     "live imported history": Check("live", "LiveImportHistoryFixture", "requests", ("[import]", "[feed]", "[member]", "[history]", "[admin history]", "[others]")),
     "live import by role": Check("live", "LiveImportRoleFixture", "requests", ("[role]", "[both]", "[import]", "[again]", "[discord]")),
-    "live bad episode": Check("live", "LiveBadEpisodeFixture", "requests", ("[grab]", "[flag]", "[outcome]", "[follow]", "[record]", "[gone]")),
+    "live replace episode": Check("live", "LiveReplaceEpisodeFixture", "requests", ("[grab]", "[flag]", "[outcome]", "[follow]", "[record]", "[gone]")),
+    "live replace movie and music": Check("live", "LiveReplaceAndUpgradeFixture", "requests", ("[movie replace]", "[track replace]")),
+    "live upgrade": Check("live", "LiveReplaceAndUpgradeFixture", "requests", ("[upgrade]", "[approval]", "[best]", "[music upgrade]")),
     "live deleted movie": Check("live", "LiveDeletedTitleFixture", "requests", ("[gone]",)),
     "live anime language": Check("live", "LiveBackendFixture", "requests", ("[default]", "[ask]", "[approve]", "[deny]", "[switch]", "[choice]")),
     "live music requests": Check("live", "LiveMusicFixture", "requests", ("[all]", "[albums]", "[approved]", "[denied]", "[follower]")),
@@ -176,12 +178,13 @@ LIVE_LANES = [
      "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture"],
     # 260, 10, 35, 55, 20, 20, 35, 120 (after the web checks)
     ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture", "LiveMemberWelcomeFixture"],  # 265, 115, 20, 20
-    ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture", "LiveImportRoleFixture"],  # about 100, 135, 145, 35
+    ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture", "LiveImportRoleFixture",
+     "LiveReplaceAndUpgradeFixture"],  # about 100, 135, 145, 35, 80
     ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture",
      "LiveDeletedTitleFixture"],  # about 90, 120, 80, 75, 30
     # Only the last sets up a lane's layout in the dev server.
     ["LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
-     "LiveBadEpisodeFixture", "LiveMusicFixture"],  # 50, 30, 20, 55, 50, 75, 125
+     "LiveReplaceEpisodeFixture", "LiveMusicFixture"],  # 50, 30, 20, 55, 50, 75, 125
 ]
 LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # The checks that use no test Sonarr or Radarr (a lane of only these gets none), and those that add titles to them, so
@@ -191,7 +194,7 @@ NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFix
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
                "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
-               "LiveBadEpisodeFixture", "LiveDeletedTitleFixture"}
+               "LiveReplaceEpisodeFixture", "LiveDeletedTitleFixture"}
 LANE_PREFIX = "lane%d-"
 LANE_PROJECT = "requestarr-dev-lane%d"
 # Lane N's test Radarr, Sonarr and Lidarr are on these ports plus N (the dev stack's are 37878, 38989 and 38686).
@@ -204,7 +207,7 @@ COMPOSE = os.path.join(HERE, "compose.yaml")
 # bot in start this far apart, across every lane. These use a stand-in for Discord, or no bot at all.
 SIGN_IN_APART_SECONDS = 8
 NO_SIGN_IN = {"LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveMusicFixture", "LivePlexTvStandInFixture",
-              "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture"}
+              "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LiveReplaceAndUpgradeFixture"}
 # And at most this many hold the bot at once: each sets the server up when it starts, and with more Discord's limits on
 # one server's channels and messages slowed them past their timeouts. A lane's first check makes its whole layout of
 # channels, groups and roles, so those start further apart still.

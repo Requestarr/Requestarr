@@ -22,8 +22,17 @@ namespace Requestarr.Core.Requests
     // channel (admin requests skip access levels, approval, and quotas).
     public record RequestCaller(RequestarrUser User, bool AsAdmin, Actor Actor, string Name);
 
-    // A show in a Sonarr's library, as a flagged episode names it. Seasons: the ones with files.
-    public record LibrarySeries(int BackendId, int SeriesId, int TvdbId, string Title, int? Year, string PosterUrl, IReadOnlyList<int> Seasons);
+    // A title in an app's library, as /replace names it: a show (Seasons: the ones with files), a movie or an artist.
+    public record LibraryRecord(ContentType Type, int BackendId, int ItemId, MediaLookupResult Item, IReadOnlyList<int> Seasons)
+    {
+        // What its requests are matched by (Request.ForTitle): TVDB for TV, Requestarr's artist number for music, TMDB for a movie.
+        public int? ExternalId => Type switch
+        {
+            ContentType.Tv => Item.TvdbId,
+            ContentType.Music => Item.ArtistKey,
+            _ => Item.TmdbId
+        };
+    }
 
     public class TitleState
     {
@@ -148,10 +157,10 @@ namespace Requestarr.Core.Requests
         // Remembers a follower's own message about a request, reposted when the request changes.
         void AttachFollowerMessage(int requestId, int userId, ulong channelId, ulong messageId);
 
-        // A member who flags a bad episode follows the show's open request on that instance, as Follow does. A show nobody
+        // A member who replaces a bad copy follows the title's open request on that instance, as Follow does. A title nobody
         // requested gets a record first: Available, with no requester. The request they now follow, or null when it's
-        // theirs or they follow it already.
-        Task<Request> FollowShowAsync(RequestarrUser user, Actor actor, LibrarySeries series);
+        // theirs, they follow it already, or the title has no ID to match requests by.
+        Task<Request> FollowTitleAsync(RequestarrUser user, Actor actor, LibraryRecord title);
 
         // They stop following it (its notices stop). False when they weren't following it.
         Task<bool> UnfollowAsync(int requestId, RequestarrUser user, Actor actor);
@@ -1225,10 +1234,15 @@ namespace Requestarr.Core.Requests
             await _feed.PostAsync(request, item);
         }
 
-        public async Task<Request> FollowShowAsync(RequestarrUser user, Actor actor, LibrarySeries series)
+        public async Task<Request> FollowTitleAsync(RequestarrUser user, Actor actor, LibraryRecord title)
         {
-            var request = _requests.ForTitle(ContentType.Tv, series.TvdbId).Where(r => r.BackendId == series.BackendId && r.IsActive).Newest().FirstOrDefault()
-                          ?? RecordLibraryShow(series, actor);
+            if (title.ExternalId is not { } externalId)
+            {
+                return null;
+            }
+
+            var request = _requests.ForTitle(title.Type, externalId).Where(r => r.BackendId == title.BackendId && r.IsActive).Newest().FirstOrDefault()
+                          ?? RecordLibraryTitle(title, actor);
 
             if (request.OwnerUserId == user.Id || _subscribers.ForRequest(request.Id).Any(s => s.UserId == user.Id))
             {
@@ -1236,27 +1250,31 @@ namespace Requestarr.Core.Requests
             }
 
             await Subscribe(request, user.Id, null);
-            _audit.Record(actor, "request.subscribe", "request", request.Id.ToString(), "flagged a bad episode");
+            _audit.Record(actor, "request.subscribe", "request", request.Id.ToString(), "replaced a bad copy");
 
             return request;
         }
 
-        // As an import records a title already in the library: Available and linked to the show, but with no requester,
-        // so it's nobody's request and counts against nobody's limits. Nothing is sent to Sonarr.
-        private Request RecordLibraryShow(LibrarySeries series, Actor actor)
+        // As an import records a title already in the library: Available and linked to the title, but with no requester,
+        // so it's nobody's request and counts against nobody's limits. Nothing is sent to the app. An artist's record is
+        // the whole artist (no albums named), as an import's is.
+        private Request RecordLibraryTitle(LibraryRecord title, Actor actor)
         {
             var now = Clock();
             var request = new Request
             {
                 OwnerUserId = Request.NoRequester,
-                ContentType = ContentType.Tv,
-                Title = series.Title,
-                Year = series.Year,
-                TvdbId = series.TvdbId,
-                BackendId = series.BackendId,
-                ExternalItemId = series.SeriesId,
-                PosterUrl = series.PosterUrl,
-                Seasons = series.Seasons.ToList(),
+                ContentType = title.Type,
+                Title = title.Item.Title,
+                Year = title.Item.Year,
+                TvdbId = title.Type == ContentType.Tv ? title.Item.TvdbId : null,
+                TmdbId = title.Type == ContentType.Movie ? title.Item.TmdbId : null,
+                MusicBrainzId = title.Type == ContentType.Music ? title.Item.MusicBrainzId : null,
+                ArtistKey = title.Type == ContentType.Music ? title.Item.ArtistKey : null,
+                BackendId = title.BackendId,
+                ExternalItemId = title.ItemId,
+                PosterUrl = title.Item.PosterUrl,
+                Seasons = title.Seasons.ToList(),
                 Status = RequestStatus.Available,
                 Progress = DownloadProgress.Imported,
                 Requested = now,

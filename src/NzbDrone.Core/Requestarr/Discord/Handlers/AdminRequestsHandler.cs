@@ -45,6 +45,8 @@ namespace Requestarr.Core.Discord.Handlers
         private readonly ILanguageSwitchService _languageSwitches;
         private readonly Music.IQualitySwitchRepository _qualityAsks;
         private readonly Music.IQualitySwitchService _qualitySwitches;
+        private readonly Upgrades.IUpgradeAskRepository _upgradeAsks;
+        private readonly Upgrades.IUpgradeService _upgrades;
 
         public AdminRequestsHandler(ICallerResolver callers,
                                     IAdminQueue queue,
@@ -61,10 +63,14 @@ namespace Requestarr.Core.Discord.Handlers
                                     ILanguageSwitchRepository languageAsks,
                                     ILanguageSwitchService languageSwitches,
                                     Music.IQualitySwitchRepository qualityAsks,
-                                    Music.IQualitySwitchService qualitySwitches)
+                                    Music.IQualitySwitchService qualitySwitches,
+                                    Upgrades.IUpgradeAskRepository upgradeAsks,
+                                    Upgrades.IUpgradeService upgrades)
         {
             _qualityAsks = qualityAsks;
             _qualitySwitches = qualitySwitches;
+            _upgradeAsks = upgradeAsks;
+            _upgrades = upgrades;
             _languageAsks = languageAsks;
             _languageSwitches = languageSwitches;
             _removals = removals;
@@ -213,6 +219,10 @@ namespace Requestarr.Core.Discord.Handlers
                     return await _qualitySwitches.ApproveAsync(id, actor, adminName);
                 case "qual-d":
                     return await _qualitySwitches.DenyAsync(id, actor, adminName);
+                case "upg-a":
+                    return await _upgrades.ApproveAsync(id, actor, adminName);
+                case "upg-d":
+                    return await _upgrades.DenyAsync(id, actor, adminName);
                 case "check":
                 {
                     var instance = _backends.Find(id);
@@ -326,6 +336,10 @@ namespace Requestarr.Core.Discord.Handlers
 
                 case 'q':
                     DescribeQualitySwitch(item.Id, at, lines, reply);
+                    break;
+
+                case 'u':
+                    DescribeUpgradeAsk(item.Id, at, lines, reply);
                     break;
 
                 // Approve… and Deny are the card's own buttons (AccessRequestHandler): the chooser opens privately.
@@ -452,6 +466,17 @@ namespace Requestarr.Core.Discord.Handlers
             reply.Embeds.Add(new InteractionEmbed { Title = ask.Title, ThumbnailUrl = ask.PosterUrl, Color = RequestCards.PendingColor });
             reply.Buttons.Add(ActionButton("qual-a", at, DiscordText.ApproveLabel, ButtonStyle.Success));
             reply.Buttons.Add(ActionButton("qual-d", at, DiscordText.DenyLabel, ButtonStyle.Danger));
+        }
+
+        // A member's /upgrade ask: who asks for what, the title, Approve and Deny.
+        private void DescribeUpgradeAsk(int id, string at, List<string> lines, InteractionReply reply)
+        {
+            var ask = _upgradeAsks.Find(id);
+
+            lines.Add(Upgrades.UpgradeText.AskWaitingSince(ask, _upgrades.AskerName(ask), _backends.Find(ask.BackendId)?.Name));
+            reply.Embeds.Add(new InteractionEmbed { Title = ask.Title, ThumbnailUrl = ask.PosterUrl, Color = RequestCards.PendingColor });
+            reply.Buttons.Add(ActionButton("upg-a", at, DiscordText.ApproveLabel, ButtonStyle.Success));
+            reply.Buttons.Add(ActionButton("upg-d", at, DiscordText.DenyLabel, ButtonStyle.Danger));
         }
 
         private static InteractionButton ActionButton(string action, string at, string label, ButtonStyle style) =>

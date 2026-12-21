@@ -196,7 +196,7 @@ namespace Requestarr.Core.Discord
         {
             var canRequest = CanRequest(user);
             var oldRequests = _history.NotInChannel(user.Id);
-            var parts = new DiscordText.MemberWelcomeParts(discordId, canRequest, canRequest.Contains(ContentType.Tv), _panels.LinkOffer(user), oldRequests);
+            var parts = new DiscordText.MemberWelcomeParts(discordId, canRequest, _panels.LinkOffer(user), oldRequests);
             var buttons = new List<InteractionButton>();
 
             if (oldRequests > 0)

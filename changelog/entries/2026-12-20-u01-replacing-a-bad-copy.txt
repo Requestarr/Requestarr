@@ -1,0 +1,5 @@
+audience: users
+kind: new
+replaces: 2026-12-01-u01-replacing-a-bad-episode
+line: **Replacing a bad copy:** if an episode, movie, album or song is the wrong version or its picture or sound is broken, type /replace in your channel. The bad file goes, its release is blocked, another is searched for, and your channel says how it ends.
+line_if_seen: **/replace for everything:** /bad-episode is now /replace, and works for movies and music as well as episodes. It still removes the bad file, blocks its release and searches again.

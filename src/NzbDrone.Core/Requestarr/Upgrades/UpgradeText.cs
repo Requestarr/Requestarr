@@ -1,0 +1,66 @@
+using System;
+
+namespace Requestarr.Core.Upgrades
+{
+    // What /upgrade says, to the member and on its admin card (the wording the owner approved, 2026-12-20).
+    public static class UpgradeText
+    {
+        public const string Command = "Get a better-quality copy of a movie, show or artist";
+        public const string OptionType = "Movie, TV or music (only types you have access to)";
+        public const string OptionTitle = "The title, from the whole library";
+        public const string TitleNotFound = "That title isn't in the library. Pick one from the list as you type.";
+        public const string AskNotFound = "That upgrade ask is gone.";
+
+        public static string Upgrading(string title, string from, string to) => $"Upgrading {title} from {from} to {to}. It'll swap in when it's found.";
+
+        public static string Asked(UpgradePlan plan) => plan.Within
+            ? $"A better {TierName(plan.To.Tier)} copy needs an admin's OK. Asked. You'll hear back here."
+            : $"Going to {TierName(plan.To.Tier)} needs an admin's OK. Asked. You'll hear back here.";
+
+        public static string AlreadyBest(string title) => $"{title} is already the best quality this server keeps.";
+
+        public static string TurnedOff(string title) => $"Upgrades for {title} are turned off on this server.";
+
+        public static string UnknownQuality(string title) => $"Can't tell what quality {title} is, so it can't be upgraded.";
+
+        public static string AlreadyAsked(string title) => $"An upgrade for {title} is already waiting for an admin.";
+
+        public static string AppUnavailable(string instance) => $"{instance} couldn't be reached, so nothing changed. Try again in a minute.";
+
+        public static string AskCard(UpgradeAsk ask, string asker, string instance) =>
+            $"⬆️ **Upgrade asked** by {asker}\n**{ask.Title}** on {instance}: {ask.FromLabel} → {ask.ToLabel}";
+
+        public static string AskWaitingSince(UpgradeAsk ask, string asker, string instance) =>
+            $"⬆️ {asker} asks to upgrade **{ask.Title}** on {instance ?? "a removed connection"}: {ask.FromLabel} → {ask.ToLabel}, since <t:{new DateTimeOffset(DateTime.SpecifyKind(ask.Asked, DateTimeKind.Utc)).ToUnixTimeSeconds()}:R>";
+
+        public static string AskDecidedCard(UpgradeAsk ask, string asker, string by) =>
+            $"{(ask.Status == UpgradeAskStatus.Approved ? "✅ **Upgrade approved**" : "❌ **Upgrade denied**")} by {by ?? "an admin"}\n**{ask.Title}**: {ask.FromLabel} → {ask.ToLabel}, asked by {asker}";
+
+        public static string AskAlreadyDecided(UpgradeAsk ask) =>
+            ask.Status == UpgradeAskStatus.Approved ? $"The upgrade of {ask.Title} was already approved." : $"The upgrade of {ask.Title} was already denied.";
+
+        public static string ApprovedNotice(UpgradeAsk ask) => $"An admin approved it. {Upgrading(ask.Title, ask.FromLabel, ask.ToLabel)}";
+
+        public static string DeniedNotice(UpgradeAsk ask) => $"An admin said no to upgrading {ask.Title} to {ask.ToLabel}.";
+
+        public static string Approved(UpgradeAsk ask) => $"Approved: {ask.Title} goes to {ask.ToLabel}.";
+
+        public static string Denied(UpgradeAsk ask, string asker) => $"Denied: {ask.Title} stays at {ask.FromLabel}. {asker} has been told.";
+
+        // 2160p is what members call 4K; Lidarr's tiers read in lower case in a sentence.
+        private static string TierName(string tier) => tier switch
+        {
+            UpgradeTiers.Uhd => "4K",
+            UpgradeTiers.Lossless or UpgradeTiers.Lossy => tier.ToLowerInvariant(),
+            _ => tier
+        };
+    }
+
+    // The custom IDs of /upgrade and its ask's card.
+    public static class UpgradeRoutes
+    {
+        public const string Command = "upgrade";
+        public const string Approve = "upgrade-approve";
+        public const string Deny = "upgrade-deny";
+    }
+}

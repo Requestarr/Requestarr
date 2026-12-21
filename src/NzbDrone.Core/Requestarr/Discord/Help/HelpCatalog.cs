@@ -137,14 +137,25 @@ namespace Requestarr.Core.Discord.Help
             },
             new HelpTopic
             {
-                Key = "bad-episode",
-                Title = "Replacing a bad episode",
+                Key = "replace",
+                Title = "Replacing a bad copy",
                 Summary = "Wrong version, picture or sound",
-                Visible = v => v.Types.Contains(ContentType.Tv),
-                Intro = _ => "If an episode is the wrong version (a commentary track, a different cut) or its picture or sound is broken, `/bad-episode` in your channel replaces it: pick the show, the season, the episode and what's wrong. " +
+                Visible = v => v.Types.Any(),
+                Intro = _ => "If an episode, a movie or a song is the wrong version (a different cut or edition) or its picture or sound is broken, `/replace` in your channel replaces it: pick the type, the title and what's wrong, then the season and episode for TV, or the album and track for music. " +
                              "The bad file goes at once, the release it came from is blocked so it isn't picked again, and a search for another version starts. Your channel says when the new version is in, or that none was found.\n" +
-                             $"If someone requested the show and you don't follow it yet, you start following it; **{DiscordText.UnfollowLabel}** on that message undoes it.",
-                Commands = new[] { BadEpisodes.BadEpisodeRoutes.Command }
+                             $"If someone requested the title and you don't follow it yet, you start following it; **{DiscordText.UnfollowLabel}** on that message undoes it.",
+                Commands = new[] { BadEpisodes.ReplaceRoutes.Command }
+            },
+            new HelpTopic
+            {
+                Key = "upgrade",
+                Title = "Getting a better copy",
+                Summary = "A higher quality of something downloaded",
+                Visible = v => v.Types.Any(),
+                Intro = _ => "`/upgrade` in your channel asks for a better-quality copy of a title in the library: pick the type and the title. " +
+                             "A better copy at the same resolution comes first, otherwise the next one up. Some upgrades start at once and the new files swap in when they're found; others need an admin's OK, and your channel hears back. " +
+                             "If the title is already the best this server keeps, it says so.",
+                Commands = new[] { Upgrades.UpgradeRoutes.Command }
             },
             new HelpTopic
             {

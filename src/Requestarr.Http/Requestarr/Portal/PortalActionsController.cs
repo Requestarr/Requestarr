@@ -113,6 +113,12 @@ namespace Requestarr.Http.Portal
         [HttpPost("/api/v1/portal/quality-asks/{id:int}/deny")]
         public Task<IActionResult> DenyQualityAsk(int id) => Act(admin => _actions.DenyQualityAskAsync(id, admin));
 
+        [HttpPost("/api/v1/portal/upgrade-asks/{id:int}/approve")]
+        public Task<IActionResult> ApproveUpgradeAsk(int id) => Act(admin => _actions.ApproveUpgradeAskAsync(id, admin));
+
+        [HttpPost("/api/v1/portal/upgrade-asks/{id:int}/deny")]
+        public Task<IActionResult> DenyUpgradeAsk(int id) => Act(admin => _actions.DenyUpgradeAskAsync(id, admin));
+
         [HttpPost("/api/v1/portal/requests/{id:int}/removal")]
         public Task<IActionResult> StartRemoval(int id, [FromBody] RemovalBody body) =>
             body == null ? Missing() : Act(admin => _actions.StartRemovalAsync(id, body.Seasons, body.Force, admin));

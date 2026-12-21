@@ -23,6 +23,7 @@ import {
   portOf,
 } from './mediaManagerSettings';
 import { PURPOSE_FIELD, purposeChoices, usePurpose } from './purpose';
+import UpgradeRows from './UpgradeRows';
 import useChoices, { kindsOf, problemOf } from './useChoices';
 
 export {
@@ -31,11 +32,14 @@ export {
 } from './mediaManagerSettings';
 
 // The schema's sections (MediaManagerActions on the server): Sonarr's own fields (series type and the default anime
-// language), the anime ones, Lidarr's own (its metadata profile), and Sonarr's and Radarr's Apply series fixes.
+// language), the anime ones, Lidarr's own (its metadata profile), Sonarr's and Radarr's Apply series fixes, and the
+// Upgrades rows (resolutions for Sonarr and Radarr, lossy and lossless for Lidarr: the schema sends each its own).
 const SONARR_SECTION = 'sonarr';
 const ANIME_SECTION = 'anime';
 const LIDARR_SECTION = 'lidarr';
 const SERIES_FIX_SECTION = 'seriesFixes';
+const VIDEO_UPGRADES_SECTION = 'videoUpgrades';
+const MUSIC_UPGRADES_SECTION = 'musicUpgrades';
 const SONARR = 'Sonarr';
 const LIDARR = 'Lidarr';
 
@@ -227,6 +231,11 @@ function MediaManagerField({ field, locked, onChange, ...extras }: FieldProps) {
   );
 }
 
+// Lidarr's tiers are lossy and lossless; Sonarr's and Radarr's are resolutions.
+function upgradeSectionFor(app: string) {
+  return app === LIDARR ? MUSIC_UPGRADES_SECTION : VIDEO_UPGRADES_SECTION;
+}
+
 interface MediaManagerFormProps {
   settings: MediaManagerSettings;
   isReadOnly: boolean;
@@ -310,6 +319,14 @@ function MediaManagerForm({ settings, isReadOnly }: MediaManagerFormProps) {
           {fieldsIn(ANIME_SECTION)}
         </FieldSet>
       )}
+
+      <UpgradeRows
+        fields={item.fields.filter(
+          (field) => field.section === upgradeSectionFor(app)
+        )}
+        locked={locked}
+        onChange={onFieldChange}
+      />
     </Form>
   );
 }

@@ -1,10 +1,11 @@
 # Requestarr command reference
 
-Requestarr registers exactly five Discord commands:
+Requestarr registers exactly six Discord commands:
 
 - **`/request`** for everyone.
 - **`/history`** for everyone.
-- **`/bad-episode`** for everyone; it works for members who can request TV.
+- **`/replace`** for everyone; it offers the kinds you can request.
+- **`/upgrade`** for everyone; it offers the kinds you can request.
 - **`/help`** for everyone.
 - **`/admin`** for admins only: `/admin user`, `/admin requests`, `/admin history` and `/admin help`. It's hidden from members without Manage Server.
 
@@ -122,23 +123,28 @@ One message, always the newest in your channel. It shows what you can request, a
 
 Posts your imported requests (what you asked for before Requestarr, when the admin imported it) in your own channel, oldest first, a card for each, without pinging anyone. It happens once; only you see the answer. It works only in your own channel.
 
-### `/bad-episode {show} {season} {episode} {reason} [note]`
+### `/replace {type} {title} {reason} [season] [episode] [album] [track] [note]`
 
-Replaces an episode that's the wrong version (a commentary track, a different cut) or has picture or sound problems. It works in your own channel, for anyone who can request TV, on any show in the library.
+Replaces a copy that's the wrong version (a commentary track, a different cut) or has picture or sound problems: an episode, a movie, a whole album or one track. It works in your own channel, for the kinds you can request, on any title in the library.
 
 | Option | What to enter |
 |---|---|
-| `show` | Start typing: every show in the library that has downloaded episodes. |
-| `season` | That show's seasons with downloaded episodes. |
-| `episode` | That season's downloaded episodes, by number and title. |
+| `type` | TV, movie or music: only the kinds you can request. |
+| `title` | Start typing: every title of that kind in the library that has downloaded files. |
 | `reason` | Wrong version, picture problem, audio problem, or other. |
+| `season`, `episode` | TV: that show's seasons with downloaded episodes, then that season's episodes, by number and title. |
+| `album`, `track` | Music: that artist's albums with downloaded tracks, then **The whole album** or one track. |
 | `note` | A few words on what's wrong; needed for other. |
 
-There's no admin step. The app that has the show drops the episode's file and marks the download it came from as failed, which blocks that release so it isn't picked again; then it searches for another version. When it has no record of which release the file came from, the file still goes and the search still runs, and the message says nothing was blocked.
+A movie needs nothing more. There's no admin step. The app that has it drops the file (every file of the album for a whole album) and marks the download it came from as failed, which blocks that release so it isn't picked again; then it searches for another version (music searches the album). When it has no record of which release the file came from, the file still goes and the search still runs, and the message says nothing was blocked.
 
-The answer is a message in your channel. It's replaced at the bottom of your channel, mentioning you, when the new version is downloading and when it's in, or when no other version was found, the search failed, or nothing came in within 7 days (the episode then stays missing). The admin feed gets a card with who flagged it, the episode, the reason and the outcome, and the audit log records it.
+The answer is a message in your channel. It's replaced at the bottom of your channel, mentioning you, when the new version is downloading and when it's in, or when no other version was found, the search failed, or nothing came in within 7 days (the title then stays missing). The admin feed gets a card with who replaced it, the title, the reason and the outcome, and the audit log records it.
 
-If someone else requested the show and you don't follow it yet, flagging makes you a follower, as **Follow** does; the message says so and has **Unfollow**.
+If someone else requested the title and you don't follow it yet, replacing makes you a follower, as **Follow** does; the message says so and has **Unfollow**. A title nobody requested is recorded with no requester, and you follow it.
+
+### `/upgrade {type} {title}`
+
+Asks for a better-quality copy of a title in the library, for the kinds you can request. Requestarr looks for a better copy within the title's current quality first (1080p WEB to 1080p Remux), otherwise the next quality up (1080p to 2160p). Each Sonarr, Radarr and Lidarr's **Upgrades** setting says whether that happens at once, waits for an admin, or is turned off (section 4.10 of the setup guide). At once, the title moves to the better quality profile and a search starts; the copy swaps in when it's found. Waiting for an admin, the ask goes to the admin queue and you hear back in your channel. At the best quality the server keeps, it says so.
 
 ### `/help`
 
@@ -149,7 +155,8 @@ Opens help that only you can see. It starts with a short overview, then you pick
 - anime: sub or dub
 - following an existing request
 - downloads and availability
-- replacing a bad episode (when you can request TV)
+- replacing a bad copy (when you can request something)
+- getting a better copy (when you can request something)
 - my requests and cancelling
 - your requests from before (when you have imported ones)
 - limits

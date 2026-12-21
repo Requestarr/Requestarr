@@ -25,6 +25,7 @@ namespace Requestarr.Http.Portal
                                      IHandle<ModelEvent<Outage>>,
                                      IHandle<ModelEvent<LanguageSwitch>>,
                                      IHandle<ModelEvent<Requestarr.Core.Music.QualitySwitch>>,
+                                     IHandle<ModelEvent<Requestarr.Core.Upgrades.UpgradeAsk>>,
                                      IHandle<AdminQueueChangedEvent>
     {
         // How long the portal must be quiet before the pages are told.
@@ -62,6 +63,8 @@ namespace Requestarr.Http.Portal
 
         // So does an ask to lower an artist's quality.
         public void Handle(ModelEvent<Requestarr.Core.Music.QualitySwitch> message) => RequestsChanged();
+
+        public void Handle(ModelEvent<Requestarr.Core.Upgrades.UpgradeAsk> message) => RequestsChanged();
 
         public void Handle(AdminQueueChangedEvent message) => _queue.Execute();
 

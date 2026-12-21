@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Messaging.Events;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.BadEpisodes
 {
@@ -38,25 +39,33 @@ namespace Requestarr.Core.BadEpisodes
         Failed = 2
     }
 
-    // A member's flag on a bad episode: its file was dropped in Sonarr and another version searched for, with no admin
-    // step. Kept so the member and the admin feed hear how the replacement ends.
+    // A member's /replace of a bad copy (an episode, a movie, an album or one of its tracks; /bad-episode's flags before
+    // it were all episodes): its file was dropped in the app and another version searched for, with no admin step. Kept
+    // so the member and the admin feed hear how the replacement ends.
     public class EpisodeFlag : ModelBase
     {
         public int UserId { get; set; }
         public int BackendId { get; set; }
+        public ContentType ContentType { get; set; } = ContentType.Tv;
 
-        // Sonarr's IDs: the series, the episode, and the file that was dropped.
+        // The app's IDs. TV: the series, the episode and its file. A movie: the movie (as both), its file. Music: the
+        // artist, the track (0 for the whole album) and the album, and every track file dropped (OldFileId the first).
         public int SeriesId { get; set; }
         public int EpisodeId { get; set; }
         public int OldFileId { get; set; }
+        public int? AlbumId { get; set; }
+        public List<int> OldFileIds { get; set; } = new();
         public int? TvdbId { get; set; }
 
         // Whether Sonarr monitored the episode when it was flagged: Sonarr can stop when its file is deleted, and a new
         // version is only grabbed later for a monitored episode, so it's monitored again.
         public bool EpisodeMonitored { get; set; }
 
-        // The show with its year, as the library has it.
+        // The title with its year, as the library has it (a show, a movie, an artist); music's album by its label.
         public string Show { get; set; }
+        public string Album { get; set; }
+
+        // TV: the episode's season, number and title. Music: the track's number and title.
         public int SeasonNumber { get; set; }
         public int EpisodeNumber { get; set; }
         public string EpisodeTitle { get; set; }

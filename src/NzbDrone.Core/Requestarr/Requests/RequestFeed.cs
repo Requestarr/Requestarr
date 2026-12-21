@@ -29,7 +29,7 @@ namespace Requestarr.Core.Requests
         // A removal of a title with no request (never requested through Requestarr): its own card.
         Task PostRemovalAsync(Removals.RemovalProposal removal);
 
-        // Any other card (a flagged bad episode's): posted at the bottom in place of its old one. Its message ID, or null
+        // Any other card (a replaced bad copy's): posted at the bottom in place of its old one. Its message ID, or null
         // when there's no feed or it couldn't be posted.
         Task<string> PostCardAsync(string oldMessageId, InteractionReply card);
 

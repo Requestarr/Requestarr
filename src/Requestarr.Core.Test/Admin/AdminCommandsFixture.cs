@@ -23,11 +23,11 @@ namespace Requestarr.Core.Test.Admin
         };
 
         [Test]
-        public void exactly_request_history_help_and_admin_are_registered()
+        public void exactly_request_history_replace_upgrade_help_and_admin_are_registered()
         {
             var commands = DiscordCommandDefinitions.Build().Cast<SlashCommandProperties>().ToDictionary(c => c.Name.Value);
 
-            commands.Keys.Should().BeEquivalentTo("request", "history", "bad-episode", "help", "admin");
+            commands.Keys.Should().BeEquivalentTo("request", "history", "replace", "upgrade", "help", "admin");
             commands["admin"].DefaultMemberPermissions.Value.Should().Be(GuildPermission.ManageGuild);
             commands["request"].DefaultMemberPermissions.IsSpecified.Should().BeFalse();
             commands["request"].Options.Value.Select(o => o.Name).Should().Equal("type", "query");
@@ -47,7 +47,7 @@ namespace Requestarr.Core.Test.Admin
 
             admin.Options.Value.Single(o => o.Name == "requests").Options.Should().BeNullOrEmpty("it walks everything; no number or title to know");
             admin.Options.Value.Single(o => o.Name == "help").Options.Should().BeNullOrEmpty();
-            DiscordCommandDefinitions.Leaves().Select(l => l.Path).Should().Equal("request", "history", "bad-episode", "help", "admin user", "admin requests", "admin history", "admin help");
+            DiscordCommandDefinitions.Leaves().Select(l => l.Path).Should().Equal("request", "history", "replace", "upgrade", "help", "admin user", "admin requests", "admin history", "admin help");
         }
 
         [TestCase("user add")]

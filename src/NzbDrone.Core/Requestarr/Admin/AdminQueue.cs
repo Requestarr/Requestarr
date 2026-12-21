@@ -12,8 +12,8 @@ namespace Requestarr.Core.Admin
 {
     // One thing waiting on an admin decision. Key: what it is ("r12" request 12, "t12" request 12
     // in trouble, "p3" Plex link request 3, "i2" instance 2 down, "x4" removal 4, "a5" access request 5
-    // from the welcome channel, "l6" ask 6 to switch an anime show's language). Since: how long it has waited, which
-    // orders the walk (oldest first).
+    // from the welcome channel, "l6" ask 6 to switch an anime show's language, "q7" ask 7 to lower an artist's quality,
+    // "u8" /upgrade ask 8). Since: how long it has waited, which orders the walk (oldest first).
     public record QueueItem(string Key, DateTime Since)
     {
         public char Kind => Key[0];
@@ -153,6 +153,19 @@ namespace Requestarr.Core.Admin
         }
 
         public IEnumerable<QueueItem> Items() => _switches.Pending().Select(s => new QueueItem($"l{s.Id}", s.Asked));
+    }
+
+    // Members' /upgrade asks that need an admin.
+    public class UpgradeAskSource : IAdminQueueSource
+    {
+        private readonly Upgrades.IUpgradeAskRepository _asks;
+
+        public UpgradeAskSource(Upgrades.IUpgradeAskRepository asks)
+        {
+            _asks = asks;
+        }
+
+        public IEnumerable<QueueItem> Items() => _asks.Pending().Select(a => new QueueItem($"u{a.Id}", a.Asked));
     }
 
     // Members asking for an artist to switch to a lower quality.
