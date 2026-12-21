@@ -22,11 +22,15 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 #### New
 - **A welcome in your channel:** the first message in your request channel now says what you can do there, with commands you can click. If you had requests with the old bot, a button brings them over as cards.
+- **/replace for everything:** /bad-episode is now /replace, and works for movies and music as well as episodes. It still removes the bad file, blocks its release and searches again.
+- **Better copies:** type /upgrade in your channel to get a better-quality copy of a show, movie or music you can request. It starts right away, or waits for an admin's OK when the server asks for one, and your channel tells you the answer.
 
 ### For admins
 
 #### New
 - **Your media server's users:** Members now has a second page listing everyone your media server is shared with who isn't a member's account yet, each with a suggested member. Tick the right ones and link them in one go, with no new invite.
+- **Upgrades on each connection:** for each quality tier, choose whether members' /upgrade moves a title up at once, waits for your approval or is turned off, and whether better copies within the tier need you. 4K needs your approval to start with; asks come to the admin queue.
+- **Replaced copies in the admin feed:** the feed's card now covers movies and music as well as episodes, and is headed Bad copy replaced.
 
 #### Fixed
 - **Beta updates in Container Manager:** Update available never showed for the beta. Its image is now on Docker Hub too, so Update installs each new build. Switch to it once, as the setup guide says.

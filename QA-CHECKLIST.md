@@ -5,6 +5,49 @@ What the owner tests on the QA server, in Discord, before a build goes to stagin
 Every pull request adds its items under Unreleased, the way it adds its changelog lines. Each item is a bold name, numbered Steps (at most 5, one short action each), Expect bullets (at most 4, one thing to see each) and a line saying who checks it: the automated checks, naming the check that verifies it (run before every promotion to QA), or the owner, with the reason a person has to (it needs human eyes, the behavior wanted isn't settled, or the automated checks couldn't verify it). No sentence over 20 words and no item over 80; a longer item is two items. Unreleased is what to test since the last build the beta testers got: a change to something an Unreleased item already tests rewrites that item instead of adding another. The promotion to staging gives them the build's number. See docs/development.md#qa-checklist.
 
 ## Unreleased
+- **Replacing an episode**
+  - Steps:
+    1. In your request channel, type /replace.
+    2. Pick TV, a show, a season, an episode, and Picture problem.
+  - Expect:
+    - Replacing the show and episode, with the reason.
+    - It says whether the release was blocked, and that you follow the show.
+    - A feed card headed Bad copy replaced.
+  - Checked automatically: the live replace episode check.
+- **Replacing a movie or a track**
+  - Steps:
+    1. Type /replace, pick Movie, a movie, and Picture problem.
+    2. Type /replace, pick Music, an artist, an album, one track.
+  - Expect:
+    - The bad file is gone and a new search started.
+    - For a track, the album's other tracks keep their files.
+  - Checked automatically: the live replace movie and music check.
+- **Upgrading a title**
+  - Steps:
+    1. Type /upgrade, pick Movie and a movie on a 1080p WEB profile.
+    2. Type /upgrade for an artist on a lossy profile.
+  - Expect:
+    - Upgrading the movie from 1080p WEB to 1080p Bluray.
+    - The artist moves to the lossless profile.
+  - Checked automatically: the live upgrade check.
+- **Upgrading into 4K**
+  - Steps:
+    1. Type /upgrade for a movie at the best 1080p profile.
+    2. In the admin channel, press Approve on its card.
+  - Expect:
+    - Going to 4K needs an admin's OK. Asked.
+    - After Approve, you're told and the movie is on the 2160p profile.
+    - Once more: it's already the best quality this server keeps.
+  - Checked automatically: the live upgrade check.
+- **Upgrades on a connection**
+  - Steps:
+    1. In the web app, open Settings, then Connections.
+    2. Open a Radarr and scroll to Upgrades.
+  - Expect:
+    - Rows 480p, 720p, 1080p and 2160p, each with two settings.
+    - 2160p needs approval; the others are Automatic.
+    - Better copies within the tier ticked on every row.
+  - Checked automatically: the web app connection windows check.
 - **A member's welcome**
   - Steps:
     1. Onboard a member.

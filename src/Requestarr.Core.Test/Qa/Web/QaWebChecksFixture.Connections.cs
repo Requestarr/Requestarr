@@ -52,6 +52,12 @@ namespace Requestarr.Core.Test.Qa.Web
             ("English dub: release must not contain", "Words that rule out an English dub release."),
             ("Subtitled: release must contain", "Words a subtitled release needs."),
             ("Subtitled: release must not contain", "Words that rule out a subtitled release."),
+            ("480p", "Moving up to this tier"),
+            ("480p", "Better copies within the tier"),
+            ("720p", "Moving up to this tier"),
+            ("1080p", "Moving up to this tier"),
+            ("2160p", "Moving up to this tier"),
+            ("2160p", "Better copies within the tier"),
         };
 
         private static readonly (string Label, string Help)[] RadarrWords =
@@ -65,6 +71,12 @@ namespace Requestarr.Core.Test.Qa.Web
             ("Root folder", "Where new requests are saved. The list loads once the address and API key work."),
             ("Default access for new members", "What someone you add gets for this type. You can change it for each person later."),
             ("Apply series fixes", "Global Default (On)"),
+            ("480p", "Moving up to this tier"),
+            ("480p", "Better copies within the tier"),
+            ("720p", "Moving up to this tier"),
+            ("1080p", "Moving up to this tier"),
+            ("2160p", "Moving up to this tier"),
+            ("2160p", "Better copies within the tier"),
         };
 
         private static readonly (string Label, string Help)[] LidarrWords =
@@ -78,6 +90,19 @@ namespace Requestarr.Core.Test.Qa.Web
             ("Root folder", "Where new requests are saved. The list loads once the address and API key work."),
             ("Default access for new members", "What someone you add gets for this type. You can change it for each person later."),
             ("Metadata profile", "A request for any other kind, such as a live album, waits for an admin's approval. Members get studio albums without approval."),
+            ("Lossy", "Moving up to this tier"),
+            ("Lossless", "Moving up to this tier"),
+            ("Lossless", "Better copies within the tier"),
+        };
+
+        // Each connection's Upgrades as saved without them: every tier automatic with better copies on, but 2160p needs an
+        // admin's approval (the tier, its Moving up choice's number, and the toggle).
+        private static readonly string[] DefaultUpgrades =
+        {
+            "Sonarr: 480p 2 true, 720p 2 true, 1080p 2 true, 2160p 1 true",
+            "Sonarr (Anime): 480p 2 true, 720p 2 true, 1080p 2 true, 2160p 1 true",
+            "Radarr: 480p 2 true, 720p 2 true, 1080p 2 true, 2160p 1 true",
+            "Lidarr: Lossy 2 true, Lossless 2 true",
         };
 
         private static string ThrowawayUrl => Environment.GetEnvironmentVariable("QA_CHECKS_THROWAWAY_URL")?.TrimEnd('/');
@@ -93,6 +118,7 @@ namespace Requestarr.Core.Test.Qa.Web
             await AddConnectionsAsync(browser, check);
             await NewLidarrAsync(browser, check);
             await DefaultLanguageAsync(browser, check);
+            await UpgradeDefaultsAsync(browser, check);
 
             foreach (var theme in Themes)
             {
@@ -173,6 +199,28 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.WaitForAsync($"{Group}?.innerText.includes('Dub (English audio)')");
             check.Saw($"the Sonarr window's Default language: {await browser.EvalAsync<string>($"{Group}.innerText.replace(/\\s+/g, ' ').trim()")}");
             await check.ShotAsync(browser, "sonarr-default-language");
+            await AnswerAsync(browser, "Cancel", true);
+        }
+
+        // The Upgrades rows each connection saved with, read from the web app's own API, then the Radarr window's rows.
+        // Every connection holds the rows of both kinds, and its window shows only its own kind's.
+        private static async Task UpgradeDefaultsAsync(HeadlessBrowser browser, WebCheck check)
+        {
+            var saved = await browser.EvalAsync<string[]>(
+                "(async () => { const h = { 'X-Api-Key': window.Requestarr.apiKey }; " +
+                "const all = await (await fetch('/api/v1/mediamanager', { headers: h })).json(); " +
+                "return all.map(c => c.name + ': ' + c.fields.filter(f => f.name.startsWith('upgradeTo') && f.section === (c.implementation === 'Lidarr' ? 'musicUpgrades' : 'videoUpgrades')).map(f => { const tier = f.name.slice(9); " +
+                "return tier + ' ' + f.value + ' ' + c.fields.find(w => w.name === 'upgradeWithin' + tier).value; }).join(', ')); })()");
+            check.Saw($"each connection's Upgrades as saved: {string.Join("; ", saved)}");
+            saved.Should().BeEquivalentTo(DefaultUpgrades);
+
+            const string Upgrades = "[...document.querySelectorAll('[class*=\"ModalBody\"] fieldset')].find(f => f.querySelector('legend')?.innerText.trim() === 'Upgrades')";
+            await OpenConnectionsAsync(browser);
+            await OpenCardAsync(browser, "Radarr");
+            await browser.WaitForAsync($"!!{Upgrades}");
+            await browser.RunAsync($"{Upgrades}.scrollIntoView()");
+            check.Saw($"the Radarr window's Upgrades: {await browser.EvalAsync<string>($"[...{Upgrades}.querySelectorAll('[class*=\"FormGroup-group\"]')].map(g => g.innerText.replace(/\\s+/g, ' ').trim() + (g.querySelector('input[type=checkbox]')?.checked ? ' (ticked)' : ' (not ticked)')).join(' | ')")}");
+            await check.ShotAsync(browser, "radarr-upgrades");
             await AnswerAsync(browser, "Cancel", true);
         }
 

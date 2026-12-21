@@ -1,0 +1,3 @@
+audience: users
+kind: new
+line: **Better copies:** type /upgrade in your channel to get a better-quality copy of a show, movie or music you can request. It starts right away, or waits for an admin's OK when the server asks for one, and your channel tells you the answer.
