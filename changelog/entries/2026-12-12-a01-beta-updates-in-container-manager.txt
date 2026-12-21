@@ -1,5 +1,6 @@
 audience: admins
 kind: fixed
+build: 0.7.0050
 replaces: 2026-11-22-a28-beta-on-a-synology
 line: **Beta on a Synology:** the beta is one container from Docker Hub, installed in Container Manager the way you'd install Sonarr and updated with its Update button. It uses your production library, so nothing downloads twice.
 line_if_seen: **Beta updates in Container Manager:** Update available never showed for the beta. Its image is now on Docker Hub too, so Update installs each new build. Switch to it once, as the setup guide says.

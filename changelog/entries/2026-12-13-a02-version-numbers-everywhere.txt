@@ -1,3 +1,4 @@
 audience: admins
 kind: fixed
+build: 0.7.0050
 line: **Version numbers:** the log, backups and System, Status show the build number as Discord does (0.7.0045), not 0.7.45 with a different number after it.

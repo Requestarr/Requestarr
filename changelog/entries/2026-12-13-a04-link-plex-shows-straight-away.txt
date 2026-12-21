@@ -1,3 +1,4 @@
 audience: admins
 kind: fixed
+build: 0.7.0050
 line: **Link Plex straight away:** connecting or removing a Plex server now updates every member's panel at once, instead of after the next restart.
