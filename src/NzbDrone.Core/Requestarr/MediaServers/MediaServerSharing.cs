@@ -249,7 +249,7 @@ namespace Requestarr.Core.MediaServers
             var current = account.RemoteShareId;
             var existing = current == null && keys.Count > 0 ? TakeOver(server, account) : null;
             var adopted = existing ?? (account.KeptLibraries?.Count > 0 ? current : null);
-            var shareId = adopted == null ? null : server.Adopt(adopted, Target(account, keys));
+            var shareId = adopted == null ? null : Adopt(server, adopted, existing != null, Target(account, keys), account.KeptLibraries);
 
             // Requestarr's own share, or a taken-over one the server no longer has: what comes next is all Requestarr's.
             if (shareId == null)
@@ -299,14 +299,16 @@ namespace Requestarr.Core.MediaServers
         private static string TakeOver(IMediaServer server, MediaServerAccount account)
         {
             var existing = server.Shares().LastOrDefault(s => s.IsFor(account.Username));
-
-            if (existing != null)
-            {
-                account.KeptLibraries = (existing.Libraries ?? Array.Empty<string>()).ToList();
-            }
+            account.KeptLibraries = (existing?.Libraries ?? Array.Empty<string>()).ToList();
 
             return existing?.Id;
         }
+
+        // A share just taken over that already holds every library the member gets is left exactly as the admin set it
+        // (one shared with all libraries stays so, and gets libraries added to the server later); otherwise the share
+        // gets its libraries. Null when the server no longer has it.
+        private static string Adopt(IMediaServer server, string shareId, bool justTakenOver, List<string> target, List<string> kept) =>
+            justTakenOver && target.All(kept.Contains) ? shareId : server.Adopt(shareId, target);
 
         // The account's share is let go: a taken-over one goes back to the friend's own libraries, one Requestarr made ends.
         private static void Release(IMediaServer server, MediaServerAccount account)

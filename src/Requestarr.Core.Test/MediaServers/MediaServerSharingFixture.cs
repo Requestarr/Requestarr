@@ -118,6 +118,29 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void a_share_that_already_holds_everything_access_gives_is_left_as_the_admin_set_it()
+        {
+            TakenOver("1", "2", "3", "9");
+
+            _server.Verify(s => s.Adopt(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
+            _account.RemoteShareId.Should().Be("41");
+            _account.ShareStatus.Should().Be(ShareStatus.Active);
+            _account.SharedLibraries.Should().Equal("1", "2", "3", "9");
+        }
+
+        [Test]
+        public void kept_libraries_from_a_take_over_that_failed_are_forgotten_once_the_share_is_gone()
+        {
+            _account.KeptLibraries = new List<string> { "9" };
+
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            _account.KeptLibraries.Should().BeEmpty();
+            _server.Verify(s => s.Share("alice", null, Keys("1", "2", "3")), Times.Once());
+            _account.SharedLibraries.Should().Equal("1", "2", "3");
+        }
+
+        [Test]
         public void access_taken_away_later_removes_only_libraries_requestarr_added()
         {
             TakenOver("1", "9");
