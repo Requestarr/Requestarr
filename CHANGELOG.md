@@ -34,7 +34,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Version numbers:** the log, backups and System, Status show the build number as Discord does (0.7.0045), not 0.7.45 with a different number after it.
 - **Discord warning at start:** the log no longer warns that the bot's startup is holding up its connection to Discord. The bot still sets up its server, names and what's new the same way.
 - **Link Plex straight away:** connecting or removing a Plex server now updates every member's panel at once, instead of after the next restart.
-- **No second invite:** linking a member whose account your media server already shares now keeps that share, instead of inviting them again.
+- **No second invite:** linking a member your media server already shares with keeps their share and every library they had, adding only what their access gives. Their download setting stays as you set it, and Requestarr only ever removes libraries it added.
 
 ## 0.7.0045 (2026-12-06), with 0.7.0028 to 0.7.0045
 

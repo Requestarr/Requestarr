@@ -107,6 +107,80 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void a_share_taken_over_keeps_every_library_it_had_and_gains_only_what_access_adds()
+        {
+            TakenOver("1", "9");
+
+            _server.Verify(s => s.Adopt("41", Keys("1", "2", "3", "9")), Times.Once());
+            _account.KeptLibraries.Should().Equal("1", "9");
+            _account.SharedLibraries.Should().Equal("1", "2", "3", "9");
+            Mocker.GetMock<IMediaServerAccountRepository>().Verify(r => r.SetFields(_account, It.IsAny<System.Linq.Expressions.Expression<Func<MediaServerAccount, object>>[]>()), Times.AtLeastOnce());
+        }
+
+        [Test]
+        public void a_share_that_already_holds_everything_access_gives_is_left_as_the_admin_set_it()
+        {
+            TakenOver("1", "2", "3", "9");
+
+            _server.Verify(s => s.Adopt(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
+            _account.RemoteShareId.Should().Be("41");
+            _account.ShareStatus.Should().Be(ShareStatus.Active);
+            _account.SharedLibraries.Should().Equal("1", "2", "3", "9");
+        }
+
+        [Test]
+        public void kept_libraries_from_a_take_over_that_failed_are_forgotten_once_the_share_is_gone()
+        {
+            _account.KeptLibraries = new List<string> { "9" };
+
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            _account.KeptLibraries.Should().BeEmpty();
+            _server.Verify(s => s.Share("alice", null, Keys("1", "2", "3")), Times.Once());
+            _account.SharedLibraries.Should().Equal("1", "2", "3");
+        }
+
+        [Test]
+        public void access_taken_away_later_removes_only_libraries_requestarr_added()
+        {
+            TakenOver("1", "9");
+            _access.Single(a => a.ContentType == ContentType.Movie).State = AccessState.Off;
+            _access.Single(a => a.ContentType == ContentType.Tv).State = AccessState.Off;
+
+            Subject.HandleAsync(new ModelEvent<UserMediaAccess>(_access[1], ModelAction.Updated));
+
+            _server.Verify(s => s.Adopt("41", Keys("1", "9")), Times.Once());
+            _account.SharedLibraries.Should().Equal("1", "9");
+        }
+
+        [Test]
+        public void a_taken_over_share_goes_back_to_the_friends_own_libraries_rather_than_ending()
+        {
+            TakenOver("9");
+            _user.Status = UserStatus.Suspended;
+
+            Subject.SyncAsync(UserId).GetAwaiter().GetResult();
+
+            _server.Verify(s => s.Adopt("41", Keys("9")), Times.Once());
+            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
+            _account.RemoteShareId.Should().Be("41");
+            Posted(MemberChannel).Should().BeEmpty();
+        }
+
+        [Test]
+        public void relinking_away_from_a_taken_over_share_gives_it_back_as_it_was()
+        {
+            TakenOver("9");
+            _account.Username = "bob";
+
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            _server.Verify(s => s.Adopt("41", Keys("9")), Times.Once());
+            _server.Verify(s => s.Share("bob", null, Keys("1", "2", "3")), Times.Once());
+            _account.KeptLibraries.Should().BeEmpty();
+        }
+
+        [Test]
         public void a_share_the_server_no_longer_has_is_replaced_by_an_invite()
         {
             _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new("41", "alice", "") });
@@ -259,6 +333,15 @@ namespace Requestarr.Core.Test.MediaServers
 
             _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
             _account.ShareStatus.Should().Be(ShareStatus.None);
+        }
+
+        // Alice's account, already shared these libraries by the admin, linked and taken over.
+        private void TakenOver(params string[] libraries)
+        {
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new("41", "alice", "", libraries) });
+            _server.Setup(s => s.Adopt("41", It.IsAny<IReadOnlyCollection<string>>())).Returns("41");
+
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
         }
 
         private static IReadOnlyCollection<string> Keys(params string[] keys) =>

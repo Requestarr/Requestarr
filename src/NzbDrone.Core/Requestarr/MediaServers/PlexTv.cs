@@ -165,10 +165,21 @@ namespace Requestarr.Core.MediaServers
             Send(request);
         }
 
+        // Each share with the libraries it holds, by plex.tv's own section numbers (allLibraries: every one).
         public IReadOnlyList<MediaServerShare> Shares(string token, string serverId) =>
             ReadXml(XmlRequest($"api/servers/{serverId}/shared_servers", token), xml => xml.Descendants("SharedServer")
-                .Select(s => new MediaServerShare((string)s.Attribute("id"), (string)s.Attribute("username") ?? string.Empty, (string)s.Attribute("email") ?? string.Empty))
+                .Select(s => new MediaServerShare((string)s.Attribute("id"), (string)s.Attribute("username") ?? string.Empty, (string)s.Attribute("email") ?? string.Empty, SharedSections(s)))
                 .ToList());
+
+        private static IReadOnlyList<string> SharedSections(XElement share)
+        {
+            var allLibraries = (string)share.Attribute("allLibraries") == "1";
+
+            return share.Descendants("Section")
+                .Where(s => allLibraries || (string)s.Attribute("shared") != "0")
+                .Select(s => (string)s.Attribute("id"))
+                .ToList();
+        }
 
         // The account's share of the server, found by the name or email it went to (plex.tv lists both); null when none.
         private string FindShare(string token, string serverId, string username) =>

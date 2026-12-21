@@ -223,58 +223,107 @@ namespace Requestarr.Core.MediaServers
 
         private static bool IsUpToDate(MediaServerAccount account, List<string> keys)
         {
-            var shared = keys.Count == 0
+            var target = Target(account, keys);
+            var shared = target.Count == 0
                 ? account.RemoteShareId == null
                 : account.RemoteShareId != null && account.SharedWith == account.Username;
 
-            return shared && account.ShareError == null && (account.SharedLibraries ?? new List<string>()).SequenceEqual(keys);
+            return shared && account.ShareError == null && (account.SharedLibraries ?? new List<string>()).SequenceEqual(target);
         }
+
+        // What the share holds: the libraries the member's access gives, and the friend's own from before Requestarr.
+        private static List<string> Target(MediaServerAccount account, IEnumerable<string> keys) =>
+            keys.Union(account.KeptLibraries ?? new List<string>()).OrderBy(k => k, StringComparer.Ordinal).ToList();
 
         // Brings the share on the server to these libraries; true when that took a new invite.
         private bool Apply(IMediaServer server, MediaServerAccount account, List<string> keys)
         {
             var wasShared = account.RemoteShareId != null;
 
-            // Relinked to another account: the old account's share ends before the new one's starts.
+            // Relinked to another account: the old account's share is let go before the new one's starts.
             if (wasShared && account.SharedWith != account.Username)
             {
-                server.Share(account.SharedWith, account.RemoteShareId, Array.Empty<string>());
-                account.RemoteShareId = null;
+                Release(server, account);
             }
 
-            // An account the server is already shared with (the admin shared it themselves, or linked a member to one of
-            // the server's users) keeps that share: linking it never sends an invite, and never ends it. Only when the
-            // server no longer has it is the account invited.
-            var existing = account.RemoteShareId == null && keys.Count > 0
-                ? server.Shares().LastOrDefault(s => s.IsFor(account.Username))?.Id
-                : null;
-            var previous = account.RemoteShareId ?? existing;
+            var current = account.RemoteShareId;
+            var existing = current == null && keys.Count > 0 ? TakeOver(server, account) : null;
+            var adopted = existing ?? (account.KeptLibraries?.Count > 0 ? current : null);
+            var shareId = adopted == null ? null : Adopt(server, adopted, existing != null, Target(account, keys), account.KeptLibraries);
 
-            account.RemoteShareId = (existing == null ? null : server.Adopt(existing, keys))
-                ?? server.Share(account.Username, account.RemoteShareId, keys);
+            // Requestarr's own share, or a taken-over one the server no longer has: what comes next is all Requestarr's.
+            if (shareId == null)
+            {
+                if (adopted != null)
+                {
+                    account.KeptLibraries = new List<string>();
+                }
+
+                shareId = server.Share(account.Username, adopted == null ? current : null, keys);
+            }
 
             // A new share is a new invite, including one sent again because the member left the old share.
-            var invited = account.RemoteShareId != null && account.RemoteShareId != previous;
-            account.SharedWith = account.RemoteShareId == null ? null : account.Username;
-            account.SharedLibraries = keys;
-            account.ShareError = null;
+            var invited = shareId != null && shareId != (current ?? existing);
+            var takenOver = adopted != null && shareId == adopted;
+            var ended = wasShared && shareId == null;
 
-            if (invited)
-            {
-                account.ShareStatus = ShareStatus.Invited;
-            }
-            else if (existing != null && account.RemoteShareId == existing)
-            {
-                account.ShareStatus = ShareStatus.Active;
-            }
-            else if (wasShared && account.RemoteShareId == null)
-            {
-                account.ShareStatus = ShareStatus.Revoked;
-            }
+            account.RemoteShareId = shareId;
+            account.SharedWith = shareId == null ? null : account.Username;
+            account.SharedLibraries = Target(account, keys);
+            account.ShareError = null;
+            account.ShareStatus = StatusAfter(account.ShareStatus, invited, takenOver, ended);
 
             SaveShare(account);
 
             return invited;
+        }
+
+        private static ShareStatus StatusAfter(ShareStatus status, bool invited, bool takenOver, bool ended)
+        {
+            if (invited)
+            {
+                return ShareStatus.Invited;
+            }
+
+            if (takenOver)
+            {
+                return ShareStatus.Active;
+            }
+
+            return ended ? ShareStatus.Revoked : status;
+        }
+
+        // An account the server is already shared with (a friend the admin shared before) keeps that share and every
+        // library it holds, as its own: linking never sends an invite, and only adds what the member's access gives that
+        // it lacks. The share's id, or null when the server has none for the account.
+        private static string TakeOver(IMediaServer server, MediaServerAccount account)
+        {
+            var existing = server.Shares().LastOrDefault(s => s.IsFor(account.Username));
+            account.KeptLibraries = (existing?.Libraries ?? Array.Empty<string>()).ToList();
+
+            return existing?.Id;
+        }
+
+        // A share just taken over that already holds every library the member gets is left exactly as the admin set it
+        // (one shared with all libraries stays so, and gets libraries added to the server later); otherwise the share
+        // gets its libraries. Null when the server no longer has it.
+        private static string Adopt(IMediaServer server, string shareId, bool justTakenOver, List<string> target, List<string> kept) =>
+            justTakenOver && target.All(kept.Contains) ? shareId : server.Adopt(shareId, target);
+
+        // The account's share is let go: a taken-over one goes back to the friend's own libraries, one Requestarr made ends.
+        private static void Release(IMediaServer server, MediaServerAccount account)
+        {
+            if (account.KeptLibraries?.Count > 0)
+            {
+                server.Adopt(account.RemoteShareId, account.KeptLibraries);
+            }
+            else
+            {
+                server.Share(account.SharedWith, account.RemoteShareId, Array.Empty<string>());
+            }
+
+            account.RemoteShareId = null;
+            account.KeptLibraries = new List<string>();
         }
 
         // The admins hear about the first failure in a row only; the scheduled check keeps trying.
@@ -321,7 +370,7 @@ namespace Requestarr.Core.MediaServers
 
         // Only the share's fields: an admin may be relinking the account meanwhile, and its name is theirs to save.
         private void SaveShare(MediaServerAccount account) =>
-            _accounts.SetFields(account, a => a.RemoteShareId, a => a.SharedWith, a => a.SharedLibraries, a => a.ShareError, a => a.ShareStatus);
+            _accounts.SetFields(account, a => a.RemoteShareId, a => a.SharedWith, a => a.SharedLibraries, a => a.KeptLibraries, a => a.ShareError, a => a.ShareStatus);
 
         private static string AuditAction(bool invited, bool unshared)
         {

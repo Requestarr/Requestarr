@@ -894,6 +894,8 @@ Connect Plex to have Requestarr share your libraries with members: each linked m
 - Removing a member unshares everything. Their link stays on their page's history.
 - Changing a library's type in the Plex window updates every linked member.
 
+**Friends you shared before.** If a member's account already has a share on your server (you shared it in Plex yourself), linking keeps that share and sends no invite. Every library it had stays; Requestarr adds the ones the member's access gives that it lacks, such as Music. From then on Requestarr adds and removes only the libraries it added: access turned off, a suspension or a removal takes the share back to what you had shared, never less. Requestarr never changes a share's other settings, such as downloads, for any share.
+
 If Plex can't be reached or refuses a change, the change to the member still goes through. The admin channel is told once, and Requestarr tries again every 15 minutes until the share matches.
 
 Disconnecting Plex in Requestarr leaves the shares already on Plex as they are; remove them in Plex if you want them gone.

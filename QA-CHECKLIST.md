@@ -24,6 +24,15 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Users with no match start unticked.
     - Linked users leave the list; no new invite is sent.
   - Checked automatically: the live plex users check.
+- **A friend keeps their libraries**
+  - Steps:
+    1. In Plex, share a friend Movies, TV and Photos, downloads on.
+    2. Link them to a member with movie, TV and music access.
+    3. Turn that member's music access off.
+  - Expect:
+    - After linking: Movies, TV, Photos and Music, downloads still on.
+    - After music off: Music gone, Photos still there.
+  - Checked automatically: the live plex kept libraries check.
 - **Updates in a container**
   - Steps:
     1. In the web app, open System, then Updates.

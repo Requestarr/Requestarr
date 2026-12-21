@@ -122,9 +122,14 @@ namespace Requestarr.Core.Test.MediaServers
         public void the_servers_shares_list_each_accounts_name_and_email()
         {
             Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK,
-                "<MediaContainer><SharedServer id=\"41\" username=\"Alice\" email=\"alice@example.com\" /><SharedServer id=\"42\" email=\"new@example.com\" /></MediaContainer>"));
+                "<MediaContainer><SharedServer id=\"41\" username=\"Alice\" email=\"alice@example.com\"><Section id=\"1001\" shared=\"1\" /><Section id=\"1002\" shared=\"0\" /></SharedServer>" +
+                "<SharedServer id=\"42\" email=\"new@example.com\" allLibraries=\"1\"><Section id=\"1001\" shared=\"0\" /><Section id=\"1002\" shared=\"0\" /></SharedServer></MediaContainer>"));
 
-            Subject.Shares("token", "abc").Should().Equal(new MediaServerShare("41", "Alice", "alice@example.com"), new MediaServerShare("42", string.Empty, "new@example.com"));
+            var shares = Subject.Shares("token", "abc");
+
+            shares.Select(s => (s.Id, s.Username, s.Email)).Should().Equal(("41", "Alice", "alice@example.com"), ("42", string.Empty, "new@example.com"));
+            shares[0].Libraries.Should().Equal("1001");
+            shares[1].Libraries.Should().Equal("1001", "1002");
         }
 
         [Test]
