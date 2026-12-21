@@ -9,6 +9,7 @@ using Requestarr.Core.Backends.MediaManagers;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Music;
 using Requestarr.Core.Provisioning;
+using Requestarr.Core.Upgrades;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Settings
@@ -21,7 +22,7 @@ namespace Requestarr.Core.Settings
                                 InstancePurpose Purpose, bool Enabled, bool PollingOnly, bool AnimeEnabled, string AnimeLanguage,
                                 string DubRequired, string DubIgnored, string SubRequired, string SubIgnored, string BrowserUrl = null,
                                 AccessState DefaultAccess = AccessState.NeedsApproval, string MetadataProfile = null,
-                                string ApplySeriesFixes = SeriesFixDefaults.Global);
+                                string ApplySeriesFixes = SeriesFixDefaults.Global, IReadOnlyList<UpgradeRule> Upgrades = null);
 
     // The API key is never shown back, only whether one is saved.
     public record InstanceView(int Id, InstanceInput Settings, bool ApiKeySet);
@@ -268,7 +269,8 @@ namespace Requestarr.Core.Settings
                 ("default anime language", settings.AnimeLanguage),
                 ("dub terms", $"{InstanceInputs.Terms(settings.DubRequired)} / {InstanceInputs.Terms(settings.DubIgnored)}"),
                 ("sub terms", $"{InstanceInputs.Terms(settings.SubRequired)} / {InstanceInputs.Terms(settings.SubIgnored)}"),
-                ("apply series fixes", SeriesFixDefaults.Words(settings.ApplySeriesFixes))
+                ("apply series fixes", SeriesFixDefaults.Words(settings.ApplySeriesFixes)),
+                ("upgrades", UpgradeTiers.Words(settings.Upgrades, instance.Implementation))
             };
         }
 
@@ -295,7 +297,8 @@ namespace Requestarr.Core.Settings
                 DubIgnored = TermList(input.DubIgnored),
                 SubRequired = TermList(input.SubRequired),
                 SubIgnored = TermList(input.SubIgnored),
-                ApplySeriesFixes = lidarr ? SeriesFixDefaults.Global : SeriesFixDefaults.Key(input.ApplySeriesFixes)
+                ApplySeriesFixes = lidarr ? SeriesFixDefaults.Global : SeriesFixDefaults.Key(input.ApplySeriesFixes),
+                Upgrades = UpgradeTiers.Normalize(input.Upgrades ?? saved?.Upgrades, input.Implementation)
             };
         }
 
@@ -342,7 +345,8 @@ namespace Requestarr.Core.Settings
                 settings.BrowserUrl,
                 settings.DefaultAccess,
                 settings.MetadataProfile,
-                settings.ApplySeriesFixes);
+                settings.ApplySeriesFixes,
+                settings.Upgrades);
         }
 
         public static string Terms(IEnumerable<string> terms) => terms == null ? string.Empty : string.Join(", ", terms);

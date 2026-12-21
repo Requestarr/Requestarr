@@ -32,6 +32,43 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         public Task<List<NamedItem>> GetQualityProfilesAsync(BackendSettings settings) => Run(() => Profiles.ToList());
 
+        // Upgrades: each profile's qualities and cutoff as the app sends them, each library title's profile, and the
+        // profiles titles were moved to.
+        public List<Newtonsoft.Json.Linq.JObject> ProfileDetails { get; } = new();
+        public Dictionary<int, int> ProfileOf { get; } = new();
+        public List<(int ItemId, int ProfileId)> ProfileChanges { get; } = new();
+
+        public Task<List<Newtonsoft.Json.Linq.JObject>> GetQualityProfileDetailsAsync(BackendSettings settings) => Run(() => ProfileDetails.ToList());
+
+        public Task SetQualityProfileAsync(BackendSettings settings, int itemId, int qualityProfileId) => Run(() =>
+        {
+            ProfileChanges.Add((itemId, qualityProfileId));
+            ProfileOf[itemId] = qualityProfileId;
+            return true;
+        });
+
+        // A profile with one quality as its cutoff: resolution and source as Sonarr and Radarr describe it.
+        public static Newtonsoft.Json.Linq.JObject VideoProfile(int id, string name, int resolution, string source, string modifier = null) =>
+            Newtonsoft.Json.Linq.JObject.FromObject(new
+            {
+                id,
+                name,
+                cutoff = id * 10,
+                items = new[] { new { allowed = true, quality = new { id = id * 10, name, resolution, source, modifier } } }
+            });
+
+        // Replacing: grabs marked failed, and how each search command stands.
+        public List<int> MarkedFailed { get; } = new();
+        public Dictionary<int, CommandState> Commands { get; } = new();
+
+        public Task MarkFailedAsync(BackendSettings settings, int historyId) => Run(() =>
+        {
+            MarkedFailed.Add(historyId);
+            return true;
+        });
+
+        public Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId) => Run(() => Commands.GetValueOrDefault(commandId));
+
         public Task<List<string>> GetRootFoldersAsync(BackendSettings settings) => Run(() => RootFolders.ToList());
 
         // Download queue per library item, Requestarr's webhook per instance URL, and monitoring.
@@ -171,7 +208,16 @@ namespace Requestarr.Core.Test.Discord.Harness
         protected virtual IEnumerable<LibraryTitle> OutsideCatalog(ISet<int> listed) => Enumerable.Empty<LibraryTitle>();
 
         public Task<MediaLookupResult> GetItemAsync(BackendSettings settings, int itemId) => Run(() =>
-            Catalog.FirstOrDefault(c => (c.LibraryId ?? (Library.TryGetValue((settings.Url, Key(c)), out var id) ? id : null)) == itemId));
+        {
+            var item = Catalog.FirstOrDefault(c => (c.LibraryId ?? (Library.TryGetValue((settings.Url, Key(c)), out var id) ? id : null)) == itemId);
+
+            if (item != null && ProfileOf.TryGetValue(itemId, out var profile))
+            {
+                item.QualityProfileId = profile;
+            }
+
+            return item;
+        });
 
         public Task DeleteItemAsync(BackendSettings settings, int itemId) => Run(() =>
         {
@@ -309,6 +355,37 @@ namespace Requestarr.Core.Test.Discord.Harness
 
     public class FakeRadarr : FakeTaggedArr, IRadarrApi
     {
+        // Replacing a movie: each movie's file, its history (newest first), files deleted and movie searches.
+        public Dictionary<int, int> MovieFiles { get; } = new();
+        public Dictionary<int, List<EpisodeHistoryEvent>> MovieHistory { get; } = new();
+        public List<int> DeletedMovieFiles { get; } = new();
+        public List<int> MovieSearches { get; } = new();
+
+        public Task<int?> MovieFileIdAsync(BackendSettings settings, int movieId) => Run(() => MovieFiles.TryGetValue(movieId, out var file) ? file : (int?)null);
+
+        public Task<List<EpisodeHistoryEvent>> GetMovieHistoryAsync(BackendSettings settings, int movieId) =>
+            Run(() => MovieHistory.GetValueOrDefault(movieId)?.ToList() ?? new List<EpisodeHistoryEvent>());
+
+        public Task DeleteMovieFileAsync(BackendSettings settings, int movieFileId) => Run(() =>
+        {
+            DeletedMovieFiles.Add(movieFileId);
+
+            foreach (var movie in MovieFiles.Where(m => m.Value == movieFileId).Select(m => m.Key).ToList())
+            {
+                MovieFiles.Remove(movie);
+            }
+
+            return true;
+        });
+
+        public Task<int> SearchMovieAsync(BackendSettings settings, int movieId) => Run(() =>
+        {
+            MovieSearches.Add(movieId);
+            var id = 800 + MovieSearches.Count;
+            Commands[id] = new CommandState(false, false);
+            return id;
+        });
+
         public FakeRadarr()
         {
             AppName = "Radarr";
@@ -366,6 +443,37 @@ namespace Requestarr.Core.Test.Discord.Harness
     // studio albums only, as Lidarr's does).
     public class FakeLidarr : FakeArr, ILidarrApi
     {
+        // Replacing music: each album's tracks, its history (newest first), track files deleted and the albums searched for.
+        public Dictionary<int, List<TrackInfo>> Tracks { get; } = new();
+        public Dictionary<int, List<EpisodeHistoryEvent>> AlbumHistory { get; } = new();
+        public List<int> DeletedTrackFiles { get; } = new();
+        public List<int> ReplaceSearches { get; } = new();
+
+        public Task<List<TrackInfo>> GetTracksAsync(BackendSettings settings, int albumId) => Run(() => Tracks.GetValueOrDefault(albumId)?.ToList() ?? new List<TrackInfo>());
+
+        public Task<List<EpisodeHistoryEvent>> GetAlbumHistoryAsync(BackendSettings settings, int artistId, int albumId) =>
+            Run(() => AlbumHistory.GetValueOrDefault(albumId)?.ToList() ?? new List<EpisodeHistoryEvent>());
+
+        public Task DeleteTrackFilesAsync(BackendSettings settings, IReadOnlyCollection<int> trackFileIds) => Run(() =>
+        {
+            DeletedTrackFiles.AddRange(trackFileIds);
+
+            foreach (var album in Tracks.Keys.ToList())
+            {
+                Tracks[album] = Tracks[album].Select(t => t.TrackFileId is { } file && trackFileIds.Contains(file) ? t with { TrackFileId = null } : t).ToList();
+            }
+
+            return true;
+        });
+
+        public Task<int> SearchAlbumAsync(BackendSettings settings, int albumId) => Run(() =>
+        {
+            ReplaceSearches.Add(albumId);
+            var id = 900 + ReplaceSearches.Count;
+            Commands[id] = new CommandState(false, false);
+            return id;
+        });
+
         public FakeLidarr()
         {
             AppName = "Lidarr";
@@ -725,20 +833,12 @@ namespace Requestarr.Core.Test.Discord.Harness
         // Bad episodes: each season's history (newest first), grabs marked failed, files deleted, episode searches and
         // how their commands stand.
         public Dictionary<(int SeriesId, int Season), List<EpisodeHistoryEvent>> History { get; } = new();
-        public List<int> MarkedFailed { get; } = new();
         public List<int> DeletedFiles { get; } = new();
         public List<List<int>> EpisodeSearches { get; } = new();
-        public Dictionary<int, CommandState> Commands { get; } = new();
         public bool FailSearches { get; set; }
 
         public Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int seasonNumber) =>
             Run(() => History.GetValueOrDefault((seriesId, seasonNumber))?.ToList() ?? new List<EpisodeHistoryEvent>());
-
-        public Task MarkFailedAsync(BackendSettings settings, int historyId) => Run(() =>
-        {
-            MarkedFailed.Add(historyId);
-            return true;
-        });
 
         public Task DeleteEpisodeFileAsync(BackendSettings settings, int episodeFileId) => Run(() =>
         {
@@ -773,8 +873,6 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         // Sonarr stopped monitoring an episode (its "unmonitor deleted episodes" setting).
         public void Unmonitor(int episodeId) => ReplaceEpisode(e => e.Id == episodeId, e => e with { Monitored = false });
-
-        public Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId) => Run(() => Commands.GetValueOrDefault(commandId));
 
         // Sonarr grabbed a release for the episode (a history event after everything before it).
         public void Grab(int seriesId, int season, int episodeId, string release, string downloadId) =>

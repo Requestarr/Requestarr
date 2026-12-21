@@ -55,7 +55,22 @@ namespace Requestarr.Core.Backends
         // A removal of some albums (MusicBrainz IDs): unmonitored, and their track files deleted. The artist and its other
         // albums stay, as a show does when some of its seasons go.
         Task DeleteAlbumsAsync(BackendSettings settings, int artistId, IReadOnlyCollection<string> albums);
+
+        // An album's tracks, in order, each with its file when it has one.
+        Task<List<TrackInfo>> GetTracksAsync(BackendSettings settings, int albumId);
+
+        // An album's history, newest first (each event's EpisodeId is the track's ID, 0 for the album's grab).
+        Task<List<EpisodeHistoryEvent>> GetAlbumHistoryAsync(BackendSettings settings, int artistId, int albumId);
+
+        // Deletes these track files; the tracks stay.
+        Task DeleteTrackFilesAsync(BackendSettings settings, IReadOnlyCollection<int> trackFileIds);
+
+        // Asks Lidarr to search for the album now: the search command's ID.
+        Task<int> SearchAlbumAsync(BackendSettings settings, int albumId);
     }
+
+    // A track of an album in Lidarr: its ID there, number on the album, title, and file when it has one.
+    public record TrackInfo(int Id, int Number, string Title, int? TrackFileId);
 
     // How an artist goes into Lidarr: its profiles and folder, and every album or only the ones named (MusicBrainz IDs).
     public record ArtistOptions(int QualityProfileId, int MetadataProfileId, string RootFolder, bool AllAlbums, IReadOnlyCollection<string> Albums);
@@ -278,6 +293,24 @@ namespace Requestarr.Core.Backends
             // Reading the albums now would miss the ones the refresh is still adding: the request fails, and Retry works.
             throw new BackendException("Lidarr is still refreshing the artist; try again in a minute");
         }
+
+        public async Task<List<TrackInfo>> GetTracksAsync(BackendSettings settings, int albumId) =>
+            (await GetAsync<List<JObject>>(settings, "track", ("albumId", albumId)) ?? new List<JObject>())
+            .Select(t => new TrackInfo((int)t["id"], (int?)t["absoluteTrackNumber"] ?? 0, Text(t["title"]), (int?)t["trackFileId"] is int file and > 0 ? file : null))
+            .OrderBy(t => t.Number)
+            .ToList();
+
+        public async Task<List<EpisodeHistoryEvent>> GetAlbumHistoryAsync(BackendSettings settings, int artistId, int albumId) =>
+            (await GetAsync<List<JObject>>(settings, "history/artist", ("artistId", artistId), ("albumId", albumId)) ?? new List<JObject>())
+            .Select(e => HistoryEventOf(e, "trackId"))
+            .OrderByDescending(e => e.Id)
+            .ToList();
+
+        public Task DeleteTrackFilesAsync(BackendSettings settings, IReadOnlyCollection<int> trackFileIds) =>
+            trackFileIds.Count == 0 ? Task.CompletedTask : SendAsync(settings, "trackfile/bulk", new { trackFileIds }, System.Net.Http.HttpMethod.Delete);
+
+        public Task<int> SearchAlbumAsync(BackendSettings settings, int albumId) =>
+            StartCommandAsync(settings, new { name = "AlbumSearch", albumIds = new[] { albumId } });
 
         public async Task DeleteTrackFilesAsync(BackendSettings settings, int artistId) =>
             await DeleteFilesAsync(settings, await GetAsync<List<JObject>>(settings, "trackfile", ("artistId", artistId)));

@@ -45,9 +45,12 @@ namespace Requestarr.Core.Backends
     {
         public const string Grabbed = "grabbed";
         public const string Imported = "downloadFolderImported";
+
+        // Lidarr's import of one track file (its grab is of the whole album).
+        public const string TrackImported = "trackFileImported";
     }
 
-    // A command Sonarr runs (an episode search), as far as it has got: Done once it ended, Failed when it ended without
+    // A command Sonarr, Radarr or Lidarr runs (a search), as far as it has got: Done once it ended, Failed when it ended without
     // working (failed, aborted, cancelled).
     public record CommandState(bool Done, bool Failed);
 
@@ -194,6 +197,18 @@ namespace Requestarr.Core.Backends
 
         // Removes a title and its files. Never adds it to the exclusion list, so it can be requested again.
         Task DeleteItemAsync(BackendSettings settings, int itemId);
+
+        // Every quality profile as the app returns it, with its qualities and cutoff, so each can be told a tier (Upgrades).
+        Task<List<Newtonsoft.Json.Linq.JObject>> GetQualityProfileDetailsAsync(BackendSettings settings);
+
+        // Moves a library title to another quality profile; the rest of it is sent back unchanged.
+        Task SetQualityProfileAsync(BackendSettings settings, int itemId, int qualityProfileId);
+
+        // The app's own Mark as failed on a grab: it blocklists that release, so it isn't picked again.
+        Task MarkFailedAsync(BackendSettings settings, int historyId);
+
+        // Where a command (a search) is; null when the app no longer has it.
+        Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId);
     }
 
     // Tags and release profiles, which Sonarr and Radarr keep alike: what anime languages and series fixes are built with.
@@ -219,6 +234,18 @@ namespace Requestarr.Core.Backends
 
         // Whether the library movie has a file; null when it is no longer in the library.
         Task<bool?> MovieHasFileAsync(BackendSettings settings, int movieId);
+
+        // The library movie's file; null when it has none or is no longer in the library.
+        Task<int?> MovieFileIdAsync(BackendSettings settings, int movieId);
+
+        // The movie's history, newest first (each event's EpisodeId is the movie's ID).
+        Task<List<EpisodeHistoryEvent>> GetMovieHistoryAsync(BackendSettings settings, int movieId);
+
+        // Deletes the movie's file; the movie stays.
+        Task DeleteMovieFileAsync(BackendSettings settings, int movieFileId);
+
+        // Asks Radarr to search for the movie now: the search command's ID.
+        Task<int> SearchMovieAsync(BackendSettings settings, int movieId);
     }
 
     public interface ISonarrApi : IBackendApi, IReleaseProfileApi
@@ -240,9 +267,6 @@ namespace Requestarr.Core.Backends
         // A season's history, newest first: what Sonarr grabbed, imported and marked failed.
         Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int seasonNumber);
 
-        // Sonarr's own Mark as failed on a grab: it blocklists that release, so it isn't picked again.
-        Task MarkFailedAsync(BackendSettings settings, int historyId);
-
         // Deletes one episode file; the episode stays.
         Task DeleteEpisodeFileAsync(BackendSettings settings, int episodeFileId);
 
@@ -250,9 +274,6 @@ namespace Requestarr.Core.Backends
 
         // Asks Sonarr to search for these episodes now: the search command's ID.
         Task<int> SearchEpisodesAsync(BackendSettings settings, IReadOnlyCollection<int> episodeIds);
-
-        // Where that command is; null when Sonarr no longer has it.
-        Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId);
     }
 
     // Shared API plumbing: Sonarr 4 and Radarr 5 use /api/v3, Lidarr /api/v1 (ApiVersion).
@@ -441,7 +462,16 @@ namespace Requestarr.Core.Backends
             try
             {
                 var item = await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"{ItemResource}/{itemId}");
-                return (int?)item?["id"] is > 0 ? ItemOf(item) : null;
+
+                if ((int?)item?["id"] is not > 0)
+                {
+                    return null;
+                }
+
+                var title = ItemOf(item);
+                title.QualityProfileId ??= (int?)item["qualityProfileId"];
+
+                return title;
             }
             catch (BackendException ex) when (ex.InnerException is HttpException { Response.StatusCode: System.Net.HttpStatusCode.NotFound })
             {
@@ -450,6 +480,63 @@ namespace Requestarr.Core.Backends
         }
 
         protected abstract MediaLookupResult ItemOf(Newtonsoft.Json.Linq.JObject item);
+
+        public async Task<List<Newtonsoft.Json.Linq.JObject>> GetQualityProfileDetailsAsync(BackendSettings settings) =>
+            await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "qualityprofile") ?? new List<Newtonsoft.Json.Linq.JObject>();
+
+        public async Task SetQualityProfileAsync(BackendSettings settings, int itemId, int qualityProfileId)
+        {
+            var item = await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"{ItemResource}/{itemId}");
+            item["qualityProfileId"] = qualityProfileId;
+            await PutAsync(settings, $"{ItemResource}/{itemId}", item);
+        }
+
+        public Task MarkFailedAsync(BackendSettings settings, int historyId) => PostAsync(settings, $"history/failed/{historyId}", null);
+
+        public async Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId)
+        {
+            try
+            {
+                var status = Text((await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"command/{commandId}"))?["status"]);
+
+                return status switch
+                {
+                    null => null,
+                    "queued" or "started" => new CommandState(false, false),
+                    _ => new CommandState(true, status != "completed")
+                };
+            }
+            catch (BackendException ex) when (ex.InnerException is HttpException { Response.StatusCode: System.Net.HttpStatusCode.NotFound })
+            {
+                return null;
+            }
+        }
+
+        // Starts a command (a search) and answers its ID, to follow how it goes.
+        protected async Task<int> StartCommandAsync(BackendSettings settings, object command)
+        {
+            var answer = await PostAsync(settings, "command", command);
+
+            try
+            {
+                return (int)Newtonsoft.Json.Linq.JObject.Parse(answer)["id"];
+            }
+            catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or ArgumentException or InvalidCastException or NullReferenceException)
+            {
+                throw new BackendException($"{settings.Url}: the search started with no command ID", ex);
+            }
+        }
+
+        // A history event as the app sends it; the episode, movie or track it's about is under idKey.
+        protected static EpisodeHistoryEvent HistoryEventOf(Newtonsoft.Json.Linq.JObject historyEvent, string idKey) =>
+            new((int)historyEvent["id"], (int?)historyEvent[idKey] ?? 0, Text(historyEvent["eventType"]), Text(historyEvent["downloadId"]), Text(historyEvent["sourceTitle"]), FileIdOf(historyEvent));
+
+        // An import's file ID, in its data: Sonarr writes the key as FileId, and its API may send it camel-cased.
+        protected static int? FileIdOf(Newtonsoft.Json.Linq.JObject historyEvent)
+        {
+            var value = (historyEvent["data"] as Newtonsoft.Json.Linq.JObject)?.Properties().FirstOrDefault(p => string.Equals(p.Name, "fileId", StringComparison.OrdinalIgnoreCase))?.Value;
+            return int.TryParse(Text(value), out var id) ? id : null;
+        }
 
         // Radarr: addImportExclusion, Sonarr and Lidarr: addImportListExclusion; always false.
         public Task DeleteItemAsync(BackendSettings settings, int itemId) =>
@@ -765,6 +852,30 @@ namespace Requestarr.Core.Backends
             }
         }
 
+        public async Task<int?> MovieFileIdAsync(BackendSettings settings, int movieId)
+        {
+            try
+            {
+                var movie = await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"movie/{movieId}");
+                return (int?)movie?["movieFile"]?["id"] is int fileId and > 0 ? fileId : null;
+            }
+            catch (BackendException ex) when (ex.InnerException is HttpException { Response.StatusCode: System.Net.HttpStatusCode.NotFound })
+            {
+                return null;
+            }
+        }
+
+        public async Task<List<EpisodeHistoryEvent>> GetMovieHistoryAsync(BackendSettings settings, int movieId) =>
+            (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "history/movie", ("movieId", movieId)) ?? new List<Newtonsoft.Json.Linq.JObject>())
+            .Select(e => HistoryEventOf(e, "movieId"))
+            .OrderByDescending(e => e.Id)
+            .ToList();
+
+        public Task DeleteMovieFileAsync(BackendSettings settings, int movieFileId) => DeleteAsync(settings, $"moviefile/{movieFileId}");
+
+        public Task<int> SearchMovieAsync(BackendSettings settings, int movieId) =>
+            StartCommandAsync(settings, new { name = "MoviesSearch", movieIds = new[] { movieId } });
+
         public async Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term)
         {
             var results = await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "movie/lookup", ("term", term));
@@ -925,57 +1036,16 @@ namespace Requestarr.Core.Backends
         {
             var events = await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "history/series", ("seriesId", seriesId), ("seasonNumber", seasonNumber));
 
-            return (events ?? new List<Newtonsoft.Json.Linq.JObject>())
-                .Select(e => new EpisodeHistoryEvent((int)e["id"], (int?)e["episodeId"] ?? 0, Text(e["eventType"]), Text(e["downloadId"]), Text(e["sourceTitle"]), FileIdOf(e)))
-                .ToList();
+            return (events ?? new List<Newtonsoft.Json.Linq.JObject>()).Select(e => HistoryEventOf(e, "episodeId")).ToList();
         }
-
-        public Task MarkFailedAsync(BackendSettings settings, int historyId) => PostAsync(settings, $"history/failed/{historyId}", null);
 
         public Task DeleteEpisodeFileAsync(BackendSettings settings, int episodeFileId) => DeleteAsync(settings, $"episodefile/{episodeFileId}");
 
         public Task SetEpisodeMonitoredAsync(BackendSettings settings, int episodeId, bool monitored) =>
             PutAsync(settings, "episode/monitor", new { episodeIds = new[] { episodeId }, monitored });
 
-        public async Task<int> SearchEpisodesAsync(BackendSettings settings, IReadOnlyCollection<int> episodeIds)
-        {
-            var answer = await PostAsync(settings, "command", new { name = "EpisodeSearch", episodeIds });
-
-            try
-            {
-                return (int)Newtonsoft.Json.Linq.JObject.Parse(answer)["id"];
-            }
-            catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or ArgumentException or InvalidCastException)
-            {
-                throw new BackendException($"{settings.Url}: the episode search started with no command ID", ex);
-            }
-        }
-
-        public async Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId)
-        {
-            try
-            {
-                var status = Text((await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"command/{commandId}"))?["status"]);
-
-                return status switch
-                {
-                    null => null,
-                    "queued" or "started" => new CommandState(false, false),
-                    _ => new CommandState(true, status != "completed")
-                };
-            }
-            catch (BackendException ex) when (ex.InnerException is HttpException { Response.StatusCode: System.Net.HttpStatusCode.NotFound })
-            {
-                return null;
-            }
-        }
-
-        // An import's file ID, in its data: Sonarr writes the key as FileId, and its API may send it camel-cased.
-        private static int? FileIdOf(Newtonsoft.Json.Linq.JObject historyEvent)
-        {
-            var value = (historyEvent["data"] as Newtonsoft.Json.Linq.JObject)?.Properties().FirstOrDefault(p => string.Equals(p.Name, "fileId", StringComparison.OrdinalIgnoreCase))?.Value;
-            return int.TryParse(Text(value), out var id) ? id : null;
-        }
+        public Task<int> SearchEpisodesAsync(BackendSettings settings, IReadOnlyCollection<int> episodeIds) =>
+            StartCommandAsync(settings, new { name = "EpisodeSearch", episodeIds });
 
         public async Task AddSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture)
         {

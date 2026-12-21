@@ -144,6 +144,8 @@
   "BackendSubIgnoredHelpText": "Words that rule out a subtitled release. Leave empty for Requestarr's own.",
   "BackendSubRequired": "Subtitled: release must contain",
   "BackendSubRequiredHelpText": "Words a subtitled release needs. Leave empty for Requestarr's own.",
+  "BackendUpgradeTo": "Moving up to this tier",
+  "BackendUpgradeWithin": "Better copies within the tier",
   "BackendUrl": "Address",
   "BackendUrlHelpText": "The address and port Requestarr connects to, usually the server's IP address. Not localhost: inside Requestarr's container, that means Requestarr itself.",
   "Backup": "Backup",

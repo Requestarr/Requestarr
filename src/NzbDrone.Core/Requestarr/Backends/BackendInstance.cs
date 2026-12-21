@@ -9,6 +9,7 @@ using NzbDrone.Core.ThingiProvider;
 using NzbDrone.Core.Validation;
 using Requestarr.Core.Anime;
 using Requestarr.Core.Backends.MediaManagers;
+using Requestarr.Core.Upgrades;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Backends
@@ -176,6 +177,123 @@ namespace Requestarr.Core.Backends
         // this connection. A title's own choice overrides it.
         [FieldDefinition(16, Label = "BackendApplySeriesFixes", Type = FieldType.Select, SelectOptionsProviderAction = MediaManagerActions.SeriesFixChoices, Section = MediaManagerActions.SeriesFixSection)]
         public string ApplySeriesFixes { get; set; } = SeriesFixDefaults.Global;
+
+        // What a member's /upgrade may do here, one rule per tier (UpgradeTiers): moving a title up into the tier, and
+        // better copies within it. A tier with no rule saved (a connection saved before the setting existed) has its
+        // default.
+        public List<UpgradeRule> Upgrades { get; set; } = new();
+
+        // The Upgrades rows as Servarr's provider form edits them, two fields a tier (the moving-up choice by number, as
+        // all of Servarr's choices are, and the better-copies toggle). They aren't saved: the stored settings keep the rules.
+        [FieldDefinition(17, Label = "BackendUpgradeTo", Type = FieldType.Select, SelectOptions = typeof(UpgradeMode), Section = MediaManagerActions.VideoUpgradesSection)]
+        [JsonIgnore]
+        public int UpgradeTo480p
+        {
+            get => (int)UpgradeTiers.Rule(Upgrades, UpgradeTiers.Sd).MoveUp;
+            set => OwnUpgradeRule(UpgradeTiers.Sd).MoveUp = (UpgradeMode)value;
+        }
+
+        [FieldDefinition(18, Label = "BackendUpgradeWithin", Type = FieldType.Checkbox, Section = MediaManagerActions.VideoUpgradesSection)]
+        [JsonIgnore]
+        public bool UpgradeWithin480p
+        {
+            get => UpgradeTiers.Rule(Upgrades, UpgradeTiers.Sd).Within;
+            set => OwnUpgradeRule(UpgradeTiers.Sd).Within = value;
+        }
+
+        [FieldDefinition(19, Label = "BackendUpgradeTo", Type = FieldType.Select, SelectOptions = typeof(UpgradeMode), Section = MediaManagerActions.VideoUpgradesSection)]
+        [JsonIgnore]
+        public int UpgradeTo720p
+        {
+            get => (int)UpgradeTiers.Rule(Upgrades, UpgradeTiers.Hd720).MoveUp;
+            set => OwnUpgradeRule(UpgradeTiers.Hd720).MoveUp = (UpgradeMode)value;
+        }
+
+        [FieldDefinition(20, Label = "BackendUpgradeWithin", Type = FieldType.Checkbox, Section = MediaManagerActions.VideoUpgradesSection)]
+        [JsonIgnore]
+        public bool UpgradeWithin720p
+        {
+            get => UpgradeTiers.Rule(Upgrades, UpgradeTiers.Hd720).Within;
+            set => OwnUpgradeRule(UpgradeTiers.Hd720).Within = value;
+        }
+
+        [FieldDefinition(21, Label = "BackendUpgradeTo", Type = FieldType.Select, SelectOptions = typeof(UpgradeMode), Section = MediaManagerActions.VideoUpgradesSection)]
+        [JsonIgnore]
+        public int UpgradeTo1080p
+        {
+            get => (int)UpgradeTiers.Rule(Upgrades, UpgradeTiers.Hd1080).MoveUp;
+            set => OwnUpgradeRule(UpgradeTiers.Hd1080).MoveUp = (UpgradeMode)value;
+        }
+
+        [FieldDefinition(22, Label = "BackendUpgradeWithin", Type = FieldType.Checkbox, Section = MediaManagerActions.VideoUpgradesSection)]
+        [JsonIgnore]
+        public bool UpgradeWithin1080p
+        {
+            get => UpgradeTiers.Rule(Upgrades, UpgradeTiers.Hd1080).Within;
+            set => OwnUpgradeRule(UpgradeTiers.Hd1080).Within = value;
+        }
+
+        [FieldDefinition(23, Label = "BackendUpgradeTo", Type = FieldType.Select, SelectOptions = typeof(UpgradeMode), Section = MediaManagerActions.VideoUpgradesSection)]
+        [JsonIgnore]
+        public int UpgradeTo2160p
+        {
+            get => (int)UpgradeTiers.Rule(Upgrades, UpgradeTiers.Uhd).MoveUp;
+            set => OwnUpgradeRule(UpgradeTiers.Uhd).MoveUp = (UpgradeMode)value;
+        }
+
+        [FieldDefinition(24, Label = "BackendUpgradeWithin", Type = FieldType.Checkbox, Section = MediaManagerActions.VideoUpgradesSection)]
+        [JsonIgnore]
+        public bool UpgradeWithin2160p
+        {
+            get => UpgradeTiers.Rule(Upgrades, UpgradeTiers.Uhd).Within;
+            set => OwnUpgradeRule(UpgradeTiers.Uhd).Within = value;
+        }
+
+        [FieldDefinition(25, Label = "BackendUpgradeTo", Type = FieldType.Select, SelectOptions = typeof(UpgradeMode), Section = MediaManagerActions.MusicUpgradesSection)]
+        [JsonIgnore]
+        public int UpgradeToLossy
+        {
+            get => (int)UpgradeTiers.Rule(Upgrades, UpgradeTiers.Lossy).MoveUp;
+            set => OwnUpgradeRule(UpgradeTiers.Lossy).MoveUp = (UpgradeMode)value;
+        }
+
+        [FieldDefinition(26, Label = "BackendUpgradeWithin", Type = FieldType.Checkbox, Section = MediaManagerActions.MusicUpgradesSection)]
+        [JsonIgnore]
+        public bool UpgradeWithinLossy
+        {
+            get => UpgradeTiers.Rule(Upgrades, UpgradeTiers.Lossy).Within;
+            set => OwnUpgradeRule(UpgradeTiers.Lossy).Within = value;
+        }
+
+        [FieldDefinition(27, Label = "BackendUpgradeTo", Type = FieldType.Select, SelectOptions = typeof(UpgradeMode), Section = MediaManagerActions.MusicUpgradesSection)]
+        [JsonIgnore]
+        public int UpgradeToLossless
+        {
+            get => (int)UpgradeTiers.Rule(Upgrades, UpgradeTiers.Lossless).MoveUp;
+            set => OwnUpgradeRule(UpgradeTiers.Lossless).MoveUp = (UpgradeMode)value;
+        }
+
+        [FieldDefinition(28, Label = "BackendUpgradeWithin", Type = FieldType.Checkbox, Section = MediaManagerActions.MusicUpgradesSection)]
+        [JsonIgnore]
+        public bool UpgradeWithinLossless
+        {
+            get => UpgradeTiers.Rule(Upgrades, UpgradeTiers.Lossless).Within;
+            set => OwnUpgradeRule(UpgradeTiers.Lossless).Within = value;
+        }
+
+        private UpgradeRule OwnUpgradeRule(string tier)
+        {
+            Upgrades ??= new List<UpgradeRule>();
+            var rule = Upgrades.FirstOrDefault(r => r.Tier == tier);
+
+            if (rule == null)
+            {
+                rule = UpgradeTiers.Default(tier);
+                Upgrades.Add(rule);
+            }
+
+            return rule;
+        }
 
         // Checked when it's saved, with its connection tested (InstanceSettingsService), as the settings pages did.
         public NzbDroneValidationResult Validate() => new();
