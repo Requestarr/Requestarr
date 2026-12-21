@@ -173,11 +173,12 @@ namespace Requestarr.Core.MediaServers
 
         private static IReadOnlyList<string> SharedSections(XElement share)
         {
-            var sections = share.Descendants("Section");
+            var allLibraries = (string)share.Attribute("allLibraries") == "1";
 
-            return (string)share.Attribute("allLibraries") == "1"
-                ? sections.Select(s => (string)s.Attribute("id")).ToList()
-                : sections.Where(s => (string)s.Attribute("shared") != "0").Select(s => (string)s.Attribute("id")).ToList();
+            return share.Descendants("Section")
+                .Where(s => allLibraries || (string)s.Attribute("shared") != "0")
+                .Select(s => (string)s.Attribute("id"))
+                .ToList();
         }
 
         // The account's share of the server, found by the name or email it went to (plex.tv lists both); null when none.

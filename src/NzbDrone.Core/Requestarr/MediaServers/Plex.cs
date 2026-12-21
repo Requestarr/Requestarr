@@ -123,9 +123,12 @@ namespace Requestarr.Core.MediaServers
                 return shares;
             }
 
-            var keys = _plexTv.SectionIds(Settings.AuthToken, Settings.ServerId).ToDictionary(s => s.Value.ToString(CultureInfo.InvariantCulture), s => s.Key);
+            var keys = _plexTv.SectionIds(Settings.AuthToken, Settings.ServerId)
+                .ToDictionary(s => s.Value.ToString(CultureInfo.InvariantCulture), s => s.Key);
 
-            return shares.Select(s => s with { Libraries = (s.Libraries ?? Array.Empty<string>()).Where(keys.ContainsKey).Select(id => keys[id]).ToList() }).ToList();
+            return shares
+                .Select(s => s with { Libraries = (s.Libraries ?? Array.Empty<string>()).Where(keys.ContainsKey).Select(id => keys[id]).ToList() })
+                .ToList();
         }
 
         private List<int> SectionsFor(IReadOnlyCollection<string> libraries)

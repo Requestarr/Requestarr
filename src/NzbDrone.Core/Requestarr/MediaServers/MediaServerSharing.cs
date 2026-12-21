@@ -264,11 +264,14 @@ namespace Requestarr.Core.MediaServers
 
             // A new share is a new invite, including one sent again because the member left the old share.
             var invited = shareId != null && shareId != (current ?? existing);
+            var takenOver = adopted != null && shareId == adopted;
+            var ended = wasShared && shareId == null;
+
             account.RemoteShareId = shareId;
             account.SharedWith = shareId == null ? null : account.Username;
             account.SharedLibraries = Target(account, keys);
             account.ShareError = null;
-            account.ShareStatus = StatusAfter(account.ShareStatus, invited, adopted != null && shareId == adopted, wasShared && shareId == null);
+            account.ShareStatus = StatusAfter(account.ShareStatus, invited, takenOver, ended);
 
             SaveShare(account);
 
