@@ -82,7 +82,7 @@ The card also says if the title is:
 
 For TV, the status repeats which seasons were requested.
 
-**After it's sent**, the message follows the download: ⬇️ **Downloading**, ⚠️ **Download stuck** (with the reason), ⚠️ **Download failed** (Sonarr or Radarr usually tries another release by itself), 🎉 **Partly available** (TV: which seasons are there), and 🎉 **Available** when it's ready to watch. A TV season counts as available when every episode that has aired is there.
+**After it's sent**, the message follows the download: ⬇️ **Downloading**, ⚠️ **Download stuck** (an admin has been told; the app's reason goes only to the admins), ⚠️ **Download failed** (the app usually tries another release by itself), 🎉 **Partly available** (TV: which seasons are there), and 🎉 **Available** when it's ready to watch. A TV season counts as available when every episode that has aired is there.
 
 **Add seasons** (TV): on the request's message, at any time, also on requests you follow. Pick from the seasons not requested yet (pages for long shows), and optionally **Also new seasons**, then press **Add these seasons**. No approval and no limit. Sonarr starts searching for them straight away; on a request still waiting for approval they go to Sonarr with it. Seasons are never removed here.
 
@@ -123,28 +123,32 @@ One message, always the newest in your channel. It shows what you can request, a
 
 Posts your imported requests (what you asked for before Requestarr, when the admin imported it) in your own channel, oldest first, a card for each, without pinging anyone. It happens once; only you see the answer. It works only in your own channel.
 
-### `/replace {type} {title} {reason} [season] [episode] [album] [track] [note]`
+### `/replace {title}`
 
 Replaces a copy that's the wrong version (a commentary track, a different cut) or has picture or sound problems: an episode, a movie, a whole album or one track. It works in your own channel, for the kinds you can request, on any title in the library.
 
-| Option | What to enter |
-|---|---|
-| `type` | TV, movie or music: only the kinds you can request. |
-| `title` | Start typing: every title of that kind in the library that has downloaded files. |
-| `reason` | Wrong version, picture problem, audio problem, or other. |
-| `season`, `episode` | TV: that show's seasons with downloaded episodes, then that season's episodes, by number and title. |
-| `album`, `track` | Music: that artist's albums with downloaded tracks, then **The whole album** or one track. |
-| `note` | A few words on what's wrong; needed for other. |
+Start typing the title: the list has every downloaded title of the kinds you can request, each marked movie, show or music. A card only you see then asks the rest:
 
-A movie needs nothing more. There's no admin step. The app that has it drops the file (every file of the album for a whole album) and marks the download it came from as failed, which blocks that release so it isn't picked again; then it searches for another version (music searches the album). When it has no record of which release the file came from, the file still goes and the search still runs, and the message says nothing was blocked.
+| Menu | What to pick |
+|---|---|
+| Season, Episode | TV: the show's seasons with downloaded episodes, then that season's episodes, by number and title. |
+| Album, Track | Music: the artist's albums with downloaded tracks, then **The whole album** or one track. |
+| What's wrong | Wrong version, picture problem, audio problem, or other. Other asks you to say what. |
+
+A movie asks only what's wrong. **Replace** starts it; **Cancel** closes the card. There's no admin step. The app that has it drops the file (every file of the album for a whole album) and marks the download it came from as failed, which blocks that release so it isn't picked again; then it searches for another version (music searches the album). When it has no record of which release the file came from, the file still goes and the search still runs, and the message says nothing was blocked.
 
 The answer is a message in your channel. It's replaced at the bottom of your channel, mentioning you, when the new version is downloading and when it's in, or when no other version was found, the search failed, or nothing came in within 7 days (the title then stays missing). The admin feed gets a card with who replaced it, the title, the reason and the outcome, and the audit log records it.
 
 If someone else requested the title and you don't follow it yet, replacing makes you a follower, as **Follow** does; the message says so and has **Unfollow**. A title nobody requested is recorded with no requester, and you follow it.
 
-### `/upgrade {type} {title}`
+### `/upgrade {title}`
 
-Asks for a better-quality copy of a title in the library, for the kinds you can request. Requestarr looks for a better copy within the title's current quality first (1080p WEB to 1080p Remux), otherwise the next quality up (1080p to 2160p). Each Sonarr, Radarr and Lidarr's **Upgrades** setting says whether that happens at once, waits for an admin, or is turned off (section 4.10 of the setup guide). At once, the title moves to the better quality profile and a search starts; the copy swaps in when it's found. Waiting for an admin, the ask goes to the admin queue and you hear back in your channel. At the best quality the server keeps, it says so.
+Asks for a better-quality copy of a title in the library, for the kinds you can request. Start typing the title, as for `/replace`. A card only you see says what you have ("You have: 1080p WEB-DL (streaming copy)") and offers only what's better:
+
+- **Resolution** (TV and movies): **Keep** yours, or a higher one the server allows, such as 4K.
+- **Quality:** **Keep** yours, or a better version at the picked resolution, each with what it means, such as "Remux (untouched disc copy, best)". Music has this menu only, with no Keep.
+
+The best one allowed is picked to start with. A choice that needs an admin says "(an admin will need to OK it)". **Upgrade** asks for it; **Cancel** closes the card. Each connection's **Upgrades** setting says what happens at once, what waits for an admin and what's turned off (section 4.10 of the setup guide). At once, the title moves to the better quality profile and a search starts; the copy swaps in when it's found. Waiting for an admin, the ask goes to the admin queue and you hear back in your channel. At the best quality the server keeps, it says so.
 
 ### `/help`
 

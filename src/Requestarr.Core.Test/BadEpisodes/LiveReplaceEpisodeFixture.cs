@@ -122,9 +122,9 @@ namespace Requestarr.Core.Test.BadEpisodes
                 var notGrabbed = episodes.Single(e => e.EpisodeNumber == NotGrabbed);
                 Log($"[setup] Severance S01E01 file {grabbed.EpisodeFileId} (grabbed as {Release}), S01E02 file {notGrabbed.EpisodeFileId} (no grab); a made-up member's request #{requested.Id} for the show");
 
-                var blockedFlag = await FlagAsync(dispatcher, gateway, guild.Id, channel, member, "Severance", Grabbed, "picture");
+                var blockedFlag = await FlagAsync(dispatcher, guild.Id, channel, member, "Severance", Grabbed, "picture");
                 await ReadBackBlockedAsync(http, sonarr, host, blockedFlag, grabbed, channel, feedChannel);
-                var unblockedFlag = await FlagAsync(dispatcher, gateway, guild.Id, channel, member, "Severance", NotGrabbed, "audio");
+                var unblockedFlag = await FlagAsync(dispatcher, guild.Id, channel, member, "Severance", NotGrabbed, "audio");
                 await ReadBackNoRecordAsync(http, sonarr, host, unblockedFlag, notGrabbed, channel, feedChannel);
 
                 await WaitForSearchesAsync(http, sonarr, blockedFlag, unblockedFlag);
@@ -136,11 +136,11 @@ namespace Requestarr.Core.Test.BadEpisodes
                 var unrequested = await AddShowAsync(http, sonarr, BreakingBad);
                 shows.Add((unrequested, "Breaking Bad"));
                 LiveFakeDownload.Run("tv", "Breaking Bad", Season.ToString());
-                var recordedFlag = await FlagAsync(dispatcher, gateway, guild.Id, channel, member, "Breaking Bad", Grabbed, "picture");
+                var recordedFlag = await FlagAsync(dispatcher, guild.Id, channel, member, "Breaking Bad", Grabbed, "picture");
                 var record = await ReadBackRecordedAsync(host, recordedFlag, member, channel, feedChannel);
                 await UnfollowAsync(dispatcher, gateway, host, guild.Id, channel, member, recordedFlag, record);
 
-                await FlagAsync(dispatcher, gateway, guild.Id, channel, member, "Breaking Bad", NotGrabbed, "picture");
+                await FlagAsync(dispatcher, guild.Id, channel, member, "Breaking Bad", NotGrabbed, "picture");
                 await Mocker.Resolve<ISonarrApi>().DeleteItemAsync(sonarr.Config, unrequested);
                 shows.Remove((unrequested, "Breaking Bad"));
                 Log($"[gone] the member follows request #{record.Id} again; Breaking Bad (series {unrequested}) deleted from {sonarr.Name} by hand");
@@ -256,22 +256,29 @@ namespace Requestarr.Core.Test.BadEpisodes
             });
         }
 
-        // /replace as the member in their channel, its answer posted as the bot (as Discord shows the command's reply).
-        private async Task<EpisodeFlag> FlagAsync(InteractionDispatcher dispatcher, IDiscordGuildGateway gateway, ulong guild, ulong channel, IGuildUser member, string title, int episode, string reason)
+        // /replace as the member in their channel: the title from the list as they type, then the card's season, episode
+        // and reason, then Replace, which posts the replacement's message in their channel as the bot.
+        private async Task<EpisodeFlag> FlagAsync(InteractionDispatcher dispatcher, ulong guild, ulong channel, IGuildUser member, string title, int episode, string reason)
         {
-            var show = (await Mocker.Resolve<ILibraryPicker>().TitleChoicesAsync(ContentType.Tv, title, true)).Single();
-            var message = await gateway.SendMessageAsync(channel, new InteractionReply { Content = "/replace" });
-            var responder = new RecordingResponder(null, channel, message, false);
-            var command = FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption(ReplaceHandler.TypeOption, "tv")
-                .WithOption(ReplaceHandler.TitleOption, show.Value).WithOption(ReplaceHandler.SeasonOption, Season.ToString())
-                .WithOption(ReplaceHandler.EpisodeOption, episode.ToString()).WithOption(ReplaceHandler.ReasonOption, reason)
-                .By(member.Id, member.Username).InGuild(guild).InChannel(channel);
+            async Task<RecordingResponder> Send(FakeInteraction interaction)
+            {
+                var responder = new RecordingResponder();
+                await dispatcher.DispatchAsync(interaction.By(member.Id, member.Username).InGuild(guild).InChannel(channel).Build(), responder);
+                return responder;
+            }
 
-            await dispatcher.DispatchAsync(command.Build(), responder);
-            await gateway.EditMessageAsync(channel, message, responder.LastReply);
-            Log($"[flag] /replace tv {show.Name} season {Season} episode {episode} reason {reason} -> {responder.LastReply.Content.Replace("\n", " | ")}");
+            var show = (await Send(FakeInteraction.Autocomplete(ReplaceRoutes.Command, ReplaceHandler.TitleOption, title))).Suggestions.Single();
+            var card = (await Send(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption(ReplaceHandler.TitleOption, show.Value))).LastReply;
+            card = (await Send(FakeInteraction.SelectMenu(card.SelectMenu.CustomId, Season.ToString()))).LastReply;
+            card = (await Send(FakeInteraction.SelectMenu(card.MoreMenus[0].CustomId, episode.ToString()))).LastReply;
+            card = (await Send(FakeInteraction.SelectMenu(card.MoreMenus[1].CustomId, reason))).LastReply;
+            var pressed = await Send(FakeInteraction.Button(card.Buttons[0].CustomId));
 
-            return Mocker.Resolve<IEpisodeFlagRepository>().All().OrderBy(f => f.Id).Last();
+            var flag = Mocker.Resolve<IEpisodeFlagRepository>().All().OrderBy(f => f.Id).Last();
+            Log($"[flag] /replace \"{show.Name}\", the card's Season {Season}, episode {episode}, reason {reason}, Replace -> card closed: {pressed.OriginalDeleted}; posted as message {flag.MessageId}");
+            pressed.OriginalDeleted.Should().BeTrue();
+
+            return flag;
         }
 
         // The file is gone and Sonarr ran an episode search for it: either way.

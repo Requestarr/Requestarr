@@ -5,6 +5,8 @@ using FluentAssertions;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Requestarr.Core.Backends;
+using Requestarr.Core.Discord;
+using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Upgrades;
 
@@ -32,20 +34,31 @@ namespace Requestarr.Core.Test.Upgrades
             dune.HasFile = true;
             Radarr.ProfileDetails.AddRange(new[]
             {
-                FakeArr.VideoProfile(Sd, "SD", 480, "dvd"),
-                FakeArr.VideoProfile(HdWeb, "HD-720p", 720, "webdl"),
-                FakeArr.VideoProfile(FullHdWeb, "HD-1080p", 1080, "webdl"),
+                FakeArr.VideoProfile(Sd, "DVD", 480, "dvd"),
+                FakeArr.VideoProfile(HdWeb, "WEBDL-720p", 720, "webdl"),
+                FakeArr.VideoProfile(FullHdWeb, "WEBDL-1080p", 1080, "webdl"),
                 FakeArr.VideoProfile(FullHdRemux, "Remux-1080p", 1080, "bluray", "remux"),
                 FakeArr.VideoProfile(UhdRemux, "Remux-2160p", 2160, "bluray", "remux")
             });
         }
 
-        private Task<InteractionRun> Upgrade(int fromProfile)
+        private FakeInteraction Mine(FakeInteraction interaction) => interaction.By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice));
+
+        // /upgrade on Dune, on the profile given: the card.
+        private async Task<InteractionReply> Card(int fromProfile)
         {
             Radarr.ProfileOf[MovieId] = fromProfile;
-            return Harness.SendAsync(FakeInteraction.SlashCommand(UpgradeRoutes.Command).WithOption("type", "movie").WithOption("title", $"{RadarrInstance.Id}:{MovieId}")
-                .By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
+            return (await Harness.SendAsync(Mine(FakeInteraction.SlashCommand(UpgradeRoutes.Command).WithOption("title", $"{RadarrInstance.Id}:{MovieId}")))).LastReply;
         }
+
+        private async Task<InteractionReply> Pick(InteractionSelectMenu menu, string label) =>
+            (await Harness.SendAsync(Mine(FakeInteraction.SelectMenu(menu.CustomId, menu.Options.Single(o => o.Label == label).Value)))).LastReply;
+
+        private async Task<string> Press(InteractionReply card) => (await Harness.SendAsync(Mine(FakeInteraction.Button(card.Buttons[0].CustomId)))).LastReply.Content;
+
+        private static IEnumerable<string> Labels(InteractionSelectMenu menu) => menu.Options.Select(o => o.Label);
+
+        private static string Picked(InteractionSelectMenu menu) => menu.Options.Single(o => o.Default).Label;
 
         private void SetRule(string tier, UpgradeMode moveUp, bool within)
         {
@@ -55,57 +68,89 @@ namespace Requestarr.Core.Test.Upgrades
         }
 
         [Test]
-        public async Task a_better_copy_in_the_same_tier_comes_first_and_starts_at_once()
+        public async Task the_card_says_what_you_have_and_offers_only_better_with_the_best_picked()
         {
-            var run = await Upgrade(FullHdWeb);
+            var card = await Card(FullHdWeb);
 
-            run.LastReply.Content.Should().Be("Upgrading Dune (2021) from 1080p WEB to 1080p Remux. It'll swap in when it's found.");
+            card.Ephemeral.Should().BeTrue("only the member sees the card");
+            card.Content.Should().Be("**Upgrade Dune (2021)**\nYou have: 1080p WEB-DL (streaming copy)");
+            Labels(card.SelectMenu).Should().Equal("Keep 1080p", "4K (an admin will need to OK it)");
+            Labels(card.MoreMenus.Single()).Should().Equal("Keep WEB-DL (streaming copy)", "Remux (untouched disc copy, best)");
+            Picked(card.SelectMenu).Should().Be("Keep 1080p");
+            Picked(card.MoreMenus.Single()).Should().Be("Remux (untouched disc copy, best)");
+            card.Buttons.Select(b => b.Label).Should().Equal(UpgradeText.UpgradeLabel, DiscordText.CancelLabel);
+        }
+
+        [Test]
+        public async Task upgrade_starts_a_better_copy_in_the_same_resolution_at_once()
+        {
+            var card = await Card(FullHdWeb);
+            var press = await Harness.SendAsync(Mine(FakeInteraction.Button(card.Buttons[0].CustomId)));
+
+            press.Responder.Responses[0].Reply.Buttons.Should().BeNullOrEmpty("the card loses its buttons before the app is asked");
+            press.LastReply.Content.Should().Be("Upgrading Dune (2021) to 1080p Remux. It'll swap in when it's found.");
             Radarr.ProfileChanges.Should().Equal((MovieId, FullHdRemux));
             Radarr.Searches.Should().Equal(MovieId);
         }
 
         [Test]
-        public async Task with_nothing_better_in_the_tier_it_moves_up_one()
+        public async Task keeping_both_asks_to_pick_something_first()
         {
-            var run = await Upgrade(HdWeb);
+            var card = await Card(FullHdWeb);
+            var kept = await Pick(card.MoreMenus.Single(), "Keep WEB-DL (streaming copy)");
 
-            run.LastReply.Content.Should().Be("Upgrading Dune (2021) from 720p WEB to 1080p Remux. It'll swap in when it's found.");
+            (await Press(kept)).Should().Be(UpgradeText.PickFirst);
+            Radarr.ProfileChanges.Should().BeEmpty();
         }
 
         [Test]
-        public async Task going_to_4K_waits_for_an_admin_who_approves_it()
+        public async Task picking_4K_switches_the_quality_list_and_waits_for_an_admin_who_approves_it()
         {
-            var run = await Upgrade(FullHdRemux);
+            var card = await Pick((await Card(FullHdWeb)).SelectMenu, "4K (an admin will need to OK it)");
 
-            run.LastReply.Content.Should().Be("Going to 4K needs an admin's OK. Asked. You'll hear back here.");
+            Picked(card.SelectMenu).Should().Be("4K (an admin will need to OK it)");
+            Labels(card.MoreMenus.Single()).Should().Equal("Remux (untouched disc copy, best) (an admin will need to OK it)");
+
+            (await Press(card)).Should().Be("Going to 4K needs an admin's OK. Asked. You'll hear back here.");
             Radarr.ProfileChanges.Should().BeEmpty();
-            var card = Discord.Channels[AdminChannel].Messages[^1];
-            card.Content.Should().Contain("Upgrade asked").And.Contain("1080p Remux → 2160p Remux");
+            var ask = Discord.Channels[AdminChannel].Messages[^1];
+            ask.Content.Should().Contain("Upgrade asked").And.Contain("1080p WEB-DL → 4K Remux");
 
-            var press = await Harness.SendAsync(AsAdmin(FakeInteraction.Button(card.Buttons.First().CustomId)));
+            var press = await Harness.SendAsync(AsAdmin(FakeInteraction.Button(ask.Buttons.First().CustomId)));
 
-            press.LastReply.Content.Should().Be("Approved: Dune (2021) goes to 2160p Remux.");
+            press.LastReply.Content.Should().Be("Approved: Dune (2021) goes to 4K Remux.");
             Radarr.ProfileChanges.Should().Equal((MovieId, UhdRemux));
-            Latest(Alice).Content.Should().Contain("An admin approved it. Upgrading Dune (2021) from 1080p Remux to 2160p Remux.");
+            Latest(Alice).Content.Should().Contain("An admin approved it. Upgrading Dune (2021) to 4K Remux.");
             Mocker.Resolve<IUpgradeAskRepository>().All().Single().Status.Should().Be(UpgradeAskStatus.Approved);
+        }
+
+        [Test]
+        public async Task with_nothing_better_in_its_resolution_the_card_opens_on_the_next_one_up()
+        {
+            var card = await Card(HdWeb);
+
+            Labels(card.SelectMenu).Should().Equal("Keep 720p", "1080p", "4K (an admin will need to OK it)");
+            Picked(card.SelectMenu).Should().Be("1080p");
+            Picked(card.MoreMenus.Single()).Should().Be("Remux (untouched disc copy, best)");
+            (await Press(card)).Should().Be("Upgrading Dune (2021) to 1080p Remux. It'll swap in when it's found.");
         }
 
         [Test]
         public async Task a_denied_ask_leaves_the_title_and_tells_the_member()
         {
-            await Upgrade(FullHdRemux);
-            var card = Discord.Channels[AdminChannel].Messages[^1];
+            await Press(await Pick((await Card(FullHdRemux)).SelectMenu, "4K (an admin will need to OK it)"));
+            var ask = Discord.Channels[AdminChannel].Messages[^1];
 
-            await Harness.SendAsync(AsAdmin(FakeInteraction.Button(card.Buttons.Last().CustomId)));
+            await Harness.SendAsync(AsAdmin(FakeInteraction.Button(ask.Buttons.Last().CustomId)));
 
             Radarr.ProfileChanges.Should().BeEmpty();
-            Latest(Alice).Content.Should().Contain("An admin said no to upgrading Dune (2021) to 2160p Remux.");
+            Latest(Alice).Content.Should().Contain("An admin said no to upgrading Dune (2021) to 4K Remux.");
         }
 
         [Test]
         public async Task at_the_top_it_says_so()
         {
-            (await Upgrade(UhdRemux)).LastReply.Content.Should().Be("Dune (2021) is already the best quality this server keeps.");
+            (await Card(UhdRemux)).Content.Should().Be("Dune (2021) is already the best quality this server keeps.");
         }
 
         [Test]
@@ -113,13 +158,45 @@ namespace Requestarr.Core.Test.Upgrades
         {
             SetRule(UpgradeTiers.Hd1080, UpgradeMode.Disabled, false);
 
-            var within = await Upgrade(FullHdWeb);
-            within.LastReply.Content.Should().Be("A better 1080p copy needs an admin's OK. Asked. You'll hear back here.");
+            var within = await Card(FullHdWeb);
+            Labels(within.MoreMenus.Single()).Should().Contain("Remux (untouched disc copy, best) (an admin will need to OK it)");
+            (await Press(within)).Should().Be("A better 1080p copy needs an admin's OK. Asked. You'll hear back here.");
             var asks = Mocker.Resolve<IUpgradeAskRepository>();
             asks.Delete(asks.All().Single());
 
-            var intoDisabled = await Upgrade(HdWeb);
-            intoDisabled.LastReply.Content.Should().Be("Going to 4K needs an admin's OK. Asked. You'll hear back here.", "1080p is off, so the next tier on is 2160p");
+            var intoDisabled = await Card(HdWeb);
+            Labels(intoDisabled.SelectMenu).Should().Equal(new[] { "Keep 720p", "4K (an admin will need to OK it)" }, "1080p is off, so the next resolution on is 4K");
+        }
+
+        [Test]
+        public async Task cancel_closes_the_card()
+        {
+            var run = await Harness.SendAsync(Mine(FakeInteraction.Button((await Card(FullHdWeb)).Buttons[1].CustomId)));
+
+            run.Responder.OriginalDeleted.Should().BeTrue();
+            Radarr.ProfileChanges.Should().BeEmpty();
+        }
+
+        [Test]
+        public async Task titles_are_marked_with_their_kind_and_a_member_sees_only_kinds_they_can_use()
+        {
+            Task<InteractionRun> Suggest(FakeInteraction interaction) => Harness.SendAsync(interaction);
+            var typed = FakeInteraction.Autocomplete(UpgradeRoutes.Command, "title", "dune");
+
+            (await Suggest(Mine(typed))).Responder.Suggestions.Select(c => c.Name).Should().Contain("Dune (2021) · movie · Radarr", "two movie connections: each says which");
+
+            await SetAccess(Alice, "movie", "off");
+            (await Suggest(Mine(FakeInteraction.Autocomplete(UpgradeRoutes.Command, "title", "dune")))).Responder.Suggestions.Should().BeEmpty();
+            (await Suggest(Mine(FakeInteraction.Autocomplete(UpgradeRoutes.Command, "title", "dune")).WithRoles(AdminRole))).Responder.Suggestions.Select(c => c.Name)
+                .Should().Contain("Dune (2021) · movie · Radarr", "an admin uses every kind with a connection");
+        }
+
+        [Test]
+        public async Task outside_their_own_channel_the_list_says_why()
+        {
+            var run = await Harness.SendAsync(FakeInteraction.Autocomplete(UpgradeRoutes.Command, "title", "dune").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Bob)));
+
+            run.Responder.Suggestions.Select(c => c.Name).Should().Equal(DiscordText.OwnChannelOnly);
         }
 
         [Test]
@@ -127,7 +204,7 @@ namespace Requestarr.Core.Test.Upgrades
         {
             var tiers = QualityTiers.Sort(BackendImplementations.Radarr, Radarr.ProfileDetails);
 
-            tiers.Select(t => t.Label).Should().Equal("480p DVD", "720p WEB", "1080p WEB", "1080p Remux", "2160p Remux");
+            tiers.Select(t => t.Label).Should().Equal("480p DVD", "720p WEB-DL", "1080p WEB-DL", "1080p Remux", "4K Remux");
         }
 
         [Test]
@@ -140,6 +217,36 @@ namespace Requestarr.Core.Test.Upgrades
             };
 
             QualityTiers.Sort(BackendImplementations.Lidarr, profiles).Select(t => t.Tier).Should().Equal(UpgradeTiers.Lossy, UpgradeTiers.Lossless);
+        }
+
+        [Test]
+        public void a_music_card_has_one_quality_menu_with_no_keep_and_the_best_picked()
+        {
+            var qualities = new[] { new { id = 10, name = "MP3-192" }, new { id = 11, name = "MP3-320" }, new { id = 20, name = "FLAC" } };
+            JObject Profile(int id, int cutoff) => JObject.FromObject(new { id, name = $"P{id}", cutoff, items = qualities.Select(q => new { allowed = true, quality = q }) });
+            var profiles = QualityTiers.Sort(BackendImplementations.Lidarr, new List<JObject> { Profile(1, 10), Profile(2, 11), Profile(3, 20) });
+            var view = new UpgradeView(new BackendInstance { Id = 9 }, 1, "Kid A", null, UpgradeMenus.Menu(profiles, 1, null), null);
+
+            var card = UpgradeCards.Card(view, music: true, null, null);
+
+            card.Content.Should().Be("**Upgrade Kid A**\nYou have: MP3 192 (compressed)");
+            card.MoreMenus.Should().BeEmpty();
+            Labels(card.SelectMenu).Should().Equal("FLAC (CD quality, lossless)", "MP3 320 (compressed, better)");
+            Picked(card.SelectMenu).Should().Be("FLAC (CD quality, lossless)");
+        }
+
+        [TestCase("WEBDL-1080p", "WEB-DL (streaming copy)")]
+        [TestCase("Bluray-2160p", "Blu-ray (disc copy, compressed)")]
+        [TestCase("Remux-2160p", "Remux (untouched disc copy, best)")]
+        [TestCase("HDTV-720p", "HDTV (recorded from TV)")]
+        [TestCase("MP3-320", "MP3 320 (compressed, better)")]
+        [TestCase("MP3-VBR-V0", "MP3 V0 (compressed, better)")]
+        [TestCase("AAC-128", "AAC 128 (compressed, smaller)")]
+        [TestCase("FLAC 24bit", "FLAC 24-bit (better than CD, lossless)")]
+        [TestCase("Unknown", "Unknown (unknown quality)")]
+        public void every_quality_has_a_plain_meaning(string appName, string text)
+        {
+            QualityNames.Describe(appName).Text.Should().Be(text);
         }
     }
 }

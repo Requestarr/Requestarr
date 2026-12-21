@@ -39,19 +39,20 @@ namespace Requestarr.Core.Test.BadEpisodes
             };
         }
 
+        // Replace pressed on a movie's card with the reason picked.
         private FakeInteraction Replace(ulong user) =>
-            FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption("type", "movie").WithOption("title", $"{RadarrInstance.Id}:{MovieId}").WithOption("reason", "audio")
+            FakeInteraction.Button($"{ReplaceRoutes.Go}:{new ReplaceState(RadarrInstance.Id, MovieId, null, null, "audio", 0, 0).Id}")
                 .By(user).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(user));
 
         [Test]
         public async Task a_movie_loses_its_file_blocks_its_release_and_is_searched_for()
         {
-            var run = await Harness.SendAsync(Replace(Alice));
+            await Harness.SendAsync(Replace(Alice));
 
             Radarr.DeletedMovieFiles.Should().Equal(OldFile);
             Radarr.MarkedFailed.Should().Equal(11);
             Radarr.MovieSearches.Should().Equal(MovieId);
-            run.LastReply.Content.Should().Contain("Replacing Dune (2021) (Audio problem). The bad copy is removed and blocked, and a new one is on its way.");
+            Latest(Alice).Content.Should().Contain("Replacing Dune (2021) (Audio problem). The bad copy is removed and blocked, and a new one is on its way.");
 
             var record = RequestStore.All().Should().ContainSingle().Subject;
             record.TmdbId.Should().Be(Dune);
@@ -87,10 +88,23 @@ namespace Requestarr.Core.Test.BadEpisodes
             await SetAccess(Alice, "movie", "off");
 
             (await Harness.SendAsync(Replace(Alice))).LastReply.Content.Should().Be(DiscordText.AccessOff(ContentType.Movie));
-            var types = await Harness.SendAsync(FakeInteraction.Autocomplete(ReplaceRoutes.Command, "type", string.Empty).By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
+            var titles = await Harness.SendAsync(FakeInteraction.Autocomplete(ReplaceRoutes.Command, "title", "dune").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
 
-            types.Responder.Suggestions.Select(c => c.Value).Should().NotContain("movie");
+            titles.Responder.Suggestions.Should().BeEmpty();
             Radarr.DeletedMovieFiles.Should().BeEmpty();
+        }
+
+        [Test]
+        public async Task a_movies_card_asks_only_the_reason()
+        {
+            var command = FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption("title", $"{RadarrInstance.Id}:{MovieId}").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice));
+            var titles = await Harness.SendAsync(FakeInteraction.Autocomplete(ReplaceRoutes.Command, "title", "dune").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
+
+            var card = (await Harness.SendAsync(command)).LastReply;
+
+            titles.Responder.Suggestions.Select(c => c.Name).Should().Contain("Dune (2021) · movie · Radarr");
+            card.SelectMenu.Placeholder.Should().Be(DiscordText.ReplaceReasonPlaceholder);
+            card.MoreMenus.Should().BeEmpty();
         }
     }
 
@@ -121,20 +135,22 @@ namespace Requestarr.Core.Test.BadEpisodes
             };
         }
 
-        private FakeInteraction Replace(ulong user, string track) =>
-            FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption("type", "music").WithOption("title", $"{LidarrInstance.Id}:{ArtistLibraryId}")
-                .WithOption("album", AlbumId.ToString()).WithOption("track", track).WithOption("reason", "audio")
+        // Replace pressed on an artist's card with Kid A, the track (0: the whole album) and the reason picked.
+        private FakeInteraction Replace(ulong user, int track) =>
+            FakeInteraction.Button($"{ReplaceRoutes.Go}:{new ReplaceState(LidarrInstance.Id, ArtistLibraryId, AlbumId, track, "audio", 0, 0).Id}")
                 .By(user).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(user));
+
+        private FakeInteraction Mine(FakeInteraction interaction) => interaction.By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice));
 
         [Test]
         public async Task a_track_loses_its_file_blocks_the_album_grab_and_the_album_is_searched_for()
         {
-            var run = await Harness.SendAsync(Replace(Alice, "611"));
+            await Harness.SendAsync(Replace(Alice, 611));
 
             Lidarr.DeletedTrackFiles.Should().Equal(7101);
             Lidarr.MarkedFailed.Should().Equal(21);
             Lidarr.ReplaceSearches.Should().Equal(AlbumId);
-            run.LastReply.Content.Should().Contain("Replacing Everything in Its Right Place from Kid A (2000) (Audio problem).");
+            Latest(Alice).Content.Should().Contain("Replacing Everything in Its Right Place from Kid A (2000) (Audio problem).");
 
             var record = RequestStore.All().Should().ContainSingle().Subject;
             record.ArtistKey.Should().Be(Artist);
@@ -143,16 +159,16 @@ namespace Requestarr.Core.Test.BadEpisodes
         [Test]
         public async Task the_whole_album_drops_every_track_file()
         {
-            var run = await Harness.SendAsync(Replace(Alice, "0"));
+            await Harness.SendAsync(Replace(Alice, 0));
 
             Lidarr.DeletedTrackFiles.Should().BeEquivalentTo(new[] { 7101, 7102 });
-            run.LastReply.Content.Should().Contain("Replacing Kid A (2000) by Radiohead (Audio problem).");
+            Latest(Alice).Content.Should().Contain("Replacing Kid A (2000) by Radiohead (Audio problem).");
         }
 
         [Test]
-        public async Task a_track_typed_instead_of_picked_replaces_nothing()
+        public async Task a_track_no_longer_there_replaces_nothing()
         {
-            var run = await Harness.SendAsync(Replace(Alice, "Kid A"));
+            var run = await Harness.SendAsync(Replace(Alice, 999));
 
             Lidarr.DeletedTrackFiles.Should().BeEmpty();
             Lidarr.ReplaceSearches.Should().BeEmpty();
@@ -162,7 +178,7 @@ namespace Requestarr.Core.Test.BadEpisodes
         [Test]
         public async Task the_track_back_with_a_new_file_is_the_replacement()
         {
-            await Harness.SendAsync(Replace(Alice, "611"));
+            await Harness.SendAsync(Replace(Alice, 611));
             Lidarr.Tracks[AlbumId] = new List<TrackInfo> { new(611, 1, "Everything in Its Right Place", 7201), new(612, 2, "Kid A", 7102) };
 
             await Flags.CheckAsync();
@@ -171,15 +187,15 @@ namespace Requestarr.Core.Test.BadEpisodes
         }
 
         [Test]
-        public async Task albums_then_tracks_are_suggested_with_the_whole_album_first()
+        public async Task the_card_asks_the_album_then_the_whole_album_or_one_track()
         {
-            var albums = await Harness.SendAsync(FakeInteraction.Autocomplete(ReplaceRoutes.Command, "album", string.Empty).WithOption("type", "music")
-                .WithOption("title", $"{LidarrInstance.Id}:{ArtistLibraryId}").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
-            var tracks = await Harness.SendAsync(FakeInteraction.Autocomplete(ReplaceRoutes.Command, "track", string.Empty).WithOption("type", "music")
-                .WithOption("title", $"{LidarrInstance.Id}:{ArtistLibraryId}").WithOption("album", AlbumId.ToString()).By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
+            var card = (await Harness.SendAsync(Mine(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption("title", $"{LidarrInstance.Id}:{ArtistLibraryId}")))).LastReply;
+            card.SelectMenu.Options.Should().Equal(new InteractionSelectOption("Kid A (2000)", AlbumId.ToString()));
 
-            albums.Responder.Suggestions.Should().Equal(new InteractionChoice("Kid A (2000)", AlbumId.ToString()));
-            tracks.Responder.Suggestions.Select(c => c.Name).Should().Equal(DiscordText.WholeAlbumChoice, "1. Everything in Its Right Place", "2. Kid A");
+            var album = (await Harness.SendAsync(Mine(FakeInteraction.SelectMenu(card.SelectMenu.CustomId, AlbumId.ToString())))).LastReply;
+
+            album.SelectMenu.Options.Single().Default.Should().BeTrue("the picked album stays picked");
+            album.MoreMenus[0].Options.Select(o => o.Label).Should().Equal(DiscordText.WholeAlbumChoice, "1. Everything in Its Right Place", "2. Kid A");
         }
     }
 }

@@ -44,6 +44,9 @@ namespace Requestarr.Core.Upgrades
 
         public static IReadOnlyList<string> For(string implementation) => implementation == BackendImplementations.Lidarr ? Music : Video;
 
+        // A tier as members say it: 2160p is 4K.
+        public static string Display(string tier) => tier == Uhd ? "4K" : tier;
+
         // What a connection gets for a tier until an admin changes it (the owner's defaults, 2026-12-20): moving up is
         // automatic except into 2160p, which needs approval; better copies are automatic everywhere.
         public static UpgradeRule Default(string tier) => new()

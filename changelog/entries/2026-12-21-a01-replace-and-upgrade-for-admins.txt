@@ -1,0 +1,3 @@
+audience: admins
+kind: changed
+line: **/replace and /upgrade for admins:** in your own channel you can replace or upgrade any title that has a connection, whatever your own member access says.

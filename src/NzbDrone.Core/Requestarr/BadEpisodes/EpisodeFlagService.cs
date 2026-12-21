@@ -466,5 +466,15 @@ namespace Requestarr.Core.BadEpisodes
     {
         public const string Command = "replace";
         public const string Unfollow = "flag-unfollow";
+
+        // The member's card: a season or album, an episode or track, the reason, Replace and Cancel, and the form that
+        // asks what's wrong when the reason is Other.
+        public const string Part = "replace-part";
+        public const string Piece = "replace-piece";
+        public const string Reason = "replace-reason";
+        public const string Go = "replace-go";
+        public const string Cancel = "replace-cancel";
+        public const string Note = "replace-note";
+        public const string NoteField = "note";
     }
 }

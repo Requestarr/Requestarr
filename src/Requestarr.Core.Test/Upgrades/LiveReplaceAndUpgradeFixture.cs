@@ -10,6 +10,7 @@ using NzbDrone.Common.Http;
 using Requestarr.Core.Backends;
 using Requestarr.Core.BadEpisodes;
 using Requestarr.Core.Discord.Handlers;
+using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Upgrades;
@@ -24,7 +25,8 @@ namespace Requestarr.Core.Test.Upgrades
     // placeholder file (fake-download's helper), and so is an album in the test Lidarr. Replacing removes the file and
     // starts a search (no grab in either app's history, so nothing is blocked). The movie's upgrades walk the connection's
     // default Upgrades setting: a quality profile with a 1080p WEB cutoff made for the check, a better copy in the same tier
-    // (automatic), 2160p (an admin's approval, then approved) and the top. The artist's upgrades walk to the best profile.
+    // (automatic), 4K picked on the card (an admin's approval, then approved) and the top. The artist's upgrades walk to the
+    // best profile, one quality menu with no Keep. Both commands take only the title; the rest is picked on their cards.
     // Removes the movie, the artist, their files and the profile it made. Never runs in CI (ManualTest).
     //   set -a; . docker/secrets.env; set +a
     //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LiveReplaceAndUpgradeFixture" --logger "console;verbosity=detailed"
@@ -90,13 +92,13 @@ namespace Requestarr.Core.Test.Upgrades
             var movieId = await AddMovieAsync();
             LiveFakeDownload.Run("movie", "Heat");
 
-            var run = await ReplaceAsync("movie", movieId, ("reason", "picture"));
+            var posted = await ReplaceAsync(RadarrInstance, movieId, ("What's wrong", "picture"));
             var flag = Mocker.Resolve<IEpisodeFlagRepository>().All().Single();
             var movie = await RadarrAsync(HttpMethod.Get, $"movie/{movieId}");
             var search = await RadarrAsync(HttpMethod.Get, $"command/{flag.SearchCommandId}");
-            Log($"[movie replace] -> \"{Flat(run.LastReply.Content)}\"; Radarr, read back: hasFile={movie["hasFile"]}; command {flag.SearchCommandId} {search["name"]} {search["status"]}; blocked: {flag.Block}");
+            Log($"[movie replace] /replace title only, the card's reason, Replace -> \"{Flat(posted)}\"; Radarr, read back: hasFile={movie["hasFile"]}; command {flag.SearchCommandId} {search["name"]} {search["status"]}; blocked: {flag.Block}");
 
-            run.LastReply.Content.Should().Contain("Replacing Heat (1995) (Picture problem). The bad copy is removed, and a new one is on its way.");
+            posted.Should().Contain("Replacing Heat (1995) (Picture problem). The bad copy is removed, and a new one is on its way.");
             ((bool)movie["hasFile"]).Should().BeFalse();
             ((string)search["name"]).Should().Be("MoviesSearch");
             ((JArray)search["body"]["movieIds"]).Select(i => (int)i).Should().Equal(movieId);
@@ -112,16 +114,28 @@ namespace Requestarr.Core.Test.Upgrades
             await SetMovieProfileAsync(movieId, web);
             Log($"[upgrade] tiers: {string.Join(", ", QualityTiers.Sort(BackendImplementations.Radarr, (await RadarrAsync(HttpMethod.Get, "qualityprofile")).Children<JObject>().ToList()).Select(t => $"{t.Label} (#{t.Id})"))}");
 
-            var within = await UpgradeAsync("movie", RadarrInstance, movieId);
+            var first = await UpgradeCardAsync(RadarrInstance, movieId);
+            Log($"[upgrade] the card -> {Describe(first)}");
+            first.Content.Should().Be("**Upgrade Heat (1995)**\nYou have: 1080p WEB-DL (streaming copy)");
+            first.SelectMenu.Options[0].Label.Should().Be("Keep 1080p");
+            first.MoreMenus.Single().Options[0].Label.Should().Be("Keep WEB-DL (streaming copy)");
+
+            var within = await PressAsync(first);
             var afterWithin = (int)(await RadarrAsync(HttpMethod.Get, $"movie/{movieId}"))["qualityProfileId"];
-            Log($"[upgrade] within 1080p -> \"{within.LastReply.Content}\"; Radarr, read back: profile #{afterWithin}");
-            within.LastReply.Content.Should().Be("Upgrading Heat (1995) from 1080p WEB to 1080p Bluray. It'll swap in when it's found.");
+            Log($"[upgrade] Upgrade with the best 1080p picked -> \"{within}\"; Radarr, read back: profile #{afterWithin}");
+            within.Should().Be("Upgrading Heat (1995) to 1080p Blu-ray. It'll swap in when it's found.");
             afterWithin.Should().Be(profiles["HD-1080p"]);
 
-            var up = await UpgradeAsync("movie", RadarrInstance, movieId);
+            var second = await UpgradeCardAsync(RadarrInstance, movieId);
+            var resolution = second.SelectMenu.Options.Single(o => o.Label.StartsWith("4K"));
+            var uhd = (await Harness.SendAsync(Mine(FakeInteraction.SelectMenu(second.SelectMenu.CustomId, resolution.Value)))).LastReply;
+            Log($"[approval] picked \"{resolution.Label}\" -> {Describe(uhd)}");
+            uhd.MoreMenus.Single().Options.Should().OnlyContain(o => o.Label.EndsWith(UpgradeText.NeedsOk), "the quality list is 4K's");
+
+            var up = await PressAsync(uhd);
             var card = Discord.Channels[AdminChannel].Messages.Last(m => m.Buttons.Any(b => b.CustomId.StartsWith(UpgradeRoutes.Approve)));
-            Log($"[approval] into 2160p -> \"{up.LastReply.Content}\"; the admins' card: \"{Flat(card.Content)}\" buttons {string.Join(", ", card.Buttons.Select(b => b.Label))}");
-            up.LastReply.Content.Should().Be("Going to 4K needs an admin's OK. Asked. You'll hear back here.");
+            Log($"[approval] into 4K -> \"{up}\"; the admins' card: \"{Flat(card.Content)}\" buttons {string.Join(", ", card.Buttons.Select(b => b.Label))}");
+            up.Should().Be("Going to 4K needs an admin's OK. Asked. You'll hear back here.");
             ((int)(await RadarrAsync(HttpMethod.Get, $"movie/{movieId}"))["qualityProfileId"]).Should().Be(profiles["HD-1080p"], "nothing moves before an admin says yes");
 
             var approved = await Harness.SendAsync(AsAdmin(FakeInteraction.Button(card.Buttons.First().CustomId)));
@@ -129,9 +143,9 @@ namespace Requestarr.Core.Test.Upgrades
             Log($"[approval] Approve -> \"{approved.LastReply.Content}\"; the member told \"{Flat(LastMessageIn(Alice))}\"; Radarr, read back: profile #{afterApproval}");
             afterApproval.Should().Be(profiles["Ultra-HD"]);
 
-            var top = await UpgradeAsync("movie", RadarrInstance, movieId);
-            Log($"[best] at the top -> \"{top.LastReply.Content}\"");
-            top.LastReply.Content.Should().Be("Heat (1995) is already the best quality this server keeps.");
+            var top = await UpgradeCardAsync(RadarrInstance, movieId);
+            Log($"[best] at the top -> \"{top.Content}\"");
+            top.Content.Should().Be("Heat (1995) is already the best quality this server keeps.");
         }
 
         [Test]
@@ -142,13 +156,13 @@ namespace Requestarr.Core.Test.Upgrades
             var before = await TracksAsync(albumId);
             var track = before.First();
 
-            var run = await ReplaceAsync("music", artistId, ("album", albumId.ToString()), ("track", ((int)track["id"]).ToString()), ("reason", "audio"));
+            var posted = await ReplaceAsync(LidarrInstance, artistId, ("Album", albumId.ToString()), ("Track", ((int)track["id"]).ToString()), ("What's wrong", "audio"));
             var flag = Mocker.Resolve<IEpisodeFlagRepository>().All().Single();
             var after = await TracksAsync(albumId);
             var search = await LidarrAsync(HttpMethod.Get, $"command/{flag.SearchCommandId}");
-            Log($"[track replace] -> \"{Flat(run.LastReply.Content)}\"; Lidarr, read back: tracks with files {before.Count(t => (bool)t["hasFile"])} before, {after.Count(t => (bool)t["hasFile"])} after; command {flag.SearchCommandId} {search["name"]} {search["status"]}");
+            Log($"[track replace] /replace title only, the card's album, track and reason, Replace -> \"{Flat(posted)}\"; Lidarr, read back: tracks with files {before.Count(t => (bool)t["hasFile"])} before, {after.Count(t => (bool)t["hasFile"])} after; command {flag.SearchCommandId} {search["name"]} {search["status"]}");
 
-            run.LastReply.Content.Should().Contain($"Replacing {track["title"]} from Dummy (1994) (Audio problem).");
+            posted.Should().Contain($"Replacing {track["title"]} from Dummy (1994) (Audio problem).");
             after.Single(t => (int)t["id"] == (int)track["id"])["hasFile"].Value<bool>().Should().BeFalse();
             after.Count(t => (bool)t["hasFile"]).Should().Be(before.Count(t => (bool)t["hasFile"]) - 1, "only that track's file goes");
             ((string)search["name"]).Should().Be("AlbumSearch");
@@ -163,32 +177,51 @@ namespace Requestarr.Core.Test.Upgrades
 
             for (var step = 0; step < MusicSteps && replies.LastOrDefault()?.Contains("already the best") != true; step++)
             {
-                replies.Add((await UpgradeAsync("music", LidarrInstance, artistId)).LastReply.Content);
+                var card = await UpgradeCardAsync(LidarrInstance, artistId);
+
+                if (card.SelectMenu != null)
+                {
+                    card.MoreMenus.Should().BeEmpty("music has one quality menu");
+                    card.SelectMenu.Options.Should().NotContain(o => o.Label.StartsWith("Keep"));
+                }
+
+                replies.Add(card.SelectMenu == null ? card.Content : await PressAsync(card));
                 var profile = (int)(await LidarrAsync(HttpMethod.Get, $"artist/{artistId}"))["qualityProfileId"];
-                Log($"[music upgrade] /upgrade -> \"{replies[^1]}\"; Lidarr, read back: profile {profiles.First(p => p.Value == profile).Key}");
+                Log($"[music upgrade] the card -> {Describe(card)}; Upgrade -> \"{replies[^1]}\"; Lidarr, read back: profile {profiles.First(p => p.Value == profile).Key}");
             }
 
-            replies.First().Should().StartWith("Upgrading Portishead from Standard to ");
+            replies.First().Should().StartWith("Upgrading Portishead to ");
             replies.Last().Should().Be("Portishead is already the best quality this server keeps.");
             ((int)(await LidarrAsync(HttpMethod.Get, $"artist/{artistId}"))["qualityProfileId"]).Should().Be(profiles["Lossless"]);
         }
 
-        private Task<InteractionRun> ReplaceAsync(string type, int itemId, params (string Name, string Value)[] options)
-        {
-            var instance = type == "music" ? LidarrInstance : RadarrInstance;
-            var command = FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption(ReplaceHandler.TypeOption, type).WithOption(ReplaceHandler.TitleOption, $"{instance.Id}:{itemId}");
+        private FakeInteraction Mine(FakeInteraction interaction) => interaction.By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice));
 
-            foreach (var (name, value) in options)
+        // /replace with the title only, each menu on the card picked by its placeholder, then Replace: what the member's
+        // channel shows.
+        private async Task<string> ReplaceAsync(BackendInstance instance, int itemId, params (string Menu, string Value)[] picks)
+        {
+            var card = (await Harness.SendAsync(Mine(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption(ReplaceHandler.TitleOption, $"{instance.Id}:{itemId}")))).LastReply;
+
+            foreach (var (menu, value) in picks)
             {
-                command = command.WithOption(name, value);
+                var select = new[] { card.SelectMenu }.Concat(card.MoreMenus).Single(m => m.Placeholder == menu);
+                card = (await Harness.SendAsync(Mine(FakeInteraction.SelectMenu(select.CustomId, value)))).LastReply;
             }
 
-            return Harness.SendAsync(command.By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
+            await Harness.SendAsync(Mine(FakeInteraction.Button(card.Buttons[0].CustomId)));
+            return LastMessageIn(Alice);
         }
 
-        private Task<InteractionRun> UpgradeAsync(string type, BackendInstance instance, int itemId) => Harness.SendAsync(
-            FakeInteraction.SlashCommand(UpgradeRoutes.Command).WithOption(UpgradeHandler.TypeOption, type).WithOption(UpgradeHandler.TitleOption, $"{instance.Id}:{itemId}")
-                .By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
+        private async Task<InteractionReply> UpgradeCardAsync(BackendInstance instance, int itemId) =>
+            (await Harness.SendAsync(Mine(FakeInteraction.SlashCommand(UpgradeRoutes.Command).WithOption(UpgradeHandler.TitleOption, $"{instance.Id}:{itemId}")))).LastReply;
+
+        private async Task<string> PressAsync(InteractionReply card) => (await Harness.SendAsync(Mine(FakeInteraction.Button(card.Buttons[0].CustomId)))).LastReply.Content;
+
+        // A card as the member reads it: its text, then each menu's choices with the picked one starred.
+        private static string Describe(InteractionReply card) =>
+            $"\"{Flat(card.Content)}\" " + string.Join(" | ", new[] { card.SelectMenu }.Concat(card.MoreMenus ?? new List<InteractionSelectMenu>()).Where(m => m != null)
+                .Select(m => $"{m.Placeholder}: {string.Join(", ", m.Options.Select(o => o.Default ? $"*{o.Label}*" : o.Label))}"));
 
         private async Task<int> AddMovieAsync()
         {

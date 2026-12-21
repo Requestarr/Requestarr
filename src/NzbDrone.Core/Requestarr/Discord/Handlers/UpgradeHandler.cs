@@ -1,27 +1,26 @@
-using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Library;
 using Requestarr.Core.Upgrades;
-using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Discord.Handlers
 {
-    // /upgrade {type} {title}: a member asks for a better copy of a title anywhere in the library (UpgradeService).
-    // Type offers only the kinds the member can use; title is autocompleted from that kind's connections. Approve and
-    // Deny on an ask's card in the admin channel are admin only, as a music quality switch's are.
+    // /upgrade {title}: a member asks for a better copy of a title anywhere in the library (UpgradeService). Title is
+    // autocompleted from every kind the member can use; the rest happens on a card only they see (UpgradeCards): pick
+    // the resolution and quality, then Upgrade. Approve and Deny on an ask's card in the admin channel are admin only,
+    // as a music quality switch's are.
     public class UpgradeHandler : IInteractionHandler
     {
-        public const string TypeOption = "type";
         public const string TitleOption = "title";
 
         private readonly ICallerResolver _callers;
         private readonly IUpgradeService _upgrades;
         private readonly ILibraryPicker _picker;
-        private readonly IUserManagementService _users;
+        private readonly Users.IUserManagementService _users;
 
-        public UpgradeHandler(ICallerResolver callers, IUpgradeService upgrades, ILibraryPicker picker, IUserManagementService users)
+        public UpgradeHandler(ICallerResolver callers, IUpgradeService upgrades, ILibraryPicker picker, Users.IUserManagementService users)
         {
             _callers = callers;
             _upgrades = upgrades;
@@ -34,72 +33,131 @@ namespace Requestarr.Core.Discord.Handlers
             (InteractionKind.SlashCommand, UpgradeRoutes.Command),
             (InteractionKind.Autocomplete, UpgradeRoutes.Command),
             (InteractionKind.Button, UpgradeRoutes.Approve),
-            (InteractionKind.Button, UpgradeRoutes.Deny)
+            (InteractionKind.Button, UpgradeRoutes.Deny),
+            (InteractionKind.SelectMenu, UpgradeRoutes.Tier),
+            (InteractionKind.SelectMenu, UpgradeRoutes.Quality),
+            (InteractionKind.Button, UpgradeRoutes.Go),
+            (InteractionKind.Button, UpgradeRoutes.Cancel)
         };
 
         public async Task HandleAsync(DiscordInteraction interaction, IInteractionResponder responder)
         {
             var caller = _callers.Resolve(interaction);
 
-            switch (interaction.Kind)
+            if (interaction.Route is UpgradeRoutes.Approve or UpgradeRoutes.Deny)
             {
-                case InteractionKind.Autocomplete:
-                    await responder.SuggestAsync(caller.UserDenial == null ? await ChoicesAsync(interaction, caller.User) : Array.Empty<InteractionChoice>());
-                    return;
-                case InteractionKind.Button:
-                    await DecideAsync(interaction, responder, caller);
-                    return;
-                default:
-                    await UpgradeAsync(interaction, responder, caller);
-                    return;
-            }
-        }
-
-        private async Task<IReadOnlyList<InteractionChoice>> ChoicesAsync(DiscordInteraction interaction, RequestarrUser user)
-        {
-            var typed = interaction.GetOption<string>(interaction.FocusedOption);
-
-            if (interaction.FocusedOption == TypeOption)
-            {
-                return _picker.TypeChoices(user, typed);
+                await DecideAsync(interaction, responder, caller);
+                return;
             }
 
-            return RequestHandler.ParseRequestType(interaction.GetOption<string>(TypeOption)) is { } type && _picker.CanUse(user, type)
-                ? await _picker.TitleChoicesAsync(type, typed, withFiles: false)
-                : Array.Empty<InteractionChoice>();
-        }
+            if (interaction.Kind == InteractionKind.Autocomplete)
+            {
+                await responder.SuggestAsync(caller.UserDenial is { } denied
+                    ? HandlerSupport.Denied(denied)
+                    : await _picker.TitleChoicesAsync(caller.User, caller.IsAdmin, interaction.GetOption<string>(TitleOption), withFiles: false));
+                return;
+            }
 
-        private async Task UpgradeAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller)
-        {
             if (caller.UserDenial is { } denial)
             {
                 await responder.Ephemeral(denial);
                 return;
             }
 
-            if (RequestHandler.ParseRequestType(interaction.GetOption<string>(TypeOption)) is not { } type || !ContentTypes.IsOffered(type))
+            switch (interaction.Route)
             {
-                await responder.Ephemeral(UpgradeText.TitleNotFound);
-                return;
+                case UpgradeRoutes.Cancel:
+                    await responder.DeferAsync();
+                    await responder.DeleteOriginalAsync();
+                    return;
+                case UpgradeRoutes.Go:
+                    await UpgradeAsync(interaction, responder, caller);
+                    return;
+                case UpgradeRoutes.Command:
+                    await OpenAsync(interaction, responder, caller);
+                    return;
+                default:
+                    await PickAsync(interaction, responder, caller);
+                    return;
             }
-
-            if (!_picker.CanUse(caller.User, type))
-            {
-                await responder.Ephemeral(DiscordText.AccessOff(type));
-                return;
-            }
-
-            if (_picker.TitleOf(type, interaction.GetOption<string>(TitleOption)) is not { } key)
-            {
-                await responder.Ephemeral(UpgradeText.TitleNotFound);
-                return;
-            }
-
-            // The app is asked a few things in turn, longer than Discord waits for an answer.
-            await responder.DeferAsync();
-            var result = await _upgrades.UpgradeAsync(caller.User, HandlerSupport.ActorFor(interaction, caller), key.BackendId, key.ItemId);
-            await responder.EditAsync(new InteractionReply { Content = result.Message });
         }
+
+        private async Task OpenAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller)
+        {
+            if (_picker.TitleOf(interaction.GetOption<string>(TitleOption)) is not { } key)
+            {
+                await responder.Ephemeral(UpgradeText.TitleNotFound);
+                return;
+            }
+
+            if (!_picker.CanUse(caller.User, caller.IsAdmin, key.Type))
+            {
+                await responder.Ephemeral(DiscordText.AccessOff(key.Type));
+                return;
+            }
+
+            // The app is asked for the title and its profiles, longer than Discord waits for an answer.
+            await responder.DeferAsync(ephemeral: true);
+            await responder.EditAsync(await CardAsync(key, null, null));
+        }
+
+        // A resolution or quality picked on the card: the card again, with the pick.
+        private async Task PickAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller)
+        {
+            var args = interaction.CustomIdArgs;
+
+            if (CardKey(args, caller) is not { } key)
+            {
+                await responder.Ephemeral(UpgradeText.ChoiceGone);
+                return;
+            }
+
+            // A resolution starts its qualities over at the best; a quality keeps the resolution it was picked under.
+            var value = interaction.Values.Count > 0 ? interaction.Values[0] : null;
+            var resolutionPicked = interaction.Route == UpgradeRoutes.Tier;
+            var tierText = resolutionPicked ? value : args.ElementAtOrDefault(2);
+            int? tier = int.TryParse(tierText, out var parsed) ? parsed : null;
+            var pick = resolutionPicked ? null : value;
+
+            await responder.DeferAsync();
+            await responder.EditAsync(await CardAsync(key, tier, pick));
+        }
+
+        // The card with the picks so far, or why there's nothing to offer.
+        private async Task<InteractionReply> CardAsync(LibraryKey key, int? tier, string pick)
+        {
+            var view = await _upgrades.ViewAsync(key.BackendId, key.ItemId);
+
+            return view.Message != null
+                ? new InteractionReply { Content = view.Message, Ephemeral = true }
+                : UpgradeCards.Card(view, key.Type == Users.ContentType.Music, tier, pick);
+        }
+
+        private async Task UpgradeAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller)
+        {
+            var args = interaction.CustomIdArgs;
+
+            if (CardKey(args, caller) is not { } key)
+            {
+                await responder.Ephemeral(UpgradeText.ChoiceGone);
+                return;
+            }
+
+            if (!int.TryParse(args.ElementAtOrDefault(2), out var profileId))
+            {
+                await responder.Ephemeral(UpgradeText.PickFirst);
+                return;
+            }
+
+            // The card loses its buttons at once, so a second press can't ask twice; then it becomes the answer.
+            await responder.UpdateMessageAsync(new InteractionReply { Content = UpgradeText.Working, Ephemeral = true });
+            var result = await _upgrades.UpgradeAsync(caller.User, HandlerSupport.ActorFor(interaction, caller), key.BackendId, key.ItemId, profileId);
+            await responder.EditAsync(new InteractionReply { Content = result.Message, Ephemeral = true });
+        }
+
+        // The title a card is for, from its custom ID's "{connection}:{title}", while the caller can still use its kind.
+        private LibraryKey CardKey(IReadOnlyList<string> args, CallerContext caller) =>
+            args.Count >= 2 && _picker.TitleOf($"{args[0]}:{args[1]}") is { } key && _picker.CanUse(caller.User, caller.IsAdmin, key.Type) ? key : null;
 
         private async Task DecideAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller)
         {

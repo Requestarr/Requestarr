@@ -23,7 +23,13 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### New
 - **A welcome in your channel:** the first message in your request channel now says what you can do there, with commands you can click. If you had requests with the old bot, a button brings them over as cards.
 - **/replace for everything:** /bad-episode is now /replace, and works for movies and music as well as episodes. It still removes the bad file, blocks its release and searches again.
-- **Better copies:** type /upgrade in your channel to get a better-quality copy of a show, movie or music you can request. It starts right away, or waits for an admin's OK when the server asks for one, and your channel tells you the answer.
+- **Better copies:** type /upgrade and a title in your channel. A card shows what you have and only what's better, in plain words, with the best picked. It starts right away, or waits for an admin's OK when the server asks for one.
+
+#### Fixed
+- **Empty lists explained:** /request, /replace and /upgrade no longer show an empty list when you can't use them where you are, for example outside your own channel. The list says why.
+
+#### Changed
+- **Download problems in plain words:** when a download gets stuck or fails, or a request can't be added, your message now says an admin has been told, instead of showing the app's technical error.
 
 ### For admins
 
@@ -39,6 +45,9 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Discord warning at start:** the log no longer warns that the bot's startup is holding up its connection to Discord. The bot still sets up its server, names and what's new the same way.
 - **Link Plex straight away:** connecting or removing a Plex server now updates every member's panel at once, instead of after the next restart.
 - **No second invite:** linking a member your media server already shares with keeps their share and every library they had, adding only what their access gives. Their download setting stays as you set it, and Requestarr only ever removes libraries it added.
+
+#### Changed
+- **/replace and /upgrade for admins:** in your own channel you can replace or upgrade any title that has a connection, whatever your own member access says.
 
 ## 0.7.0045 (2026-12-06), with 0.7.0028 to 0.7.0045
 
