@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Starts an image the way the setup guide installs the beta (docs/setup-guide.md, B.2): as the beta (the one variable
+# Starts an image the way the setup guide installs the beta (docs/setup-guide.md, B.2): as the beta (what
 # docker/beta.Dockerfile adds), port 9797, an empty folder at /config, TZ and the bug-report key's variable, nothing else. Then reads what an admin would
 # see: the log, the version, and where updates come from. Dev and QA run with their own settings, so a problem only the
 # published image's settings cause shows up here first (docs/development.md#published-images).
 #
 #   docker/image-as-installed.sh IMAGE EXPECTED_VERSION
 #
-# IMAGE is a built image (requestarr:ci, ghcr.io/requestarr/requestarr:0.7.0046); EXPECTED_VERSION is how it must show
+# IMAGE is a built image (requestarr:ci, ghcr.io/requestarr/requestarr:0.7.0046-beta); EXPECTED_VERSION is how it must show
 # its version (0.7.0046). A fresh install has no Discord bot, so the bot's own startup is read from the stacks' log
 # (docker/dev.ps1 and dev.sh, check). Fails (exit 1) naming each problem; removes what it started either way.
 set -euo pipefail
@@ -31,8 +31,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker run -d --name "$name" -p 9797 -v "$name-config:/config" -e TZ=Europe/London -e REQUESTARR_GITHUB_ISSUES_TOKEN= \
-  -e REQUESTARR_ENVIRONMENT=staging "$image" >/dev/null
+# A published beta image says it's beta itself; any other is told to, as docker/beta.Dockerfile would.
+settings=(-e TZ=Europe/London -e REQUESTARR_GITHUB_ISSUES_TOKEN=)
+[[ "$image" == *-beta ]] || settings+=(-e REQUESTARR_ENVIRONMENT=staging)
+
+docker run -d --name "$name" -p 9797 -v "$name-config:/config" "${settings[@]}" "$image" >/dev/null
 port=$(docker port "$name" 9797/tcp | head -1 | sed 's/.*://') || true
 
 for i in $(seq 1 "$tries"); do
@@ -53,6 +56,8 @@ field() { "$python" -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv
 
 log=$(docker logs "$name" 2>&1)
 problems=()
+environment=$(docker exec "$name" printenv REQUESTARR_ENVIRONMENT) || true
+[ "$environment" = staging ] || problems+=("the image doesn't say it's beta (REQUESTARR_ENVIRONMENT is \"$environment\")")
 for line in "${forbidden[@]}"; do
   if grep -qF "$line" <<<"$log"; then problems+=("the log says \"$line\""); fi
 done

@@ -27,7 +27,7 @@ rewriting one changelog section, recorded in the pull request's description (che
         that has one prints it again. Refuses a commit that isn't on origin/dev, or one older than a numbered commit.
         (--major: the next major, on the owner's word; --dry-run: says which number it would take and tags nothing)
   python3 .github/build_numbers.py image <event> <branch> <commit> [<test tag>]
-        what the Image workflow publishes, from CHANGELOG.md here: key=value lines (mode build or retag, tags, ...)
+        what the Image workflow publishes, from CHANGELOG.md here: key=value lines (mode beta, ship or test, tags, ...)
   python3 .github/build_numbers.py label <dev|qa|test> <commit>
         how a stack's build is labelled: 0.7.0005-dev for a numbered commit, otherwise 0.7.0006-dev.4f2a9c1
   python3 .github/build_numbers.py release <dir> <number> <YYYY-MM-DD> [--security] [--from <x.y.zzzz>]
@@ -232,15 +232,20 @@ def record(number, sha):
 # ---- published images ---------------------------------------------------------------------------------------------
 
 IMAGE = "ghcr.io/requestarr/requestarr"
-# Docker Hub's copy: Synology's Container Manager offers Update only for Docker Hub images, so every tag published on
-# GitHub's registry is copied there as the same image (docs/development.md#published-images).
+# Every tag published on GitHub's registry is copied to Docker Hub as the same image (docs/development.md#published-images).
 HUB = "docker.io/requestarr/requestarr"
+# Staging's tags: a plain number and latest are only ever production's.
+BETA = "beta"
 
 
 def hub_copies(plan):
     """Each tag the plan publishes on GitHub's registry and its name on Docker Hub, as space-separated source>copy."""
-    published = [ref for ref in plan["tags"].split(",") + [plan.get("beta", "")] if ref]
-    return " ".join("%s>%s:%s" % (ref, HUB, ref.rsplit(":", 1)[1]) for ref in published)
+    return " ".join("%s>%s:%s" % (ref, HUB, ref.rsplit(":", 1)[1]) for ref in plan["tags"].split(","))
+
+
+def beta_ref(number):
+    """A beta build's own tag: ghcr.io/requestarr/requestarr:0.7.0004-beta."""
+    return "%s:%s-%s" % (IMAGE, number, BETA)
 
 
 def top_number(changelog):
@@ -259,12 +264,12 @@ def release_of(numbered, sha):
 
 
 def image_plan(event, branch, sha, changelog, tags, upcoming, test_tag="", built_from=same_commit):
-    """What the Image workflow does: {"mode": "build", "retag" or "copy", "number", "label", "tags", "source", "beta"}, or
-    {"error": why}. Beta: staging's beta tag, which goes on the built image plus one layer that says it's beta (the one
-    deliberate difference from the image production ships). Staging builds the image for the number on top of its
-    changelog: the number the goal's dev commit was given (the release commit sits right on top of it). Main never
-    builds: it adds the release tags to the image staging published. built_from(numbered, sha): whether sha is the
-    numbered commit or its release commit."""
+    """What the Image workflow does: {"mode": "beta", "ship" or "test", "number", "label", "tags", "source"}, or
+    {"error": why}. Staging builds the image for the number on top of its changelog: the number the goal's dev commit was
+    given (the release commit sits right on top of it). Its tags go on that image plus one layer that says it's beta,
+    the one deliberate difference from what production ships. Main never builds: it puts the release tags on the image
+    the beta build (source) was made from. built_from(numbered, sha): whether sha is the numbered commit or its release
+    commit."""
     top, pending = top_number(changelog)
     tagged = tagged_builds(tags)
     if event == "push" and branch == "staging":
@@ -276,29 +281,21 @@ def image_plan(event, branch, sha, changelog, tags, upcoming, test_tag="", built
         if not built_from(tagged[top], sha):
             return {"error": "%s is another commit's number: a number is never reused" % text(top)}
         number = text(top)
-        return {"mode": "build", "number": number, "label": number, "source": "", "beta": "%s:beta" % IMAGE,
-                "tags": "%s:%s" % (IMAGE, number)}
+        return {"mode": "beta", "number": number, "label": number, "source": "",
+                "tags": "%s,%s:%s" % (beta_ref(number), IMAGE, BETA)}
     if event == "push" and branch == "main":
         if top is None or top not in tagged or not built_from(tagged[top], sha):
             return {"error": "main is only ever a build staging published (v<number> on this commit or before it): "
                              "./release.sh ship-it"}
         number = text(top)
         minor = "%d.%d" % top[:2]
-        return {"mode": "retag", "number": number, "label": number, "source": "%s:%s" % (IMAGE, number),
-                "tags": "%s:%s,%s:latest" % (IMAGE, minor, IMAGE)}
+        return {"mode": "ship", "number": number, "label": number, "source": beta_ref(number),
+                "tags": "%s:%s,%s:%s,%s:latest" % (IMAGE, number, IMAGE, minor, IMAGE)}
     if event == "workflow_dispatch" and re.fullmatch(r"test-[a-z0-9.-]+", test_tag or ""):
-        return {"mode": "build", "number": text(upcoming), "label": label("test", sha, tags, upcoming),
+        return {"mode": "test", "number": text(upcoming), "label": label("test", sha, tags, upcoming),
                 "source": "", "tags": "%s:%s" % (IMAGE, test_tag)}
-    # A build published before Docker Hub's copy existed: copied there by hand, never rebuilt (the workflow adds beta
-    # when beta is still that build).
-    if event == "workflow_dispatch" and re.fullmatch(r"\d+\.\d+\.\d{4}", test_tag or ""):
-        if parse_version(test_tag) not in parse(changelog)[2]:
-            return {"error": "%s isn't a build in the changelog, so it was never published" % test_tag}
-        return {"mode": "copy", "number": test_tag, "label": test_tag, "source": "%s:%s" % (IMAGE, test_tag),
-                "tags": "%s:%s" % (IMAGE, test_tag), "beta": ""}
     if event == "workflow_dispatch":
-        return {"error": "the tag is a published build's number (0.7.0045), or a test tag: 'test-' then only "
-                         "lowercase letters, digits, dots and dashes"}
+        return {"error": "the tag is a test tag: 'test-' then only lowercase letters, digits, dots and dashes"}
     return {"error": "images are published from staging and main only (or a test tag by hand)"}
 
 
@@ -697,8 +694,8 @@ def self_test():
     staging = image_plan("push", "staging", "abc1234", released["CHANGELOG.md"], {"v0.7.0004": "abc1234"}, (0, 7, 5))
     ship = image_plan("push", "main", "abc1234", released["CHANGELOG.md"], {"v0.7.0004": "abc1234"}, (0, 8, 5))
     cases += [
-        (staging.get("mode") == "build" and staging["tags"] == IMAGE + ":0.7.0004" and staging["beta"] == IMAGE + ":beta"
-         and staging["label"] == "0.7.0004", "staging publishes its build's number"),
+        (staging.get("mode") == "beta" and staging["tags"] == "%s:0.7.0004-beta,%s:beta" % (IMAGE, IMAGE)
+         and staging["label"] == "0.7.0004", "staging publishes only beta tags: a plain number is production's"),
         ("error" in image_plan("push", "staging", "abc1234", change["CHANGELOG.md"], {}, first), "staging never builds Unreleased"),
         ("error" in image_plan("push", "staging", "def5678", released["CHANGELOG.md"], {"v0.7.0004": "abc1234"}, (0, 7, 5)),
          "a number is never published twice"),
@@ -706,34 +703,33 @@ def self_test():
          "nor a number no goal's commit took"),
         ("error" in image_plan("push", "staging", "def5678", base["CHANGELOG.md"], {}, first),
          "staging never publishes a number from before build numbers"),
-        (ship.get("mode") == "retag" and ship["source"] == IMAGE + ":0.7.0004" and ship["tags"] == IMAGE + ":0.7," + IMAGE + ":latest",
-         "ship it retags the image staging published, without building"),
+        (ship.get("mode") == "ship" and ship["source"] == IMAGE + ":0.7.0004-beta"
+         and ship["tags"] == "%s:0.7.0004,%s:0.7,%s:latest" % (IMAGE, IMAGE, IMAGE),
+         "ship it puts the number, the minor and latest on the beta build's image, without building"),
         ("error" in image_plan("push", "main", "def5678", released["CHANGELOG.md"], {"v0.7.0004": "abc1234"}, (0, 8, 5)),
          "main only ships a commit staging published"),
         (image_plan("workflow_dispatch", "x", "abc1234567", "", {}, first, "test-a").get("label") == "0.7.0004-test.abc1234",
          "a test publish is labelled, not numbered"),
-        (hub_copies(staging) == "%s:0.7.0004>%s:0.7.0004 %s:beta>%s:beta" % (IMAGE, HUB, IMAGE, HUB),
-         "staging's number and beta are copied to Docker Hub under the same tags"),
-        (hub_copies(ship) == "%s:0.7>%s:0.7 %s:latest>%s:latest" % (IMAGE, HUB, IMAGE, HUB),
+        (hub_copies(staging) == "%s:0.7.0004-beta>%s:0.7.0004-beta %s:beta>%s:beta" % (IMAGE, HUB, IMAGE, HUB),
+         "staging's beta tags are copied to Docker Hub under the same tags"),
+        (hub_copies(ship) == "%s:0.7.0004>%s:0.7.0004 %s:0.7>%s:0.7 %s:latest>%s:latest" % (IMAGE, HUB, IMAGE, HUB, IMAGE, HUB),
          "and ship it's release tags"),
         (hub_copies(image_plan("workflow_dispatch", "x", "abc1234567", "", {}, first, "test-a")) == "%s:test-a>%s:test-a" % (IMAGE, HUB),
          "a test publish is copied under its test tag"),
-        (hub_copies(image_plan("workflow_dispatch", "dev", "abc1234567", released["CHANGELOG.md"], {}, first, "0.7.0004"))
-         == "%s:0.7.0004>%s:0.7.0004" % (IMAGE, HUB), "a published build is copied to Docker Hub by hand, not rebuilt"),
-        ("error" in image_plan("workflow_dispatch", "dev", "abc1234567", released["CHANGELOG.md"], {}, first, "0.7.0009"),
-         "but only a build the changelog has"),
+        ("error" in image_plan("workflow_dispatch", "dev", "abc1234567", released["CHANGELOG.md"], {}, first, "0.7.0004"),
+         "a number is never published by hand"),
     ]
     # A goal's dev commit dev1 numbered 0.7.0004; the release commit rel sits right on top of it, on qa and staging.
     after = lambda numbered, sha: (numbered, sha) in {("dev1", "rel"), ("dev1", "dev1")}
     carried = image_plan("push", "staging", "rel", released["CHANGELOG.md"], {"v0.7.0004": "dev1"}, (0, 7, 5), built_from=after)
     cases += [
-        (carried.get("mode") == "build" and carried["number"] == "0.7.0004", "staging publishes the number the goal's dev commit took"),
+        (carried.get("mode") == "beta" and carried["number"] == "0.7.0004", "staging publishes the number the goal's dev commit took"),
         ("error" in image_plan("push", "staging", "later", released["CHANGELOG.md"], {"v0.7.0004": "dev1"}, (0, 7, 5), built_from=after),
          "a later commit with a number already published isn't built again under it"),
-        (image_plan("push", "main", "rel", released["CHANGELOG.md"], {"v0.7.0004": "dev1"}, (0, 8, 5), built_from=after).get("mode") == "retag",
-         "ship it retags the build staging published from the numbered commit"),
+        (image_plan("push", "main", "rel", released["CHANGELOG.md"], {"v0.7.0004": "dev1"}, (0, 8, 5), built_from=after).get("mode") == "ship",
+         "ship it ships the build staging published from the numbered commit"),
         ("error" in image_plan("push", "main", "later", released["CHANGELOG.md"], {"v0.7.0004": "dev1"}, (0, 8, 5), built_from=after),
-         "main retags only staging's own build"),
+         "main ships only staging's own build"),
     ]
     checklist_base = "# QA checklist\n\n## Unreleased\n- **Old:** Do it. You should see it.\n  - Checked automatically: the live bug reports check.\n- **Kept:** Do it. You should see it.\n  - Checked automatically: the live bug reports check.\n"
     checklist_fix = checklist_base.replace("- **Old:** Do it. You should see it.\n  - Checked automatically: the live bug reports check.\n",

@@ -1,6 +1,11 @@
-# The beta image: the exact image staging built and tested, plus this one layer, which says the server is beta. That is
-# the one deliberate difference from what production ships (its number, and on "ship it" the minor and latest tags,
-# stay on the image without it). The setting stays an override for the dev and QA stacks (docs/development.md#release-flow).
+# The beta image: the exact image staging built and tested, plus these two settings: the server is beta, and how its
+# updates come in (Container Manager offers Update only for the tag latest). They are the one deliberate difference from
+# what production ships ("ship it" puts the number, the minor and latest on the image without them). The first stays an
+# override for the dev and QA stacks (docs/development.md#release-flow).
 ARG BASE
 FROM ${BASE}
 ENV REQUESTARR_ENVIRONMENT=staging
+COPY <<EOF /app/package_info
+UpdateMethod=Docker
+UpdateMethodMessage=Updates come from the container: in Container Manager, download the beta tag again, then Reset the container.
+EOF
