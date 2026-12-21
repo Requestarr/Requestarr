@@ -175,14 +175,15 @@ namespace Requestarr.Core.Test.Welcome
             welcome.Content.Should().StartWith($"Welcome, <@{_discordId}>! This is your private request channel.")
                 .And.Contain($"</request:{CommandId("request")}> ask for a movie, show or music")
                 .And.Contain($"</history:{CommandId("history")}> see what you've asked for")
-                .And.Contain($"</bad-episode:{CommandId("bad-episode")}> report a broken episode so it's replaced")
+                .And.Contain($"</replace:{CommandId("replace")}> swap out a broken episode, movie or song")
+                .And.Contain($"</upgrade:{CommandId("upgrade")}> get a better-quality copy")
                 .And.EndWith($"</help:{CommandId("help")}> everything else");
             welcome.MentionedUserIds.Should().Contain(_discordId, "it greets the member by name");
             welcome.Components.Should().BeEmpty("no old requests, no button");
             posts[^1].Content.Should().StartWith("**Requestarr · ", "the panel comes after it");
         }
 
-        // Music and TV turned off: /request asks only for a movie and /bad-episode goes; the same message, edited.
+        // Music and TV turned off: /request asks only for a movie, and /replace and /upgrade stay for it; the same message, edited.
         private async Task AccessAsync()
         {
             var access = Mocker.Resolve<IUserMediaAccessRepository>();
@@ -195,7 +196,7 @@ namespace Requestarr.Core.Test.Welcome
             }
 
             var welcome = await WelcomeAsync("[access] movies only");
-            welcome.Content.Should().Contain("> ask for a movie\n").And.NotContain("bad-episode");
+            welcome.Content.Should().Contain("> ask for a movie\n").And.Contain($"</replace:{CommandId("replace")}>");
         }
 
         // A Plex server connected: the Plex part and the panel's Link Plex button. Linked: both go. Removed: still none.

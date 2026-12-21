@@ -29,7 +29,7 @@ namespace Requestarr.Core.Backends
     // One entry in Sonarr's / Radarr's download queue for a title. SeasonNumber is TV only.
     public record QueueEntry(int? SeasonNumber, string Title, string Status, string TrackedStatus, string TrackedState, long Size, long SizeLeft, string Message);
 
-    // One episode as Sonarr keeps it. Id, Title and EpisodeFileId name it for flagging a bad episode (BadEpisodes).
+    // One episode as Sonarr keeps it. Id, Title and EpisodeFileId name it for replacing a bad copy (BadEpisodes).
     public record EpisodeInfo(int SeasonNumber, int EpisodeNumber, DateTime? AirDateUtc, bool HasFile, bool Monitored)
     {
         public int Id { get; init; }

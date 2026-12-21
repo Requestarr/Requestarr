@@ -18,6 +18,7 @@ using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Handlers;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Library;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Metadata;
 using Requestarr.Core.Provisioning;
@@ -33,7 +34,7 @@ namespace Requestarr.Core.Test.BadEpisodes
     // own). The test Sonarr gets a Torrent Blackhole download client (no indexer needed): a release for Severance S01E01
     // pushed to Sonarr is grabbed through it, so its history has a real grab. dev.ps1 fake-download's helper then imports
     // season 1, each file named as its release, so the S01E01 import is that grab's; S01E02 has no grab. A made-up member
-    // has a request for the show, so the test member flagging S01E01 with /bad-episode becomes a follower.
+    // has a request for the show, so the test member replacing S01E01 with /replace becomes a follower.
     // Read back for S01E01: the file is gone, Sonarr's blocklist has the release (Mark as failed on the grab), the episode
     // search ran, the member's message and the admin feed's card say the release is blocked, and the audit log. For
     // S01E02: the file is gone, nothing more is blocked, and both say there was no record. Then each search's outcome
@@ -48,7 +49,7 @@ namespace Requestarr.Core.Test.BadEpisodes
     // the stack's Requestarr stopped: docker\dev.ps1 reset-dev --stopped.
     [TestFixture]
     [ManualTest]
-    public class LiveBadEpisodeFixture : DbTest
+    public class LiveReplaceEpisodeFixture : DbTest
     {
         private const int Severance = 371980;
         private const int BreakingBad = 81189;
@@ -255,20 +256,20 @@ namespace Requestarr.Core.Test.BadEpisodes
             });
         }
 
-        // /bad-episode as the member in their channel, its answer posted as the bot (as Discord shows the command's reply).
+        // /replace as the member in their channel, its answer posted as the bot (as Discord shows the command's reply).
         private async Task<EpisodeFlag> FlagAsync(InteractionDispatcher dispatcher, IDiscordGuildGateway gateway, ulong guild, ulong channel, IGuildUser member, string title, int episode, string reason)
         {
-            var show = (await Mocker.Resolve<IEpisodeFlagService>().FindShowsAsync(title)).Single();
-            var message = await gateway.SendMessageAsync(channel, new InteractionReply { Content = "/bad-episode" });
+            var show = (await Mocker.Resolve<ILibraryPicker>().TitleChoicesAsync(ContentType.Tv, title, true)).Single();
+            var message = await gateway.SendMessageAsync(channel, new InteractionReply { Content = "/replace" });
             var responder = new RecordingResponder(null, channel, message, false);
-            var command = FakeInteraction.SlashCommand(BadEpisodeRoutes.Command)
-                .WithOption(BadEpisodeHandler.ShowOption, $"{show.Instance.Id}:{show.Title.Id}").WithOption(BadEpisodeHandler.SeasonOption, Season.ToString())
-                .WithOption(BadEpisodeHandler.EpisodeOption, episode.ToString()).WithOption(BadEpisodeHandler.ReasonOption, reason)
+            var command = FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption(ReplaceHandler.TypeOption, "tv")
+                .WithOption(ReplaceHandler.TitleOption, show.Value).WithOption(ReplaceHandler.SeasonOption, Season.ToString())
+                .WithOption(ReplaceHandler.EpisodeOption, episode.ToString()).WithOption(ReplaceHandler.ReasonOption, reason)
                 .By(member.Id, member.Username).InGuild(guild).InChannel(channel);
 
             await dispatcher.DispatchAsync(command.Build(), responder);
             await gateway.EditMessageAsync(channel, message, responder.LastReply);
-            Log($"[flag] /bad-episode show {show.Label} season {Season} episode {episode} reason {reason} -> {responder.LastReply.Content.Replace("\n", " | ")}");
+            Log($"[flag] /replace tv {show.Name} season {Season} episode {episode} reason {reason} -> {responder.LastReply.Content.Replace("\n", " | ")}");
 
             return Mocker.Resolve<IEpisodeFlagRepository>().All().OrderBy(f => f.Id).Last();
         }
@@ -299,10 +300,10 @@ namespace Requestarr.Core.Test.BadEpisodes
             var card = await Read(host, feedChannel, flag.FeedMessageId);
             Log($"[flag] the member's message, read back: \"{Lines(message)}\" buttons {string.Join(", ", Labels(message))}");
             Log($"[flag] feed card, read back: \"{Lines(card)}\"");
-            message.Content.Should().StartWith(DiscordText.FlagHeader(FlagState.Searching)).And.Contain(DiscordText.FlagBlockLine(BlockOutcome.Blocked, sonarr.Name))
+            message.Content.Should().StartWith(DiscordText.FlagHeader(FlagState.Searching)).And.Contain("The bad copy is removed and blocked, and a new one is on its way.")
                 .And.EndWith(DiscordText.NowFollowing(flag.Show));
             Labels(message).Should().Equal(DiscordText.UnfollowLabel);
-            card.Content.Should().Contain("**Bad episode flagged**").And.Contain(DiscordText.FlagFeedBlockLine(BlockOutcome.Blocked, Release, sonarr.Name))
+            card.Content.Should().Contain("**Bad copy replaced**").And.Contain(DiscordText.FlagFeedBlockLine(BlockOutcome.Blocked, Release, sonarr.Name))
                 .And.Contain(DiscordText.FlagHeader(FlagState.Searching));
 
             var audit = Mocker.Resolve<IAuditRepository>().All().Where(a => a.Action is "episode.flag" or "request.subscribe").Select(a => $"{a.Action}: {a.Detail}").ToList();
@@ -430,7 +431,7 @@ namespace Requestarr.Core.Test.BadEpisodes
             var current = Mocker.Resolve<IEpisodeFlagRepository>().Get(flag.Id);
             var messageId = ulong.Parse(current.MessageId);
             var responder = new RecordingResponder(null, channel, messageId, false);
-            await dispatcher.DispatchAsync(FakeInteraction.Button($"{BadEpisodeRoutes.Unfollow}:{flag.Id}").By(member.Id, member.Username).InGuild(guild).InChannel(channel).OnMessage(messageId).Build(), responder);
+            await dispatcher.DispatchAsync(FakeInteraction.Button($"{ReplaceRoutes.Unfollow}:{flag.Id}").By(member.Id, member.Username).InGuild(guild).InChannel(channel).OnMessage(messageId).Build(), responder);
             await gateway.EditMessageAsync(channel, messageId, responder.Replies.First());
 
             var message = await Read(host, channel, current.MessageId);
@@ -547,9 +548,11 @@ namespace Requestarr.Core.Test.BadEpisodes
             users = Mocker.Resolve<UserManagementService>();
             Mocker.SetConstant(users);
             Mocker.SetConstant<IRequestService>(Mocker.Resolve<RequestService>());
+            Mocker.SetConstant<IEnumerable<IReplaceTarget>>(new IReplaceTarget[] { Mocker.Resolve<EpisodeReplaceTarget>() });
             Mocker.SetConstant<IEpisodeFlagService>(Mocker.Resolve<EpisodeFlagService>());
+            Mocker.SetConstant<ILibraryPicker>(Mocker.Resolve<LibraryPicker>());
 
-            var handlers = new IInteractionHandler[] { Mocker.Resolve<AdminConsoleHandler>(), Mocker.Resolve<BadEpisodeHandler>() };
+            var handlers = new IInteractionHandler[] { Mocker.Resolve<AdminConsoleHandler>(), Mocker.Resolve<ReplaceHandler>() };
             return (host, gateway, new InteractionDispatcher(handlers, LogManager.GetLogger("LiveDiscord")));
         }
 

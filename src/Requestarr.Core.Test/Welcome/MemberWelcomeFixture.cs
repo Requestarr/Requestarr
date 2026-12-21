@@ -52,7 +52,8 @@ namespace Requestarr.Core.Test.Welcome
                 $"Welcome, <@{Alice}>! This is your private request channel.\n\n" +
                 "`/request` ask for a movie or show\n" +
                 "`/history` see what you've asked for\n" +
-                "`/bad-episode` report a broken episode so it's replaced\n" +
+                "`/replace` swap out a broken episode, movie or song\n" +
+                "`/upgrade` get a better-quality copy\n" +
                 "`/help` everything else");
             WelcomeOf(Alice).Buttons.Should().BeEmpty();
             ChannelFor(Alice).MessageIds.First().ToString().Should().Be(UserFor(Alice).WelcomeMessageId);
@@ -61,10 +62,10 @@ namespace Requestarr.Core.Test.Welcome
         [Test]
         public async Task commands_are_mentions_people_can_click_once_the_bot_knows_them()
         {
-            CommandMentions.Learn(new[] { ("request", 11UL), ("history", 12UL), ("bad-episode", 13UL), ("help", 14UL) });
+            CommandMentions.Learn(new[] { ("request", 11UL), ("history", 12UL), ("replace", 13UL), ("upgrade", 15UL), ("help", 14UL) });
             await Welcomes.EnsureAsync(UserFor(Alice).Id);
 
-            WelcomeOf(Alice).Content.Should().Contain("</request:11> ask for").And.Contain("</history:12>").And.Contain("</bad-episode:13>").And.Contain("</help:14>");
+            WelcomeOf(Alice).Content.Should().Contain("</request:11> ask for").And.Contain("</history:12>").And.Contain("</replace:13>").And.Contain("</upgrade:15>").And.Contain("</help:14>");
         }
 
         [Test]
@@ -78,13 +79,14 @@ namespace Requestarr.Core.Test.Welcome
         }
 
         [Test]
-        public async Task without_tv_access_there_is_no_bad_episode_line_and_the_same_message_changes()
+        public async Task without_any_access_there_are_no_replace_or_upgrade_lines_and_the_same_message_changes()
         {
             var id = UserFor(Alice).WelcomeMessageId;
             await SetAccess(Alice, "tv", "off");
+            await SetAccess(Alice, "movie", "off");
             Welcomes.HandleAsync(new ModelEvent<UserMediaAccess>(new UserMediaAccess { UserId = UserFor(Alice).Id }, ModelAction.Updated));
 
-            WelcomeOf(Alice).Content.Should().Contain("ask for a movie\n").And.NotContain("/bad-episode");
+            WelcomeOf(Alice).Content.Should().NotContain("/replace").And.NotContain("/upgrade");
             UserFor(Alice).WelcomeMessageId.Should().Be(id);
             ChannelFor(Alice).Messages.Should().HaveCount(2);
         }
@@ -225,6 +227,6 @@ namespace Requestarr.Core.Test.Welcome
             FakeInteraction.Button($"{MemberWelcomeRoutes.BringOver}:{UserFor(member).Id}").By(by).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(member));
 
         private static string Text(params ContentType[] types) =>
-            DiscordText.MemberWelcome(new DiscordText.MemberWelcomeParts("1", types, false, null, 0));
+            DiscordText.MemberWelcome(new DiscordText.MemberWelcomeParts("1", types, null, 0));
     }
 }

@@ -111,7 +111,7 @@ namespace NzbDrone.Core.Jobs
                         TypeName = typeof(Requestarr.Core.Removals.RemovalCheckCommand).FullName
                     },
 
-                    // Requestarr: how each flagged bad episode's replacement is getting on.
+                    // Requestarr: how each /replace's replacement is getting on.
                     new ScheduledTask
                     {
                         Interval = 1,

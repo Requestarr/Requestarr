@@ -84,6 +84,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<ILanguageSwitchRepository>(Mocker.Resolve<LanguageSwitchRepository>());
             Mocker.SetConstant<Requestarr.Core.TitleSettings.ITitleSettingRepository>(Mocker.Resolve<Requestarr.Core.TitleSettings.TitleSettingRepository>());
             Mocker.SetConstant<Requestarr.Core.Music.IQualitySwitchRepository>(Mocker.Resolve<Requestarr.Core.Music.QualitySwitchRepository>());
+            Mocker.SetConstant<Requestarr.Core.Upgrades.IUpgradeAskRepository>(Mocker.Resolve<Requestarr.Core.Upgrades.UpgradeAskRepository>());
             ConnectedMediaServers = new FakeMediaServers();
             Mocker.SetConstant<IMediaServerConnections>(ConnectedMediaServers);
             UseBackends();
@@ -105,7 +106,8 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<Requestarr.Core.Admin.AccessRequestSource>(),
                 Mocker.Resolve<Requestarr.Core.Admin.NoAllOtherSource>(),
                 Mocker.Resolve<Requestarr.Core.Admin.LanguageSwitchSource>(),
-                Mocker.Resolve<Requestarr.Core.Admin.QualitySwitchSource>()
+                Mocker.Resolve<Requestarr.Core.Admin.QualitySwitchSource>(),
+                Mocker.Resolve<Requestarr.Core.Admin.UpgradeAskSource>()
             }));
             Mocker.SetConstant<Requestarr.Core.Announcements.IAnnouncementService>(Mocker.Resolve<Requestarr.Core.Announcements.AnnouncementService>());
             Mocker.SetConstant<IConnectionMonitor>(Mocker.Resolve<ConnectionMonitor>());
@@ -122,7 +124,15 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<Requestarr.Core.Removals.IRemovalService>(Mocker.Resolve<Requestarr.Core.Removals.RemovalService>());
             Mocker.SetConstant<IAvailabilitySettingsStore>(new AvailabilitySettingsStore());
             Mocker.SetConstant<Requestarr.Core.BadEpisodes.IEpisodeFlagRepository>(Mocker.Resolve<Requestarr.Core.BadEpisodes.EpisodeFlagRepository>());
+            Mocker.SetConstant<IEnumerable<Requestarr.Core.BadEpisodes.IReplaceTarget>>(new Requestarr.Core.BadEpisodes.IReplaceTarget[]
+            {
+                Mocker.Resolve<Requestarr.Core.BadEpisodes.EpisodeReplaceTarget>(),
+                Mocker.Resolve<Requestarr.Core.BadEpisodes.MovieReplaceTarget>(),
+                Mocker.Resolve<Requestarr.Core.BadEpisodes.MusicReplaceTarget>()
+            });
             Mocker.SetConstant<Requestarr.Core.BadEpisodes.IEpisodeFlagService>(Mocker.Resolve<Requestarr.Core.BadEpisodes.EpisodeFlagService>());
+            Mocker.SetConstant<Requestarr.Core.Library.ILibraryPicker>(Mocker.Resolve<Requestarr.Core.Library.LibraryPicker>());
+            Mocker.SetConstant<Requestarr.Core.Upgrades.IUpgradeService>(Mocker.Resolve<Requestarr.Core.Upgrades.UpgradeService>());
 
             Mocker.Resolve<IGuildSetupService>().EnsureAsync().GetAwaiter().GetResult();
 
@@ -135,7 +145,8 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<PanelHandler>(),
                 Mocker.Resolve<HelpHandler>(),
                 Mocker.Resolve<HistoryHandler>(),
-                Mocker.Resolve<BadEpisodeHandler>(),
+                Mocker.Resolve<ReplaceHandler>(),
+                Mocker.Resolve<UpgradeHandler>(),
                 Mocker.Resolve<SeasonsHandler>(),
                 Mocker.Resolve<AdminRequestsHandler>(),
                 Mocker.Resolve<OutageHandler>(),

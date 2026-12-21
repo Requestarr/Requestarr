@@ -4,12 +4,13 @@ using Discord;
 
 namespace Requestarr.Core.Discord.Gateway
 {
-    // Exactly five commands, registered on the one configured server (registering replaces
+    // Exactly six commands, registered on the one configured server (registering replaces
     // everything, so older commands disappear):
     //   /request {type} {query}  for everyone; type is autocompleted from the caller's access.
     //   /history                 a member's own imported requests in their channel, once.
-    //   /bad-episode {show} {season} {episode} {reason} [note]  a member replaces a bad episode; show, season and
-    //                            episode are autocompleted from the TV library.
+    //   /replace {type} {title} {reason} [season] [episode] [album] [track] [note]  a member replaces a bad copy of an
+    //                            episode, a movie or music; everything but the reason is autocompleted from the library.
+    //   /upgrade {type} {title}  a member asks for a better-quality copy of a library title.
     //   /help                    user help, for everyone.
     //   /admin user|requests|history|help Manage Server default permission, so non-admins never see it.
     // Visibility is cosmetic: Requestarr re-checks admin and channel on every use.
