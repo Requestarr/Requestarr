@@ -1,3 +1,4 @@
 audience: admins
 kind: fixed
+build: 0.7.0050
 line: **Updates in a container:** Requestarr no longer switches itself to its own updater each time it starts. System, Updates now says updates come from Container Manager, and nothing updates from inside.
