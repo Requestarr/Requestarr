@@ -47,6 +47,39 @@ namespace Requestarr.Core.Test.Discord.Harness
             return true;
         });
 
+        // Upgrades' own profiles: the ones made and removed here (as the apps do, one with a title on it can't be removed), and
+        // each library title's files.
+        public List<Newtonsoft.Json.Linq.JObject> ProfilesMade { get; } = new();
+        public List<int> ProfilesRemoved { get; } = new();
+        public Dictionary<int, List<LibraryFile>> FilesOf { get; } = new();
+        public bool FailSearches { get; set; }
+
+        public Task<int> CreateQualityProfileAsync(BackendSettings settings, Newtonsoft.Json.Linq.JObject profile) => Run(() =>
+        {
+            var id = 900 + ProfilesMade.Count;
+            var made = (Newtonsoft.Json.Linq.JObject)profile.DeepClone();
+            made["id"] = id;
+            ProfilesMade.Add(made);
+            ProfileDetails.Add(made);
+            Profiles.Add(new NamedItem(id, (string)made["name"]));
+            return id;
+        });
+
+        public Task DeleteQualityProfileAsync(BackendSettings settings, int profileId) => Run(() =>
+        {
+            if (ProfileOf.ContainsValue(profileId))
+            {
+                throw new BackendException("500 InternalServerError: the profile is in use");
+            }
+
+            ProfilesRemoved.Add(profileId);
+            ProfileDetails.RemoveAll(p => (int)p["id"] == profileId);
+            Profiles.RemoveAll(p => p.Id == profileId);
+            return true;
+        });
+
+        public Task<List<LibraryFile>> GetFilesAsync(BackendSettings settings, int itemId) => Run(() => FilesOf.GetValueOrDefault(itemId)?.ToList() ?? new List<LibraryFile>());
+
         // A profile with one quality as its cutoff: resolution and source as Sonarr and Radarr describe it.
         public static Newtonsoft.Json.Linq.JObject VideoProfile(int id, string name, int resolution, string source, string modifier = null) =>
             Newtonsoft.Json.Linq.JObject.FromObject(new
@@ -124,6 +157,11 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         public Task SearchAsync(BackendSettings settings, int itemId) => Run(() =>
         {
+            if (FailSearches)
+            {
+                throw new BackendException("Connection refused");
+            }
+
             Searches.Add(itemId);
             return true;
         });
@@ -201,7 +239,8 @@ namespace Requestarr.Core.Test.Discord.Harness
                 .Select(x => TitleOf(x.Item, x.Id.Value))
                 .ToList();
 
-            return library.Concat(OutsideCatalog(library.Select(t => t.Id).ToHashSet())).ToList();
+            return library.Concat(OutsideCatalog(library.Select(t => t.Id).ToHashSet()))
+                .Select(t => t with { QualityProfileId = ProfileOf.TryGetValue(t.Id, out var profile) ? profile : null }).ToList();
         });
 
         // Library titles a scenario made up without a catalog entry (a movie only said to be imported).
@@ -840,7 +879,6 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Dictionary<(int SeriesId, int Season), List<EpisodeHistoryEvent>> History { get; } = new();
         public List<int> DeletedFiles { get; } = new();
         public List<List<int>> EpisodeSearches { get; } = new();
-        public bool FailSearches { get; set; }
 
         public Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int seasonNumber) =>
             Run(() => History.GetValueOrDefault((seriesId, seasonNumber))?.ToList() ?? new List<EpisodeHistoryEvent>());

@@ -153,7 +153,7 @@ namespace Requestarr.Core.Discord.Help
                 Summary = "A higher quality of something downloaded",
                 Visible = v => v.Types.Any(),
                 Intro = _ => "`/upgrade` in your channel asks for a better-quality copy of a title in the library: pick the title, then on the card only you see, the resolution and quality you want. " +
-                             "The best one allowed is picked to start with. Some upgrades start at once and the new files swap in when they're found; others need an admin's OK, and your channel hears back. " +
+                             "The best one allowed is picked to start with. Some upgrades start at once and the new files swap in when they're found; others need an admin's OK, and your channel hears back. When nothing better turns up, it says that too. " +
                              "If the title is already the best this server keeps, it says so.",
                 Commands = new[] { Upgrades.UpgradeRoutes.Command }
             },

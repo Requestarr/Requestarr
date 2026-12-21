@@ -281,6 +281,10 @@ namespace Requestarr.Core.Backends
             set => OwnUpgradeRule(UpgradeTiers.Lossless).Within = value;
         }
 
+        // How many days a member's /upgrade waits for a better copy before the title goes back to its own quality profile.
+        [FieldDefinition(29, Label = "BackendUpgradeGiveUpDays", Type = FieldType.Number, Section = MediaManagerActions.UpgradesSection)]
+        public int UpgradeGiveUpDays { get; set; } = UpgradeTiers.DefaultGiveUpDays;
+
         private UpgradeRule OwnUpgradeRule(string tier)
         {
             Upgrades ??= new List<UpgradeRule>();

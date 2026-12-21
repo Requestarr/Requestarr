@@ -411,7 +411,9 @@ namespace Requestarr.Core.Requests
         // when it's in the library and the instance's otherwise.
         private async Task<TitleState> MusicStateAsync(BackendInstance instance, MediaLookupResult item)
         {
-            var qualities = await _lidarr.GetQualityProfilesAsync(instance.Config);
+            // The profiles Requestarr made for /upgrade aren't choices; an artist on one still shows it as theirs.
+            var qualities = (await _lidarr.GetQualityProfilesAsync(instance.Config))
+                .Where(p => !Upgrades.RequestarrProfiles.IsRequestarrs(p.Name) || p.Id == item.QualityProfileId).ToList();
             var ask = item.ArtistKey is { } key ? _qualityAsks.PendingFor(instance.Id, key) : null;
 
             return new TitleState

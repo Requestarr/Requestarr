@@ -24,10 +24,12 @@ namespace Requestarr.Core.Test.Upgrades
     // in-process one; the live replace episode check covers the real bot. A movie is added to the test Radarr and given a
     // placeholder file (fake-download's helper), and so is an album in the test Lidarr. Replacing removes the file and
     // starts a search (no grab in either app's history, so nothing is blocked). The movie's upgrades walk the connection's
-    // default Upgrades setting: a quality profile with a 1080p WEB cutoff made for the check, a better copy in the same tier
-    // (automatic), 4K picked on the card (an admin's approval, then approved) and the top. The artist's upgrades walk to the
-    // best profile, one quality menu with no Keep. Both commands take only the title; the rest is picked on their cards.
-    // Removes the movie, the artist, their files and the profile it made. Never runs in CI (ManualTest).
+    // default Upgrades setting: a better copy in the same tier (automatic), 4K picked on the card (an admin's approval, then
+    // approved) and the top, each on a temporary profile Requestarr makes and removes once the better copy is imported
+    // (fake-download, by quality). Then a quality no profile there includes, and two movies on one temporary profile, one of
+    // which nothing turns up for (the check's clock moved past the connection's days). The artist's upgrade goes to lossless,
+    // one quality menu with no Keep. Both commands take only the title; the rest is picked on their cards. Removes the
+    // movies, the artist, their files and the profiles made. Never runs in CI (ManualTest).
     //   set -a; . docker/secrets.env; set +a
     //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LiveReplaceAndUpgradeFixture" --logger "console;verbosity=detailed"
     [TestFixture]
@@ -37,13 +39,14 @@ namespace Requestarr.Core.Test.Upgrades
         private const int Heat = 949;
         private const string Portishead = "8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11";
         private const string Dummy = "Dummy";
+        private const int Alien = 348;
         private const string WebProfile = "WEB-1080p (live check)";
+        private const string DiscProfile = "BR-DISK (live check)";
+        private const string BrDisk = "BR-DISK";
+        private const int GiveUpDays = 1;
 
         // Lidarr reads a new artist's albums in the background, and a refresh must end before the artist is deleted.
         private const int WaitSeconds = 120;
-
-        // At most this many /upgrades from Lidarr's lowest profile to its best.
-        private const int MusicSteps = 4;
 
         private static string RadarrUrl => LiveDev.RadarrUrl;
         private static string LidarrUrl => LiveDev.LidarrUrl;
@@ -109,10 +112,8 @@ namespace Requestarr.Core.Test.Upgrades
         public async Task a_movie_upgrades_within_its_tier_then_into_4k_with_approval_then_stops_at_the_top()
         {
             var movieId = await AddMovieAsync();
-            var profiles = await ProfilesAsync(RadarrAsync);
-            var web = await AddWebProfileAsync(profiles["HD-1080p"]);
-            await SetMovieProfileAsync(movieId, web);
-            Log($"[upgrade] tiers: {string.Join(", ", QualityTiers.Sort(BackendImplementations.Radarr, (await RadarrAsync(HttpMethod.Get, "qualityprofile")).Children<JObject>().ToList()).Select(t => $"{t.Label} (#{t.Id})"))}");
+            await SetMovieProfileAsync(movieId, await AddProfileAsync(WebProfile, IsWeb1080));
+            LiveFakeDownload.Run("movie", "Heat");
 
             var first = await UpgradeCardAsync(RadarrInstance, movieId);
             Log($"[upgrade] the card -> {Describe(first)}");
@@ -121,10 +122,18 @@ namespace Requestarr.Core.Test.Upgrades
             first.MoreMenus.Single().Options[0].Label.Should().Be("Keep WEB-DL (streaming copy)");
 
             var within = await PressAsync(first);
-            var afterWithin = (int)(await RadarrAsync(HttpMethod.Get, $"movie/{movieId}"))["qualityProfileId"];
-            Log($"[upgrade] Upgrade with the best 1080p picked -> \"{within}\"; Radarr, read back: profile #{afterWithin}");
+            var made = await MovieProfileAsync(movieId);
+            var searches = (await RadarrAsync(HttpMethod.Get, "command")).Children<JObject>().Where(c => (string)c["name"] == "MoviesSearch").SelectMany(c => c["body"]["movieIds"]).Select(i => (int)i).ToList();
+            Log($"[upgrade] Upgrade with the best 1080p picked -> \"{within}\"; Radarr, read back: {DescribeProfile(made)}; searches for {string.Join(", ", searches)}");
             within.Should().Be("Upgrading Heat (1995) to 1080p Blu-ray. It'll swap in when it's found.");
-            afterWithin.Should().Be(profiles["HD-1080p"]);
+            ((string)made["name"]).Should().Be("Requestarr upgrade: 1080p Blu-ray");
+            ((bool)made["upgradeAllowed"]).Should().BeTrue();
+            AllowedIn(made).Should().OnlyContain(q => (int)q["resolution"] == 1080);
+            searches.Should().Contain(movieId);
+
+            LiveFakeDownload.Run("movie", "Heat", "Bluray-1080p");
+            await CheckAsync();
+            await RestsOnAsync("upgrade", movieId, WebProfile, "its own profile includes the new quality");
 
             var second = await UpgradeCardAsync(RadarrInstance, movieId);
             var resolution = second.SelectMenu.Options.Single(o => o.Label.StartsWith("4K"));
@@ -136,16 +145,76 @@ namespace Requestarr.Core.Test.Upgrades
             var card = Discord.Channels[AdminChannel].Messages.Last(m => m.Buttons.Any(b => b.CustomId.StartsWith(UpgradeRoutes.Approve)));
             Log($"[approval] into 4K -> \"{up}\"; the admins' card: \"{Flat(card.Content)}\" buttons {string.Join(", ", card.Buttons.Select(b => b.Label))}");
             up.Should().Be("Going to 4K needs an admin's OK. Asked. You'll hear back here.");
-            ((int)(await RadarrAsync(HttpMethod.Get, $"movie/{movieId}"))["qualityProfileId"]).Should().Be(profiles["HD-1080p"], "nothing moves before an admin says yes");
+            ((string)(await MovieProfileAsync(movieId))["name"]).Should().Be(WebProfile, "nothing moves before an admin says yes");
 
             var approved = await Harness.SendAsync(AsAdmin(FakeInteraction.Button(card.Buttons.First().CustomId)));
-            var afterApproval = (int)(await RadarrAsync(HttpMethod.Get, $"movie/{movieId}"))["qualityProfileId"];
-            Log($"[approval] Approve -> \"{approved.LastReply.Content}\"; the member told \"{Flat(LastMessageIn(Alice))}\"; Radarr, read back: profile #{afterApproval}");
-            afterApproval.Should().Be(profiles["Ultra-HD"]);
+            var afterApproval = await MovieProfileAsync(movieId);
+            Log($"[approval] Approve -> \"{approved.LastReply.Content}\"; the member told \"{Flat(LastMessageIn(Alice))}\"; Radarr, read back: {DescribeProfile(afterApproval)}");
+            ((string)afterApproval["name"]).Should().StartWith("Requestarr upgrade: 4K ");
+
+            LiveFakeDownload.Run("movie", "Heat", "Remux-2160p");
+            await CheckAsync();
+            await RestsOnAsync("approval", movieId, "Ultra-HD", "the profile picked includes it, its own doesn't");
 
             var top = await UpgradeCardAsync(RadarrInstance, movieId);
             Log($"[best] at the top -> \"{top.Content}\"");
             top.Content.Should().Be("Heat (1995) is already the best quality this server keeps.");
+        }
+
+        [Test]
+        public async Task a_movie_no_profile_fits_rests_on_requestarrs_own()
+        {
+            var movieId = await AddMovieAsync();
+            await SetMovieProfileAsync(movieId, await AddProfileAsync(WebProfile, IsWeb1080));
+            var disc = await AddProfileAsync(DiscProfile, i => Qualities(i).Any(q => (string)q["name"] == BrDisk));
+            LiveFakeDownload.Run("movie", "Heat");
+
+            var card = await UpgradeCardAsync(RadarrInstance, movieId);
+            var quality = card.MoreMenus.Single();
+            var picked = (await Harness.SendAsync(Mine(FakeInteraction.SelectMenu(quality.CustomId, quality.Options.Single(o => o.Label.StartsWith(BrDisk)).Value)))).LastReply;
+            var reply = await PressAsync(picked);
+            Log($"[resting] the card -> {Describe(picked)}; Upgrade -> \"{reply}\"; Radarr, read back: {DescribeProfile(await MovieProfileAsync(movieId))}");
+
+            // The profile picked goes while the better copy is looked for, and Any, which has every quality, does without this
+            // one until the check is over: none there includes it.
+            await RadarrAsync(HttpMethod.Delete, $"qualityprofile/{disc}");
+            await AllowInAnyAsync(BrDisk, false);
+            LiveFakeDownload.Run("movie", "Heat", BrDisk);
+            await CheckAsync();
+            await RestsOnAsync("resting", movieId, "Requestarr: 1080p BR-DISK", "no other profile includes it");
+            ((bool)(await MovieProfileAsync(movieId))["upgradeAllowed"]).Should().BeFalse();
+        }
+
+        [Test]
+        public async Task two_movies_share_a_temporary_profile_and_one_gives_up()
+        {
+            var heat = await AddMovieAsync();
+            var alien = await AddMovieAsync(Alien);
+            var web = await AddProfileAsync(WebProfile, IsWeb1080);
+            var instance = RadarrInstance;
+            instance.Config.UpgradeGiveUpDays = GiveUpDays;
+            Mocker.Resolve<IBackendRepository>().Update(instance);
+
+            foreach (var (movieId, title) in new[] { (heat, "Heat"), (alien, "Alien") })
+            {
+                await SetMovieProfileAsync(movieId, web);
+                LiveFakeDownload.Run("movie", title);
+                Log($"[give up] {title}: \"{await PressAsync(await UpgradeCardAsync(RadarrInstance, movieId))}\"");
+            }
+
+            var temporary = (await RequestarrProfilesAsync(RadarrAsync)).Single();
+            var listed = await Mocker.Resolve<ITitleUpgradeService>().ProfilesAsync(instance.Id);
+            Log($"[give up] one temporary profile, as the connection lists it: {string.Join(", ", listed.Select(p => $"{p.Name}: {p.Titles}"))}");
+            listed.Should().Equal(new UpgradeProfileUse(temporary, 2));
+
+            LiveFakeDownload.Run("movie", "Heat", "Bluray-1080p");
+            await CheckAsync();
+            (await RequestarrProfilesAsync(RadarrAsync)).Should().Equal(new[] { temporary }, "Alien is still on it");
+
+            await CheckAsync(GiveUpDays);
+            Log($"[give up] nothing for Alien in {GiveUpDays} day; the member told \"{Flat(LastMessageIn(Alice))}\"");
+            LastMessageIn(Alice).Should().Contain("No better copy of Alien (1979) turned up in 1 day. You still have 1080p WEB-DL.");
+            await RestsOnAsync("give up", alien, WebProfile, "back to its own");
         }
 
         [Test]
@@ -172,28 +241,56 @@ namespace Requestarr.Core.Test.Upgrades
         public async Task an_artist_upgrades_to_the_best_music_profile()
         {
             var (artistId, _) = await AddArtistAsync();
-            var profiles = await ProfilesAsync(LidarrAsync);
-            var replies = new List<string>();
+            LiveFakeDownload.Run("music", "Portishead", Dummy, "MP3-320");
 
-            for (var step = 0; step < MusicSteps && replies.LastOrDefault()?.Contains("already the best") != true; step++)
-            {
-                var card = await UpgradeCardAsync(LidarrInstance, artistId);
+            var card = await UpgradeCardAsync(LidarrInstance, artistId);
+            card.MoreMenus.Should().BeEmpty("music has one quality menu");
+            card.SelectMenu.Options.Should().NotContain(o => o.Label.StartsWith("Keep"));
+            var reply = await PressAsync(card);
+            var made = await ProfileOfAsync(LidarrAsync, $"artist/{artistId}");
+            Log($"[music upgrade] the card -> {Describe(card)}; Upgrade -> \"{reply}\"; Lidarr, read back: {DescribeProfile(made)}");
+            reply.Should().StartWith("Upgrading Portishead to ");
+            ((string)made["name"]).Should().StartWith("Requestarr upgrade: ");
 
-                if (card.SelectMenu != null)
-                {
-                    card.MoreMenus.Should().BeEmpty("music has one quality menu");
-                    card.SelectMenu.Options.Should().NotContain(o => o.Label.StartsWith("Keep"));
-                }
-
-                replies.Add(card.SelectMenu == null ? card.Content : await PressAsync(card));
-                var profile = (int)(await LidarrAsync(HttpMethod.Get, $"artist/{artistId}"))["qualityProfileId"];
-                Log($"[music upgrade] the card -> {Describe(card)}; Upgrade -> \"{replies[^1]}\"; Lidarr, read back: profile {profiles.First(p => p.Value == profile).Key}");
-            }
-
-            replies.First().Should().StartWith("Upgrading Portishead to ");
-            replies.Last().Should().Be("Portishead is already the best quality this server keeps.");
-            ((int)(await LidarrAsync(HttpMethod.Get, $"artist/{artistId}"))["qualityProfileId"]).Should().Be(profiles["Lossless"]);
+            LiveFakeDownload.Run("music", "Portishead", Dummy, "FLAC");
+            await CheckAsync();
+            var rests = (string)(await ProfileOfAsync(LidarrAsync, $"artist/{artistId}"))["name"];
+            var top = await UpgradeCardAsync(LidarrInstance, artistId);
+            Log($"[music upgrade] a FLAC copy imported -> Lidarr, read back: the artist rests on \"{rests}\"; Requestarr's profiles there: {(await RequestarrProfilesAsync(LidarrAsync)).Count}; /upgrade again -> \"{top.Content}\"");
+            rests.Should().Be("Lossless");
+            (await RequestarrProfilesAsync(LidarrAsync)).Should().BeEmpty();
         }
+
+        // The check that ends upgrades, this many days after they started.
+        private async Task CheckAsync(int days = 0)
+        {
+            var upgrades = (TitleUpgradeService)Mocker.Resolve<ITitleUpgradeService>();
+            upgrades.Clock = () => DateTime.UtcNow.AddDays(days).AddMinutes(2);
+            await upgrades.CheckAsync();
+            upgrades.Clock = () => DateTime.UtcNow;
+        }
+
+        private async Task RestsOnAsync(string part, int movieId, string profile, string because)
+        {
+            var name = (string)(await MovieProfileAsync(movieId))["name"];
+            var left = (await RequestarrProfilesAsync(RadarrAsync)).Where(RequestarrProfiles.IsTemporary).ToList();
+            Log($"[{part}] Radarr, read back: the movie rests on \"{name}\" ({because}); temporary profiles left: {left.Count}");
+            name.Should().Be(profile, because);
+            left.Should().BeEmpty();
+        }
+
+        private Task<JObject> MovieProfileAsync(int movieId) => ProfileOfAsync(RadarrAsync, $"movie/{movieId}");
+
+        private static async Task<JObject> ProfileOfAsync(Func<HttpMethod, string, JToken, Task<JToken>> app, string item) =>
+            (JObject)await app(HttpMethod.Get, $"qualityprofile/{(int)(await app(HttpMethod.Get, item, null))["qualityProfileId"]}", null);
+
+        private static async Task<List<string>> RequestarrProfilesAsync(Func<HttpMethod, string, JToken, Task<JToken>> app) =>
+            (await ProfilesAsync(app)).Keys.Where(RequestarrProfiles.IsRequestarrs).ToList();
+
+        private static IEnumerable<JObject> AllowedIn(JObject profile) => profile["items"].Children<JObject>().Where(i => (bool)i["allowed"]).SelectMany(Qualities);
+
+        private static string DescribeProfile(JObject profile) =>
+            $"\"{profile["name"]}\" (upgrades {((bool)profile["upgradeAllowed"] ? "on" : "off")}, allows {string.Join(", ", AllowedIn(profile).Select(q => q["name"]))})";
 
         private FakeInteraction Mine(FakeInteraction interaction) => interaction.By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice));
 
@@ -223,10 +320,10 @@ namespace Requestarr.Core.Test.Upgrades
             $"\"{Flat(card.Content)}\" " + string.Join(" | ", new[] { card.SelectMenu }.Concat(card.MoreMenus ?? new List<InteractionSelectMenu>()).Where(m => m != null)
                 .Select(m => $"{m.Placeholder}: {string.Join(", ", m.Options.Select(o => o.Default ? $"*{o.Label}*" : o.Label))}"));
 
-        private async Task<int> AddMovieAsync()
+        private async Task<int> AddMovieAsync(int tmdbId = Heat)
         {
             var profiles = await ProfilesAsync(RadarrAsync);
-            var movie = (JObject)await RadarrAsync(HttpMethod.Get, $"movie/lookup/tmdb?tmdbId={Heat}");
+            var movie = (JObject)await RadarrAsync(HttpMethod.Get, $"movie/lookup/tmdb?tmdbId={tmdbId}");
             movie["qualityProfileId"] = profiles["HD-1080p"];
             movie["rootFolderPath"] = "/data/movies";
             movie["monitored"] = true;
@@ -234,16 +331,26 @@ namespace Requestarr.Core.Test.Upgrades
             return (int)(await RadarrAsync(HttpMethod.Post, "movie", movie))["id"];
         }
 
-        // A copy of HD-1080p whose cutoff is its 1080p WEB quality (or group): a 1080p profile below HD-1080p's Bluray.
-        private async Task<int> AddWebProfileAsync(int fullHd)
+        // A copy of HD-1080p whose cutoff is the quality (or group) named by the test, allowed.
+        private async Task<int> AddProfileAsync(string name, Func<JObject, bool> isCutoff)
         {
-            var profile = (JObject)await RadarrAsync(HttpMethod.Get, $"qualityprofile/{fullHd}");
-            var web = profile["items"].Children<JObject>().First(i => Qualities(i).Any(q => (int?)q["resolution"] == 1080 && ((string)q["source"])?.StartsWith("web") == true));
+            var profile = (await RadarrAsync(HttpMethod.Get, "qualityprofile")).Children<JObject>().Single(p => (string)p["name"] == "HD-1080p");
+            var cutoff = profile["items"].Children<JObject>().First(isCutoff);
+            cutoff["allowed"] = true;
             profile.Remove("id");
-            profile["name"] = WebProfile;
-            profile["cutoff"] = web["quality"] is JObject single ? single["id"] : web["id"];
+            profile["name"] = name;
+            profile["cutoff"] = cutoff["quality"] is JObject single ? single["id"] : cutoff["id"];
             return (int)(await RadarrAsync(HttpMethod.Post, "qualityprofile", profile))["id"];
         }
+
+        private async Task AllowInAnyAsync(string quality, bool allowed)
+        {
+            var any = (await RadarrAsync(HttpMethod.Get, "qualityprofile")).Children<JObject>().Single(p => (string)p["name"] == "Any");
+            any["items"].Children<JObject>().Single(i => Qualities(i).Any(q => (string)q["name"] == quality))["allowed"] = allowed;
+            await RadarrAsync(HttpMethod.Put, $"qualityprofile/{(int)any["id"]}", any);
+        }
+
+        private static bool IsWeb1080(JObject item) => Qualities(item).Any(q => (int?)q["resolution"] == 1080 && ((string)q["source"])?.StartsWith("web") == true);
 
         private async Task SetMovieProfileAsync(int movieId, int profileId)
         {
@@ -291,7 +398,7 @@ namespace Requestarr.Core.Test.Upgrades
         private static async Task<Dictionary<string, int>> ProfilesAsync(Func<HttpMethod, string, JToken, Task<JToken>> app) =>
             (await app(HttpMethod.Get, "qualityprofile", null)).Children<JObject>().ToDictionary(p => (string)p["name"], p => (int)p["id"]);
 
-        // The movie, the artist, their files and the profile the check made gone from the test apps.
+        // The movies, the artist, their files and the profiles the check made gone from the test apps.
         private async Task CleanUpAsync()
         {
             if (string.IsNullOrWhiteSpace(LiveDev.RadarrKey) || string.IsNullOrWhiteSpace(LiveDev.LidarrKey))
@@ -299,17 +406,14 @@ namespace Requestarr.Core.Test.Upgrades
                 return;
             }
 
-            foreach (var movie in (await RadarrAsync(HttpMethod.Get, "movie")).Children<JObject>().Where(m => (int)m["tmdbId"] == Heat))
+            foreach (var movie in (await RadarrAsync(HttpMethod.Get, "movie")).Children<JObject>().Where(m => (int)m["tmdbId"] is Heat or Alien))
             {
                 await RadarrAsync(HttpMethod.Delete, $"movie/{(int)movie["id"]}?deleteFiles=true");
                 Log($"[cleanup] {movie["title"]} removed from the test Radarr");
             }
 
-            foreach (var profile in (await RadarrAsync(HttpMethod.Get, "qualityprofile")).Children<JObject>().Where(p => (string)p["name"] == WebProfile))
-            {
-                await RadarrAsync(HttpMethod.Delete, $"qualityprofile/{(int)profile["id"]}");
-                Log($"[cleanup] the profile \"{WebProfile}\" removed from the test Radarr");
-            }
+            await RemoveProfilesAsync(RadarrAsync);
+            await AllowInAnyAsync(BrDisk, true);
 
             for (var second = 0; second < WaitSeconds && await RefreshingAsync(); second++)
             {
@@ -320,6 +424,17 @@ namespace Requestarr.Core.Test.Upgrades
             {
                 await LidarrAsync(HttpMethod.Delete, $"artist/{(int)artist["id"]}?deleteFiles=true");
                 Log($"[cleanup] {artist["artistName"]} removed from the test Lidarr");
+            }
+
+            await RemoveProfilesAsync(LidarrAsync);
+        }
+
+        private static async Task RemoveProfilesAsync(Func<HttpMethod, string, JToken, Task<JToken>> app)
+        {
+            foreach (var (name, id) in (await ProfilesAsync(app)).Where(p => p.Key is WebProfile or DiscProfile || RequestarrProfiles.IsRequestarrs(p.Key)))
+            {
+                await app(HttpMethod.Delete, $"qualityprofile/{id}", null);
+                Log($"[cleanup] the profile \"{name}\" removed");
             }
         }
 

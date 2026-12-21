@@ -148,7 +148,7 @@ Asks for a better-quality copy of a title in the library, for the kinds you can 
 - **Resolution** (TV and movies): **Keep** yours, or a higher one the server allows, such as 4K.
 - **Quality:** **Keep** yours, or a better version at the picked resolution, each with what it means, such as "Remux (untouched disc copy, best)". Music has this menu only, with no Keep.
 
-The best one allowed is picked to start with. A choice that needs an admin says "(an admin will need to OK it)". **Upgrade** asks for it; **Cancel** closes the card. Each connection's **Upgrades** setting says what happens at once, what waits for an admin and what's turned off (section 4.10 of the setup guide). At once, the title moves to the better quality profile and a search starts; the copy swaps in when it's found. Waiting for an admin, the ask goes to the admin queue and you hear back in your channel. At the best quality the server keeps, it says so.
+The best one allowed is picked to start with. A choice that needs an admin says "(an admin will need to OK it)". **Upgrade** asks for it; **Cancel** closes the card. Each connection's **Upgrades** setting says what happens at once, what waits for an admin and what's turned off (section 4.10 of the setup guide). At once, a search for the better copy starts, and it swaps in when it's found. When nothing better turns up in the days the connection sets (7 to start with), you hear so in your channel and the title stays as it was. Waiting for an admin, the ask goes to the admin queue and you hear back in your channel. At the best quality the server keeps, it says so.
 
 ### `/help`
 

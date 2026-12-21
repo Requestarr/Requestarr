@@ -118,6 +118,13 @@ namespace NzbDrone.Core.Jobs
                         TypeName = typeof(Requestarr.Core.BadEpisodes.EpisodeFlagCheckCommand).FullName
                     },
 
+                    // Requestarr: whether each running /upgrade's better copy has come.
+                    new ScheduledTask
+                    {
+                        Interval = 5,
+                        TypeName = typeof(Requestarr.Core.Upgrades.TitleUpgradeCheckCommand).FullName
+                    },
+
                     // Requestarr: media server shares whose last update failed, tried again.
                     new ScheduledTask
                     {

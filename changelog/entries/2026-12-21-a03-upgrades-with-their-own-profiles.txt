@@ -1,0 +1,3 @@
+audience: admins
+kind: changed
+line: **Upgrades need no setup in your apps:** each upgrade looks for its better copy on a temporary quality profile Requestarr makes, then moves the title to one that fits and deletes the temporary one. Your profiles are never changed, and Upgrades Allowed can stay off.

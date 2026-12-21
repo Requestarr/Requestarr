@@ -288,7 +288,10 @@ namespace Requestarr.Core.Backends
                 return BackendProbe.Failed($"{implementation} {status.Version} is not supported; version {minimum} or later is required");
             }
 
-            return new BackendProbe(null, await api.GetQualityProfilesAsync(settings), await api.GetRootFoldersAsync(settings))
+            // A temporary /upgrade profile is gone again soon, so it's no choice for new titles.
+            var profiles = (await api.GetQualityProfilesAsync(settings)).Where(p => !Upgrades.RequestarrProfiles.IsTemporary(p.Name)).ToList();
+
+            return new BackendProbe(null, profiles, await api.GetRootFoldersAsync(settings))
             {
                 MetadataProfiles = implementation == BackendImplementations.Lidarr ? await _lidarr.GetMetadataProfilesAsync(settings) : Array.Empty<MetadataProfileInfo>()
             };

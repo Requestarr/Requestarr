@@ -134,7 +134,7 @@ CHECKS = {
     "live import by role": Check("live", "LiveImportRoleFixture", "requests", ("[role]", "[both]", "[import]", "[again]", "[discord]")),
     "live replace episode": Check("live", "LiveReplaceEpisodeFixture", "requests", ("[grab]", "[flag]", "[outcome]", "[follow]", "[record]", "[gone]")),
     "live replace movie and music": Check("live", "LiveReplaceAndUpgradeFixture", "requests", ("[movie replace]", "[track replace]")),
-    "live upgrade": Check("live", "LiveReplaceAndUpgradeFixture", "requests", ("[upgrade]", "[approval]", "[best]", "[music upgrade]")),
+    "live upgrade": Check("live", "LiveReplaceAndUpgradeFixture", "requests", ("[upgrade]", "[approval]", "[best]", "[resting]", "[give up]", "[music upgrade]")),
     "live deleted movie": Check("live", "LiveDeletedTitleFixture", "requests", ("[gone]",)),
     "live anime language": Check("live", "LiveBackendFixture", "requests", ("[default]", "[ask]", "[approve]", "[deny]", "[switch]", "[choice]")),
     "live music requests": Check("live", "LiveMusicFixture", "requests", ("[all]", "[albums]", "[approved]", "[denied]", "[follower]")),

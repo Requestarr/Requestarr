@@ -67,6 +67,14 @@ namespace Requestarr.Core.Test.Upgrades
             Mocker.Resolve<IBackendRepository>().Update(instance);
         }
 
+        // The movie went to the temporary profile Requestarr made, never to one of the owner's.
+        private void OnTemporary(string name)
+        {
+            var made = Radarr.ProfilesMade.Single();
+            ((string)made["name"]).Should().Be(name);
+            Radarr.ProfileChanges.Should().Equal((MovieId, (int)made["id"]));
+        }
+
         [Test]
         public async Task the_card_says_what_you_have_and_offers_only_better_with_the_best_picked()
         {
@@ -89,7 +97,7 @@ namespace Requestarr.Core.Test.Upgrades
 
             press.Responder.Responses[0].Reply.Buttons.Should().BeNullOrEmpty("the card loses its buttons before the app is asked");
             press.LastReply.Content.Should().Be("Upgrading Dune (2021) to 1080p Remux. It'll swap in when it's found.");
-            Radarr.ProfileChanges.Should().Equal((MovieId, FullHdRemux));
+            OnTemporary("Requestarr upgrade: 1080p Remux");
             Radarr.Searches.Should().Equal(MovieId);
         }
 
@@ -119,7 +127,7 @@ namespace Requestarr.Core.Test.Upgrades
             var press = await Harness.SendAsync(AsAdmin(FakeInteraction.Button(ask.Buttons.First().CustomId)));
 
             press.LastReply.Content.Should().Be("Approved: Dune (2021) goes to 4K Remux.");
-            Radarr.ProfileChanges.Should().Equal((MovieId, UhdRemux));
+            OnTemporary("Requestarr upgrade: 4K Remux");
             Latest(Alice).Content.Should().Contain("An admin approved it. Upgrading Dune (2021) to 4K Remux.");
             Mocker.Resolve<IUpgradeAskRepository>().All().Single().Status.Should().Be(UpgradeAskStatus.Approved);
         }
@@ -239,7 +247,7 @@ namespace Requestarr.Core.Test.Upgrades
             var qualities = new[] { new { id = 10, name = "MP3-192" }, new { id = 11, name = "MP3-320" }, new { id = 20, name = "FLAC" } };
             JObject Profile(int id, int cutoff) => JObject.FromObject(new { id, name = $"P{id}", cutoff, items = qualities.Select(q => new { allowed = true, quality = q }) });
             var profiles = QualityTiers.Sort(BackendImplementations.Lidarr, new List<JObject> { Profile(1, 10), Profile(2, 11), Profile(3, 20) });
-            var view = new UpgradeView(new BackendInstance { Id = 9 }, 1, "Kid A", null, UpgradeMenus.Menu(profiles, 1, null), null);
+            var view = new UpgradeView(new BackendInstance { Id = 9 }, 1, "Kid A", null, UpgradeMenus.Menu(profiles, profiles[0], null), null);
 
             var card = UpgradeCards.Card(view, music: true, null, null);
 

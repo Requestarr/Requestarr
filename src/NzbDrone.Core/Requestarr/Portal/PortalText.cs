@@ -37,6 +37,8 @@ namespace Requestarr.Core.Portal
             [Upgrades.UpgradeService.UpgradeAction] = "Upgraded",
             [Upgrades.UpgradeService.AskAction] = "Asked to upgrade",
             [Upgrades.UpgradeService.DenyAction] = "Upgrade denied",
+            [Upgrades.TitleUpgradeService.FinishedAction] = "Upgrade finished",
+            [Upgrades.TitleUpgradeService.GaveUpAction] = "No better copy found",
             ["access.request"] = "Asked to join",
             ["access.approve"] = "Access approved",
             ["access.deny"] = "Access denied",

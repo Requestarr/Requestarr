@@ -19,7 +19,7 @@ interface DeletionPreview {
 }
 
 interface DeleteResult {
-  webhookProblem?: string;
+  leftThere?: string;
 }
 
 // What stops when it's gone: everything of its type when it's the only one, else its type's other requests when it
@@ -82,7 +82,7 @@ function DeleteMediaManagerModal(props: DeleteMediaManagerModalProps) {
       () => callApi<DeleteResult>(`/mediamanager/${id}`, 'DELETE'),
       (result) => {
         dispatch(fetchMediaManagers());
-        onDeleted(result.webhookProblem);
+        onDeleted(result.leftThere);
       }
     );
   }, [run, id, dispatch, onDeleted]);
