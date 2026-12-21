@@ -42,6 +42,10 @@ namespace Requestarr.Core.MediaServers
         public string SharedWith { get; set; }
         public List<string> SharedLibraries { get; set; } = new();
 
+        // The libraries the share already had when Requestarr took it over (a friend the admin shared before): kept
+        // whatever the member's access, so Requestarr only ever removes libraries it added itself.
+        public List<string> KeptLibraries { get; set; } = new();
+
         // Why the last update of the share failed; set until one goes through (MediaServerSharing tries again).
         public string ShareError { get; set; }
     }

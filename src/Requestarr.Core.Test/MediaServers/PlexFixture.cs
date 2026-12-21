@@ -187,6 +187,15 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void a_shares_libraries_are_listed_by_the_servers_own_keys()
+        {
+            Mocker.GetMock<IPlexTv>().Setup(t => t.SectionIds("token", ServerId)).Returns(new Dictionary<string, int> { ["1"] = 101, ["5"] = 105 });
+            Mocker.GetMock<IPlexTv>().Setup(t => t.Shares("token", ServerId)).Returns(new List<MediaServerShare> { new("41", "alice", "", new[] { "105", "101", "999" }) });
+
+            Subject.Shares().Single().Libraries.Should().Equal("5", "1");
+        }
+
+        [Test]
         public void a_share_taken_over_changes_its_libraries_and_is_never_ended()
         {
             Mocker.GetMock<IPlexTv>().Setup(t => t.SectionIds("token", ServerId)).Returns(new Dictionary<string, int> { ["1"] = 101 });

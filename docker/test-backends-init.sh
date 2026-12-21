@@ -3,8 +3,8 @@
 set -eu
 
 # anime: the dev stack's test Plex has an Anime library there.
-mkdir -p /data/tv /data/movies /data/music /data/anime
-chown 1000:1000 /data/tv /data/movies /data/music /data/anime
+mkdir -p /data/tv /data/movies /data/music /data/anime /data/photos
+chown 1000:1000 /data/tv /data/movies /data/music /data/anime /data/photos
 
 # api: the app's API version (Lidarr's is v1). extra: more of the new root folder's fields, which Lidarr needs (a name
 # and the profiles new artists get there).

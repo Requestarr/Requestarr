@@ -21,8 +21,9 @@ namespace Requestarr.Core.MediaServers
     public record MediaServerLibrary(string Key, string Title);
 
     // An account the server is shared with: the share's id, and the account's name and email as the server lists them
-    // (either may be empty, as for an invite sent to an email not yet accepted).
-    public record MediaServerShare(string Id, string Username, string Email)
+    // (either may be empty, as for an invite sent to an email not yet accepted), and the server's keys of the libraries
+    // it holds now.
+    public record MediaServerShare(string Id, string Username, string Email, IReadOnlyList<string> Libraries = null)
     {
         // Whether this share went to the account a member gave, by its name or its email.
         public bool IsFor(string account) =>

@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using FluentValidation;
 using FluentValidation.Results;
@@ -111,7 +113,20 @@ namespace Requestarr.Core.MediaServers
             return _plexTv.UpdateShare(Settings.AuthToken, Settings.ServerId, shareId, sections) ? shareId : null;
         }
 
-        public override IReadOnlyList<MediaServerShare> Shares() => _plexTv.Shares(Settings.AuthToken, Settings.ServerId);
+        // plex.tv lists a share's libraries by its own numbers; the rest of Requestarr knows them by the server's keys.
+        public override IReadOnlyList<MediaServerShare> Shares()
+        {
+            var shares = _plexTv.Shares(Settings.AuthToken, Settings.ServerId);
+
+            if (shares.All(s => s.Libraries == null || s.Libraries.Count == 0))
+            {
+                return shares;
+            }
+
+            var keys = _plexTv.SectionIds(Settings.AuthToken, Settings.ServerId).ToDictionary(s => s.Value.ToString(CultureInfo.InvariantCulture), s => s.Key);
+
+            return shares.Select(s => s with { Libraries = (s.Libraries ?? Array.Empty<string>()).Where(keys.ContainsKey).Select(id => keys[id]).ToList() }).ToList();
+        }
 
         private List<int> SectionsFor(IReadOnlyCollection<string> libraries)
         {

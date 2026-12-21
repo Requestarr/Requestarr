@@ -11,9 +11,10 @@ answers only the calls Requestarr makes, in plex.tv's shapes:
     GET  /api/servers/<id>         the test Plex's libraries, numbered for sharing (XML, as plex.tv answers)
     GET  /api/servers/<id>/shared_servers          who the test Plex is shared with, and which libraries (XML)
     POST /api/servers/<id>/shared_servers          invites an account to libraries; answers with the new share (XML)
-    PUT/DELETE /api/servers/<id>/shared_servers/<share>   changes or ends a share
+    PUT/DELETE /api/servers/<id>/shared_servers/<share>   changes or ends a share (its settings, such as downloads,
+                                                          only when the call sends them)
 
-/stand-in/shares reads back what's shared ({"shares": [{"id", "username", "libraries": [titles]}]}), so checks can see
+/stand-in/shares reads back what's shared ({"shares": [{"id", "username", "libraries": [titles], "allowSync"}]}), so checks see
 what Requestarr did; DELETE on it ends one account's shares (?username=), one share (?id=), or with neither every share.
 The dev stack's own setup shares the test Plex with the test member (test-member.py), so a check ends only its own.
 Shares are kept in SHARES_FILE (on the stand-in's own volume), so a restart doesn't lose the share Requestarr made.
@@ -50,6 +51,8 @@ LIBRARIES = [
     ("TV Shows", "show", "tv.plex.agents.series", "Plex TV Series", "/data/tv"),
     ("Anime", "show", "tv.plex.agents.series", "Plex TV Series", "/data/anime"),
     ("Music", "artist", "tv.plex.agents.music", "Plex Music", "/data/music"),
+    # A library Requestarr never maps, as a friend may be shared one before Requestarr.
+    ("Photos", "photo", "tv.plex.agents.none", "Plex Photo Scanner", "/data/photos"),
 ]
 START_TRIES = 60
 START_WAIT_SECONDS = 3
@@ -219,8 +222,15 @@ class StandIn(BaseHTTPRequestHandler):
         return self.answer(200, {})
 
     def do_PUT(self):
-        ids = self.body().get("shared_server", {}).get("library_section_ids", [])
-        return self.share_call(lambda share: share.update(sections=[int(i) for i in ids]))
+        # Libraries change; the share's settings (downloads) change only when the call sends them, as on plex.tv.
+        body = self.body()
+        ids = body.get("shared_server", {}).get("library_section_ids", [])
+
+        def update(share):
+            share.update(sections=[int(i) for i in ids])
+            share.setdefault("settings", {}).update(body.get("sharing_settings") or {})
+
+        return self.share_call(update)
 
     def do_DELETE(self):
         path = urllib.parse.urlparse(self.path)
@@ -254,14 +264,17 @@ class StandIn(BaseHTTPRequestHandler):
     def invite(self):
         if not self.signed_in():
             return self.answer(401, {})
-        shared = self.body().get("shared_server", {})
+        body = self.body()
+        shared = body.get("shared_server", {})
+        settings = body.get("sharing_settings") or {}
         invited = shared.get("invited_email", "")
         with lock:
             state["shares_made"] += 1
             share_id = str(state["shares_made"])
             share = {"id": share_id, "username": "" if "@" in invited else invited,
                      "email": invited if "@" in invited else "", "invited": int(time.time()),
-                     "sections": [int(i) for i in shared.get("library_section_ids", [])]}
+                     "sections": [int(i) for i in shared.get("library_section_ids", [])],
+                     "settings": dict(settings)}
             shares[share_id] = share
             save_shares()
         print("Shared the test Plex with %s" % invited, flush=True)
@@ -282,7 +295,8 @@ class StandIn(BaseHTTPRequestHandler):
         if path == "/stand-in/shares":
             with lock:
                 listed = [{"id": s["id"], "username": s["username"] or s["email"],
-                           "libraries": section_titles(s["sections"])} for s in shares.values()]
+                           "libraries": section_titles(s["sections"]),
+                           "allowSync": str(s.get("settings", {}).get("allowSync", "0"))} for s in shares.values()]
             return self.answer(200, {"shares": listed})
         rest = self.sharing_path()
         if rest is not None:
