@@ -162,7 +162,7 @@ namespace Requestarr.Core.Test.Availability
             var stuck = Reload(request.Id);
             stuck.Progress.Should().Be(DownloadProgress.Stalled);
             stuck.ProgressDetail.Should().Be(reason);
-            Latest(Alice).Content.Should().StartWith($"<@{Alice}>\n{DiscordText.FinalStalled}").And.Contain(reason);
+            Latest(Alice).Content.Should().StartWith($"<@{Alice}>\n{DiscordText.FinalStalled}").And.NotContain(reason, "members never see the app's own words");
             State(CardOf(request.Id)).Should().Be($"{DiscordText.FinalStalled}: {reason}");
         }
 
@@ -197,7 +197,8 @@ namespace Requestarr.Core.Test.Availability
             await Availability.CheckAllAsync();
 
             Reload(request.Id).Progress.Should().Be(DownloadProgress.Failed);
-            Latest(Alice).Content.Should().StartWith($"<@{Alice}>\n{DiscordText.FinalDownloadFailed}").And.Contain("Unpacking failed").And.Contain("Another release is usually tried");
+            Latest(Alice).Content.Should().StartWith($"<@{Alice}>\n{DiscordText.FinalDownloadFailed}").And.NotContain("Unpacking failed").And.Contain("Another release is usually tried");
+            State(CardOf(request.Id)).Should().Be($"{DiscordText.FinalDownloadFailed}: Unpacking failed", "the admins' card keeps the app's reason");
             Reload(request.Id).Status.Should().Be(RequestStatus.Approved, "Radarr keeps trying; the request stays open");
         }
 
