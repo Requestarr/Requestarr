@@ -78,6 +78,7 @@ namespace Requestarr.Core.Test.Releases
             release.Should().Contain("drift()").And.Contain("promote_qa()").And.Contain("promote-qa) shift; promote_qa").And.Contain("merge_back()").And.Contain("check_changelog()");
             release.Should().Contain("git log --format='  %h %s' \"$lower..$upper\"", "drift is any commit on qa that dev doesn't have (and on staging that qa doesn't)");
             release.Should().Contain("git push origin \"$2:refs/heads/$3\"", "a promotion fast-forwards the branch: exactly the commits below, nothing newer");
+            release.Should().Contain("gh run list --commit \"$1\" --workflow build.yml --event pull_request", "a staging promotion has two builds on one commit, and GitHub refuses the push until both have finished");
             release.Should().Contain("Requested by: %s", "every promotion pull request records who asked");
             build.Should().Contain("./release.sh check-changelog").And.Contain("&& 'Promotion record' || 'Not a promotion'").And.Contain("changelog, promotion, code-scan]", "a finding on a promotion fails build");
             build.Should().Contain("name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'dev checks' || 'build' }}", "a push to dev runs no tests, so it never stands in for the full suite's build");
