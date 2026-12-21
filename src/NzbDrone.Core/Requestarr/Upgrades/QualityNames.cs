@@ -39,8 +39,15 @@ namespace Requestarr.Core.Upgrades
             ("CAM", new("CAM", "filmed in a cinema"))
         };
 
-        private static readonly (string Name, QualityName Quality)[] Lossless =
+        // Lidarr's own quality groups, which a profile can cut off at, then its lossless formats.
+        private static readonly (string Name, QualityName Quality)[] Exact =
         {
+            ("Lossless", new("Lossless", "CD quality or better")),
+            ("High Quality Lossy", new("High-quality lossy", "compressed, better")),
+            ("Mid Quality Lossy", new("Mid-quality lossy", "compressed")),
+            ("Low Quality Lossy", new("Low-quality lossy", "compressed, smaller")),
+            ("Poor Quality Lossy", new("Poor-quality lossy", "compressed, smaller")),
+            ("Trash Quality Lossy", new("Trash-quality lossy", "compressed, poor")),
             ("FLAC 24bit", new("FLAC 24-bit", "better than CD, lossless")),
             ("ALAC 24bit", new("ALAC 24-bit", "better than CD, lossless")),
             ("FLAC", new("FLAC", "CD quality, lossless")),
@@ -58,7 +65,7 @@ namespace Requestarr.Core.Upgrades
             var name = appName?.Trim() ?? string.Empty;
 
             return Video.Where(v => name.Contains(v.Part, StringComparison.OrdinalIgnoreCase)).Select(v => v.Name).FirstOrDefault()
-                ?? Lossless.Where(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)).Select(l => l.Quality).FirstOrDefault()
+                ?? Exact.Where(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)).Select(l => l.Quality).FirstOrDefault()
                 ?? Compressed(name);
         }
 

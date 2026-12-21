@@ -220,6 +220,20 @@ namespace Requestarr.Core.Test.Upgrades
         }
 
         [Test]
+        public void a_lidarr_profile_cut_off_at_a_group_is_named_by_the_group()
+        {
+            var profile = JObject.FromObject(new
+            {
+                id = 3,
+                name = "Lossless",
+                cutoff = 1005,
+                items = new object[] { new { id = 1005, name = "Lossless", allowed = true, items = new[] { new { allowed = true, quality = new { id = 6, name = "FLAC" } }, new { allowed = true, quality = new { id = 21, name = "ALAC 24bit" } } } } }
+            });
+
+            QualityTiers.Sort(BackendImplementations.Lidarr, new List<JObject> { profile }).Single().Quality.Text.Should().Be("Lossless (CD quality or better)");
+        }
+
+        [Test]
         public void a_music_card_has_one_quality_menu_with_no_keep_and_the_best_picked()
         {
             var qualities = new[] { new { id = 10, name = "MP3-192" }, new { id = 11, name = "MP3-320" }, new { id = 20, name = "FLAC" } };
@@ -244,6 +258,7 @@ namespace Requestarr.Core.Test.Upgrades
         [TestCase("AAC-128", "AAC 128 (compressed, smaller)")]
         [TestCase("FLAC 24bit", "FLAC 24-bit (better than CD, lossless)")]
         [TestCase("Unknown", "Unknown (unknown quality)")]
+        [TestCase("Lossless", "Lossless (CD quality or better)")]
         public void every_quality_has_a_plain_meaning(string appName, string text)
         {
             QualityNames.Describe(appName).Text.Should().Be(text);

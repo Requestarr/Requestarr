@@ -67,8 +67,7 @@ namespace Requestarr.Core.Upgrades
                 var lossless = cutoff.Any(q => LosslessQualities.Contains((string)q["name"] ?? string.Empty));
                 var index = lossless ? 1 : 0;
 
-                // A group's qualities are listed worst first, as Lidarr lists a profile's.
-                var quality = QualityNames.Describe((string)cutoff.LastOrDefault()?["name"] ?? rank.Name);
+                var quality = QualityNames.Describe(CutoffName(profile) ?? rank.Name);
                 return new TieredProfile(rank.Id, UpgradeTiers.Music[index], index, (rank.Cutoff * CutoffWeight) + rank.Best, quality.Name, quality);
             }).ToList();
         }
@@ -102,6 +101,16 @@ namespace Requestarr.Core.Upgrades
                 "dvd" => Dvd,
                 _ => Other
             };
+        }
+
+        // What the cutoff is called: a group's own name (Lidarr's Lossless), or its one quality's.
+        private static string CutoffName(JObject profile)
+        {
+            var cutoff = (int?)profile["cutoff"];
+            var items = (profile["items"] as JArray ?? new JArray()).OfType<JObject>().ToList();
+            var group = items.FirstOrDefault(i => i["quality"] is not JObject && (int?)i["id"] == cutoff);
+
+            return group != null ? (string)group["name"] : (string)items.Select(i => i["quality"]).OfType<JObject>().FirstOrDefault(q => (int?)q["id"] == cutoff)?["name"];
         }
 
         // The qualities the cutoff stands for: one quality, or every member of the cutoff's group.
