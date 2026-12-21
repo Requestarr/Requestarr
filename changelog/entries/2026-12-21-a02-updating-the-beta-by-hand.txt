@@ -1,5 +1,6 @@
 audience: admins
 kind: fixed
+build: 0.7.0053
 replaces: 2026-12-12-a01-beta-updates-in-container-manager
 line: **Beta on a Synology:** the beta is one container from Docker Hub, installed in Container Manager the way you'd install Sonarr. To update it, download its beta image again and reset the container. It uses your production library, so nothing downloads twice.
 line_if_seen: **Updating the beta on a Synology:** Container Manager never offers Update for the beta, only for finished releases. The setup guide now has the steps that work: download the beta image again, then reset the container. Your settings and data stay.

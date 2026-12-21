@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0053
 line: **Give up after (days):** each connection's Upgrades says how long an upgrade waits for a better copy, 7 days to start with. Then the title goes back to its own quality profile, and the member and the admin feed are told.
