@@ -76,7 +76,7 @@ namespace Requestarr.Core.Subtitles
 
         public static IReadOnlyList<SubtitleKind> KindsOf(string key) => Of(key).Kinds;
 
-        private static (string Key, string Name, IReadOnlyList<SubtitleKind> Kinds) Of(string key) => Choices.FirstOrDefault(c => c.Key == key) is { Key: not null } found ? found : Choices[0];
+        private static (string Key, string Name, IReadOnlyList<SubtitleKind> Kinds) Of(string key) => Choices.FirstOrDefault(c => c.Key == key, Choices[0]);
     }
 
     // The languages offered without searching for one, by Bazarr's codes and names, the most watched first.

@@ -244,8 +244,8 @@ namespace Requestarr.Core.Subtitles
             view.Key.Type,
             view.Item.Title,
             view.Item.Year,
-            new[] { ("tvdb", view.Item.TvdbId?.ToString()), ("tmdb", view.Item.TmdbId?.ToString()), ("imdb", view.Item.ImdbId) }
-                .Where(id => !string.IsNullOrEmpty(id.Item2)).Select(id => $"{id.Item1}://{id.Item2}").ToList());
+            new (string Site, string Id)[] { ("tvdb", view.Item.TvdbId?.ToString()), ("tmdb", view.Item.TmdbId?.ToString()), ("imdb", view.Item.ImdbId) }
+                .Where(known => !string.IsNullOrEmpty(known.Id)).Select(known => $"{known.Site}://{known.Id}").ToList());
 
         // A language not among the common ones is asked of the app; its code does when that fails.
         private async Task<string> NameOfAsync(ISubtitleApp app, string code)

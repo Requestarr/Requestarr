@@ -58,7 +58,8 @@ namespace Requestarr.Core.Subtitles
             }
             catch (SubtitleException ex)
             {
-                return new ValidationResult(new[] { new ValidationFailure(ex is SubtitleKeyException ? nameof(BazarrSettings.ApiKey) : nameof(BazarrSettings.Url), ex.Message) });
+                var field = ex is SubtitleKeyException ? nameof(BazarrSettings.ApiKey) : nameof(BazarrSettings.Url);
+                return new ValidationResult(new[] { new ValidationFailure(field, ex.Message) });
             }
         }
 
@@ -132,7 +133,11 @@ namespace Requestarr.Core.Subtitles
             foreach (var video in videos)
             {
                 var now = await _api.HistoryAsync(Settings, video);
-                found += now.Total > before[video] && now.NewestLanguage == order.Language ? 1 : 0;
+
+                if (now.Total > before[video] && now.NewestLanguage == order.Language)
+                {
+                    found++;
+                }
             }
 
             return (found, failed);

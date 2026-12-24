@@ -88,11 +88,13 @@ namespace Requestarr.Core.Subtitles
 
         public Task SearchAsync(BazarrSettings settings, BazarrVideo video, string language, SubtitleKind kind)
         {
+            var resource = video.IsMovie ? "movies/subtitles" : "episodes/subtitles";
+            var ids = video.IsMovie
+                ? new (string, object)[] { ("radarrid", video.TitleId) }
+                : new (string, object)[] { ("seriesid", video.TitleId), ("episodeid", video.EpisodeId) };
             var options = new (string, object)[] { ("language", language), ("hi", Flag(kind == SubtitleKind.Sdh)), ("forced", Flag(kind == SubtitleKind.Forced)) };
 
-            return video.IsMovie
-                ? SendAsync(settings, HttpMethod.Patch, "movies/subtitles", options.Prepend(("radarrid", video.TitleId)))
-                : SendAsync(settings, HttpMethod.Patch, "episodes/subtitles", options.Prepend(("episodeid", video.EpisodeId)).Prepend(("seriesid", video.TitleId)));
+            return SendAsync(settings, HttpMethod.Patch, resource, ids.Concat(options));
         }
 
         private static string Flag(bool on) => on ? "true" : "false";

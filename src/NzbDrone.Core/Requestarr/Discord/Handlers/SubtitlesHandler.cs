@@ -167,8 +167,14 @@ namespace Requestarr.Core.Discord.Handlers
 
             try
             {
-                var found = await _subtitles.FindLanguageAsync(typed);
-                await ShowAsync(responder, key, found == null ? pick : pick with { Language = found.Code }, found == null ? SubtitleText.UnknownLanguage(typed) : null);
+                if (await _subtitles.FindLanguageAsync(typed) is { } found)
+                {
+                    await ShowAsync(responder, key, pick with { Language = found.Code });
+                }
+                else
+                {
+                    await ShowAsync(responder, key, pick, SubtitleText.UnknownLanguage(typed));
+                }
             }
             catch (SubtitleException)
             {
