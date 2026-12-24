@@ -61,7 +61,7 @@ namespace Requestarr.Core.Test.Releases
             image.Should().Contain("org.opencontainers.image.source=").And.Contain("secret-looking environment variable").And.Contain("answers /ping");
             dockerfile.Should().Contain("FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk").And.Contain("ARG TARGETARCH");
 
-            // Docker Hub's copy: every published tag, the same image, checked without a login.
+            // Docker Hub's copy: the same image, checked without a login. Which tags: build_numbers.py's self-test.
             image.Should().Contain("name: Copy to Docker Hub").And.Contain("COPIES: ${{ steps.tags.outputs.copies }}").And.Contain("secrets.DOCKERHUB_TOKEN")
                 .And.Contain("--username requestarr").And.Contain("DOCKER_CONFIG=\"$anonymous\" docker buildx imagetools inspect");
             Read(".github", "build_numbers.py").Should().Contain("HUB = \"docker.io/requestarr/requestarr\"").And.Contain("plan[\"copies\"] = hub_copies(plan)");
@@ -140,7 +140,7 @@ namespace Requestarr.Core.Test.Releases
             section.Should().Contain("**Container Manager**").And.Contain("**Use**").And.Contain("**Download**").And.Contain("**Run**").And.Contain("Add from URL");
             section.Should().Contain("`requestarr-beta`").And.Contain("**`19797`**").And.Contain("**`/config`**").And.Contain("**`TZ`**").And.Contain("the beta image says it's beta");
             section.Should().Contain("**Update available**").And.Contain("**Create docker-compose.yml**").And.Contain("values block").And.Contain("Action → Build");
-            section.Should().Contain("**Requestarr Beta (availability)**").And.Contain("**System → Backup**").And.Contain("**Restore**").And.Contain("`requestarr/requestarr:0.7.0050-beta`");
+            section.Should().Contain("**Requestarr Beta (availability)**").And.Contain("**System → Backup**").And.Contain("**Restore**").And.Contain("`ghcr.io/requestarr/requestarr:0.7.0050-beta`").And.NotContain("`requestarr/requestarr:0.7", "Docker Hub has no numbered beta");
 
             // Container Manager offers Update only for the tag latest, so the beta is downloaded again and its container reset.
             section.Should().Contain("In **Image**, select `requestarr/requestarr:beta` and press **Run**").And.Contain("only for images with the tag `latest`")

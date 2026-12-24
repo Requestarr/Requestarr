@@ -1,0 +1,3 @@
+audience: admins
+kind: changed
+line: **Older beta builds:** Docker Hub now has only the newest beta. To go back to an older one, download it from GitHub's registry, as the setup guide shows. No login is needed.

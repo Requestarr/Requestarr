@@ -42,7 +42,7 @@ Do not verify a self-hosted bot. Verification is only for bots in 100 or more se
 
 ## 3. Install Requestarr (Docker Compose)
 
-Requestarr's image is published to Docker Hub as `requestarr/requestarr` (and to GitHub's container registry as `ghcr.io/requestarr/requestarr`) for x86-64 and ARM servers, but only early access builds so far (the `beta` tag and each build's `-beta` tag); `latest` and version tags arrive with the first release. Until then you build it from source. This needs Git and Docker with Compose v2.
+Requestarr's image is published to Docker Hub as `requestarr/requestarr` (and to GitHub's container registry as `ghcr.io/requestarr/requestarr`) for x86-64 and ARM servers, but only early access builds so far: the `beta` tag, and on GitHub's registry each build's own tag too; `latest` and version tags arrive with the first release. Until then you build it from source. This needs Git and Docker with Compose v2.
 
 ### 3.1 Build the image
 
@@ -1089,9 +1089,9 @@ Each build sent to the beta has its own number, counting every build: 0.7.0005 i
 
 ### B.7 Going to a specific build
 
-Every beta build has a tag of its own: its number, then `-beta`. A number without `-beta`, and `latest`, are production's.
+Docker Hub has only the newest beta. GitHub's registry keeps every beta build under a tag of its own: its number, then `-beta`. No login is needed. A number without `-beta`, and `latest`, are production's.
 
-To run one particular build, for example to skip a bad one: **Registry**, `requestarr/requestarr`, **Download**, and choose that build's tag (for example `0.7.0050-beta`). Then in **Container**, copy the value of `REQUESTARR_GITHUB_ISSUES_TOKEN` from `requestarr-beta`'s **Details** (GitHub shows a key only once), stop it, **Action → Delete** it, and **Run** `requestarr/requestarr:0.7.0050-beta` as in B.2, with the same name, port, folder, time zone and key. It stays on that build until you run the `beta` image again the same way. The oldest build there is `0.7.0045-beta`.
+To run one particular build, for example to skip a bad one: **Image → Add → Add from URL**, with that build's address, for example `ghcr.io/requestarr/requestarr:0.7.0050-beta`. Then in **Container**, copy the value of `REQUESTARR_GITHUB_ISSUES_TOKEN` from `requestarr-beta`'s **Details** (GitHub shows a key only once), stop it, **Action → Delete** it, and **Run** `ghcr.io/requestarr/requestarr:0.7.0050-beta` as in B.2, with the same name, port, folder, time zone and key. It stays on that build until you run `requestarr/requestarr:beta` again the same way. The oldest build there is `0.7.0045-beta`.
 
 **Check:** **System → Status** shows that build's number.
 
@@ -1110,7 +1110,7 @@ If an older build starts on a newer database without the restore, Requestarr kee
 
 ### B.9 With a compose file instead
 
-If you'd rather keep the container's settings in a file, [`deploy/beta/compose.yaml`](../deploy/beta/compose.yaml) runs the same container: **Container Manager → Project → Create**, name `requestarr-beta`, a path for the project (for example `/docker/requestarr-beta-project`), **Create docker-compose.yml**, paste the whole file and fill in its values block (port, time zone, and the data folder made in What you need, with its permission), then **Next** and **Done**. Then the first-run setup (B.3) as above. To update, download the `beta` tag again (B.6, steps 1 and 2), then the project's **Action → Build** starts it. A specific build is its tag, such as `0.7.0050-beta`, in place of `beta` on the `image:` line, then **Action → Build**.
+If you'd rather keep the container's settings in a file, [`deploy/beta/compose.yaml`](../deploy/beta/compose.yaml) runs the same container: **Container Manager → Project → Create**, name `requestarr-beta`, a path for the project (for example `/docker/requestarr-beta-project`), **Create docker-compose.yml**, paste the whole file and fill in its values block (port, time zone, and the data folder made in What you need, with its permission), then **Next** and **Done**. Then the first-run setup (B.3) as above. To update, download the `beta` tag again (B.6, steps 1 and 2), then the project's **Action → Build** starts it. For a specific build, put its address, such as `ghcr.io/requestarr/requestarr:0.7.0050-beta`, on the `image:` line, then **Action → Build**.
 
 ### Taking the beta down
 

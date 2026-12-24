@@ -9,8 +9,9 @@
 #
 #   Newest beta build:  Container Manager's Registry, requestarr/requestarr, Download, tag beta (the setup guide, B.6),
 #                       then the project's Action, then Build. Elsewhere, docker compose up -d (pull_policy fetches it).
-#   A specific build:   change ":beta" on the image line to the build's own tag, for example ":0.7.0050-beta", then Build.
-#   Going back:         set the older build's tag, Build, then restore the backup Requestarr took before the update
+#   A specific build:   change the image line to that build on GitHub's registry, for example
+#                       ghcr.io/requestarr/requestarr:0.7.0050-beta, then Build.
+#   Going back:         set the older build's image, Build, then restore the backup Requestarr took before the update
 #                       (System, then Backup, in its web app).
 # Every step, screen by screen: the setup guide, "Running the beta" (docs/setup-guide.md).
 

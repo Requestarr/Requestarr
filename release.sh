@@ -20,7 +20,7 @@
 #         carries QA's build number (the tag on qa's commit; no new number): a release commit turns Unreleased into
 #         "## 0.7.0011 (date), with 0.7.0005 to 0.7.0011" (the goals' builds it includes) in CHANGELOG.md and
 #         "## 0.7.0011 (date)" in QA-CHECKLIST.md; qa and staging move to it (a pull request each, recording who asked),
-#         and qa is merged back into dev. Staging's push publishes it as beta and 0.7.0011-beta. Only when the QA gate is clear
+#         and qa is merged back into dev. Staging's push publishes it as beta (and 0.7.0011-beta on GitHub's registry). Only when the QA gate is clear
 #         (qa-gate below), unless the owner overrides it in so many words. A major is taken when the build is numbered.
 #         Where the beta server's Portainer is set up on this machine (docker/dev.ps1 beta-server set-up), it then waits
 #         for the image and updates the beta server to it (docker/beta-server.py).
@@ -443,7 +443,7 @@ promote_staging() {
     sed -n "/^## $number /,/^## [0-9]/p" "$work/release/CHANGELOG.md" | sed '$d' | sed 's/^/    /'
     echo "Versions staging gets:"
     echo "$versions"
-    echo "Published as requestarr/requestarr:beta and :$number-beta, on Docker Hub and GitHub's registry (v$number is already on the goal's dev commit). qa is merged back into dev."
+    echo "Published as beta on Docker Hub, and as beta and $number-beta on GitHub's registry (v$number is already on the goal's dev commit). qa is merged back into dev."
     [ -z "$security" ] || echo "A security fix in something Requestarr ships is in this build: its For admins section says so."
     echo "$gate"
     if [ "$dry" = 1 ]; then
@@ -479,7 +479,7 @@ promote_staging() {
     fetch
     merge_into qa dev
     echo "Staging is now build $number ($(git rev-parse --short origin/staging)). Next: the Image workflow publishes"
-    echo "      requestarr/requestarr:beta and :$number-beta on GitHub's registry and Docker Hub (gh run list --workflow image.yml);"
+    echo "      beta on Docker Hub, and beta and $number-beta on GitHub's registry (gh run list --workflow image.yml);"
     echo "      .\\docker\\dev.ps1 up (or docker/dev.sh up) so QA drops what staging now has."
     update_beta_server "$number" "$(git rev-parse origin/staging)"
 }
@@ -542,7 +542,7 @@ ship_it() {
 
     echo "Shipping build $number: main moves to staging @ $short."
     echo "The Image workflow publishes requestarr/requestarr:$number, :${number%.*} and :latest on GitHub's registry and Docker"
-    echo "Hub: the image :$number-beta was made from. Nothing is rebuilt, so production runs the file the testers ran."
+    echo "Hub: the image $number-beta was made from. Nothing is rebuilt, so production runs the file the testers ran."
     echo "The next build sent to testers is a minor up: $(numbers next --shipped "$number")."
     if [ "$dry" = 1 ]; then
         echo "Dry run: nothing pushed, no pull request opened; main stays at $(git rev-parse --short origin/main)."

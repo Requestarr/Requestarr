@@ -232,15 +232,18 @@ def record(number, sha):
 # ---- published images ---------------------------------------------------------------------------------------------
 
 IMAGE = "ghcr.io/requestarr/requestarr"
-# Every tag published on GitHub's registry is copied to Docker Hub as the same image (docs/development.md#published-images).
+# Tags published on GitHub's registry are copied to Docker Hub as the same image, all but a beta build's own
+# (docs/development.md#published-images).
 HUB = "docker.io/requestarr/requestarr"
 # Staging's tags: a plain number and latest are only ever production's.
 BETA = "beta"
 
 
 def hub_copies(plan):
-    """Each tag the plan publishes on GitHub's registry and its name on Docker Hub, as space-separated source>copy."""
-    return " ".join("%s>%s:%s" % (ref, HUB, ref.rsplit(":", 1)[1]) for ref in plan["tags"].split(","))
+    """What Docker Hub gets of the plan's tags and its name there, as space-separated source>copy. A beta build's own tag
+    stays on GitHub's registry: Docker Hub carries the one tag beta (the owner, 2026-12-24)."""
+    return " ".join("%s>%s:%s" % (ref, HUB, ref.rsplit(":", 1)[1]) for ref in plan["tags"].split(",")
+                    if ref != beta_ref(plan["number"]))
 
 
 def beta_ref(number):
@@ -710,8 +713,8 @@ def self_test():
          "main only ships a commit staging published"),
         (image_plan("workflow_dispatch", "x", "abc1234567", "", {}, first, "test-a").get("label") == "0.7.0004-test.abc1234",
          "a test publish is labelled, not numbered"),
-        (hub_copies(staging) == "%s:0.7.0004-beta>%s:0.7.0004-beta %s:beta>%s:beta" % (IMAGE, HUB, IMAGE, HUB),
-         "staging's beta tags are copied to Docker Hub under the same tags"),
+        (hub_copies(staging) == "%s:beta>%s:beta" % (IMAGE, HUB),
+         "Docker Hub gets only beta from staging: a beta build's own tag stays on GitHub's registry"),
         (hub_copies(ship) == "%s:0.7.0004>%s:0.7.0004 %s:0.7>%s:0.7 %s:latest>%s:latest" % (IMAGE, HUB, IMAGE, HUB, IMAGE, HUB),
          "and ship it's release tags"),
         (hub_copies(image_plan("workflow_dispatch", "x", "abc1234567", "", {}, first, "test-a")) == "%s:test-a>%s:test-a" % (IMAGE, HUB),
