@@ -32,7 +32,8 @@ function ProviderForm({ connection, settings }: ProviderFormProps) {
   const advancedSettings = useSelector(
     (state: AppState) => state.settings.advancedSettings
   );
-  const { provider, section, actions, fieldLabel, Extra } = connection;
+  const { provider, section, actions, isSingle, fieldLabel, Extra } =
+    connection;
   const { item, validationErrors, validationWarnings } = settings;
 
   const onInputChange = useCallback(
@@ -54,7 +55,7 @@ function ProviderForm({ connection, settings }: ProviderFormProps) {
         <FormInputGroup
           type={inputTypes.TEXT}
           name="name"
-          helpText={translate('BackendNameHelpText')}
+          helpText={isSingle ? undefined : translate('BackendNameHelpText')}
           {...item.name}
           onChange={onInputChange}
         />

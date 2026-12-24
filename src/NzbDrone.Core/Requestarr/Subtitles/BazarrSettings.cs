@@ -12,7 +12,7 @@ namespace Requestarr.Core.Subtitles
         [FieldDefinition(0, Label = "BazarrAddress", Type = FieldType.Url, Placeholder = "http://bazarr:6767")]
         public string Url { get; set; }
 
-        [FieldDefinition(1, Label = "ApiKey", Type = FieldType.Textbox, Privacy = PrivacyLevel.ApiKey)]
+        [FieldDefinition(1, Label = "BackendApiKey", Type = FieldType.Textbox, Privacy = PrivacyLevel.ApiKey)]
         public string ApiKey { get; set; }
 
         // Bazarr's two-letter code.

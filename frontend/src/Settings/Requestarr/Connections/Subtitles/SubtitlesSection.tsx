@@ -22,13 +22,15 @@ import styles from './SubtitlesSection.css';
 
 const TYPE_FIELD = 'defaultType';
 
-const typesHelp = (
-  <>
-    <div>{translate('SubtitlesTypeFull')}</div>
-    <div>{translate('SubtitlesTypeSdh')}</div>
-    <div>{translate('SubtitlesTypeForced')}</div>
-  </>
-);
+function TypesHelp() {
+  return (
+    <>
+      <div>{translate('SubtitlesTypeFull')}</div>
+      <div>{translate('SubtitlesTypeSdh')}</div>
+      <div>{translate('SubtitlesTypeForced')}</div>
+    </>
+  );
+}
 
 // The type's label has what each type holds behind an info icon, as Sonarr explains its monitoring options.
 function fieldLabel({ name, label }: ProviderField) {
@@ -42,7 +44,7 @@ function fieldLabel({ name, label }: ProviderField) {
       <Popover
         anchor={<Icon className={styles.help} name={icons.INFO} />}
         title={label}
-        body={typesHelp}
+        body={<TypesHelp />}
         position={tooltipPositions.RIGHT}
       />
     </>
