@@ -30,6 +30,9 @@
 #   .\docker\dev.ps1 real-apps sabnzbd               start the test SABnzbd, to add your servers in its page (kept after resets)
 #   .\docker\dev.ps1 real-apps start|stop            the real test: link the test Sonarr and Radarr to both, or undo it and stop SABnzbd
 #   .\docker\dev.ps1 real-apps status|unlink|forget-prowlarr   what's linked; only undo the links; forget the address and key
+#   .\docker\dev.ps1 beta-server set-up              beta promotions update the beta server: asks for Portainer's address and the
+#                                                    access token of a user that may only manage requestarr-beta, once
+#   .\docker\dev.ps1 beta-server status|forget       which build the beta server runs; forget the address and token
 #
 # Needs Docker Desktop and Git, and Python 3 for check, the resets and fake-download. Secret values are
 # read from docker\secrets.env and never printed. If PowerShell says running scripts is disabled, run once:
@@ -509,6 +512,31 @@ function Real-Apps([string]$what) {
     }
 }
 
+# One beta-server.py command. What it's told is passed on standard input, never as an argument.
+function Invoke-Beta-Server([string]$command, [string[]]$told = @()) {
+    $python = Get-Python
+    $extra = @($python | Select-Object -Skip 1)
+    $told | & $python[0] @extra -I (Join-Path $Dir 'beta-server.py') $command
+    # It has said why itself.
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+}
+
+# Portainer's address and access token, typed once. The token is never shown, nor put on a command line.
+function Set-Up-Beta-Server {
+    $address = Read-Host 'Portainer address (the one you open it at)'
+    $token = Read-Host 'Access token of the user that only manages requestarr-beta (it stays hidden)' -AsSecureString
+    $plain = (New-Object System.Net.NetworkCredential('', $token)).Password
+    Invoke-Beta-Server 'set-up' @($address, $plain)
+}
+
+function Beta-Server([string]$what) {
+    switch ($what) {
+        'set-up' { Set-Up-Beta-Server }
+        { $_ -in @('status', 'forget') } { Invoke-Beta-Server $what }
+        default { Fail 'beta-server set-up, status or forget' }
+    }
+}
+
 function Reset-Test-Backends {
     $project = $script:Info.Project
     # The test SABnzbd downloads to the test media, so it stops too, and starts again if it was on. Its settings and the
@@ -652,6 +680,7 @@ switch ($Command) {
         if ($code -ne 0) { exit $code }
     }
     'real-apps' { Require-Docker; Only-Stack 'dev'; $script:Info = Get-StackInfo $Stack; Real-Apps (First-Rest) }
+    'beta-server' { Beta-Server (First-Rest) }
     'fast-votes' { Require-Docker; $script:Info = Get-StackInfo $Stack; Fast-Votes (First-Rest) }
     'plex-sign-in' {
         Require-Docker
@@ -671,7 +700,7 @@ switch ($Command) {
         exit $code
     }
     default {
-        Get-Content $PSCommandPath | Select-Object -Skip 1 -First 34 | ForEach-Object { $_ -replace '^# ?', '' }
+        Get-Content $PSCommandPath | Select-Object -Skip 1 -First 37 | ForEach-Object { $_ -replace '^# ?', '' }
         exit 1
     }
 }

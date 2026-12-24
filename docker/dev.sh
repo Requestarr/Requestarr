@@ -30,6 +30,9 @@
 #   docker/dev.sh real-apps sabnzbd               start the test SABnzbd, to add your servers in its page (kept after resets)
 #   docker/dev.sh real-apps start|stop            the real test: link the test Sonarr and Radarr to both, or undo it and stop SABnzbd
 #   docker/dev.sh real-apps status|unlink|forget-prowlarr   what's linked; only undo the links; forget the address and key
+#   docker/dev.sh beta-server set-up              beta promotions update the beta server: asks for Portainer's address and the
+#                                                 access token of a user that may only manage requestarr-beta, once
+#   docker/dev.sh beta-server status|forget       which build the beta server runs; forget the address and token
 #
 # On Windows, docker/dev.ps1 does the same from PowerShell. Secret values are read from docker/secrets.env
 # and never printed.
@@ -377,6 +380,23 @@ real_apps() {
     esac
 }
 
+# Portainer's address and access token, typed once. The token is never shown, nor put on a command line.
+set_up_beta_server() {
+    local address token
+    read -r -p "Portainer address (the one you open it at): " address
+    read -rs -p "Access token of the user that only manages requestarr-beta (it stays hidden): " token
+    echo
+    printf '%s\n' "$address" "$token" | python -I "$DIR/beta-server.py" set-up
+}
+
+beta_server() {
+    case "$1" in
+        set-up) set_up_beta_server ;;
+        status|forget) python -I "$DIR/beta-server.py" "$1" ;;
+        *) die "beta-server set-up, status or forget" ;;
+    esac
+}
+
 reset_test_backends() {
     # The test SABnzbd downloads to the test media, so it stops too, and starts again if it was on. Its settings and the
     # Prowlarr link are on volumes of their own, which stay.
@@ -501,6 +521,7 @@ case "${1:-}" in
             LIDARR_TEST_PORT="$STACK_LIDARR_TEST_PORT" python -I "$DIR/fake-download.py" "$@"
         ;;
     real-apps) only_stack dev "$1"; prepare; real_apps "${2:-}" ;;
+    beta-server) beta_server "${2:-}" ;;
     fast-votes) prepare; fast_votes "${2:-}" ;;
     plex-sign-in)
         shift
@@ -515,7 +536,7 @@ case "${1:-}" in
         QA_GATE_URL="http://localhost:$STACK_REQUESTARR_PORT" python -I "$DIR/qa-gate.py" "$@"
         ;;
     *)
-        sed -n '2,33p' "$0"
+        sed -n '2,36p' "$0"
         exit 1
         ;;
 esac

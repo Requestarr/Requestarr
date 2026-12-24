@@ -22,6 +22,10 @@
 #         "## 0.7.0011 (date)" in QA-CHECKLIST.md; qa and staging move to it (a pull request each, recording who asked),
 #         and qa is merged back into dev. Staging's push publishes it as beta and 0.7.0011-beta. Only when the QA gate is clear
 #         (qa-gate below), unless the owner overrides it in so many words. A major is taken when the build is numbered.
+#         Where the beta server's Portainer is set up on this machine (docker/dev.ps1 beta-server set-up), it then waits
+#         for the image and updates the beta server to it (docker/beta-server.py).
+#   ./release.sh update-beta
+#         only that last step, when a promotion the owner asked for stopped before it
 #   ./release.sh ship-it "<who asked, and their words>" [--dry-run]
 #         production: main moves to staging's commit, and the Image workflow puts the release tags (0.7.0011, 0.7, latest) on
 #         the image staging built from it. Nothing is rebuilt; the next build sent to testers is a minor up.
@@ -476,9 +480,47 @@ promote_staging() {
     merge_into qa dev
     echo "Staging is now build $number ($(git rev-parse --short origin/staging)). Next: the Image workflow publishes"
     echo "      requestarr/requestarr:beta and :$number-beta on GitHub's registry and Docker Hub (gh run list --workflow image.yml);"
-    echo "      .\\docker\\dev.ps1 up (or docker/dev.sh up) so QA drops what staging now has;"
-    echo "      on the server: Container Manager, download requestarr/requestarr's beta tag again, then stop, reset and start"
+    echo "      .\\docker\\dev.ps1 up (or docker/dev.sh up) so QA drops what staging now has."
+    update_beta_server "$number" "$(git rev-parse origin/staging)"
+}
+
+# The Image workflow's run on a commit: waits until it's done, and fails unless it published (it ends by reading Docker
+# Hub's copy back without a login).
+wait_for_image() {
+    local run="" waited
+    for ((waited = 0; waited < 7200; waited += 30)); do
+        run=$(gh run list --commit "$1" --workflow image.yml --event push --json status,conclusion,url \
+            --jq '.[0] // empty | (if .status == "completed" then .conclusion else "unfinished" end) + " " + .url' || true)
+        [[ -z "$run" || "$run" == "unfinished "* ]] || break
+        sleep 30
+    done
+    echo "Image workflow: ${run:-not reported}"
+    [[ "$run" == "success "* ]]
+}
+
+# The beta server recreated on the build staging just published, through Portainer, or how to do it by hand. The
+# promotion is done either way, so this never fails it.
+update_beta_server() {
+    local number="$1" commit="$2"
+    if python "$here/docker/beta-server.py" configured; then
+        echo "Waiting for the image, then updating the beta server to $number…"
+        if wait_for_image "$commit" && python "$here/docker/beta-server.py" update "$number"; then
+            return
+        fi
+        echo "The beta server's update didn't finish, or couldn't be confirmed. The promotion itself is done."
+    fi
+    echo "Once the image is published (gh run list --workflow image.yml), update the beta server by hand:"
+    echo "      in Portainer: Containers, requestarr-beta, Recreate, turn on Re-pull image, Recreate"
+    echo "      or in Container Manager: download requestarr/requestarr's beta tag again, then stop, reset and start"
     echo "      requestarr-beta (docs/setup-guide.md, B.6)."
+}
+
+# Only for a promotion the owner asked for that stopped before its last step.
+update_beta() {
+    local number
+    fetch
+    number=$(all_versions origin/staging | head -1)
+    update_beta_server "$number" "$(git rev-parse origin/staging)"
 }
 
 ship_it() {
@@ -640,6 +682,7 @@ case "${1:-}" in
     check-promotion) shift; check_promotion "$@" ;;
     promote-qa) shift; promote_qa "$@" ;;
     promote-staging) shift; promote_staging "$@" ;;
+    update-beta) update_beta ;;
     ship-it) shift; ship_it "$@" ;;
     next-version) next_version ;;
     number) shift; number_build "$@" ;;
@@ -648,7 +691,7 @@ case "${1:-}" in
     lift-staging-hold) lift_staging_hold ;;
     merge-back) merge_back ;;
     *)
-        sed -n '2,50p' "$0"
+        sed -n '2,54p' "$0"
         exit 1
         ;;
 esac
