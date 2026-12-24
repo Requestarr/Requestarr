@@ -12,6 +12,9 @@ namespace Requestarr.Core.Subtitles
         public const string OptionTitle = "The title, from what's downloaded";
         public const string WelcomeLine = "get subtitles in any language";
 
+        // How many languages are named when what's typed could be any of them.
+        private const int LanguagesNamed = 5;
+
         // The card.
         public const string SeasonPlaceholder = "Season";
         public const string EpisodePlaceholder = "Episode";
@@ -60,6 +63,9 @@ namespace Requestarr.Core.Subtitles
 
         public static string UnknownLanguage(string typed) => $"No language called \"{DiscordLimits.Truncate(typed?.Trim(), DiscordLimits.OptionLabelLength)}\". Try its English name.";
 
+        public static string SeveralLanguages(string typed, IReadOnlyList<string> names) =>
+            $"Several languages match \"{DiscordLimits.Truncate(typed?.Trim(), DiscordLimits.OptionLabelLength)}\": {string.Join(", ", names.Take(LanguagesNamed))}{(names.Count > LanguagesNamed ? "…" : ".")} Type one in full.";
+
         // "Severance S2E3", "Severance Season 2", "Severance Specials".
         public static string Episode(string show, int season, int episode) => $"{show} S{season}E{episode}";
 
@@ -103,11 +109,15 @@ namespace Requestarr.Core.Subtitles
 
         public static string SearchFailed(string title, string app) => $"{app} failed a subtitle search for {title}. Its log says why.";
 
+        public static string StillSearching(string title, string app, int minutes) => $"{app} was still searching for {title} after {minutes} minutes. Its job list says what it's doing.";
+
         public static string Unexpected(string app) => $"Something went wrong asking {app} for subtitles. Requestarr's log says what.";
 
         public static string Unreachable(string url, string why) => $"{url} couldn't be reached: {why}";
 
         public static string Refused(string url, int status) => $"{url} answered with error {status}.";
+
+        public static string TooOld(string url) => $"{url} answered, but that Bazarr is too old. Update it to 1.5.3 or newer.";
 
         public static string AnsweredOddly(string url) => $"{url} answered, but not as Bazarr does. Check the address.";
     }

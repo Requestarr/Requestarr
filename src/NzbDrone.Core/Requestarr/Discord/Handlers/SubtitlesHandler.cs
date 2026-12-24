@@ -160,21 +160,21 @@ namespace Requestarr.Core.Discord.Handlers
             };
         }
 
-        // The language typed in the form goes onto the card; one nobody knows says so there.
+        // The language typed in the form goes onto the card; one nobody knows, or that could be several, says so there.
         private async Task TypedLanguageAsync(IInteractionResponder responder, LibraryKey key, SubtitlePick pick, string typed)
         {
             await responder.DeferAsync();
 
             try
             {
-                if (await _subtitles.FindLanguageAsync(typed) is { } found)
+                var found = await _subtitles.FindLanguagesAsync(typed);
+
+                await (found.Count switch
                 {
-                    await ShowAsync(responder, key, pick with { Language = found.Code });
-                }
-                else
-                {
-                    await ShowAsync(responder, key, pick, SubtitleText.UnknownLanguage(typed));
-                }
+                    0 => ShowAsync(responder, key, pick, SubtitleText.UnknownLanguage(typed)),
+                    1 => ShowAsync(responder, key, pick with { Language = found[0].Code }),
+                    _ => ShowAsync(responder, key, pick, SubtitleText.SeveralLanguages(typed, found.Select(l => l.Name).ToList()))
+                });
             }
             catch (SubtitleException)
             {

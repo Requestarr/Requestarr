@@ -136,9 +136,14 @@ namespace Requestarr.Core.MediaServers
         public override bool Refresh(MediaServerTitle title)
         {
             var url = AddressOf(Settings);
-            var items = _server.Sections(url, Settings.AuthToken).Where(l => Guess(l.Kind) == title.Type)
-                .SelectMany(l => _server.Find(url, Settings.AuthToken, l.Key, title.Title))
-                .Where(i => i.Is(title)).ToList();
+            var libraries = _server.Sections(url, Settings.AuthToken).Where(l => Guess(l.Kind) == title.Type).ToList();
+            var items = Named(title.Title);
+
+            // Plex may call it something else ("Kingdom (2019)", a translated name): then its ID is looked for in everything.
+            if (items.Count == 0)
+            {
+                items = Named(null);
+            }
 
             foreach (var item in items)
             {
@@ -146,6 +151,9 @@ namespace Requestarr.Core.MediaServers
             }
 
             return items.Count > 0;
+
+            List<PlexItem> Named(string name) =>
+                libraries.SelectMany(l => _server.Find(url, Settings.AuthToken, l.Key, name)).Where(i => i.Is(title)).ToList();
         }
 
         private List<int> SectionsFor(IReadOnlyCollection<string> libraries)

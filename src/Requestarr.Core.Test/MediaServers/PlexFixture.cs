@@ -224,7 +224,12 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.GetMock<IPlexServerApi>().Verify(s => s.Refresh(Address, "token", "71"), Times.Once());
             Mocker.GetMock<IPlexServerApi>().Verify(s => s.Refresh(Address, "token", "70"), Times.Never());
 
+            Mocker.GetMock<IPlexServerApi>().Setup(s => s.Find(Address, "token", "1", null)).Returns(Array.Empty<PlexItem>());
             Subject.Refresh(dune with { Ids = new[] { "tmdb://1" } }).Should().BeFalse("no title on the server has that ID");
+
+            Mocker.GetMock<IPlexServerApi>().Setup(s => s.Find(Address, "token", "1", null)).Returns(new[] { new PlexItem("72", "Der Wüstenplanet", 2021, new[] { "tmdb://1" }) });
+            Subject.Refresh(dune with { Ids = new[] { "tmdb://1" } }).Should().BeTrue("a title Plex names differently is found by its ID");
+            Mocker.GetMock<IPlexServerApi>().Verify(s => s.Refresh(Address, "token", "72"), Times.Once());
         }
 
         [Test]

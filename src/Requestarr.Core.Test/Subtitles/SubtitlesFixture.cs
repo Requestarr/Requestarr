@@ -173,6 +173,14 @@ namespace Requestarr.Core.Test.Subtitles
         }
 
         [Test]
+        public async Task a_language_that_could_be_several_names_them()
+        {
+            var card = await TypeLanguage(await Movie(), "portu");
+
+            card.Content.Should().Be("**Get subtitles for Dune (2021)**\nSeveral languages match \"portu\": Portuguese, Portuguese (Brazil). Type one in full.");
+        }
+
+        [Test]
         public async Task the_servers_defaults_are_the_connections()
         {
             App.Defaults = new SubtitleDefaults("is", SubtitleTypes.All);
@@ -216,7 +224,7 @@ namespace Requestarr.Core.Test.Subtitles
             App.Problem = SubtitleText.NoProfile("Dune", "Bazarr");
             await Get(await Movie());
 
-            Told.Should().Contain("No English subtitles turned up for Dune (2021).");
+            Told.Should().Contain("Subtitles for Dune (2021) couldn't be looked for. The admins have been told.");
             Discord.Channels[AdminChannel].Messages[^1].Content.Should().Contain("Dune has no language profile in Bazarr");
         }
 

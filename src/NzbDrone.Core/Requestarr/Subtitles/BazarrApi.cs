@@ -15,7 +15,20 @@ namespace Requestarr.Core.Subtitles
     public record BazarrTitle(string Title, string ExternalId, bool HasProfile);
 
     // A search or other job in Bazarr's queue. Done: it ended, whatever came of it.
-    public record BazarrJob(int Id, string Name, bool Done, bool Failed);
+    public record BazarrJob(int Id, string Name, bool Done, bool Failed)
+    {
+        // One video's search: this while it waits, then "Searching EN for …" and "Searched EN for …". Bazarr's own rounds
+        // through everything missing ("Searching for missing …") aren't.
+        public const string Waiting = "Searching subtitles";
+
+        private const string Rounds = " for missing ";
+
+        public bool IsSearch => Name != null && Name.StartsWith("Search", StringComparison.Ordinal) && !Name.Contains(Rounds, StringComparison.Ordinal);
+
+        public bool IsUnnamed => Name == Waiting;
+
+        public bool IsFor(string title) => Name.Contains(title, StringComparison.Ordinal);
+    }
 
     // One video to search for: an episode of a show, or a movie (no episode).
     public record BazarrVideo(int TitleId, int? EpisodeId)
@@ -23,10 +36,19 @@ namespace Requestarr.Core.Subtitles
         public bool IsMovie => EpisodeId == null;
     }
 
-    // What Bazarr has recorded for a video: how many entries, and the newest one's language code.
-    public record BazarrHistory(int Total, string NewestLanguage);
+    // A subtitle file a video got, by Bazarr's history.
+    public record BazarrDownload(string Language, bool Sdh, bool Forced)
+    {
+        // One with the sounds has all the spoken words too, so it does for Full.
+        public bool Is(string language, SubtitleKind kind) => Language == language && kind switch
+        {
+            SubtitleKind.Sdh => Sdh,
+            SubtitleKind.Forced => Forced,
+            _ => !Forced
+        };
+    }
 
-    // Bazarr's own API (1.4 and up), at the address and with the key in the connection's settings. Every failure is a
+    // Bazarr's own API (1.5.3 and up, the first with a job list), at the address and with the key in the connection's settings. Every failure is a
     // SubtitleException that names the address and what went wrong.
     public interface IBazarrApi
     {
@@ -35,7 +57,9 @@ namespace Requestarr.Core.Subtitles
 
         // Null when Bazarr doesn't have it.
         Task<BazarrTitle> TitleAsync(BazarrSettings settings, ContentType type, int id);
-        Task<BazarrHistory> HistoryAsync(BazarrSettings settings, BazarrVideo video);
+
+        // Every one a video ever got, the newest first.
+        Task<IReadOnlyList<BazarrDownload>> DownloadsAsync(BazarrSettings settings, BazarrVideo video);
         Task<IReadOnlyList<BazarrJob>> JobsAsync(BazarrSettings settings);
 
         // Queues a search. Bazarr answers before it has looked, the same for a video it doesn't know.
@@ -44,6 +68,9 @@ namespace Requestarr.Core.Subtitles
 
     public class BazarrApi : IBazarrApi
     {
+        // What Bazarr's history calls a subtitle file that was removed; everything else it records is one that came.
+        private const int Removed = 0;
+
         private readonly IHttpClient _http;
 
         public BazarrApi(IHttpClient http)
@@ -68,15 +95,15 @@ namespace Requestarr.Core.Subtitles
                 : null;
         }
 
-        public async Task<BazarrHistory> HistoryAsync(BazarrSettings settings, BazarrVideo video)
+        // The answer's own total is every video's, so the entries are counted instead.
+        public async Task<IReadOnlyList<BazarrDownload>> DownloadsAsync(BazarrSettings settings, BazarrVideo video)
         {
             var history = await ReadAsync(settings,
                 video.IsMovie ? "movies/history" : "episodes/history",
-                video.IsMovie ? ("radarrid", video.TitleId) : ("episodeid", video.EpisodeId),
-                ("length", 1));
-            var newest = history["data"]?.FirstOrDefault()?["language"];
+                video.IsMovie ? ("radarrid", video.TitleId) : ("episodeid", video.EpisodeId));
 
-            return new BazarrHistory((int?)history["total"] ?? 0, newest is JObject ? (string)newest["code2"] : null);
+            return (history["data"] ?? new JArray()).Where(e => (int?)e["action"] != Removed).Select(e => e["language"] as JObject)
+                .Select(l => new BazarrDownload((string)l?["code2"], (bool?)l?["hi"] ?? false, (bool?)l?["forced"] ?? false)).ToList();
         }
 
         public async Task<IReadOnlyList<BazarrJob>> JobsAsync(BazarrSettings settings) =>

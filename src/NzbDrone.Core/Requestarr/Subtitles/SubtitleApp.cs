@@ -109,25 +109,21 @@ namespace Requestarr.Core.Subtitles
             new("ko", "Korean")
         };
 
-        // The language someone typed: its name or either code, or the only one whose name has what they typed in it.
-        public static SubtitleLanguage Match(IReadOnlyList<SubtitleLanguage> languages, string typed)
+        // The languages someone may have typed: the one with that name or code, or that name before a "(…)", or else every one
+        // whose name has it in it.
+        public static IReadOnlyList<SubtitleLanguage> Matches(IReadOnlyList<SubtitleLanguage> languages, string typed)
         {
             var term = typed?.Trim() ?? string.Empty;
 
             if (term.Length == 0)
             {
-                return null;
+                return Array.Empty<SubtitleLanguage>();
             }
 
-            var exact = languages.FirstOrDefault(l => new[] { l.Name, l.Code, l.LongCode }.Contains(term, StringComparer.OrdinalIgnoreCase));
+            var exact = languages.FirstOrDefault(l => new[] { l.Name, l.Code, l.LongCode }.Contains(term, StringComparer.OrdinalIgnoreCase))
+                ?? languages.FirstOrDefault(l => l.Name.StartsWith($"{term} (", StringComparison.OrdinalIgnoreCase));
 
-            if (exact != null)
-            {
-                return exact;
-            }
-
-            var close = languages.Where(l => l.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
-            return close.Count == 1 ? close[0] : null;
+            return exact != null ? new[] { exact } : languages.Where(l => l.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
         }
     }
 }

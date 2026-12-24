@@ -9,9 +9,12 @@ using Requestarr.Core.Users;
 namespace Requestarr.Core.Subtitles
 {
     // Bazarr as the subtitle app. It takes a search and answers at once, so what came of it is read back: its job queue says
-    // when the searches are over, and a video's history says whether it got one.
+    // when the searches are over, and a video's history says what it got.
     public class Bazarr : ISubtitleApp
     {
+        // How often a read is tried before it counts as failed.
+        private const int ReadAttempts = 5;
+
         // How often the job queue is read, and how long a batch of searches (up to a whole season) may take before the ones
         // still running count as not found.
         private static readonly TimeSpan CheckEvery = TimeSpan.FromSeconds(3);
@@ -54,12 +57,27 @@ namespace Requestarr.Core.Subtitles
             try
             {
                 _api.VersionAsync(Settings).GetAwaiter().GetResult();
-                return new ValidationResult();
+                return HasJobs() ? new ValidationResult() : Wrong(nameof(BazarrSettings.Url), SubtitleText.TooOld(Settings.Url));
             }
             catch (SubtitleException ex)
             {
-                var field = ex is SubtitleKeyException ? nameof(BazarrSettings.ApiKey) : nameof(BazarrSettings.Url);
-                return new ValidationResult(new[] { new ValidationFailure(field, ex.Message) });
+                return Wrong(ex is SubtitleKeyException ? nameof(BazarrSettings.ApiKey) : nameof(BazarrSettings.Url), ex.Message);
+            }
+        }
+
+        private static ValidationResult Wrong(string field, string message) => new(new[] { new ValidationFailure(field, message) });
+
+        // An older Bazarr answers for its version but has no job list to say when a search is over.
+        private bool HasJobs()
+        {
+            try
+            {
+                _api.JobsAsync(Settings).GetAwaiter().GetResult();
+                return true;
+            }
+            catch (SubtitleException)
+            {
+                return false;
             }
         }
 
@@ -89,17 +107,25 @@ namespace Requestarr.Core.Subtitles
                 ? new List<BazarrVideo> { new(order.TitleId, null) }
                 : order.Episodes.Select(e => new BazarrVideo(order.TitleId, e)).ToList();
             var results = new List<SubtitleResult>();
-            var failed = false;
+            string problem = null;
 
-            // One kind at a time: a video's newest history entry then says which search it came from.
+            // One kind at a time, as Bazarr takes them. What's already in counts, whatever goes wrong after it.
             foreach (var kind in order.Kinds)
             {
-                var (found, anyFailed) = await SearchAsync(videos, order, kind);
-                results.Add(new SubtitleResult(kind, found, videos.Count));
-                failed |= anyFailed;
+                try
+                {
+                    var (found, wrong) = await SearchAsync(videos, title, order.Language, kind);
+                    results.Add(new SubtitleResult(kind, found, videos.Count));
+                    problem ??= wrong;
+                }
+                catch (SubtitleException ex) when (results.Any(r => r.Found > 0))
+                {
+                    results.Add(new SubtitleResult(kind, 0, videos.Count));
+                    problem ??= ex.Message;
+                }
             }
 
-            return new SubtitleOutcome(results, failed ? SubtitleText.SearchFailed(order.Title, Definition.Name) : null);
+            return new SubtitleOutcome(results, problem);
         }
 
         private static bool IsSame(BazarrTitle title, SubtitleOrder order) =>
@@ -110,66 +136,79 @@ namespace Requestarr.Core.Subtitles
         private static SubtitleOutcome Nothing(SubtitleOrder order, string problem) =>
             new(order.Kinds.Select(k => new SubtitleResult(k, 0, Math.Max(order.Episodes.Count, 1))).ToList(), problem);
 
-        // How many of the videos got this kind, and whether Bazarr failed any of the searches.
-        private async Task<(int Found, bool Failed)> SearchAsync(IReadOnlyList<BazarrVideo> videos, SubtitleOrder order, SubtitleKind kind)
+        // How many of the videos got this kind, and what went wrong in Bazarr, if anything did.
+        private async Task<(int Found, string Problem)> SearchAsync(IReadOnlyList<BazarrVideo> videos, BazarrTitle title, string language, SubtitleKind kind)
         {
             var before = new Dictionary<BazarrVideo, int>();
 
             foreach (var video in videos)
             {
-                before[video] = (await _api.HistoryAsync(Settings, video)).Total;
+                before[video] = (await PatientlyAsync(() => _api.DownloadsAsync(Settings, video))).Count;
             }
 
-            var newestJob = (await _api.JobsAsync(Settings)).Select(j => j.Id).DefaultIfEmpty(0).Max();
+            var newestJob = (await PatientlyAsync(() => _api.JobsAsync(Settings))).Select(j => j.Id).DefaultIfEmpty(0).Max();
 
             foreach (var video in videos)
             {
-                await _api.SearchAsync(Settings, video, order.Language, kind);
+                await _api.SearchAsync(Settings, video, language, kind);
             }
 
-            var failed = await WaitAsync(newestJob, order.Title);
+            var problem = await WaitAsync(newestJob, title.Title);
             var found = 0;
 
             foreach (var video in videos)
             {
-                var now = await _api.HistoryAsync(Settings, video);
+                var now = await PatientlyAsync(() => _api.DownloadsAsync(Settings, video));
 
-                if (now.Total > before[video] && now.NewestLanguage == order.Language)
+                if (now.Take(now.Count - before[video]).Any(d => d.Is(language, kind)))
                 {
                     found++;
                 }
             }
 
-            return (found, failed);
+            return (found, problem);
         }
 
-        // Until every job queued since newestJob is over, and any search still waiting from before (Bazarr doesn't queue the
-        // same one twice). All of them count, whatever they're called: a search gets its video's name only once it runs. A
-        // finished job leaves the list after a while, which counts as over. Whether any search for this title failed.
-        private async Task<bool> WaitAsync(int newestJob, string title)
+        // Until every search queued since newestJob is over, and any still open from before that may be for this title (Bazarr
+        // doesn't queue the same one twice). A finished job leaves the list after a while, which counts as over. What went
+        // wrong: a search for this title failed, or they weren't over in time.
+        private async Task<string> WaitAsync(int newestJob, string title)
         {
             HashSet<int> ours = null;
             var failed = false;
 
             for (var waited = TimeSpan.Zero; waited < WaitAtMost; waited += CheckEvery)
             {
-                var jobs = await _api.JobsAsync(Settings);
-                ours ??= jobs.Where(j => j.Id > newestJob || (!j.Done && IsSearch(j))).Select(j => j.Id).ToHashSet();
-                failed |= jobs.Any(j => j.Failed && ours.Contains(j.Id) && IsSearch(j) && j.Name.Contains(title, StringComparison.Ordinal));
+                var searches = (await PatientlyAsync(() => _api.JobsAsync(Settings))).Where(j => j.IsSearch).ToList();
+                ours ??= searches.Where(j => j.Id > newestJob || !j.Done).Select(j => j.Id).ToHashSet();
+                failed |= searches.Any(j => j.Failed && ours.Contains(j.Id) && j.IsFor(title));
 
-                if (!jobs.Any(j => ours.Contains(j.Id) && !j.Done))
+                if (!searches.Any(j => !j.Done && ours.Contains(j.Id) && (j.Id > newestJob || j.IsUnnamed || j.IsFor(title))))
                 {
-                    break;
+                    return failed ? SubtitleText.SearchFailed(title, Definition.Name) : null;
                 }
 
                 await Pause(CheckEvery);
             }
 
-            return failed;
+            return SubtitleText.StillSearching(title, Definition.Name, (int)WaitAtMost.TotalMinutes);
         }
 
-        // "Searching subtitles" while it waits, then "Searching EN for …" and "Searched EN for …".
-        private static bool IsSearch(BazarrJob job) => job.Name?.StartsWith("Search", StringComparison.Ordinal) == true;
+        // A search can take a while; one missed answer along the way doesn't end it.
+        private async Task<T> PatientlyAsync<T>(Func<Task<T>> read)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return await read();
+                }
+                catch (SubtitleException) when (attempt < ReadAttempts)
+                {
+                    await Pause(CheckEvery);
+                }
+            }
+        }
 
         // Bazarr's languages; before it can be reached, the common ones, so the default shows by name.
         private IReadOnlyList<SubtitleLanguage> KnownLanguages()

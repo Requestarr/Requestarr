@@ -949,7 +949,7 @@ Its edit window has the same fields as a Radarr's, plus **Metadata profile**. It
 
 ## 8. Bazarr (optional)
 
-Connect Bazarr and members can get subtitles themselves, in any language, with `/subtitles`. Bazarr must already be connected to the same Sonarr and Radarr.
+Connect Bazarr and members can get subtitles themselves, in any language, with `/subtitles`. Bazarr must be version 1.5.3 or newer, and already connected to the same Sonarr and Radarr.
 
 **Connecting.** In the web app, open **Settings → Connections**, press the plus card under **Subtitles**, then **Bazarr**. Fill in its **Address** and **API key** (in Bazarr: Settings, General), pick the **Default language** and **Default type**, press **Test**, then **Save**. The defaults are what a member gets by pressing Get subtitles without picking anything. The command appears in Discord as soon as it's saved, and goes when you delete the connection.
 

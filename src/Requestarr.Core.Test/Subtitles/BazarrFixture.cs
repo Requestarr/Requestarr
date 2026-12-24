@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -75,6 +76,48 @@ namespace Requestarr.Core.Test.Subtitles
         }
 
         [Test]
+        public async Task what_is_in_already_counts_when_bazarr_stops_answering()
+        {
+            _api.Has.Add((11, SubtitleKind.Full));
+            _api.JobsBreak = searches => searches > 2;
+
+            var outcome = await _bazarr.FetchAsync(Season(SubtitleKind.Full, SubtitleKind.Sdh));
+
+            outcome.Results.Should().Equal(new SubtitleResult(SubtitleKind.Full, 1, 2), new SubtitleResult(SubtitleKind.Sdh, 0, 2));
+            outcome.Problem.Should().Be("no answer");
+
+            await _bazarr.Invoking(b => b.FetchAsync(Season(SubtitleKind.Full))).Should().ThrowAsync<SubtitleException>("nothing came of it");
+        }
+
+        [Test]
+        public async Task bazarrs_own_rounds_are_not_waited_for_and_a_missed_answer_is_asked_again()
+        {
+            _api.Has.Add((11, SubtitleKind.Full));
+            _api.Has.Add((12, SubtitleKind.Full));
+            _api.Others.Add(new BazarrJob(6, "Searching for missing series subtitles", false, false));
+            _api.Others.Add(new BazarrJob(5, "Searching EN for Another Show - S01E01 - Pilot", false, false));
+            _api.Misses = 2;
+
+            (await _bazarr.FetchAsync(Season(SubtitleKind.Full))).Should().BeEquivalentTo(new SubtitleOutcome(new[] { new SubtitleResult(SubtitleKind.Full, 2, 2) }, null));
+        }
+
+        [Test]
+        public async Task searches_that_never_end_are_a_problem_for_the_admins()
+        {
+            _bazarr.Pause = _ => Task.CompletedTask;
+
+            (await _bazarr.FetchAsync(Season(SubtitleKind.Full))).Problem.Should().Be(SubtitleText.StillSearching("Severance", "Bazarr", 30));
+        }
+
+        [Test]
+        public void a_bazarr_without_a_job_list_is_too_old_to_connect()
+        {
+            _api.JobsBreak = _ => true;
+
+            _bazarr.Test().Errors.Single().Should().Match<FluentValidation.Results.ValidationFailure>(f => f.PropertyName == nameof(BazarrSettings.Url) && f.ErrorMessage == SubtitleText.TooOld("http://bazarr:6767"));
+        }
+
+        [Test]
         public void the_test_puts_a_wrong_key_on_the_key_and_the_rest_on_the_address()
         {
             _bazarr.Test().IsValid.Should().BeTrue();
@@ -106,22 +149,25 @@ namespace Requestarr.Core.Test.Subtitles
         }
 
         [Test]
-        public void a_typed_language_matches_by_name_code_or_the_only_name_it_could_be()
+        public void a_typed_language_matches_by_name_code_or_the_names_it_could_be()
         {
-            var languages = new SubtitleLanguage[] { new("en", "English", "eng"), new("sr", "Serbian", "srp"), new("pt", "Portuguese", "por"), new("pb", "Portuguese (Brazil)", "pob") };
+            var languages = new SubtitleLanguage[] { new("en", "English", "eng"), new("sr", "Serbian", "srp"), new("pt", "Portuguese", "por"), new("pb", "Portuguese (Brazil)", "pob"), new("ms", "Malay (macrolanguage)", "msa"), new("ml", "Malayalam", "mal") };
+            string[] Typed(string typed) => SubtitleLanguages.Matches(languages, typed).Select(l => l.Code).ToArray();
 
-            SubtitleLanguages.Match(languages, " ENG ").Code.Should().Be("en");
-            SubtitleLanguages.Match(languages, "serb").Code.Should().Be("sr");
-            SubtitleLanguages.Match(languages, "portuguese").Code.Should().Be("pt", "an exact name wins");
-            SubtitleLanguages.Match(languages, "portu").Should().BeNull("it could be either");
-            SubtitleLanguages.Match(languages, "").Should().BeNull();
+            Typed(" ENG ").Should().Equal("en");
+            Typed("serb").Should().Equal("sr");
+            Typed("portuguese").Should().Equal(new[] { "pt" }, "an exact name wins");
+            Typed("malay").Should().Equal(new[] { "ms" }, "so does the name before a bracket");
+            Typed("portu").Should().Equal(new[] { "pt", "pb" }, "it could be either");
+            Typed("klingon").Should().BeEmpty();
+            Typed("").Should().BeEmpty();
         }
 
         private class FakeBazarr : IBazarrApi
         {
             private readonly Queue<(BazarrJob Job, int Video, SubtitleKind Kind, string Language)> _queue = new();
             private readonly List<BazarrJob> _done = new() { new(7, "Searched EN for Severance - S01E01 - Before", true, false) };
-            private readonly Dictionary<int, BazarrHistory> _history = new();
+            private readonly Dictionary<int, List<BazarrDownload>> _downloads = new();
             private int _lastJob = 7;
 
             public BazarrTitle Title { get; set; } = new("Severance", "371980", true);
@@ -135,6 +181,15 @@ namespace Requestarr.Core.Test.Subtitles
 
             public SubtitleException Failure { get; set; }
 
+            // Its other jobs, never over.
+            public List<BazarrJob> Others { get; } = new();
+
+            // Whether its job list no longer answers, by how many searches it was asked for.
+            public Func<int, bool> JobsBreak { get; set; } = _ => false;
+
+            // How many times in a row the job list doesn't answer, once a search is queued.
+            public int Misses { get; set; }
+
             public void FinishOne()
             {
                 if (!_queue.TryDequeue(out var search))
@@ -147,7 +202,8 @@ namespace Requestarr.Core.Test.Subtitles
 
                 if (!Fail && Has.Contains((search.Video, search.Kind)))
                 {
-                    _history[search.Video] = new BazarrHistory((_history.GetValueOrDefault(search.Video)?.Total ?? 0) + 1, search.Language);
+                    _downloads.TryAdd(search.Video, new List<BazarrDownload>());
+                    _downloads[search.Video].Insert(0, new BazarrDownload(search.Language, search.Kind == SubtitleKind.Sdh, search.Kind == SubtitleKind.Forced));
                 }
             }
 
@@ -158,17 +214,23 @@ namespace Requestarr.Core.Test.Subtitles
 
             public Task<BazarrTitle> TitleAsync(BazarrSettings settings, ContentType type, int id) => Task.FromResult(Title);
 
-            public Task<BazarrHistory> HistoryAsync(BazarrSettings settings, BazarrVideo video) =>
-                Task.FromResult(_history.GetValueOrDefault(video.EpisodeId ?? video.TitleId) ?? new BazarrHistory(0, null));
+            public Task<IReadOnlyList<BazarrDownload>> DownloadsAsync(BazarrSettings settings, BazarrVideo video) =>
+                Task.FromResult<IReadOnlyList<BazarrDownload>>((_downloads.GetValueOrDefault(video.EpisodeId ?? video.TitleId) ?? new List<BazarrDownload>()).ToList());
 
-            public Task<IReadOnlyList<BazarrJob>> JobsAsync(BazarrSettings settings) =>
-                Task.FromResult<IReadOnlyList<BazarrJob>>(_done.Concat(_queue.Select(q => q.Job)).ToList());
+            public Task<IReadOnlyList<BazarrJob>> JobsAsync(BazarrSettings settings)
+            {
+                var missed = Searches.Count > 0 && Misses-- > 0;
+
+                return missed || JobsBreak(Searches.Count)
+                    ? throw new SubtitleException("no answer")
+                    : Task.FromResult<IReadOnlyList<BazarrJob>>(_done.Concat(_queue.Select(q => q.Job)).Concat(Others).ToList());
+            }
 
             public Task SearchAsync(BazarrSettings settings, BazarrVideo video, string language, SubtitleKind kind)
             {
                 var id = video.EpisodeId ?? video.TitleId;
                 Searches.Add((id, kind));
-                _queue.Enqueue((new BazarrJob(++_lastJob, "Searching subtitles", false, false), id, kind, language));
+                _queue.Enqueue((new BazarrJob(++_lastJob, BazarrJob.Waiting, false, false), id, kind, language));
                 return Task.CompletedTask;
             }
         }
@@ -208,17 +270,17 @@ namespace Requestarr.Core.Test.Subtitles
         }
 
         [Test]
-        public async Task titles_history_and_jobs_read_as_bazarr_sends_them()
+        public async Task titles_downloads_and_jobs_read_as_bazarr_sends_them()
         {
             Answers("""{"data":[{"title":"Severance","tvdbId":371980,"profileId":null}]}""");
             (await Subject.TitleAsync(_settings, ContentType.Tv, 1)).Should().Be(new BazarrTitle("Severance", "371980", false));
 
             Answers("""{"data":[],"total":0}""");
             (await Subject.TitleAsync(_settings, ContentType.Movie, 1)).Should().BeNull();
-            (await Subject.HistoryAsync(_settings, new BazarrVideo(1, 11))).Should().Be(new BazarrHistory(0, null));
+            (await Subject.DownloadsAsync(_settings, new BazarrVideo(1, 11))).Should().BeEmpty();
 
-            Answers("""{"data":[{"language":{"name":"Japanese","code2":"ja","hi":false}}],"total":6}""");
-            (await Subject.HistoryAsync(_settings, new BazarrVideo(1, null))).Should().Be(new BazarrHistory(6, "ja"));
+            Answers("""{"data":[{"action":0,"language":{"code2":"ja"}},{"action":1,"language":{"name":"Japanese","code2":"ja","hi":true,"forced":false}},{"action":3,"language":null}],"total":60}""");
+            (await Subject.DownloadsAsync(_settings, new BazarrVideo(1, null))).Should().Equal(new[] { new BazarrDownload("ja", true, false), new BazarrDownload(null, false, false) }, "one was removed, and the total is every movie's");
 
             Answers("""{"data":[{"job_id":3,"job_name":"Searching EN for X","status":"running"},{"job_id":2,"job_name":"Searched EN for X","status":"completed"},{"job_id":1,"job_name":"Searching EN for X","status":"failed"}]}""");
             (await Subject.JobsAsync(_settings)).Should().Equal(

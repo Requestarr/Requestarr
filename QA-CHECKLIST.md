@@ -13,7 +13,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
   - Expect:
     - The default language is English and the type Full.
     - The info icon beside Default type explains each type.
-    - A Bazarr card, and /subtitles in Discord.
+    - A Bazarr card that says Connected.
   - Checked automatically: the web app connection windows check.
 - **Getting subtitles**
   - Steps:

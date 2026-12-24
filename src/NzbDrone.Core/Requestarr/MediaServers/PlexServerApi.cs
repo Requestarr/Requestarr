@@ -27,8 +27,8 @@ namespace Requestarr.Core.MediaServers
         string Identity(string url);
         IReadOnlyList<PlexSection> Sections(string url, string token);
 
-        // The titles in a library whose name has this in it.
-        IReadOnlyList<PlexItem> Find(string url, string token, string section, string name);
+        // The titles in a library whose name has this in it; all of them without one.
+        IReadOnlyList<PlexItem> Find(string url, string token, string section, string name = null);
 
         // Has Plex look at a title's files again, a show's episodes included.
         void Refresh(string url, string token, string itemKey);
@@ -50,8 +50,8 @@ namespace Requestarr.Core.MediaServers
                 .Select(d => new PlexSection((string)d["key"], (string)d["title"], (string)d["type"]))
                 .ToList();
 
-        public IReadOnlyList<PlexItem> Find(string url, string token, string section, string name) =>
-            (Read(url, $"library/sections/{section}/all?includeGuids=1&title={Uri.EscapeDataString(name)}", token)["Metadata"] ?? new JArray())
+        public IReadOnlyList<PlexItem> Find(string url, string token, string section, string name = null) =>
+            (Read(url, $"library/sections/{section}/all?includeGuids=1{(name == null ? null : $"&title={Uri.EscapeDataString(name)}")}", token)["Metadata"] ?? new JArray())
                 .Select(m => new PlexItem((string)m["ratingKey"], (string)m["title"], (int?)m["year"], (m["Guid"] ?? new JArray()).Select(g => (string)g["id"]).ToList()))
                 .ToList();
 

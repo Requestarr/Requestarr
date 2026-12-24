@@ -182,7 +182,7 @@ LIVE_LANES = [
     ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture", "LiveImportRoleFixture",
      "LiveReplaceAndUpgradeFixture"],  # about 100, 135, 145, 35, 80
     ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture",
-     "LiveDeletedTitleFixture"],  # about 90, 120, 80, 75, 30
+     "LiveDeletedTitleFixture", "LiveSubtitlesFixture"],  # about 90, 120, 80, 75, 30, 130
     # Only the last sets up a lane's layout in the dev server.
     ["LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
      "LiveReplaceEpisodeFixture", "LiveMusicFixture"],  # 50, 30, 20, 55, 50, 75, 125
@@ -195,7 +195,7 @@ NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFix
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
                "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
-               "LiveReplaceEpisodeFixture", "LiveDeletedTitleFixture"}
+               "LiveReplaceEpisodeFixture", "LiveDeletedTitleFixture", "LiveSubtitlesFixture"}
 LANE_PREFIX = "lane%d-"
 LANE_PROJECT = "requestarr-dev-lane%d"
 # Lane N's test Radarr, Sonarr and Lidarr are on these ports plus N (the dev stack's are 37878, 38989 and 38686).

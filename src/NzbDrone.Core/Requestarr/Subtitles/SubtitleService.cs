@@ -42,7 +42,7 @@ namespace Requestarr.Core.Subtitles
 
         // The language someone typed, or null when there's no such one or it could be several. A SubtitleException when the
         // list can't be read.
-        Task<SubtitleLanguage> FindLanguageAsync(string typed);
+        Task<IReadOnlyList<SubtitleLanguage>> FindLanguagesAsync(string typed);
 
         // Asks for what's picked and says so at once; what came of it goes to the member's channel.
         Task<string> AskAsync(RequestarrUser user, Actor actor, LibraryKey key, SubtitlePick pick);
@@ -140,18 +140,18 @@ namespace Requestarr.Core.Subtitles
             }
         }
 
-        public async Task<SubtitleLanguage> FindLanguageAsync(string typed)
+        public async Task<IReadOnlyList<SubtitleLanguage>> FindLanguagesAsync(string typed)
         {
             if (SubtitleLanguages.Common.FirstOrDefault(l => string.Equals(l.Name, typed?.Trim(), StringComparison.OrdinalIgnoreCase)) is { } common)
             {
-                return common;
+                return new[] { common };
             }
 
             var app = _connection.App() ?? throw new SubtitleException(SubtitleText.TurnedOff);
 
             try
             {
-                return SubtitleLanguages.Match(await app.LanguagesAsync(), typed);
+                return SubtitleLanguages.Matches(await app.LanguagesAsync(), typed);
             }
             catch (SubtitleException ex)
             {
@@ -216,12 +216,14 @@ namespace Requestarr.Core.Subtitles
                 var app = _connection.App() ?? throw new SubtitleException(SubtitleText.TurnedOff);
                 var outcome = await app.FetchAsync(order);
 
-                if (outcome.Results.Any(r => r.Found > 0))
+                var anyFound = outcome.Results.Any(r => r.Found > 0);
+
+                if (anyFound)
                 {
                     _mediaServers.Refresh(TitleOf(view));
                 }
 
-                await _requests.NotifyAsync(userId, SubtitleText.Done(view.LanguageName, what, outcome.Results));
+                await _requests.NotifyAsync(userId, anyFound || outcome.Problem == null ? SubtitleText.Done(view.LanguageName, what, outcome.Results) : SubtitleText.CouldNotLook(what));
 
                 if (outcome.Problem != null)
                 {
@@ -275,8 +277,6 @@ namespace Requestarr.Core.Subtitles
                 return;
             }
 
-            _told[problem] = now;
-
             if (!ulong.TryParse(_guildSetup.GetConfig()?.AdminChannelId, out var channel))
             {
                 return;
@@ -285,6 +285,7 @@ namespace Requestarr.Core.Subtitles
             try
             {
                 await _gateway.SendMessageAsync(channel, new InteractionReply { Content = SubtitleText.AdminNotice(problem) });
+                _told[problem] = now;
             }
             catch (Exception ex)
             {
