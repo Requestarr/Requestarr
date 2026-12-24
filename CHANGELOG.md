@@ -28,6 +28,9 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### New
 - **Bazarr connection:** connect Bazarr under Settings, Connections, Subtitles, and members can get subtitles themselves. You pick the default language and type. The command shows only while Bazarr is connected, and you're told when a search couldn't be done.
 
+#### Changed
+- **Older beta builds:** Docker Hub now has only the newest beta. To go back to an older one, download it from GitHub's registry, as the setup guide shows. No login is needed.
+
 ## 0.7.0053 (2026-12-21), with 0.7.0051 to 0.7.0053
 
 ### For users

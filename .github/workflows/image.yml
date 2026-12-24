@@ -1,10 +1,10 @@
 name: Image
 
-# Publishes Requestarr's container image to GitHub's container registry, and copies every tag to Docker Hub
+# Publishes Requestarr's container image to GitHub's container registry, and copies the tags to Docker Hub
 # (docs/development.md#published-images):
 #   push to staging (a promotion): builds the number on top of the changelog, the one the goal's commit on dev took
 #     (docs/development.md#versions), without a tag, and publishes :beta and :0.7.0004-beta as that same image plus one
-#     layer saying it's beta (docker/beta.Dockerfile), never rebuilt
+#     layer saying it's beta (docker/beta.Dockerfile), never rebuilt. Docker Hub gets :beta only
 #   push to main (only on the owner's "ship it"): builds nothing; puts :0.7.0004, :0.7 and :latest on the image the beta
 #     build was made from, so production runs the exact file the testers ran. A plain number is always production's.
 #   Run workflow on any branch with a tag starting "test-": that tag only, for trying the workflow (delete it after).
@@ -201,7 +201,7 @@ jobs:
           docker/image-as-installed.sh "$REF" "${{ steps.tags.outputs.label }}" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Docker Hub's copy: Container Manager's Registry page searches Docker Hub, and its Update button (for latest) checks
-      # it. Each tag published above is copied as the same image (never rebuilt), then read back without a login to show
+      # it. Each tag published above, except a beta build's own, is copied as the same image (never rebuilt), then read back without a login to show
       # it's identical and public. The token is the Docker Hub account requestarr's (repository secret DOCKERHUB_TOKEN).
       # Without it a staging or main push in Requestarr's repository fails; a test tag or a fork only lists what it would
       # copy.
