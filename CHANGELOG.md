@@ -30,6 +30,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 #### Changed
 - **Older beta builds:** Docker Hub now has only the newest beta. To go back to an older one, download it from GitHub's registry, as the setup guide shows. No login is needed.
+- **Updating the beta with Portainer:** the setup guide and the Updates page now lead with Portainer. Recreate the container with Re-pull image on, and it keeps its name, port, folder and variables. The Container Manager steps are still there.
 
 ## 0.7.0053 (2026-12-21), with 0.7.0051 to 0.7.0053
 

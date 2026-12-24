@@ -7,7 +7,8 @@
 # Fill in the values block just below, then Next and Done. Requestarr's own settings (your sign-in, which server this
 # is, the Discord bot, and the address and key of each Sonarr and Radarr) are made in its web app's first-run setup.
 #
-#   Newest beta build:  Container Manager's Registry, requestarr/requestarr, Download, tag beta (the setup guide, B.6),
+#   Newest beta build:  Portainer: the container, Recreate, with Re-pull image on (the setup guide, B.6). Or Container
+#                       Manager's Registry, requestarr/requestarr, Download, tag beta,
 #                       then the project's Action, then Build. Elsewhere, docker compose up -d (pull_policy fetches it).
 #   A specific build:   change the image line to that build on GitHub's registry, for example
 #                       ghcr.io/requestarr/requestarr:0.7.0050-beta, then Build.
