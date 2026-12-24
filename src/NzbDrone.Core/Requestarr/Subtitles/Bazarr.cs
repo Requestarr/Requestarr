@@ -93,7 +93,7 @@ namespace Requestarr.Core.Subtitles
             // One kind at a time: a video's newest history entry then says which search it came from.
             foreach (var kind in order.Kinds)
             {
-                var (found, anyFailed) = await SearchAsync(videos, order.Language, kind);
+                var (found, anyFailed) = await SearchAsync(videos, order, kind);
                 results.Add(new SubtitleResult(kind, found, videos.Count));
                 failed |= anyFailed;
             }
@@ -110,7 +110,7 @@ namespace Requestarr.Core.Subtitles
             new(order.Kinds.Select(k => new SubtitleResult(k, 0, Math.Max(order.Episodes.Count, 1))).ToList(), problem);
 
         // How many of the videos got this kind, and whether Bazarr failed any of the searches.
-        private async Task<(int Found, bool Failed)> SearchAsync(IReadOnlyList<BazarrVideo> videos, string language, SubtitleKind kind)
+        private async Task<(int Found, bool Failed)> SearchAsync(IReadOnlyList<BazarrVideo> videos, SubtitleOrder order, SubtitleKind kind)
         {
             var before = new Dictionary<BazarrVideo, int>();
 
@@ -123,33 +123,34 @@ namespace Requestarr.Core.Subtitles
 
             foreach (var video in videos)
             {
-                await _api.SearchAsync(Settings, video, language, kind);
+                await _api.SearchAsync(Settings, video, order.Language, kind);
             }
 
-            var failed = await WaitAsync(newestJob);
+            var failed = await WaitAsync(newestJob, order.Title);
             var found = 0;
 
             foreach (var video in videos)
             {
                 var now = await _api.HistoryAsync(Settings, video);
-                found += now.Total > before[video] && now.NewestLanguage == language ? 1 : 0;
+                found += now.Total > before[video] && now.NewestLanguage == order.Language ? 1 : 0;
             }
 
             return (found, failed);
         }
 
-        // Until every search queued since newestJob is over, and any still waiting from before (Bazarr doesn't queue the same
-        // search twice). A finished job leaves its list after a while, which counts as over.
-        private async Task<bool> WaitAsync(int newestJob)
+        // Until every job queued since newestJob is over, and any search still waiting from before (Bazarr doesn't queue the
+        // same one twice). All of them count, whatever they're called: a search gets its video's name only once it runs. A
+        // finished job leaves the list after a while, which counts as over. Whether any search for this title failed.
+        private async Task<bool> WaitAsync(int newestJob, string title)
         {
             HashSet<int> ours = null;
-            var failed = new HashSet<int>();
+            var failed = false;
 
             for (var waited = TimeSpan.Zero; waited < WaitAtMost; waited += CheckEvery)
             {
-                var jobs = (await _api.JobsAsync(Settings)).Where(IsSearch).ToList();
-                ours ??= jobs.Where(j => j.Id > newestJob || !j.Done).Select(j => j.Id).ToHashSet();
-                failed.UnionWith(jobs.Where(j => j.Failed && ours.Contains(j.Id)).Select(j => j.Id));
+                var jobs = await _api.JobsAsync(Settings);
+                ours ??= jobs.Where(j => j.Id > newestJob || (!j.Done && IsSearch(j))).Select(j => j.Id).ToHashSet();
+                failed |= jobs.Any(j => j.Failed && ours.Contains(j.Id) && IsSearch(j) && j.Name.Contains(title, StringComparison.Ordinal));
 
                 if (!jobs.Any(j => ours.Contains(j.Id) && !j.Done))
                 {
@@ -159,12 +160,11 @@ namespace Requestarr.Core.Subtitles
                 await Pause(CheckEvery);
             }
 
-            return failed.Count > 0;
+            return failed;
         }
 
-        // "Searching EN for …", "Searched EN:HI for …": one video's search, not a scan of the whole library.
-        private static bool IsSearch(BazarrJob job) =>
-            job.Name?.StartsWith("Search", StringComparison.Ordinal) == true && job.Name.Contains(" for ", StringComparison.Ordinal);
+        // "Searching subtitles" while it waits, then "Searching EN for …" and "Searched EN for …".
+        private static bool IsSearch(BazarrJob job) => job.Name?.StartsWith("Search", StringComparison.Ordinal) == true;
 
         // Bazarr's languages; before it can be reached, the common ones, so the default shows by name.
         private IReadOnlyList<SubtitleLanguage> KnownLanguages()

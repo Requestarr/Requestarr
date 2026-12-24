@@ -519,6 +519,8 @@ The test Sonarr, Radarr and Lidarr have no indexer or download client, so nothin
 | `fast-votes on` | Local test stacks only: new removal votes close after **5 minutes**, requesters have **5 minutes** to answer, reminded at **minute 3** (instead of 7 days, 7 days and day 5). Removals already open keep their times. | Within a minute, a **🧪 Dev: fast votes are on** notice in `#requestarr-admin`, naming the real settings, so nobody takes the minute timings for them. |
 | `fast-votes off` / `fast-votes status` | Back to the real settings / says which is on. | **🧪 Dev: fast votes are off** in `#requestarr-admin`. |
 
+**A throwaway Bazarr.** `docker/test-bazarr.py` starts one linked to the dev stack's (or a lane's) test Sonarr and Radarr for the live subtitles check, and removes it afterwards: `up` with the title folders to use, `files`, `stop`, `down`. It first puts a small real video over the placeholder ones in those folders, with English (Full, SDH and Forced), French, Japanese and Icelandic subtitles inside. The video itself is Bazarr's only source of subtitles, so the check decides what can be found and no subtitle site is asked.
+
 Fast votes can't be on anywhere but a local test stack: they need a marker file in Requestarr's data folder (what `fast-votes on` creates) *and* the `REQUESTARR_DEV_STACK` variable that only `docker/compose.yaml` sets; any other install ignores the file. They stay on across `up`/`down` until you turn them off, and `reset-qa` and `reset-dev` always start with them off.
 
 Host ports can be changed in `docker/secrets.env`: `REQUESTARR_PORT`, `SONARR_TEST_PORT` and `RADARR_TEST_PORT` for the QA stack, the same names starting `DEV_` for the dev stack (and `DEV_SABNZBD_TEST_PORT`). Neither stack touches another deployment.

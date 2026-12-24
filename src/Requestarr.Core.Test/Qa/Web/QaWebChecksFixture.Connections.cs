@@ -131,6 +131,7 @@ namespace Requestarr.Core.Test.Qa.Web
 
             await TestAllAsync(browser, check);
             await AllOtherShowsWarningAsync(browser, check);
+            await BazarrAsync(browser, check);
         });
 
         // Saved through the web app's own API, as its Save does, with the test Sonarr's and Radarr's keys (never written

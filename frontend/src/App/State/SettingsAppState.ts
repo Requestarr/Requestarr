@@ -26,7 +26,7 @@ interface MediaManagerAppState
 }
 
 // The media servers (Plex) and the subtitle app (Bazarr): the same provider section without Test All.
-export interface ProviderAppState
+interface ProviderAppState
   extends AppSectionState<Provider>,
     AppSectionDeleteState,
     AppSectionSaveState {

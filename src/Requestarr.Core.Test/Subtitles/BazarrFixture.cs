@@ -142,7 +142,8 @@ namespace Requestarr.Core.Test.Subtitles
                     return;
                 }
 
-                _done.Add(search.Job with { Done = true, Failed = Fail });
+                // It gets its video's name only once it runs.
+                _done.Add(search.Job with { Name = $"Searched {search.Language} for Severance - {search.Video}", Done = true, Failed = Fail });
 
                 if (!Fail && Has.Contains((search.Video, search.Kind)))
                 {
@@ -167,7 +168,7 @@ namespace Requestarr.Core.Test.Subtitles
             {
                 var id = video.EpisodeId ?? video.TitleId;
                 Searches.Add((id, kind));
-                _queue.Enqueue((new BazarrJob(++_lastJob, $"Searching {language} for {id}", false, false), id, kind, language));
+                _queue.Enqueue((new BazarrJob(++_lastJob, "Searching subtitles", false, false), id, kind, language));
                 return Task.CompletedTask;
             }
         }

@@ -135,6 +135,7 @@ CHECKS = {
     "live replace episode": Check("live", "LiveReplaceEpisodeFixture", "requests", ("[grab]", "[flag]", "[outcome]", "[follow]", "[record]", "[gone]")),
     "live replace movie and music": Check("live", "LiveReplaceAndUpgradeFixture", "requests", ("[movie replace]", "[track replace]")),
     "live upgrade": Check("live", "LiveReplaceAndUpgradeFixture", "requests", ("[upgrade]", "[approval]", "[best]", "[resting]", "[give up]", "[music upgrade]")),
+    "live subtitles": Check("live", "LiveSubtitlesFixture", "requests", ("[connection]", "[default]", "[language]", "[another]", "[sdh]", "[forced]", "[all]", "[none]", "[episode]", "[season]", "[off]")),
     "live deleted movie": Check("live", "LiveDeletedTitleFixture", "requests", ("[gone]",)),
     "live anime language": Check("live", "LiveBackendFixture", "requests", ("[default]", "[ask]", "[approve]", "[deny]", "[switch]", "[choice]")),
     "live music requests": Check("live", "LiveMusicFixture", "requests", ("[all]", "[albums]", "[approved]", "[denied]", "[follower]")),
@@ -207,7 +208,7 @@ COMPOSE = os.path.join(HERE, "compose.yaml")
 # bot in start this far apart, across every lane. These use a stand-in for Discord, or no bot at all.
 SIGN_IN_APART_SECONDS = 8
 NO_SIGN_IN = {"LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveMusicFixture", "LivePlexTvStandInFixture",
-              "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LiveReplaceAndUpgradeFixture"}
+              "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LiveReplaceAndUpgradeFixture", "LiveSubtitlesFixture"}
 # And at most this many hold the bot at once: each sets the server up when it starts, and with more Discord's limits on
 # one server's channels and messages slowed them past their timeouts. A lane's first check makes its whole layout of
 # channels, groups and roles, so those start further apart still.

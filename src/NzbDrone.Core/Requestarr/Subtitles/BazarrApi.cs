@@ -137,7 +137,7 @@ namespace Requestarr.Core.Subtitles
             }
             catch (Exception ex) when (ex is not SubtitleException)
             {
-                throw new SubtitleException(SubtitleText.Unreachable(settings.Url, ex.Message), ex);
+                throw new SubtitleException(SubtitleText.Unreachable(settings.Url, ex.GetBaseException().Message), ex);
             }
         }
     }

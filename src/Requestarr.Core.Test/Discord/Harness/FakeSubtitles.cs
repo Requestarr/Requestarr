@@ -13,9 +13,12 @@ namespace Requestarr.Core.Test.Discord.Harness
     {
         public FakeSubtitleApp Connected { get; } = new();
 
+        // A real one, for a live check.
+        public ISubtitleApp Real { get; set; }
+
         public bool IsConnected { get; set; }
 
-        public ISubtitleApp App() => IsConnected ? Connected : null;
+        public ISubtitleApp App() => IsConnected ? Real ?? Connected : null;
     }
 
     // Remembers what it was asked for and answers with what a test says turned up.
