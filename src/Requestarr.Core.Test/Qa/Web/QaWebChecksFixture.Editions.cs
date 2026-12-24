@@ -10,6 +10,7 @@ namespace Requestarr.Core.Test.Qa.Web
     // whether the account has Plex Pass, and a connection for Special editions, on the throwaway Requestarr.
     public partial class QaWebChecksFixture
     {
+        private const string DefaultVersion = "Default version";
         private const string EditionsGroup = "[...document.querySelectorAll('[class*=\"ModalBody\"] [class*=\"FormGroup-group\"]')].find(g => g.innerText.trim().startsWith('Editions'))";
         private const string EditionsToggle = $"{EditionsGroup}.querySelector('input[type=checkbox]')";
         private const string EditionsLink = $"{EditionsGroup}.querySelector('a')";
@@ -77,7 +78,7 @@ namespace Requestarr.Core.Test.Qa.Web
             choices.Should().Equal("All other movies", "Nothing yet", "Special editions");
 
             await browser.RunAsync($"{PurposeChoices}.find(o => o.innerText.trim() === 'Special editions').click()");
-            await browser.WaitForAsync($"{PurposeGroup}.innerText.includes('Special editions') && !{ModalText}.includes('Default version')");
+            await browser.WaitForAsync($"{PurposeGroup}.innerText.includes('Special editions') && !{ModalText}.includes('{DefaultVersion}')");
             check.Saw("with Special editions picked, the window has no Default version");
             await check.ShotAsync(browser, "radarr-special-editions");
             await AnswerAsync(browser, "Cancel", true);

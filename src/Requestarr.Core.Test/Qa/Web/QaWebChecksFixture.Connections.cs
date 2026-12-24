@@ -47,7 +47,7 @@ namespace Requestarr.Core.Test.Qa.Web
             ("Default language", "The language new anime requests on this Sonarr get. Shows already set keep theirs."),
             ("Default access for new members", "What someone you add gets for this type. You can change it for each person later."),
             ("Apply series fixes", "Global Default (On)"),
-            ("Default version", "Standard"),
+            (DefaultVersion, "Standard"),
             ("Extended episodes", "Replace standard"),
             ("Subtitles or English dub for anime", "Off: anime is added with your quality profile only."),
             ("English dub: release must contain", "Words an English dub release needs."),
@@ -73,7 +73,7 @@ namespace Requestarr.Core.Test.Qa.Web
             ("Root folder", "Where new requests are saved. The list loads once the address and API key work."),
             ("Default access for new members", "What someone you add gets for this type. You can change it for each person later."),
             ("Apply series fixes", "Global Default (On)"),
-            ("Default version", "Standard"),
+            (DefaultVersion, "Standard"),
             ("480p", "Moving up to this tier"),
             ("480p", "Better copies within the tier"),
             ("720p", "Moving up to this tier"),
@@ -274,6 +274,12 @@ namespace Requestarr.Core.Test.Qa.Web
             check.Saw($"{name} window ({theme}), Show Advanced on: {string.Join(" | ", groups)}");
             check.Saw($"{name} window ({theme}): footer {string.Join(", ", footer)}; {updates}");
             await check.ShotAsync(browser, $"{name.ToLowerInvariant()}-window-{theme}");
+
+            if (words.Any(w => w.Label == DefaultVersion))
+            {
+                await browser.RunAsync($"{ModalGroups}.find(g => g.innerText.trim().startsWith('{DefaultVersion}')).scrollIntoView({{ block: 'center' }})");
+                await check.ShotAsync(browser, $"{name.ToLowerInvariant()}-version-{theme}");
+            }
 
             foreach (var (label, help) in words)
             {
