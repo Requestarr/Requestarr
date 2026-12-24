@@ -353,7 +353,7 @@ Staging takes QA as it is, as the next build number ([Versions](#versions)):
 2. **Two pull requests from it,** into `qa` and into `staging`, each with `Requested by:`. Once `build` passes on both, `qa` and then `staging` are fast-forwarded to the release commit, so QA and staging run the same commit.
 3. **`qa` is merged back into `dev`** (below), so `dev` has the numbered sections and keeps only its newer lines under Unreleased.
 
-The push to `staging` runs the Image workflow, which builds that number and publishes it as `beta` and `0.7.0004-beta`: the image plus what `docker/beta.Dockerfile` adds, `REQUESTARR_ENVIRONMENT=staging` and the Updates page's words for updating beta ([Published images](#published-images)). That is the one deliberate difference between beta and production: "ship it" puts the number, the minor and `latest` on the image without it, so production ships exactly what the testers ran. `--dry-run` prints the number, the new section, the versions staging gets and the QA gate's verdict, and changes nothing. Then `.\docker\dev.ps1 up` so the QA stack drops what staging now has from its posts, and on the owner's server, download the `beta` tag again in Container Manager and reset the container (the setup guide's [B.6](setup-guide.md#b6-updating)). The promotion's reply lists the setup guide's [After installing, check](setup-guide.md#after-installing-check) as owner actions: they need the beta server, so the QA checklist never has them.
+The push to `staging` runs the Image workflow, which builds that number and publishes it as `beta` and `0.7.0004-beta`: the image plus what `docker/beta.Dockerfile` adds, `REQUESTARR_ENVIRONMENT=staging` and the Updates page's words for updating beta ([Published images](#published-images)). That is the one deliberate difference between beta and production: "ship it" puts the number, the minor and `latest` on the image without it, so production ships exactly what the testers ran. `--dry-run` prints the number, the new section, the versions staging gets and the QA gate's verdict, and changes nothing. Then the beta server is updated ([below](#the-beta-server)), and `.\docker\dev.ps1 up` so the QA stack drops what staging now has from its posts. The promotion's reply lists the setup guide's [After installing, check](setup-guide.md#after-installing-check) as owner actions: they need the beta server, so the QA checklist never has them.
 
 **Ship it** (staging to `main`, only on the owner's "ship it"):
 
@@ -382,6 +382,21 @@ It merges `qa` into `dev` through a pull request merged once `build` passes, and
 ```
 
 It lists any commit a lower branch is missing and fails; the Drift workflow runs the same check on GitHub. A promotion refuses to run while there is drift.
+
+#### The beta server
+
+Where its Portainer is set up on this PC, `promote-staging` ends by updating it: it waits until the Image workflow has published the image and read Docker Hub's copy back without a login, recreates `requestarr-beta` with the image downloaded again, waits until it's healthy, and says which build it runs (`docker/beta-server.py`). Never at any other time, and never on a schedule. If any of that fails, the promotion is still done and the script gives the steps to do it by hand; without the setup it only gives those steps. If the promotion stopped before this, `./release.sh update-beta` does it alone.
+
+```powershell
+.\docker\dev.ps1 beta-server set-up    # asks for Portainer's address and the access token, checks them, keeps them
+.\docker\dev.ps1 beta-server status    # which build the beta server runs
+.\docker\dev.ps1 beta-server forget
+```
+
+- **A Portainer user of its own,** a standard user with access to the environment and to one container, `requestarr-beta` (the container's page, Access control, Change ownership, Restricted). Its token is made signed in as that user: its name at the top right, **My account**, **Access tokens**, **Add access token**. An administrator's token is refused.
+- **Only `requestarr-beta`** is ever acted on, and only when exactly one container has that name. Portainer itself refuses the user every other container, and gives it the recreated one.
+- **Kept on this PC,** in the `.requestarr` folder of its user, outside the repository and the stacks. The address and the token are never printed. A certificate Portainer made itself is remembered at setup, and only that one is accepted afterwards: run the setup again if Portainer gets a new one.
+- **Closing the rest off for that user.** A standard user can otherwise make containers that reach the whole server. In Portainer, as an administrator: the environment, **Host**, **Setup**, turn on every **Hide … for non-administrators** switch under **Docker security settings** (bind mounts, privileged mode, host PID 1, Stacks, device mappings, container capabilities, sysctl settings, security-opt; older versions say **Disable**), then **Save configuration**. Checked on Portainer 2.45.6: the update still works, and making a container with any of those is refused. That user's own **Recreate** button disappears; an administrator's stays.
 
 ### Published images
 

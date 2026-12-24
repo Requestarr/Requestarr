@@ -80,6 +80,8 @@ namespace Requestarr.Core.Test.Releases
             release.Should().Contain("hold-staging) shift; hold_staging").And.Contain("staging is held by the owner").And.Contain("rm -f \"$hold\"", "the owner's hold blocks the gate until a promotion on their word lifts it");
             build.Should().Contain("python3 .github/build_numbers.py --self-test").And.Contain("HEAD_REF: ${{ github.event.pull_request.head.ref }}");
             build.Should().Contain("./release.sh check-promotion \"$BASE_REF\" \"$HEAD_SHA\" \"$HEAD_REF\"", "only a promotion goes into qa, staging or main");
+            release.Should().Contain("update_beta_server \"$number\"").And.Contain("in Portainer: Containers, requestarr-beta, Recreate", "a promotion ends with the beta server updated, or how to do it by hand");
+            build.Should().Contain("python3 docker/beta-server.py --self-test");
             Read(".github", "workflows", "drift.yml").Should().Contain("staging_ref");
         }
 
