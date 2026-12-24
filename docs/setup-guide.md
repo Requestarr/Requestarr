@@ -1054,12 +1054,21 @@ These need the beta server, so they aren't on the QA checklist. Check them once 
 - **The web app** on port 19797 shows the BETA strip (B.3).
 - **The connection in production:** production's Sonarr and Radarr list **Requestarr Beta (availability)** under **Settings → Connect**, and its **Test** passes (B.3).
 - **The GitHub key reaches beta:** a report sent with **Report a problem** gets a card with its GitHub link (the key set on the container in B.2).
-- **Updates:** when the next build reaches beta, downloading the `beta` tag again and **Action → Reset** bring `requestarr-beta` up on the new build with its settings and data (B.6). If Reset doesn't, say so: the guide then leads with the other way.
+- **Updates:** when the next build reaches beta, Portainer's **Recreate** with **Re-pull image**, or in Container Manager downloading the `beta` tag again and **Action → Reset**, brings `requestarr-beta` up on the new build with its settings and data (B.6).
 - **Skipping Sonarr or Radarr** (on a fresh install, if you try it): **Skip for now** in the setup's third step finishes the setup, and **Settings → Connections** shows only the **+** card under Media managers.
 
 ### B.6 Updating
 
-Container Manager shows **Update available** only for images with the tag `latest`, so it never shows it for the beta. When a new build reaches beta, update it by hand:
+When a new build reaches beta, update it by hand.
+
+**With Portainer,** the easy way if you run it. It works on a container made in Container Manager too:
+
+1. **Containers**: open `requestarr-beta`. If it isn't listed, set **Items per page** to **All**.
+2. **Recreate**, turn on **Re-pull image**, then **Recreate**.
+
+It downloads the newest beta and makes the container again with the same name, port, folder and variables.
+
+**With Container Manager:** it shows **Update available** only for images with the tag `latest`, so never for the beta. **Reset** keeps the container's settings; **Run** starts from blank ones, so don't use Run to update.
 
 1. **Registry**: search for `requestarr/requestarr`, select it and press **Download**. Choose the tag **`beta`** and **Apply**. The new download takes the old image's place.
 2. **Image**: wait until `requestarr/requestarr` with the tag `beta` has finished downloading.
@@ -1110,7 +1119,7 @@ If an older build starts on a newer database without the restore, Requestarr kee
 
 ### B.9 With a compose file instead
 
-If you'd rather keep the container's settings in a file, [`deploy/beta/compose.yaml`](../deploy/beta/compose.yaml) runs the same container: **Container Manager → Project → Create**, name `requestarr-beta`, a path for the project (for example `/docker/requestarr-beta-project`), **Create docker-compose.yml**, paste the whole file and fill in its values block (port, time zone, and the data folder made in What you need, with its permission), then **Next** and **Done**. Then the first-run setup (B.3) as above. To update, download the `beta` tag again (B.6, steps 1 and 2), then the project's **Action → Build** starts it. For a specific build, put its address, such as `ghcr.io/requestarr/requestarr:0.7.0050-beta`, on the `image:` line, then **Action → Build**.
+If you'd rather keep the container's settings in a file, [`deploy/beta/compose.yaml`](../deploy/beta/compose.yaml) runs the same container: **Container Manager → Project → Create**, name `requestarr-beta`, a path for the project (for example `/docker/requestarr-beta-project`), **Create docker-compose.yml**, paste the whole file and fill in its values block (port, time zone, and the data folder made in What you need, with its permission), then **Next** and **Done**. Then the first-run setup (B.3) as above. To update, use Portainer (B.6), or download the `beta` tag again (B.6, Container Manager's steps 1 and 2), then the project's **Action → Build** starts it. For a specific build, put its address, such as `ghcr.io/requestarr/requestarr:0.7.0050-beta`, on the `image:` line, then **Action → Build**.
 
 ### Taking the beta down
 

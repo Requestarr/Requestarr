@@ -7,5 +7,5 @@ FROM ${BASE}
 ENV REQUESTARR_ENVIRONMENT=staging
 COPY <<EOF /app/package_info
 UpdateMethod=Docker
-UpdateMethodMessage=Updates come from the container: in Container Manager, download the beta tag again, then Reset the container.
+UpdateMethodMessage=Updates come from the container: in Portainer, Recreate it with Re-pull image on. In Container Manager, download the beta tag again, then Reset it.
 EOF

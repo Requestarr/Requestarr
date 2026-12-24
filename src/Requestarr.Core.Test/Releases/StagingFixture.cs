@@ -142,6 +142,10 @@ namespace Requestarr.Core.Test.Releases
             section.Should().Contain("**Update available**").And.Contain("**Create docker-compose.yml**").And.Contain("values block").And.Contain("Action → Build");
             section.Should().Contain("**Requestarr Beta (availability)**").And.Contain("**System → Backup**").And.Contain("**Restore**").And.Contain("`ghcr.io/requestarr/requestarr:0.7.0050-beta`").And.NotContain("`requestarr/requestarr:0.7", "Docker Hub has no numbered beta");
 
+            // Portainer's way to update leads: it keeps every setting in one step.
+            section.IndexOf("**With Portainer,**").Should().BeInRange(1, section.IndexOf("**With Container Manager:**"));
+            section.Should().Contain("**Re-pull image**").And.Contain("**Reset** keeps the container's settings; **Run** starts from blank ones");
+
             // Container Manager offers Update only for the tag latest, so the beta is downloaded again and its container reset.
             section.Should().Contain("In **Image**, select `requestarr/requestarr:beta` and press **Run**").And.Contain("only for images with the tag `latest`")
                 .And.Contain("**Action → Reset**").And.NotContain("select `ghcr.io` and press **Use**");
