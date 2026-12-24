@@ -109,16 +109,24 @@ def own_certificate(address):
     if parts.scheme != "https":
         return None
     try:
+        if can_be_checked(address):
+            return None
+        return ssl.get_server_certificate((parts.hostname, parts.port or 443), timeout=ANSWER_SECONDS)
+    except (OSError, ValueError, http.client.HTTPException):
+        raise Problem("Nothing answers at that address. Use the one you open Portainer at, like https://192.168.1.10:9443.") from None
+
+
+def can_be_checked(address):
+    """Whether this PC accepts the certificate shown at the address."""
+    try:
         urllib.request.build_opener(NoRedirects()).open(address, timeout=ANSWER_SECONDS).close()
     except urllib.error.HTTPError:
-        return None
+        return True
     except urllib.error.URLError as error:
         if isinstance(error.reason, ssl.SSLCertVerificationError):
-            return ssl.get_server_certificate((parts.hostname, parts.port or 443), timeout=ANSWER_SECONDS)
-        raise Problem("Nothing answers at that address. Use the one you open Portainer at, like https://192.168.1.10:9443.") from None
-    except (OSError, http.client.HTTPException):
-        raise Problem("Nothing answers at that address. Use the one you open Portainer at, like https://192.168.1.10:9443.") from None
-    return None
+            return False
+        raise
+    return True
 
 
 def read_kept():
@@ -200,6 +208,21 @@ def status():
     print("Set up. The beta server runs build %s (%s)." % (build, health))
 
 
+def settled(portainer):
+    """(health, build) once the new container is healthy, or as it is when its time is up. A long first start shows as
+    unhealthy for a while before it's healthy, and a home server busy starting it may miss an answer."""
+    deadline = time.monotonic() + HEALTHY_SECONDS
+    while True:
+        try:
+            health, build = running_build(portainer)
+            if health == "healthy" or time.monotonic() >= deadline:
+                return health, build
+        except Problem as problem:
+            if time.monotonic() >= deadline:
+                raise Problem("The beta server was recreated, but how it is now can't be read. %s" % problem) from None
+        time.sleep(POLL_SECONDS)
+
+
 def update(number):
     kept = read_kept()
     if not kept:
@@ -208,11 +231,7 @@ def update(number):
     environment, _, container_id = beta_container(portainer)
     print("Recreating %s with its image downloaded again." % CONTAINER, flush=True)
     portainer.ask("/docker/%d/containers/%s/recreate" % (environment, container_id), "POST", {"PullImage": True}, RECREATE_SECONDS)
-    deadline = time.monotonic() + HEALTHY_SECONDS
-    health, build = running_build(portainer)
-    while health == "starting" and time.monotonic() < deadline:
-        time.sleep(POLL_SECONDS)
-        health, build = running_build(portainer)
+    health, build = settled(portainer)
     if health != "healthy":
         raise Problem("The beta server was recreated on build %s but is %s, not healthy." % (build, health))
     if build != number:
@@ -223,8 +242,9 @@ def update(number):
 # ---- self-test: a stand-in Portainer in this process ----------------------------------------------------------------
 
 class StandIn(http.server.BaseHTTPRequestHandler):
-    """Portainer's answers for the containers in names; what it was asked to recreate is noted in recreated."""
-    names, role, health, build, recreated = [], 2, "healthy", "0.7.0055", []
+    """Portainer's answers for the containers in names; what it was asked to recreate is noted in recreated.
+    health lists one answer after another, the last one repeated; None is an error instead of an answer."""
+    names, role, health, build, recreated = [], 2, ["healthy"], "0.7.0055", []
 
     def answer(self, body, code=200):
         self.send_response(code)
@@ -243,7 +263,8 @@ class StandIn(http.server.BaseHTTPRequestHandler):
         elif "/images/" in self.path:
             self.answer({"Config": {"Labels": {VERSION_LABEL: self.build}}})
         else:
-            self.answer({"Image": "sha256:new", "State": {"Running": True, "Health": {"Status": self.health}}})
+            health = self.health.pop(0) if len(self.health) > 1 else self.health[0]
+            self.answer({"Image": "sha256:new", "State": {"Running": True, "Health": {"Status": health}}}, 200 if health else 500)
 
     def do_POST(self):
         length = int(self.headers["Content-Length"])
@@ -266,13 +287,14 @@ def problem_of(action, *arguments):
 
 def updated(**answers):
     """An update to 0.7.0055 against a stand-in answering like this: (what it said on stopping, what it recreated)."""
-    for name, value in dict({"names": [CONTAINER], "health": "healthy", "build": "0.7.0055", "recreated": []}, **answers).items():
+    for name, value in dict({"names": [CONTAINER], "health": ["healthy"], "build": "0.7.0055", "recreated": []}, **answers).items():
         setattr(StandIn, name, value)
     return problem_of(update, "0.7.0055"), StandIn.recreated
 
 
 def self_test():
-    global KEPT
+    global KEPT, HEALTHY_SECONDS, POLL_SECONDS
+    HEALTHY_SECONDS, POLL_SECONDS = 1, 0.05
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), StandIn)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with tempfile.TemporaryDirectory() as folder:
@@ -285,12 +307,15 @@ def self_test():
             ("a name that only looks alike isn't it", updated(names=[CONTAINER + "-old", "my-" + CONTAINER])
              == ("That Portainer user sees no container named requestarr-beta.", [])),
             ("two of the name: none is touched", updated(names=[CONTAINER, CONTAINER])[1] == []),
-            ("unhealthy is a failure", "is unhealthy" in updated(health="unhealthy")[0]),
+            ("unhealthy is a failure", "is unhealthy" in updated(health=["unhealthy"])[0]),
+            ("a slow first start is waited for", updated(health=["starting", "unhealthy", None, "healthy"])[0] == ""),
+            ("an error to the end says it was recreated", "was recreated, but" in updated(health=[None])[0]),
             ("another build is a failure", "runs build 0.7.0054, not 0.7.0055" in updated(build="0.7.0054")[0]),
             ("a wrong token says so", problem_of(Portainer(dict(local, token="wrong")).ask, "/users/me") == "Portainer didn't take that access token."),
             ("no scheme typed", web_address("192.168.1.10:9443/") == "https://192.168.1.10:9443"),
             ("a page's address is cut to Portainer's", web_address("http://nas:9000/#!/home") == "http://nas:9000"),
             ("a path is kept", web_address("https://nas.test/portainer/") == "https://nas.test/portainer"),
+            ("an impossible name says nothing answers", "Nothing answers" in problem_of(own_certificate, "https://nas..lan")),
             ("not an address", "isn't a web address" in problem_of(web_address, "ftp://nas")),
         ]
     server.shutdown()
