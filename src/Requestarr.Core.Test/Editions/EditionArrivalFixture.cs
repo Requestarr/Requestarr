@@ -85,6 +85,16 @@ namespace Requestarr.Core.Test.Editions
         }
 
         [Test]
+        public async Task a_seasons_files_from_before_it_was_searched_for_dont_count()
+        {
+            _request.Replaced.Searched[1] = Now.AddHours(2);
+            RequestStore.Update(_request);
+            Sonarr.FilesOf[Show] = Files("Severance.S01E01.1080p.WEB-DL-GRP", Now.AddHours(1));
+
+            (await StatusNow()).Should().Be(RequestStatus.Approved, "they came after the request was made, but before it was sent");
+        }
+
+        [Test]
         public async Task not_while_its_still_downloading()
         {
             Sonarr.FilesOf[Show] = Files("Severance.S01.EXTENDED.1080p.WEB-DL-GRP", Now.AddDays(-1));

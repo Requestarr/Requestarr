@@ -160,13 +160,15 @@ namespace Requestarr.Core.Editions
             type == ContentType.Tv && EditionList.Find(edition) is { IsStandard: false } && instance != null && instance.Config.Purpose != InstancePurpose.SpecialEditions;
 
         // The standard episodes of a season stay until it arrives: one of its files says it's that version, or all of them
-        // came after the request.
+        // came after it was searched for.
         public static bool HasArrived(Request request, int season, IReadOnlyList<LibraryFile> files)
         {
             var edition = EditionList.Find(request.Edition);
             var there = files.Where(f => f.SeasonNumber == season).ToList();
 
-            return there.Any(f => f.Release != null && edition.IsIn(f.Release)) || (there.Any() && there.All(f => f.Added > request.Requested));
+            var since = request.Replaced?.SearchedAt(season) ?? request.Requested;
+
+            return there.Any(f => f.Release != null && edition.IsIn(f.Release)) || (there.Any() && there.All(f => f.Added > since));
         }
     }
 }

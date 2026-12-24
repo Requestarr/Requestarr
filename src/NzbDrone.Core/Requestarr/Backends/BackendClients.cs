@@ -289,13 +289,17 @@ namespace Requestarr.Core.Backends
         Task AddSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture);
 
         // Monitors these seasons of a library series and searches for each of them again, the ones it has files of too.
-        Task<List<int>> SearchSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture);
+        Task SearchSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture);
 
         // Deletes those seasons' episode files and unmonitors the seasons; the show stays.
         Task DeleteSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons);
 
-        // Stops looking for these seasons; their files stay.
-        Task UnmonitorSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons);
+        // What a library series is set to look for, to put back later.
+        Task<ShowMonitoring> GetMonitoringAsync(BackendSettings settings, int seriesId);
+
+        // Puts it back: the series' own settings, and these seasons where they weren't monitored then. A series that's gone
+        // has nothing to put back.
+        Task RestoreMonitoringAsync(BackendSettings settings, int seriesId, ShowMonitoring before, IReadOnlyCollection<int> seasons);
 
         // A season's history, newest first: what Sonarr grabbed, imported and marked failed.
         Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int seasonNumber);
@@ -1081,15 +1085,47 @@ namespace Requestarr.Core.Backends
             }
 
             // So nothing is downloaded again.
-            await UnmonitorSeasonsAsync(settings, seriesId, seasons);
+            await UnmonitorAsync(settings, await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"series/{seriesId}"), seasons);
         }
 
-        public async Task UnmonitorSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons)
+        public async Task<ShowMonitoring> GetMonitoringAsync(BackendSettings settings, int seriesId)
         {
-            // The seasons and their episodes: Sonarr keeps both.
             var series = await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"series/{seriesId}");
 
-            foreach (var season in series["seasons"]?.OfType<Newtonsoft.Json.Linq.JObject>() ?? Enumerable.Empty<Newtonsoft.Json.Linq.JObject>())
+            return new ShowMonitoring
+            {
+                QualityProfileId = (int?)series["qualityProfileId"],
+                Monitored = (bool?)series["monitored"] ?? false,
+                NewItems = Text(series["monitorNewItems"]),
+                Seasons = SeasonsOf(series).Where(s => (bool?)s["monitored"] ?? false).Select(s => (int)s["seasonNumber"]).ToList()
+            };
+        }
+
+        public async Task RestoreMonitoringAsync(BackendSettings settings, int seriesId, ShowMonitoring before, IReadOnlyCollection<int> seasons)
+        {
+            try
+            {
+                var series = await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"series/{seriesId}");
+                series["qualityProfileId"] = before.QualityProfileId ?? series["qualityProfileId"];
+                series["monitored"] = before.Monitored;
+                series["monitorNewItems"] = before.NewItems ?? series["monitorNewItems"];
+                await UnmonitorAsync(settings, series, seasons.Except(before.Seasons).ToList());
+            }
+            catch (BackendException ex) when (ex.InnerException is HttpException { Response.StatusCode: System.Net.HttpStatusCode.NotFound })
+            {
+                // Nothing left to put back.
+            }
+        }
+
+        private static IEnumerable<Newtonsoft.Json.Linq.JObject> SeasonsOf(Newtonsoft.Json.Linq.JObject series) =>
+            series["seasons"]?.OfType<Newtonsoft.Json.Linq.JObject>() ?? Enumerable.Empty<Newtonsoft.Json.Linq.JObject>();
+
+        // Saves the series with these seasons and their episodes unmonitored: Sonarr keeps both.
+        private async Task UnmonitorAsync(BackendSettings settings, Newtonsoft.Json.Linq.JObject series, IReadOnlyCollection<int> seasons)
+        {
+            var seriesId = (int)series["id"];
+
+            foreach (var season in SeasonsOf(series))
             {
                 if (seasons.Contains((int)season["seasonNumber"]))
                 {
@@ -1147,12 +1183,10 @@ namespace Requestarr.Core.Backends
         public async Task AddSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture) =>
             await SearchEachAsync(settings, seriesId, await MonitorAsync(settings, seriesId, seasons, monitorFuture));
 
-        public async Task<List<int>> SearchSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture)
+        public async Task SearchSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture)
         {
-            var added = await MonitorAsync(settings, seriesId, seasons, monitorFuture);
+            await MonitorAsync(settings, seriesId, seasons, monitorFuture);
             await SearchEachAsync(settings, seriesId, seasons);
-
-            return added;
         }
 
         private async Task SearchEachAsync(BackendSettings settings, int seriesId, IEnumerable<int> seasons)
@@ -1169,7 +1203,7 @@ namespace Requestarr.Core.Backends
             var series = await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"series/{seriesId}");
             var added = new List<int>();
 
-            foreach (var season in series["seasons"]?.OfType<Newtonsoft.Json.Linq.JObject>() ?? Enumerable.Empty<Newtonsoft.Json.Linq.JObject>())
+            foreach (var season in SeasonsOf(series))
             {
                 if (seasons.Contains((int)season["seasonNumber"]) && !((bool?)season["monitored"] ?? false))
                 {

@@ -14,7 +14,13 @@ namespace Requestarr.Core.Test.MediaServers
     [TestFixture]
     public class PlexPassCheckFixture : TestBase<PlexPassCheck>
     {
-        private readonly MediaServerDefinition _plex = new() { Name = "Plex", Implementation = nameof(Plex), Enable = true, Settings = new PlexSettings { Editions = true } };
+        private MediaServerDefinition _plex;
+
+        [SetUp]
+        public void TurnEditionsOn() => _plex = Server("Plex");
+
+        private static MediaServerDefinition Server(string name) =>
+            new() { Name = name, Implementation = nameof(Plex), Enable = true, Settings = new PlexSettings { Editions = true } };
 
         private void Connected(bool changed, bool shows)
         {
@@ -38,6 +44,18 @@ namespace Requestarr.Core.Test.MediaServers
             check.Type.Should().Be(HealthCheckResult.Warning);
             check.Message.Should().Be(MediaServerText.NoPlexPass("Plex"));
             VerifySaved(Times.Once());
+        }
+
+        [Test]
+        public void every_server_is_asked_and_named()
+        {
+            var second = Server("Plex 2");
+            Connected(changed: true, shows: false);
+            var server = Mocker.GetMock<IMediaServerFactory>().Object.GetInstance(_plex);
+            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition> { _plex, second });
+            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.GetInstance(second)).Returns(server);
+
+            Subject.Check().Message.Should().Contain("Plex:").And.Contain("Plex 2:");
         }
 
         [Test]

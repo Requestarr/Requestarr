@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using NLog;
+using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Backends;
 using Requestarr.Core.MediaServers;
@@ -28,9 +29,15 @@ namespace Requestarr.Core.Editions
         Task MakeWayAsync(ContentType type, int externalId);
     }
 
+    // Runs on a schedule: titles an app wouldn't let go after a search are taken out.
+    public class VersionSearchTidyCommand : Command
+    {
+        public override string CompletionMessage => null;
+    }
+
     // Both apps search only for titles they hold. One that isn't in the library is added for the search (unmonitored,
     // with nothing searched for, tagged as Requestarr's) and taken out again after it.
-    public class EditionSearch : IEditionSearch, IHandleAsync<BackendsCheckedEvent>
+    public class EditionSearch : IEditionSearch, IHandleAsync<BackendsCheckedEvent>, IExecute<VersionSearchTidyCommand>
     {
         private const string SearchTag = "requestarr-version-search";
 
@@ -187,6 +194,8 @@ namespace Requestarr.Core.Editions
         // What a search left behind: titles an app wouldn't let go, and, once for each connection, those from when Requestarr
         // stopped in the middle of a search.
         public void HandleAsync(BackendsCheckedEvent message) => TidyAsync().GetAwaiter().GetResult();
+
+        public void Execute(VersionSearchTidyCommand message) => TidyAsync().GetAwaiter().GetResult();
 
         private async Task TidyAsync()
         {

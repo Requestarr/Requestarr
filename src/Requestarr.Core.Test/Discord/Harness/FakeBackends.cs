@@ -26,6 +26,9 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         // The instance already has the title (added outside Requestarr since the lookup).
         public bool AlreadyAdded { get; set; }
+
+        // What makes the title show up in the library as such an add is refused.
+        public Action ShowsUp { get; set; }
         public List<NamedItem> Profiles { get; } = new() { new(1, "Any"), new(4, "HD-1080p") };
         public List<string> RootFolders { get; } = new() { "/data/media" };
         public List<MediaLookupResult> Catalog { get; } = new();
@@ -194,6 +197,7 @@ namespace Requestarr.Core.Test.Discord.Harness
 
             if (AlreadyAdded)
             {
+                ShowsUp?.Invoke();
                 throw new BackendException("http://radarr-test:7878: HTTP request failed: [400:BadRequest] [POST] [{\"errorMessage\": \"This movie has already been added\"}]");
             }
 
@@ -879,17 +883,32 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         // The seasons of any show nothing looked for until a request asked for them.
         public List<int> UnmonitoredSeasons { get; } = new();
-        public List<(int SeriesId, List<int> Seasons)> SeasonsUnmonitored { get; } = new();
+        public List<(int SeriesId, ShowMonitoring Before, List<int> Unmonitored)> Restored { get; } = new();
 
-        public Task<List<int>> SearchSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture) => Run(() =>
+        // Set to have season searches fail, with the show changed already.
+        public bool RefusesSeasonSearch { get; set; }
+
+        public Task SearchSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture) => Run(() =>
         {
+            if (RefusesSeasonSearch)
+            {
+                throw new BackendException("the search didn't start");
+            }
+
             SeasonSearches.Add((seriesId, seasons.ToList(), monitorFuture));
-            return seasons.Where(UnmonitoredSeasons.Contains).ToList();
+            return true;
         });
 
-        public Task UnmonitorSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons) => Run(() =>
+        public Task<ShowMonitoring> GetMonitoringAsync(BackendSettings settings, int seriesId) => Run(() => new ShowMonitoring
         {
-            SeasonsUnmonitored.Add((seriesId, seasons.ToList()));
+            QualityProfileId = ProfileOf.TryGetValue(seriesId, out var profile) ? profile : null,
+            Monitored = true,
+            Seasons = Catalog.Single(c => c.LibraryId == seriesId).Seasons.Except(UnmonitoredSeasons).ToList()
+        });
+
+        public Task RestoreMonitoringAsync(BackendSettings settings, int seriesId, ShowMonitoring before, IReadOnlyCollection<int> seasons) => Run(() =>
+        {
+            Restored.Add((seriesId, before, seasons.Except(before.Seasons).ToList()));
             return true;
         });
 

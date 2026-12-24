@@ -125,6 +125,13 @@ namespace NzbDrone.Core.Jobs
                         TypeName = typeof(Requestarr.Core.Upgrades.TitleUpgradeCheckCommand).FullName
                     },
 
+                    // Requestarr: titles a search for versions couldn't take out of Sonarr or Radarr again.
+                    new ScheduledTask
+                    {
+                        Interval = 15,
+                        TypeName = typeof(Requestarr.Core.Editions.VersionSearchTidyCommand).FullName
+                    },
+
                     // Requestarr: media server shares whose last update failed, tried again.
                     new ScheduledTask
                     {

@@ -293,7 +293,7 @@ namespace Requestarr.Core.Test.Editions
             Radarr.Adds.Should().BeEmpty();
 
             Radarr.KeepsSearched = false;
-            Mocker.Resolve<EditionSearch>().HandleAsync(new BackendsCheckedEvent());
+            ((EditionSearch)Mocker.Resolve<IEditionSearch>()).Execute(new VersionSearchTidyCommand());
             Radarr.Searched.Should().BeEmpty();
 
             ExceptionVerification.ExpectedWarns(1);
@@ -323,8 +323,9 @@ namespace Requestarr.Core.Test.Editions
             Radarr.Adds.Last().Url.Should().Be(StandardRadarr);
         }
 
-        [Test]
-        public async Task cancelling_puts_a_show_back_as_it_was()
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task cancelling_puts_a_show_back_as_it_was(bool failedHalfway)
         {
             Connect(specialRadarr: false, specialSonarr: false, extendedEpisodes: "replace");
             Sonarr.ProfileDetails.Add(FakeArr.VideoProfile(4, "HD-1080p", 1080, "web"));
@@ -335,15 +336,36 @@ namespace Requestarr.Core.Test.Editions
             Sonarr.UnmonitoredSeasons.Add(2);
             Sonarr.Season(show, 1, 9, 9);
             Sonarr.Season(show, 2, 10, 10);
+            Sonarr.RefusesSeasonSearch = failedHalfway;
             var card = (await Open("tv", Severance)).LastReply;
             await Press((await Pick(card, "extended")).LastReply, RequestRoutes.TvAll);
 
             var cancelled = await Requests.AdminCancelAsync(LastRequest.Id, "changed my mind", Actor.System, "admin");
 
             cancelled.Message.Should().Contain("What the library had stays as it was");
-            Sonarr.ProfileChanges.Last().Should().Be((show, ownProfile));
-            Sonarr.SeasonsUnmonitored.Single().Seasons.Should().Equal(2);
+            var restored = Sonarr.Restored.Single();
+            (restored.SeriesId, restored.Before.QualityProfileId).Should().Be((show, ownProfile));
+            restored.Unmonitored.Should().Equal(2);
             Sonarr.Monitored.Should().NotContainKey(show, "it was monitored before the request");
+            ExceptionVerification.ExpectedErrors(failedHalfway ? 1 : 0);
+        }
+
+        [Test]
+        public async Task a_show_somebody_added_meanwhile_has_its_episodes_replaced()
+        {
+            Connect(specialRadarr: false, specialSonarr: false, extendedEpisodes: "replace");
+            Sonarr.ProfileDetails.Add(FakeArr.VideoProfile(4, "HD-1080p", 1080, "web"));
+            const int show = 55;
+            Sonarr.ProfileOf[show] = 4;
+            var card = (await Open("tv", Severance)).LastReply;
+            var picked = (await Pick(card, "extended")).LastReply;
+            Sonarr.AlreadyAdded = true;
+            Sonarr.ShowsUp = () => Sonarr.Catalog.Single(c => c.TvdbId == Severance).LibraryId = show;
+
+            await Press(picked, RequestRoutes.TvAll);
+
+            LastRequest.Status.Should().Be(RequestStatus.Approved, "it isn't there in the version asked for");
+            Sonarr.SeasonSearches.Single().SeriesId.Should().Be(show);
         }
 
         private static async Task Wait(Func<bool> until)

@@ -965,7 +965,9 @@ namespace Requestarr.Core.Requests
             }
 
             var instance = _backends.Find(request.BackendId ?? 0);
-            var wasSent = request.Status == RequestStatus.Approved && request.ExternalItemId.HasValue;
+
+            // Sending a request that replaces a show's episodes may have failed halfway, with the show changed already.
+            var wasSent = request.ExternalItemId.HasValue && (request.Status == RequestStatus.Approved || request.Replaced != null);
 
             if (wasSent && !await TryUnmonitorAsync(request, instance))
             {
@@ -1004,7 +1006,7 @@ namespace Requestarr.Core.Requests
                 }
                 else if (request.Replaced != null)
                 {
-                    await PutBackAsync(request, instance);
+                    await _sonarr.RestoreMonitoringAsync(instance.Config, request.ExternalItemId.Value, request.Replaced.Before, request.Seasons);
                 }
                 else
                 {
@@ -1017,19 +1019,6 @@ namespace Requestarr.Core.Requests
             {
                 _logger.Warn(ex, "Request {0}: could not unmonitor it on {1}", request.Id, instance?.Name);
                 return false;
-            }
-        }
-
-        private async Task PutBackAsync(Request request, BackendInstance instance)
-        {
-            if (request.Replaced.QualityProfileId is { } profile)
-            {
-                await _sonarr.SetQualityProfileAsync(instance.Config, request.ExternalItemId.Value, profile);
-            }
-
-            if (request.Replaced.Unmonitored.Any())
-            {
-                await _sonarr.UnmonitorSeasonsAsync(instance.Config, request.ExternalItemId.Value, request.Replaced.Unmonitored);
             }
         }
 
@@ -1239,8 +1228,8 @@ namespace Requestarr.Core.Requests
                 // The library may have the seasons already, but not in the version asked for.
                 if (Replaces(request, instance))
                 {
-                    var added = await _sonarr.SearchSeasonsAsync(instance.Config, request.ExternalItemId.Value, seasons, future);
-                    request.Replaced?.Unmonitored.AddRange(added);
+                    await _sonarr.SearchSeasonsAsync(instance.Config, request.ExternalItemId.Value, seasons, future);
+                    request.Replaced?.Search(seasons, Clock());
                 }
                 else
                 {
@@ -1743,6 +1732,7 @@ namespace Requestarr.Core.Requests
 
                 var profiles = await api.GetQualityProfilesAsync(instance.Config);
                 var replaces = item.LibraryId.HasValue && Replaces(request, instance);
+                request.Replaced = replaces ? request.Replaced : null;
                 var profile = ChosenProfile(request, item, profiles, replaces)
                               ?? BackendService.ResolveProfile(profiles, instance.Config.QualityProfile)
                               ?? throw new BackendException($"its quality profile '{instance.Config.QualityProfile}' isn't there any more");
@@ -1769,7 +1759,7 @@ namespace Requestarr.Core.Requests
                 {
                     ContentType.Movie => await _radarr.AddMovieAsync(instance.Config, item, profileId, root, tags),
                     ContentType.Music => await _music.SendAsync(request, instance, item, profileId, root),
-                    _ when replaces => await ReplaceShowAsync(request, instance, item, profileId),
+                    _ when replaces => await ReplaceShowAsync(request, instance, item.LibraryId.Value, profileId),
                     _ => await _sonarr.AddSeriesAsync(instance.Config, item, profileId, root, seriesType, request.Seasons, request.MonitorFutureSeasons, tags, edition.FolderEnding)
                 };
 
@@ -1791,9 +1781,7 @@ namespace Requestarr.Core.Requests
             }
             catch (BackendException ex) when (AlreadyAdded(ex))
             {
-                await AlreadyThereAsync(request, instance, actor);
-
-                return (false, item);
+                return await AlreadyThereAsync(request, instance, item, actor);
             }
             catch (Exception ex) when (ex is BackendException || ex is InvalidOperationException)
             {
@@ -1828,12 +1816,18 @@ namespace Requestarr.Core.Requests
 
         // A version that takes the place of a library show's episodes: the show moves to the profile that prefers it, and
         // the seasons asked for are searched again. What it has stays until the better copy arrives.
-        private async Task<int> ReplaceShowAsync(Request request, BackendInstance instance, MediaLookupResult show, int profileId)
+        private async Task<int> ReplaceShowAsync(Request request, BackendInstance instance, int seriesId, int profileId)
         {
-            var seriesId = show.LibraryId.Value;
-            request.Replaced ??= new ReplacedShow { QualityProfileId = show.QualityProfileId };
+            // Noted before anything changes, and kept through a Retry: what a failure halfway leaves can still be put back.
+            if (request.Replaced == null || request.ExternalItemId != seriesId)
+            {
+                request.Replaced = new ReplacedShow { Before = await _sonarr.GetMonitoringAsync(instance.Config, seriesId) };
+                request.ExternalItemId = seriesId;
+            }
+
+            request.Replaced.Search(request.Seasons, Clock());
             await _sonarr.SetQualityProfileAsync(instance.Config, seriesId, profileId);
-            request.Replaced.Unmonitored.AddRange(await _sonarr.SearchSeasonsAsync(instance.Config, seriesId, request.Seasons, request.MonitorFutureSeasons));
+            await _sonarr.SearchSeasonsAsync(instance.Config, seriesId, request.Seasons, request.MonitorFutureSeasons);
 
             return seriesId;
         }
@@ -1875,13 +1869,19 @@ namespace Requestarr.Core.Requests
             return (tags, fix);
         }
 
-        // Someone added it to the instance since the request was made: it's there, and a title with a fix gets it.
-        private async Task AlreadyThereAsync(Request request, BackendInstance instance, Actor actor)
+        // Someone added it to the instance since the request was made: it's there, and a title with a fix gets it. A show
+        // whose episodes the version asked for replaces is sent again, as the library show it is.
+        private async Task<(bool Sent, MediaLookupResult Item)> AlreadyThereAsync(Request request, BackendInstance instance, MediaLookupResult item, Actor actor)
         {
             _logger.Info("Request {0}: {1} already has it", request.Id, instance.Name);
 
             if (request.ContentType != ContentType.Music && await TryLookup(instance, request) is { LibraryId: { } itemId } there)
             {
+                if (Replaces(request, instance))
+                {
+                    return await SendAsync(request, instance, there, actor);
+                }
+
                 request.AppliedFix = (await ApplyFixAsync(instance, request.ContentType, there, itemId))?.Fix.Description ?? request.AppliedFix;
             }
 
@@ -1891,6 +1891,8 @@ namespace Requestarr.Core.Requests
             request.Fulfilled = Clock();
             _requests.Update(request);
             _audit.Record(actor, "request.available", "request", request.Id.ToString(), $"already on {instance.Name}");
+
+            return (false, item);
         }
 
         // Radarr / Sonarr reject a second add with "This movie / series has already been added".
