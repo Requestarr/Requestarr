@@ -333,7 +333,8 @@ def main():
         return self_test()
     if command == "configured":
         return 0 if read_kept() else 1
-    if command not in COMMANDS or len(arguments) != (command == "update"):
+    expected_arguments = 1 if command == "update" else 0
+    if command not in COMMANDS or len(arguments) != expected_arguments:
         print(__doc__)
         return 2
     try:

@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Requestarr.Core.Anime;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Editions;
 using Requestarr.Core.Metadata;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
@@ -25,6 +27,9 @@ namespace Requestarr.Core.Discord.Handlers
         private readonly IBackendService _backends;
         private readonly IMetadataService _metadata;
         private readonly ILanguageSwitchService _switches;
+
+        // The cards whose versions are still being looked for, by the message each is in.
+        private readonly ConcurrentDictionary<ulong, TitleState> _waiting = new();
 
         public RequestHandler(ICallerResolver callers,
                               IRequestService requests,
@@ -50,6 +55,7 @@ namespace Requestarr.Core.Discord.Handlers
             (InteractionKind.SelectMenu, RequestRoutes.Pick),
             (InteractionKind.SelectMenu, RequestRoutes.TvPick),
             (InteractionKind.SelectMenu, RequestRoutes.Seasons),
+            (InteractionKind.SelectMenu, RequestRoutes.Version),
             (InteractionKind.Button, RequestRoutes.Results),
             (InteractionKind.Button, RequestRoutes.Make),
             (InteractionKind.Button, RequestRoutes.Follow),
@@ -90,6 +96,12 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
+            // Whatever is pressed on a card moves it on: versions still being looked for no longer belong on it.
+            if (interaction.MessageId is { } messageId)
+            {
+                _waiting.TryRemove(messageId, out _);
+            }
+
             var user = asAdmin ? _users.EnsureAdminUser(interaction.UserId, interaction.Username, interaction.DisplayName) : context.User;
             var caller = new RequestCaller(user, asAdmin, HandlerSupport.ActorFor(interaction, context) with { UserId = user.Id }, user.DisplayName);
 
@@ -113,17 +125,21 @@ namespace Requestarr.Core.Discord.Handlers
                     await HandlePick(interaction, responder, caller);
                     break;
 
+                case (InteractionKind.SelectMenu, RequestRoutes.Version):
+                    await HandleVersion(interaction, responder, caller);
+                    break;
+
                 case (InteractionKind.Button, RequestRoutes.Results):
                     await HandleBackToResults(interaction, responder, caller);
                     break;
 
                 // All seasons sends straight away; the final status says exactly what was requested.
                 case (InteractionKind.Button, RequestRoutes.TvAll):
-                    await RequestTv(interaction, responder, caller, SeasonChoice.Everything);
+                    await RequestTv(interaction, responder, caller, SeasonChoice.Everything, VersionAt(args, 1));
                     break;
 
                 case (InteractionKind.Button, RequestRoutes.TvConfirm):
-                    await RequestTv(interaction, responder, caller, args.Count > 1 ? RequestCards.DecodeSeasons(args[1]) : null);
+                    await RequestTv(interaction, responder, caller, args.Count > 1 ? RequestCards.DecodeSeasons(args[1]) : null, VersionAt(args, 2));
                     break;
 
                 case (InteractionKind.Button, RequestRoutes.TvLanguage):
@@ -175,6 +191,31 @@ namespace Requestarr.Core.Discord.Handlers
             await ShowDetail(responder, caller, type.Value, id, args.Count > 1 ? string.Join(":", args.Skip(1)) : null);
         }
 
+        // A version picked on a title's card: the card for that version.
+        private async Task HandleVersion(DiscordInteraction interaction, IInteractionResponder responder, RequestCaller caller)
+        {
+            var args = interaction.CustomIdArgs;
+            var type = RequestCards.ParseTypeKey(First(args));
+
+            if (type == null || args.Count < 2 || !int.TryParse(args[1], out var id))
+            {
+                await responder.Ephemeral(DiscordText.TitleNotFound);
+                return;
+            }
+
+            await responder.DeferAsync();
+            var detail = await _requests.DetailAsync(caller, type.Value, id, VersionAt(interaction.Values, 0));
+            var query = args.Count > 2 ? string.Join(":", args.Skip(2)) : null;
+
+            await responder.EditAsync(detail.Error == null
+                ? RequestCards.Detail(type.Value, detail.Value, query)
+                : RequestCards.Stopped(type.Value, detail.Error));
+        }
+
+        // The version a card's button or menu carries at this place; null for the server default. Cards from before
+        // versions may carry something else there (a sub/dub choice), which isn't one.
+        private static string VersionAt(IReadOnlyList<string> args, int place) => args.Count > place ? EditionList.Find(args[place])?.Key : null;
+
         // Back to results on an old search just searches again: nothing is changed.
         private async Task HandleBackToResults(DiscordInteraction interaction, IInteractionResponder responder, RequestCaller caller)
         {
@@ -205,7 +246,7 @@ namespace Requestarr.Core.Discord.Handlers
             }
 
             await responder.DeferAsync();
-            var result = await _requests.RequestAsync(caller, type.Value, id);
+            var result = await _requests.RequestAsync(caller, type.Value, id, null, VersionAt(args, 2));
             await Finish(interaction, responder, type.Value, result, SeasonText(result), caller);
         }
 
@@ -247,7 +288,7 @@ namespace Requestarr.Core.Discord.Handlers
 
         // Sends a TV request, unless the title was requested or added since the card was shown:
         // then nothing changes and the message shows the title as it is now.
-        private async Task RequestTv(DiscordInteraction interaction, IInteractionResponder responder, RequestCaller caller, SeasonChoice choice)
+        private async Task RequestTv(DiscordInteraction interaction, IInteractionResponder responder, RequestCaller caller, SeasonChoice choice, string version = null)
         {
             if (!int.TryParse(First(interaction.CustomIdArgs), out var tvdbId) || choice == null)
             {
@@ -256,16 +297,16 @@ namespace Requestarr.Core.Discord.Handlers
             }
 
             await responder.DeferAsync();
-            var detail = await _requests.DetailAsync(caller, ContentType.Tv, tvdbId);
+            var detail = await _requests.DetailAsync(caller, ContentType.Tv, tvdbId, version);
 
-            if (detail.Error == null && (detail.Value.Item.LibraryId.HasValue || detail.Value.Active != null))
+            if (detail.Error == null && (detail.Value.InLibrary || detail.Value.Active != null))
             {
                 await responder.EditAsync(RequestCards.Detail(ContentType.Tv, detail.Value));
                 await responder.Ephemeral(RequestCards.InLibraryAndDone(detail.Value) ? DiscordText.AlreadyThereNote : DiscordText.NothingChanged(RequestCards.StateLine(detail.Value)));
                 return;
             }
 
-            var result = await _requests.RequestAsync(caller, ContentType.Tv, tvdbId, choice);
+            var result = await _requests.RequestAsync(caller, ContentType.Tv, tvdbId, choice, version);
             await Finish(interaction, responder, ContentType.Tv, result, SeasonText(result), caller);
         }
 
@@ -281,7 +322,8 @@ namespace Requestarr.Core.Discord.Handlers
             }
 
             await responder.DeferAsync();
-            var detail = await _requests.DetailAsync(caller, type.Value, id);
+            var version = VersionAt(args, 2);
+            var detail = await _requests.DetailAsync(caller, type.Value, id, version);
 
             if (detail.Error != null)
             {
@@ -306,7 +348,7 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
-            var result = await _requests.RequestAsync(caller, type.Value, id);
+            var result = await _requests.RequestAsync(caller, type.Value, id, null, version);
             await Finish(interaction, responder, type.Value, result, null, caller);
         }
 
@@ -376,8 +418,17 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
+            // Pages and menus carry {page}:{picks}; Continue carries just {picks}; the first step and Back neither. The
+            // version picked comes after them.
+            var picksAt = interaction.Route switch
+            {
+                RequestRoutes.TvReview => 1,
+                RequestRoutes.TvPage or RequestRoutes.TvPick => 2,
+                _ => 0
+            };
+
             await responder.DeferAsync();
-            var detail = await _requests.DetailAsync(caller, ContentType.Tv, tvdbId);
+            var detail = await _requests.DetailAsync(caller, ContentType.Tv, tvdbId, VersionAt(args, picksAt + 1));
 
             if (detail.Error != null)
             {
@@ -388,17 +439,15 @@ namespace Requestarr.Core.Discord.Handlers
             var state = detail.Value;
 
             // Already requested or in the library since the card was shown: show the current state.
-            if (state.Item.LibraryId.HasValue || state.Active != null || interaction.Route == RequestRoutes.TvBack)
+            if (state.InLibrary || state.Active != null || interaction.Route == RequestRoutes.TvBack)
             {
                 await responder.EditAsync(RequestCards.Detail(ContentType.Tv, state));
                 return;
             }
 
-            // Pages and menus carry {page}:{picks}; Continue carries just {picks}.
-            var review = interaction.Route == RequestRoutes.TvReview;
-            var page = !review && args.Count > 1 && int.TryParse(args[1], out var p) ? p : 0;
-            var picksAt = review ? 1 : 2;
-            var picks = args.Count > picksAt ? RequestCards.DecodeSeasons(args[picksAt]) : null;
+            var hasPage = interaction.Route is RequestRoutes.TvPage or RequestRoutes.TvPick;
+            var page = hasPage && args.Count > 1 && int.TryParse(args[1], out var p) ? p : 0;
+            var picks = picksAt > 0 && args.Count > picksAt ? RequestCards.DecodeSeasons(args[picksAt]) : null;
 
             // A sub/dub choice on custom IDs from before the default language (a last ":d" or ":s") is left unread.
             var reply = interaction.Route switch
@@ -535,6 +584,28 @@ namespace Requestarr.Core.Discord.Handlers
             }
 
             await responder.EditAsync(RequestCards.Detail(type, detail.Value, query));
+            await AddVersionsAsync(responder, caller, type, externalId, query, detail.Value);
+        }
+
+        // The card is up already; its versions follow once they're found, if it's still the card in that message.
+        private async Task AddVersionsAsync(IInteractionResponder responder, RequestCaller caller, ContentType type, int externalId, string query, TitleState shown)
+        {
+            if (await responder.MessageIdAsync() is not { } messageId)
+            {
+                return;
+            }
+
+            var card = new KeyValuePair<ulong, TitleState>(messageId, shown);
+            _waiting[messageId] = shown;
+
+            var isFound = await _requests.LookForVersionsAsync(type, shown);
+            var detail = isFound ? await _requests.DetailAsync(caller, type, externalId) : null;
+
+            // Last of all: anything pressed until now has moved the card on.
+            if (_waiting.TryRemove(card) && detail is { Error: null })
+            {
+                await responder.EditAsync(RequestCards.Detail(type, detail.Value, query));
+            }
         }
 
         // What was actually requested, in plain words, for the final status.

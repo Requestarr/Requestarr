@@ -32,6 +32,43 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Your channel says the season's subtitles are in.
     - Each episode has a new subtitle file beside its video.
   - Checked automatically: the live subtitles check.
+- **Picking a movie's version**
+  - Steps:
+    1. Connect a second Radarr for Special editions.
+    2. Type /request and a movie with a Director's Cut.
+    3. Pick Director's Cut under Version, then press Request.
+  - Expect:
+    - The Version menu lists Server default first.
+    - The cut arrives in the second Radarr, named with its edition.
+    - The standard copy stays where it was.
+  - Checked automatically: the live versions check.
+- **Extended episodes of a show**
+  - Steps:
+    1. Type /request and a show with extended releases.
+    2. Pick Extended under Version and request a season.
+    3. Set Extended episodes to Separate show; request another.
+  - Expect:
+    - The first show's episodes are replaced by extended ones.
+    - The second is a show of its own, on the other Sonarr.
+  - Checked automatically: the live versions check.
+- **Version settings on a connection**
+  - Steps:
+    1. In the web app, open Settings, then Connections.
+    2. Open a Sonarr, then a Radarr.
+    3. Add a second Radarr and look at what it's for.
+  - Expect:
+    - Both have Default version, on Standard.
+    - The Sonarr has Extended episodes, on Replace standard.
+    - The second Radarr can be for Special editions.
+  - Checked automatically: the web app connection windows check.
+- **Editions in the Plex window**
+  - Steps:
+    1. In the web app, open Settings, then Connections.
+    2. Open your Plex card.
+  - Expect:
+    - Editions can be ticked when the account has Plex Pass.
+    - Without it, it can't, and a Get Plex Pass link shows.
+  - Checked automatically: the web app Plex editions check.
 
 ## 0.7.0053 (2026-12-21)
 - **An upgrade finishes on its own**

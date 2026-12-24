@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NzbDrone.Common.EnvironmentInfo;
+using Requestarr.Core.Editions;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
@@ -485,7 +486,7 @@ namespace Requestarr.Core.Discord
 
         public static string ApprovalCard(Request request, string owner, string instance) =>
             $"**Request #{request.Id}** · {Label(request.ContentType)} · {request.Label}\nRequested by {owner} for {instance}" +
-            PartsLine(request, "\n") + MusicText.OutsideDefaultNote(request, "\n");
+            PartsLine(request, "\n") + (EditionList.Find(request.Edition) is { } version ? "\n" + VersionLine(version) : string.Empty) + MusicText.OutsideDefaultNote(request, "\n");
 
         // A request's seasons or albums on a line of their own, after the lead given; nothing for a movie.
         public static string PartsLine(Request request, string lead = "") => request.ContentType switch
@@ -556,6 +557,14 @@ namespace Requestarr.Core.Discord
 
         // A member's ask, on the title's card.
         public static string AskSwitchLabel(AnimeLanguage language) => $"Ask to switch to {Label(language)}";
+
+        public const string VersionLabel = "Version";
+
+        public const string VersionGone = "That version can't be requested any more. Search for the title again to see what there is.";
+
+        public static string VersionLine(Edition version) => $"{VersionLabel}: **{version.Name}**";
+
+        public static string ServerDefaultVersion(string version) => $"Server default ({version})";
 
         public static string LanguageLine(AnimeLanguage language) => $"Language: **{Label(language)}** ({LanguageHint(language)})";
 
@@ -897,8 +906,9 @@ namespace Requestarr.Core.Discord
         public static string CancelNotStopped(Request request) =>
             $"Request #{request.Id} wasn't cancelled: the search for it couldn't be stopped. Nothing changed; try again in a moment.";
 
-        public static string AdminCancelledSent(Request request, string instance) =>
-            $"Cancelled request #{request.Id} for {request.Label}. It stays in {instance} but is no longer monitored there, so nothing more is searched for or downloaded. Nothing was deleted.";
+        public static string AdminCancelledSent(Request request, string instance) => request.Replaced != null
+            ? $"Cancelled request #{request.Id} for {request.Label}. {instance} no longer looks for that version. What the library had stays as it was."
+            : $"Cancelled request #{request.Id} for {request.Label}. It stays in {instance} but is no longer monitored there, so nothing more is searched for or downloaded. Nothing was deleted.";
 
         // Adding seasons to a TV request.
         public const string AddSeasonsLabel = "Add seasons";

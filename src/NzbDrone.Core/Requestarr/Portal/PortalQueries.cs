@@ -7,6 +7,7 @@ using Requestarr.Core.Anime;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
+using Requestarr.Core.Editions;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
@@ -139,6 +140,7 @@ namespace Requestarr.Core.Portal
                 request.AppliedFix)
             {
                 AvailableParts = request.ContentType == ContentType.Music && request.AvailableSeasons?.Count > 0 ? DiscordText.Capitalize(MusicText.Available(request)) : null,
+                Version = EditionList.Find(request.Edition)?.Name,
                 SeriesFix = SeriesFixOf(request),
                 Language = LanguageOf(request)
             };

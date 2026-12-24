@@ -10,6 +10,7 @@ using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Editions;
 using Requestarr.Core.Metadata;
 using Requestarr.Core.Music;
 using Requestarr.Core.SeriesFixes;
@@ -38,6 +39,11 @@ namespace Requestarr.Core.Requests
     {
         public MediaLookupResult Item { get; init; }
         public BackendInstance Instance { get; init; }
+
+        // Where the title's requests go without a version picked, and the title as it is there. The same as the two above
+        // unless the version is kept apart, on the Special editions connection.
+        public BackendInstance Home { get; init; }
+        public MediaLookupResult AtHome { get; init; }
         public Request Active { get; init; }
         public string ActiveOwner { get; init; }
         public bool CallerOwnsActive { get; init; }
@@ -73,6 +79,18 @@ namespace Requestarr.Core.Requests
         public string QualityAskBy { get; init; }
 
         public bool IsMusic => Item?.ArtistKey.HasValue == true;
+
+        // The version picked on the card (null: the server default), the ones it offers (none: it has no choice to make),
+        // and the default of the connection the title's requests go to.
+        public Edition Version { get; init; }
+        public IReadOnlyList<Edition> Versions { get; init; } = Array.Empty<Edition>();
+        public Edition DefaultVersion { get; init; } = EditionList.Standard;
+
+        // The version picked takes the place of what the library has: the title is there, but not as it's asked for.
+        public bool Replaces { get; init; }
+
+        // In the library as it's asked for.
+        public bool InLibrary => Item.LibraryId.HasValue && !Replaces;
     }
 
     public record LookupOutcome<T>(T Value, string Error)
@@ -115,10 +133,16 @@ namespace Requestarr.Core.Requests
     public interface IRequestService
     {
         Task<LookupOutcome<List<MediaLookupResult>>> SearchAsync(RequestCaller caller, ContentType type, string query);
-        Task<LookupOutcome<TitleState>> DetailAsync(RequestCaller caller, ContentType type, int externalId);
+
+        // version: the one picked on its card, by its key in Editions.EditionList; null for the server default.
+        Task<LookupOutcome<TitleState>> DetailAsync(RequestCaller caller, ContentType type, int externalId, string version = null);
+
+        // Whether releases of more than one version of the title turned up now, so its card (as DetailAsync gives it) has
+        // a choice to offer that it didn't have.
+        Task<bool> LookForVersionsAsync(ContentType type, TitleState state);
 
         // Anime gets its instance's default language: members don't choose.
-        Task<RequestResult> RequestAsync(RequestCaller caller, ContentType type, int externalId, SeasonChoice seasons = null);
+        Task<RequestResult> RequestAsync(RequestCaller caller, ContentType type, int externalId, SeasonChoice seasons = null, string version = null);
         Task<ServiceResult> ApproveAsync(int requestId, Actor admin, string adminName);
         Task<ServiceResult> DenyAsync(int requestId, string reason, Actor admin, string adminName);
         Task<ServiceResult> CancelAsync(RequestCaller caller, int requestId);
@@ -239,6 +263,8 @@ namespace Requestarr.Core.Requests
         private readonly ILanguageSwitchRepository _languageAsks;
         private readonly IQualitySwitchRepository _qualityAsks;
         private readonly ISeriesFixService _fixes;
+        private readonly IEditionService _editions;
+        private readonly IEditionSearch _editionSearch;
         private readonly ITitleSettingRepository _titleSettings;
         private readonly IUserIdentityRepository _identities;
         private readonly IRequestFeed _feed;
@@ -265,6 +291,8 @@ namespace Requestarr.Core.Requests
                               ILanguageSwitchRepository languageAsks,
                               IQualitySwitchRepository qualityAsks,
                               ISeriesFixService fixes,
+                              IEditionService editions,
+                              IEditionSearch editionSearch,
                               ITitleSettingRepository titleSettings,
                               IUserIdentityRepository identities,
                               IRequestFeed feed,
@@ -292,6 +320,8 @@ namespace Requestarr.Core.Requests
             _languageAsks = languageAsks;
             _qualityAsks = qualityAsks;
             _fixes = fixes;
+            _editions = editions;
+            _editionSearch = editionSearch;
             _titleSettings = titleSettings;
             _identities = identities;
             _feed = feed;
@@ -339,7 +369,10 @@ namespace Requestarr.Core.Requests
             }
         }
 
-        public async Task<LookupOutcome<TitleState>> DetailAsync(RequestCaller caller, ContentType type, int externalId)
+        public Task<bool> LookForVersionsAsync(ContentType type, TitleState state) =>
+            _editionSearch.LookAsync(type, state.Home, state.AtHome);
+
+        public async Task<LookupOutcome<TitleState>> DetailAsync(RequestCaller caller, ContentType type, int externalId, string version = null)
         {
             var (instance, error) = Resolve(caller, type);
 
@@ -348,7 +381,15 @@ namespace Requestarr.Core.Requests
                 return LookupOutcome<TitleState>.Fail(error);
             }
 
-            (instance, var item, var problem) = await LookupAtHomeAsync(instance, type, externalId);
+            var (home, atHome, problem) = await LookupAtHomeAsync(instance, type, externalId);
+            var picked = EditionList.Find(version);
+
+            if (problem != null)
+            {
+                return LookupOutcome<TitleState>.Fail(problem);
+            }
+
+            (instance, var item, problem) = await LookupForVersionAsync(home, atHome, type, picked);
 
             if (problem != null)
             {
@@ -357,19 +398,10 @@ namespace Requestarr.Core.Requests
 
             await _metadata.EnrichAsync(type, new[] { item });
 
-            var forTitle = _requests.ForTitle(type, externalId).Where(r => r.BackendId == instance.Id).Newest().ToList();
+            var replaces = item.LibraryId.HasValue && EditionReplacement.IsAsked(instance, type, picked?.Key);
+            var forTitle = Requested(instance, type, externalId, replaces ? picked : null);
             var active = forTitle.FirstOrDefault(r => r.IsActive);
-            var anime = type == ContentType.Tv && item.IsAnime ? _anime.ConfigFor(instance) : null;
-            AnimeLanguage? language = null;
-            AnimeLanguage? choice = null;
-            LanguageSwitch ask = null;
-
-            if (anime is { Enabled: true })
-            {
-                choice = _titleSettings.For(type, externalId).Language;
-                language = active?.Language ?? (item.LibraryId.HasValue ? _anime.LanguageOf(item.TagIds, await _anime.TagsAsync(instance)) : null);
-                ask = _languageAsks.PendingFor(instance.Id, externalId);
-            }
+            var spoken = await AnimeStateAsync(instance, item, type, active);
 
             TitleState music = null;
 
@@ -387,6 +419,12 @@ namespace Requestarr.Core.Requests
             {
                 Item = item,
                 Instance = instance,
+                Home = home,
+                AtHome = atHome,
+                Version = picked,
+                Versions = _editionSearch.Offered(type, home, atHome),
+                DefaultVersion = EditionList.DefaultFor(home.Implementation, home.Config.DefaultVersion),
+                Replaces = replaces && active?.Status != RequestStatus.Available,
                 Albums = music?.Albums ?? Array.Empty<MusicAlbum>(),
                 DefaultKinds = music?.DefaultKinds,
                 Qualities = music?.Qualities ?? Array.Empty<NamedItem>(),
@@ -396,15 +434,45 @@ namespace Requestarr.Core.Requests
                 QualityAskBy = music?.QualityAskBy,
                 Active = active,
                 ActiveOwner = active == null ? null : OwnerName(active),
-                CallerOwnsActive = active != null && caller.User != null && active.OwnerUserId == caller.User.Id,
-                CallerFollows = active != null && caller.User != null && _subscribers.ForRequest(active.Id).Any(s => s.UserId == caller.User.Id),
+                CallerOwnsActive = IsOwn(caller, active),
+                CallerFollows = Follows(caller, active),
                 LastDenied = active == null ? forTitle.FirstOrDefault(r => r.Status == RequestStatus.Denied) : null,
-                Anime = anime is { Enabled: true } ? anime : null,
-                Language = language,
-                LanguageChoice = choice,
-                LanguageAsk = ask,
-                LanguageAskBy = ask == null ? null : DisplayName(ask.UserId)
+                Anime = spoken.Anime,
+                Language = spoken.Language,
+                LanguageChoice = spoken.LanguageChoice,
+                LanguageAsk = spoken.LanguageAsk,
+                LanguageAskBy = spoken.LanguageAsk == null ? null : DisplayName(spoken.LanguageAsk.UserId)
             });
+        }
+
+        // The title's requests on the instance, newest first. What came before a version that takes its place doesn't answer
+        // the ask for that version.
+        private List<Request> Requested(BackendInstance instance, ContentType type, int externalId, Edition replacing) =>
+            _requests.ForTitle(type, externalId)
+                .Where(r => r.BackendId == instance.Id && (replacing == null || r.Status != RequestStatus.Available || r.Edition == replacing.Key))
+                .Newest().ToList();
+
+        private static bool IsOwn(RequestCaller caller, Request active) => active != null && caller.User != null && active.OwnerUserId == caller.User.Id;
+
+        private bool Follows(RequestCaller caller, Request active) =>
+            active != null && caller.User != null && _subscribers.ForRequest(active.Id).Any(s => s.UserId == caller.User.Id);
+
+        // An anime show's language: what it's in, what was chosen for it, and a switch somebody asked for. Nothing for any
+        // other title, or while its instance doesn't keep subs and dubs apart.
+        private async Task<TitleState> AnimeStateAsync(BackendInstance instance, MediaLookupResult item, ContentType type, Request active)
+        {
+            if (type != ContentType.Tv || !item.IsAnime || _anime.ConfigFor(instance) is not { Enabled: true } anime)
+            {
+                return new TitleState();
+            }
+
+            return new TitleState
+            {
+                Anime = anime,
+                LanguageChoice = _titleSettings.For(type, item.TvdbId.Value).Language,
+                Language = active?.Language ?? (item.LibraryId.HasValue ? _anime.LanguageOf(item.TagIds, await _anime.TagsAsync(instance)) : null),
+                LanguageAsk = _languageAsks.PendingFor(instance.Id, item.TvdbId.Value)
+            };
         }
 
         // An artist's albums, the server's default kinds and the quality profiles to choose from, the artist's own preselected
@@ -470,25 +538,58 @@ namespace Requestarr.Core.Requests
             }
         }
 
+        // The title as the connection a picked version goes to has it: home's own, or its Special editions connection's.
+        // Home's own with no version picked.
+        private async Task<(BackendInstance Instance, MediaLookupResult Item, string Problem)> LookupForVersionAsync(BackendInstance home, MediaLookupResult atHome, ContentType type, Edition version)
+        {
+            var target = version == null ? home : _editions.Route(type, home, version);
+
+            if (target?.Id == home.Id)
+            {
+                return (home, atHome, null);
+            }
+
+            var externalId = atHome.ExternalId(type).Value;
+
+            // A card open since before another cut was asked for: the Special editions connection holds one.
+            if (target == null || _requests.ForTitle(type, externalId).Any(r => r.BackendId == target.Id && r.IsActive && r.Edition != version.Key))
+            {
+                return (home, atHome, DiscordText.VersionGone);
+            }
+
+            try
+            {
+                var item = await Lookup(target, type, externalId);
+
+                return (target, item, item == null ? DiscordText.TitleNotFound : null);
+            }
+            catch (BackendException ex)
+            {
+                _logger.Warn(ex, "Lookup on {0} failed", target.Name);
+                return (target, null, DiscordText.RequestsPaused(type));
+            }
+        }
+
         // Where a title's requests go: the instance it was last sent to while that one is still in use (its library has
         // it, and anyone else asking follows that request), otherwise the instance for what it is. A removed record's
-        // instance no longer has it (removed there, or deleted or moved off it by hand), so it decides nothing.
+        // instance no longer has it (removed there, or deleted or moved off it by hand), so it decides nothing. Nor does a
+        // special edition's, whatever its connection is for now: it's kept apart from the title itself.
         private BackendInstance Home(ContentType type, int externalId, bool isAnime) =>
             _requests.ForTitle(type, externalId).Newest()
-                .Where(r => r.Status != RequestStatus.Removed)
+                .Where(r => r.Status != RequestStatus.Removed && !r.KeptApart)
                 .Select(r => _backends.Find(r.BackendId ?? 0))
-                .FirstOrDefault(b => b is { IsDeleted: false, Enable: true })
+                .FirstOrDefault(b => b is { IsDeleted: false, Enable: true } && b.Config.Purpose != InstancePurpose.SpecialEditions)
             ?? _backends.ForRequest(type, isAnime);
 
-        public async Task<RequestResult> RequestAsync(RequestCaller caller, ContentType type, int externalId, SeasonChoice seasons = null)
+        public async Task<RequestResult> RequestAsync(RequestCaller caller, ContentType type, int externalId, SeasonChoice seasons = null, string version = null)
         {
             var seen = new System.Runtime.CompilerServices.StrongBox<MediaLookupResult>();
-            var result = await RequestCoreAsync(caller, type, externalId, seasons, seen);
+            var result = await RequestCoreAsync(caller, type, externalId, seasons, version, seen);
 
             return result with { Item = seen.Value };
         }
 
-        private async Task<RequestResult> RequestCoreAsync(RequestCaller caller, ContentType type, int externalId, SeasonChoice seasons, System.Runtime.CompilerServices.StrongBox<MediaLookupResult> seen)
+        private async Task<RequestResult> RequestCoreAsync(RequestCaller caller, ContentType type, int externalId, SeasonChoice seasons, string version, System.Runtime.CompilerServices.StrongBox<MediaLookupResult> seen)
         {
             // Null for admins: no access levels, approval or quota.
             var access = caller.AsAdmin ? null : AccessFor(caller.User, type);
@@ -499,7 +600,7 @@ namespace Requestarr.Core.Requests
                 return RequestResult.Refused(DiscordText.AccessOff(type));
             }
 
-            var detail = await DetailAsync(caller, type, externalId);
+            var detail = await DetailAsync(caller, type, externalId, version);
 
             if (detail.Error != null)
             {
@@ -522,7 +623,9 @@ namespace Requestarr.Core.Requests
 
             // Anime: the language an admin chose for the show, else the instance's default, whoever asks (a show already
             // there keeps its own).
-            return await NewRequestAsync(caller, access, type, externalId, state, seasons, state.Anime == null ? null : state.NewLanguage);
+            var language = state.Replaces ? state.Language : state.NewLanguage;
+
+            return await NewRequestAsync(caller, access, type, externalId, state, seasons, state.Anime == null ? null : language);
         }
 
         // A title with a fix already in its app gets the fix too, so it still applies; a request made now shows it.
@@ -620,6 +723,8 @@ namespace Requestarr.Core.Requests
                 AllSeasons = all,
                 Language = language,
                 AppliedFix = state.AppliedFix,
+                Edition = state.Version?.Key,
+                KeptApart = state.Instance.Config.Purpose == InstancePurpose.SpecialEditions,
                 PosterUrl = item.PosterUrl,
                 Media = RequestMedia.From(item, Clock()),
                 Requested = Clock()
@@ -635,9 +740,7 @@ namespace Requestarr.Core.Requests
 
             _requests.Insert(request);
 
-            var languageDetail = language.HasValue ? $", {DiscordText.Label(language.Value)}" : string.Empty;
-            var seasonDetail = type is ContentType.Tv or ContentType.Music ? $", {DiscordText.Seasons(request)}{languageDetail}" : string.Empty;
-            _audit.Record(caller.Actor, "request.create", "request", request.Id.ToString(), $"{request.Label} on {state.Instance.Name}{seasonDetail}");
+            _audit.Record(caller.Actor, "request.create", "request", request.Id.ToString(), $"{request.Label} on {state.Instance.Name}{AskedFor(request)}");
 
             // Albums of a kind outside the server's default wait for an admin, whatever the member's access.
             if (caller.AsAdmin || (access.State == AccessState.AutoApprove && !request.Albums.Any(a => a.Extra)))
@@ -650,6 +753,29 @@ namespace Requestarr.Core.Requests
             _events.PublishEvent(new AdminQueueChangedEvent());
 
             return new RequestResult(true, DiscordText.RequestPendingStatus(request), request, RequestOutcome.Pending);
+        }
+
+        // What the request asks for, as the audit log adds it after the title: ", Seasons 1–2, Dub, Extended".
+        private static string AskedFor(Request request)
+        {
+            var parts = new List<string>();
+
+            if (request.ContentType is ContentType.Tv or ContentType.Music)
+            {
+                parts.Add(DiscordText.Seasons(request));
+            }
+
+            if (request.Language.HasValue)
+            {
+                parts.Add(DiscordText.Label(request.Language.Value));
+            }
+
+            if (EditionList.Find(request.Edition) is { } version)
+            {
+                parts.Add(version.Name);
+            }
+
+            return string.Concat(parts.Select(p => $", {p}"));
         }
 
         // The seasons a TV request asks for: All is every season the series has now, otherwise the
@@ -839,7 +965,9 @@ namespace Requestarr.Core.Requests
             }
 
             var instance = _backends.Find(request.BackendId ?? 0);
-            var wasSent = request.Status == RequestStatus.Approved && request.ExternalItemId.HasValue;
+
+            // Sending a request that replaces a show's episodes may have failed halfway, with the show changed already.
+            var wasSent = request.ExternalItemId.HasValue && (request.Status == RequestStatus.Approved || request.Replaced != null);
 
             if (wasSent && !await TryUnmonitorAsync(request, instance))
             {
@@ -858,14 +986,16 @@ namespace Requestarr.Core.Requests
             _requests.Update(request);
 
             var reasonDetail = request.DecisionReason != null ? "; " + request.DecisionReason : string.Empty;
-            _audit.Record(admin, "request.cancel", "request", request.Id.ToString(), wasSent ? $"unmonitored on {instance.Name}{reasonDetail}" : request.DecisionReason);
+            var stopped = request.Replaced == null ? "unmonitored" : "the show as it was before";
+            _audit.Record(admin, "request.cancel", "request", request.Id.ToString(), wasSent ? $"{stopped} on {instance.Name}{reasonDetail}" : request.DecisionReason);
             await RefreshOrNotify(request, null, DiscordText.RequestCancelledByAdminNotice(request.Label, request.Id, request.DecisionReason));
 
             return ServiceResult.Ok(wasSent ? DiscordText.AdminCancelledSent(request, instance.Name) : DiscordText.AdminCancelled(request));
         }
 
         // Already in Sonarr / Radarr / Lidarr: stop the search there, delete nothing. False when it couldn't. Albums chosen
-        // from an artist stop alone: the artist may have others someone wants.
+        // from an artist stop alone: the artist may have others someone wants. A show from before a request for another
+        // version of it goes on as it was.
         private async Task<bool> TryUnmonitorAsync(Request request, BackendInstance instance)
         {
             try
@@ -873,6 +1003,10 @@ namespace Requestarr.Core.Requests
                 if (request.ContentType == ContentType.Music && !request.AllSeasons)
                 {
                     await _lidarr.UnmonitorAlbumsAsync(instance.Config, await AskedAlbumIdsAsync(request, instance));
+                }
+                else if (request.Replaced != null)
+                {
+                    await _sonarr.RestoreMonitoringAsync(instance.Config, request.ExternalItemId.Value, request.Replaced.Before, request.Seasons);
                 }
                 else
                 {
@@ -923,8 +1057,11 @@ namespace Requestarr.Core.Requests
         }
 
         // A request waiting for approval whose title is in the library already ends as available. Not an artist: being in
-        // the library doesn't mean it has the albums asked for.
-        private static bool AlreadyThere(Request request, MediaLookupResult item) => item?.LibraryId != null && request.ContentType != ContentType.Music;
+        // the library doesn't mean it has the albums asked for. Nor a version that takes the place of what's there.
+        private bool AlreadyThere(Request request, MediaLookupResult item) =>
+            item?.LibraryId != null && request.ContentType != ContentType.Music && !Replaces(request, _backends.Find(request.BackendId ?? 0));
+
+        private static bool Replaces(Request request, BackendInstance instance) => EditionReplacement.IsAsked(instance, request.ContentType, request.Edition);
 
         // The deciding admin: the member, or by name an admin who isn't one (the web app).
         private static void SetDecider(Request request, Actor admin, string adminName)
@@ -1088,7 +1225,17 @@ namespace Requestarr.Core.Requests
 
             try
             {
-                await _sonarr.AddSeasonsAsync(instance.Config, request.ExternalItemId.Value, seasons, future);
+                // The library may have the seasons already, but not in the version asked for.
+                if (Replaces(request, instance))
+                {
+                    await _sonarr.SearchSeasonsAsync(instance.Config, request.ExternalItemId.Value, seasons, future);
+                    request.Replaced?.Search(seasons, Clock());
+                }
+                else
+                {
+                    await _sonarr.AddSeasonsAsync(instance.Config, request.ExternalItemId.Value, seasons, future);
+                }
+
                 return null;
             }
             catch (BackendException ex)
@@ -1189,7 +1336,7 @@ namespace Requestarr.Core.Requests
             instance == null ? DiscordText.NoBackend(type) : DiscordText.RequestsPausedForNow(type);
 
         // A request whose instance was deleted goes where its kind goes on Retry (anime, which has a language, to the
-        // Anime Sonarr), as a new title there.
+        // Anime Sonarr), as a new title there. A version picked goes where that version does.
         private BackendInstance NewHomeIfDeleted(Request request)
         {
             if (_backends.Find(request.BackendId ?? 0) is not { IsDeleted: true } || _backends.ForRequest(request.ContentType, request.Language.HasValue) is not { } home)
@@ -1197,10 +1344,16 @@ namespace Requestarr.Core.Requests
                 return null;
             }
 
-            request.BackendId = home.Id;
-            request.ExternalItemId = null;
+            var target = EditionList.Find(request.Edition) is { } version ? _editions.Route(request.ContentType, home, version) : home;
 
-            return home;
+            if (target != null)
+            {
+                request.BackendId = target.Id;
+                request.KeptApart = target.Config.Purpose == InstancePurpose.SpecialEditions;
+                request.ExternalItemId = null;
+            }
+
+            return target;
         }
 
         public IReadOnlyList<string> PeopleOn(Request request)
@@ -1578,7 +1731,9 @@ namespace Requestarr.Core.Requests
                          ?? throw new BackendException(DiscordText.TitleNotFound);
 
                 var profiles = await api.GetQualityProfilesAsync(instance.Config);
-                var profile = ChosenProfile(request, item, profiles)
+                var replaces = item.LibraryId.HasValue && Replaces(request, instance);
+                request.Replaced = replaces ? request.Replaced : null;
+                var profile = ChosenProfile(request, item, profiles, replaces)
                               ?? BackendService.ResolveProfile(profiles, instance.Config.QualityProfile)
                               ?? throw new BackendException($"its quality profile '{instance.Config.QualityProfile}' isn't there any more");
                 var root = instance.Config.RootFolder ?? (await api.GetRootFoldersAsync(instance.Config)).FirstOrDefault()
@@ -1588,32 +1743,34 @@ namespace Requestarr.Core.Requests
                 // sub/dub on, it's tagged with its language so the matching release profile applies.
                 var seriesType = item.IsAnime ? "anime" : instance.Config.SeriesType;
 
-                // All seasons is every season the series has now, with one that aired while the request waited.
-                if (request.AllSeasons)
+                NameAllSeasons(request, item);
+                var (tags, fix) = await TagsAsync(request, instance, item);
+                var edition = await _editions.PrepareAsync(instance, request, profile.Id, actor);
+                var profileId = edition.QualityProfileId ?? profile.Id;
+
+                if (edition.TagId is { } editionTag)
                 {
-                    request.Seasons = request.Seasons.Where(s => s == 0).Concat(item.Seasons).Distinct().OrderBy(s => s).ToList();
+                    tags.Add(editionTag);
                 }
 
-                var (tags, fix) = await TagsAsync(request, instance, item);
+                await _editionSearch.MakeWayAsync(request.ContentType, request.ExternalId.Value);
 
                 request.ExternalItemId = request.ContentType switch
                 {
-                    ContentType.Movie => await _radarr.AddMovieAsync(instance.Config, item, profile.Id, root, tags),
-                    ContentType.Music => await _music.SendAsync(request, instance, item, profile.Id, root),
-                    _ => await _sonarr.AddSeriesAsync(instance.Config, item, profile.Id, root, seriesType, request.Seasons, request.MonitorFutureSeasons, tags)
+                    ContentType.Movie => await _radarr.AddMovieAsync(instance.Config, item, profileId, root, tags),
+                    ContentType.Music => await _music.SendAsync(request, instance, item, profileId, root),
+                    _ when replaces => await ReplaceShowAsync(request, instance, item.LibraryId.Value, profileId),
+                    _ => await _sonarr.AddSeriesAsync(instance.Config, item, profileId, root, seriesType, request.Seasons, request.MonitorFutureSeasons, tags, edition.FolderEnding)
                 };
 
-                request.QualityProfileId = profile.Id;
+                request.QualityProfileId = profileId;
                 request.RootFolderPath = root;
                 request.Status = RequestStatus.Approved;
                 request.FirstCheckDue = false;
                 request.SummaryDue = false;
                 request.Decided = Clock();
                 _requests.Update(request);
-
-                var tagDetail = tags.Any() ? $", tags {string.Join(", ", tags)}" : string.Empty;
-                var typeDetail = request.ContentType == ContentType.Tv ? $", type {seriesType ?? "standard"}{tagDetail}" : string.Empty;
-                _audit.Record(actor, "request.send", "request", request.Id.ToString(), $"{instance.Name} item {request.ExternalItemId}, profile {profile.Name}, root {root}{typeDetail}");
+                _audit.Record(actor, "request.send", "request", request.Id.ToString(), $"{instance.Name} item {request.ExternalItemId}, profile {profile.Name}, root {root}{ShowDetail(request, seriesType, tags)}");
 
                 if (fix != null)
                 {
@@ -1624,9 +1781,7 @@ namespace Requestarr.Core.Requests
             }
             catch (BackendException ex) when (AlreadyAdded(ex))
             {
-                await AlreadyThereAsync(request, instance, actor);
-
-                return (false, item);
+                return await AlreadyThereAsync(request, instance, item, actor);
             }
             catch (Exception ex) when (ex is BackendException || ex is InvalidOperationException)
             {
@@ -1643,11 +1798,45 @@ namespace Requestarr.Core.Requests
             }
         }
 
-        // Music: the quality profile chosen on the request card, or an artist in the library keeps its own. Null for the
-        // instance's.
-        private static NamedItem ChosenProfile(Request request, MediaLookupResult item, IReadOnlyList<NamedItem> profiles)
+        // All seasons is every season the series has now, with one that aired while the request waited.
+        private static void NameAllSeasons(Request request, MediaLookupResult item)
         {
-            if (request.ContentType != ContentType.Music)
+            if (request.AllSeasons)
+            {
+                request.Seasons = request.Seasons.Where(s => s == 0).Concat(item.Seasons).Distinct().OrderBy(s => s).ToList();
+            }
+        }
+
+        private static string ShowDetail(Request request, string seriesType, List<int> tags)
+        {
+            var tagDetail = tags.Any() ? $", tags {string.Join(", ", tags)}" : string.Empty;
+
+            return request.ContentType == ContentType.Tv ? $", type {seriesType ?? "standard"}{tagDetail}" : string.Empty;
+        }
+
+        // A version that takes the place of a library show's episodes: the show moves to the profile that prefers it, and
+        // the seasons asked for are searched again. What it has stays until the better copy arrives.
+        private async Task<int> ReplaceShowAsync(Request request, BackendInstance instance, int seriesId, int profileId)
+        {
+            // Noted before anything changes, and kept through a Retry: what a failure halfway leaves can still be put back.
+            if (request.Replaced == null || request.ExternalItemId != seriesId)
+            {
+                request.Replaced = new ReplacedShow { Before = await _sonarr.GetMonitoringAsync(instance.Config, seriesId) };
+                request.ExternalItemId = seriesId;
+            }
+
+            request.Replaced.Search(request.Seasons, Clock());
+            await _sonarr.SetQualityProfileAsync(instance.Config, seriesId, profileId);
+            await _sonarr.SearchSeasonsAsync(instance.Config, seriesId, request.Seasons, request.MonitorFutureSeasons);
+
+            return seriesId;
+        }
+
+        // Music: the quality profile chosen on the request card, or an artist in the library keeps its own, as a show
+        // whose episodes are replaced does. Null for the instance's.
+        private static NamedItem ChosenProfile(Request request, MediaLookupResult item, IReadOnlyList<NamedItem> profiles, bool replaces)
+        {
+            if (request.ContentType != ContentType.Music && !replaces)
             {
                 return null;
             }
@@ -1680,13 +1869,19 @@ namespace Requestarr.Core.Requests
             return (tags, fix);
         }
 
-        // Someone added it to the instance since the request was made: it's there, and a title with a fix gets it.
-        private async Task AlreadyThereAsync(Request request, BackendInstance instance, Actor actor)
+        // Someone added it to the instance since the request was made: it's there, and a title with a fix gets it. A show
+        // whose episodes the version asked for replaces is sent again, as the library show it is.
+        private async Task<(bool Sent, MediaLookupResult Item)> AlreadyThereAsync(Request request, BackendInstance instance, MediaLookupResult item, Actor actor)
         {
             _logger.Info("Request {0}: {1} already has it", request.Id, instance.Name);
 
             if (request.ContentType != ContentType.Music && await TryLookup(instance, request) is { LibraryId: { } itemId } there)
             {
+                if (Replaces(request, instance))
+                {
+                    return await SendAsync(request, instance, there, actor);
+                }
+
                 request.AppliedFix = (await ApplyFixAsync(instance, request.ContentType, there, itemId))?.Fix.Description ?? request.AppliedFix;
             }
 
@@ -1696,6 +1891,8 @@ namespace Requestarr.Core.Requests
             request.Fulfilled = Clock();
             _requests.Update(request);
             _audit.Record(actor, "request.available", "request", request.Id.ToString(), $"already on {instance.Name}");
+
+            return (false, item);
         }
 
         // Radarr / Sonarr reject a second add with "This movie / series has already been added".

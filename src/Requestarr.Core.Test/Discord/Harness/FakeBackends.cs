@@ -14,7 +14,10 @@ namespace Requestarr.Core.Test.Discord.Harness
     // a record of what was added, per instance URL.
     public abstract class FakeArr : IBackendApi
     {
-        public record Added(string Url, MediaLookupResult Item, int QualityProfileId, string RootFolder, string SeriesType, IReadOnlyCollection<int> Seasons, bool MonitorFuture, IReadOnlyCollection<int> Tags = null);
+        public record Added(string Url, MediaLookupResult Item, int QualityProfileId, string RootFolder, string SeriesType, IReadOnlyCollection<int> Seasons, bool MonitorFuture, IReadOnlyCollection<int> Tags = null)
+        {
+            public string FolderEnding { get; init; }
+        }
 
         public string AppName { get; set; }
         public Version Version { get; set; }
@@ -23,6 +26,9 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         // The instance already has the title (added outside Requestarr since the lookup).
         public bool AlreadyAdded { get; set; }
+
+        // What makes the title show up in the library as such an add is refused.
+        public Action ShowsUp { get; set; }
         public List<NamedItem> Profiles { get; } = new() { new(1, "Any"), new(4, "HD-1080p") };
         public List<string> RootFolders { get; } = new() { "/data/media" };
         public List<MediaLookupResult> Catalog { get; } = new();
@@ -191,6 +197,7 @@ namespace Requestarr.Core.Test.Discord.Harness
 
             if (AlreadyAdded)
             {
+                ShowsUp?.Invoke();
                 throw new BackendException("http://radarr-test:7878: HTTP request failed: [400:BadRequest] [POST] [{\"errorMessage\": \"This movie has already been added\"}]");
             }
 
@@ -320,9 +327,77 @@ namespace Requestarr.Core.Test.Discord.Harness
         };
     }
 
-    // Sonarr and Radarr: tags, release profiles and each library title's tags, as both keep them.
-    public abstract class FakeTaggedArr : FakeArr, IReleaseProfileApi
+    // Sonarr and Radarr: tags, release profiles and each library title's tags, as both keep them, and what versions of a
+    // title need: releases to find, titles added only to search for them, and custom formats.
+    public abstract class FakeTaggedArr : FakeArr, IEditionApi
     {
+        // The releases a search finds, by the title's own ID and season (none for a movie).
+        public Dictionary<(int ExternalId, int? Season), List<string>> Releases { get; } = new();
+        public List<(string Url, int ItemId, int? Season)> ReleaseSearches { get; } = new();
+
+        // Held until a test lets the search finish; it's done at once otherwise.
+        public TaskCompletionSource SearchGate { get; set; }
+
+        // Titles in the app only for a search: added, still there, and taken out again.
+        public Dictionary<int, (string Url, int ExternalId, int TagId)> Searched { get; } = new();
+        public List<int> SearchedRemoved { get; } = new();
+        public Dictionary<string, (int Id, string Pattern)> CustomFormats { get; } = new();
+
+        public Task<int> AddForSearchAsync(BackendSettings settings, MediaLookupResult item, int qualityProfileId, string rootFolder, int tagId) => Run(() =>
+        {
+            var id = 7000 + Searched.Count + SearchedRemoved.Count;
+            Searched[id] = (settings.Url, ExternalIdOf(item).Value, tagId);
+            return id;
+        });
+
+        // Set to have the app refuse to let such a title go.
+        public bool KeepsSearched { get; set; }
+
+        public Task RemoveSearchedAsync(BackendSettings settings, int itemId, int tagId) => Run(() =>
+        {
+            if (KeepsSearched)
+            {
+                throw new BackendException("it didn't answer");
+            }
+
+            Searched.Remove(itemId);
+            SearchedRemoved.Add(itemId);
+            return true;
+        });
+
+        public async Task<List<string>> SearchReleasesAsync(BackendSettings settings, int itemId, int? season)
+        {
+            var externalId = Searched.TryGetValue(itemId, out var searched)
+                ? searched.ExternalId
+                : Catalog.Select(c => CopyFor(settings, c)).Where(c => c.LibraryId == itemId).Select(ExternalIdOf).First().Value;
+
+            ReleaseSearches.Add((settings.Url, itemId, season));
+
+            if (SearchGate != null)
+            {
+                await SearchGate.Task;
+            }
+
+            return await Run(() => Releases.GetValueOrDefault((externalId, season))?.ToList() ?? new List<string>());
+        }
+
+        public Task<List<int>> TaggedAsync(BackendSettings settings, int tagId) =>
+            Run(() => Searched.Where(s => s.Value.Url == settings.Url && s.Value.TagId == tagId).Select(s => s.Key).ToList());
+
+        public Task<int> EnsureCustomFormatAsync(BackendSettings settings, string name, string pattern) => Run(() =>
+        {
+            var id = CustomFormats.TryGetValue(name, out var there) ? there.Id : CustomFormats.Count + 1;
+            CustomFormats[name] = (id, pattern);
+            return id;
+        });
+
+        public Task SaveQualityProfileAsync(BackendSettings settings, Newtonsoft.Json.Linq.JObject profile) => Run(() =>
+        {
+            ProfileDetails.RemoveAll(p => (int)p["id"] == (int)profile["id"]);
+            ProfileDetails.Add(profile);
+            return true;
+        });
+
         public List<NamedItem> Tags { get; } = new();
         public List<ReleaseProfile> ReleaseProfiles { get; } = new();
 
@@ -399,6 +474,11 @@ namespace Requestarr.Core.Test.Discord.Harness
 
     public class FakeRadarr : FakeTaggedArr, IRadarrApi
     {
+        // The instances whose file names carry the edition, and the token each got.
+        public Dictionary<string, string> NamedWith { get; } = new();
+
+        public Task<bool> NameFilesWithAsync(BackendSettings settings, string token) => Run(() => NamedWith.TryAdd(settings.Url, token));
+
         // Replacing a movie: each movie's file, its history (newest first), files deleted and movie searches.
         public Dictionary<int, int> MovieFiles { get; } = new();
         public Dictionary<int, List<EpisodeHistoryEvent>> MovieHistory { get; } = new();
@@ -784,13 +864,53 @@ namespace Requestarr.Core.Test.Discord.Harness
             if (WithTags(copy)?.LibraryId != null)
             {
                 copy.SeriesType = SeriesTypes.GetValueOrDefault(copy.LibraryId.Value);
+                copy.QualityProfileId = ProfileOf.TryGetValue(copy.LibraryId.Value, out var profile) ? profile : null;
             }
 
             return copy;
         });
 
-        public Task<int> AddSeriesAsync(BackendSettings settings, MediaLookupResult series, int qualityProfileId, string rootFolder, string seriesType, IReadOnlyCollection<int> seasons, bool monitorFuture, IReadOnlyCollection<int> tags = null) =>
-            Run(() => Add(settings, series, qualityProfileId, rootFolder, seriesType, seasons, monitorFuture, tags));
+        public Task<int> AddSeriesAsync(BackendSettings settings, MediaLookupResult series, int qualityProfileId, string rootFolder, string seriesType, IReadOnlyCollection<int> seasons, bool monitorFuture, IReadOnlyCollection<int> tags = null, string folderEnding = null) =>
+            Run(() =>
+            {
+                var id = Add(settings, series, qualityProfileId, rootFolder, seriesType, seasons, monitorFuture, tags);
+                Adds[^1] = Adds[^1] with { FolderEnding = folderEnding };
+                return id;
+            });
+
+        // Library shows whose seasons were searched for again.
+        public List<(int SeriesId, List<int> Seasons, bool Future)> SeasonSearches { get; } = new();
+
+        // The seasons of any show nothing looked for until a request asked for them.
+        public List<int> UnmonitoredSeasons { get; } = new();
+        public List<(int SeriesId, ShowMonitoring Before, List<int> Unmonitored)> Restored { get; } = new();
+
+        // Set to have season searches fail, with the show changed already.
+        public bool RefusesSeasonSearch { get; set; }
+
+        public Task SearchSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture) => Run(() =>
+        {
+            if (RefusesSeasonSearch)
+            {
+                throw new BackendException("the search didn't start");
+            }
+
+            SeasonSearches.Add((seriesId, seasons.ToList(), monitorFuture));
+            return true;
+        });
+
+        public Task<ShowMonitoring> GetMonitoringAsync(BackendSettings settings, int seriesId) => Run(() => new ShowMonitoring
+        {
+            QualityProfileId = ProfileOf.TryGetValue(seriesId, out var profile) ? profile : null,
+            Monitored = true,
+            Seasons = Catalog.Single(c => c.LibraryId == seriesId).Seasons.Except(UnmonitoredSeasons).ToList()
+        });
+
+        public Task RestoreMonitoringAsync(BackendSettings settings, int seriesId, ShowMonitoring before, IReadOnlyCollection<int> seasons) => Run(() =>
+        {
+            Restored.Add((seriesId, before, seasons.Except(before.Seasons).ToList()));
+            return true;
+        });
 
         // Each series' type, as Sonarr keeps it.
         public Dictionary<int, string> SeriesTypes { get; } = new();

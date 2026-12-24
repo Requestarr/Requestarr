@@ -20,6 +20,10 @@ export interface ProviderItem {
   fields: (ProviderField & { errors: object[]; pending: boolean })[];
 }
 
+export function fieldValue(item: ProviderItem, name: string) {
+  return item.fields.find((field) => field.name === name)?.value;
+}
+
 export interface ProviderSettings {
   isFetching: boolean;
   error?: object;
@@ -66,8 +70,12 @@ export interface ProviderConnection {
     test: ItemAction;
     cancelTest: CancelAction;
   };
-  // A field's label when it's more than its name, and what comes under the fields.
+  // A field's label when it's more than its name, what else a field shows, and what comes under the fields.
   fieldLabel?: (field: ProviderField) => ReactNode;
+  fieldProps?: (
+    field: ProviderField,
+    item: ProviderItem
+  ) => Record<string, unknown>;
   Extra?: ComponentType<{ item: ProviderItem }>;
 }
 

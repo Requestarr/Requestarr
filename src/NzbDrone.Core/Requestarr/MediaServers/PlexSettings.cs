@@ -33,6 +33,14 @@ namespace Requestarr.Core.MediaServers
         [FieldDefinition(4, Label = "PlexLibraries", Type = FieldType.Textbox, Hidden = HiddenType.Hidden)]
         public List<PlexLibrary> Libraries { get; set; } = new();
 
+        // Members can pick a version of a movie or show. Plex lists editions only for an account with Plex Pass.
+        [FieldDefinition(5, Label = "PlexEditions", Type = FieldType.Checkbox)]
+        public bool Editions { get; set; }
+
+        // Whether the signed-in account has Plex Pass, as Plex last said: read when the connection is tested or saved.
+        [FieldDefinition(6, Label = "PlexPass", Type = FieldType.Checkbox, Hidden = HiddenType.Hidden)]
+        public bool PlexPass { get; set; }
+
         private static readonly PlexSettingsValidator Validator = new();
 
         // Checked on every save, even one that skips the test: without a sign-in and a server there's nothing to share.

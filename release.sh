@@ -481,7 +481,7 @@ promote_staging() {
     echo "Staging is now build $number ($(git rev-parse --short origin/staging)). Next: the Image workflow publishes"
     echo "      beta on Docker Hub, and beta and $number-beta on GitHub's registry (gh run list --workflow image.yml);"
     echo "      .\\docker\\dev.ps1 up (or docker/dev.sh up) so QA drops what staging now has."
-    update_beta_server "$number" "$(git rev-parse origin/staging)"
+    update_beta_server "$number"
 }
 
 # The Image workflow's run on a commit: waits until it's done, and fails unless it published (it ends by reading Docker
@@ -501,10 +501,10 @@ wait_for_image() {
 # The beta server recreated on the build staging just published, through Portainer, or how to do it by hand. The
 # promotion is done either way, so this never fails it.
 update_beta_server() {
-    local number="$1" commit="$2"
+    local number="$1"
     if python "$here/docker/beta-server.py" configured; then
         echo "Waiting for the image, then updating the beta server to $number…"
-        if wait_for_image "$commit" && python "$here/docker/beta-server.py" update "$number"; then
+        if wait_for_image "$(git rev-parse origin/staging)" && python "$here/docker/beta-server.py" update "$number"; then
             return
         fi
         echo "The beta server's update didn't finish, or couldn't be confirmed. The promotion itself is done."
@@ -520,7 +520,7 @@ update_beta() {
     local number
     fetch
     number=$(all_versions origin/staging | head -1)
-    update_beta_server "$number" "$(git rev-parse origin/staging)"
+    update_beta_server "$number"
 }
 
 ship_it() {

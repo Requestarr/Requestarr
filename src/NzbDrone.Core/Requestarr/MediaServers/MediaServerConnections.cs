@@ -10,6 +10,9 @@ namespace Requestarr.Core.MediaServers
         IReadOnlyList<MediaServerProvider> Connected();
 
         bool IsConnected(MediaServerProvider provider);
+
+        // Whether a connected media server lists a title's editions, with its Editions setting on.
+        bool ShowEditions();
     }
 
     public class MediaServerConnections : IMediaServerConnections
@@ -29,5 +32,7 @@ namespace Requestarr.Core.MediaServers
                 .ToList();
 
         public bool IsConnected(MediaServerProvider provider) => Connected().Contains(provider);
+
+        public bool ShowEditions() => _factory.All().Any(d => d.Enable && _factory.GetInstance(d).ShowsEditions);
     }
 }

@@ -7,6 +7,7 @@ answers only the calls Requestarr makes, in plex.tv's shapes:
     POST /api/v2/pins              a sign-in PIN for an app
     GET  /api/v2/pins/<id>         the PIN, with its token once the sign-in page approved it
     GET  /auth#?code=..&forwardUrl=..   the sign-in page: approves the PIN and sends the browser back
+    GET  /api/v2/user              the signed-in account: whether it has Plex Pass
     GET  /api/v2/resources         the signed-in account's servers: the test Plex, at its address on the stack
     GET  /api/servers/<id>         the test Plex's libraries, numbered for sharing (XML, as plex.tv answers)
     GET  /api/servers/<id>/shared_servers          who the test Plex is shared with, and which libraries (XML)
@@ -18,6 +19,7 @@ answers only the calls Requestarr makes, in plex.tv's shapes:
 what Requestarr did; DELETE on it ends one account's shares (?username=), one share (?id=), or with neither every share.
 The dev stack's own setup shares the test Plex with the test member (test-member.py), so a check ends only its own.
 Shares are kept in SHARES_FILE (on the stand-in's own volume), so a restart doesn't lose the share Requestarr made.
+POST /stand-in/plex-pass?active=true|false says whether the account has Plex Pass; it does after every start.
 /stand-in/ready answers once the test Plex is up and has its libraries. At start it gives the test Plex its libraries,
 one per test media folder, unless they're there (the test Plex lets the stack's containers in by address, claimed or
 not), and answers with the test Plex's own name.
@@ -67,7 +69,7 @@ SHARES_FILE = os.environ.get("PLEX_TV_STAND_IN_SHARES", "/data/shares.json")
 
 pins = {}
 shares = {}
-state = {"ready": False, "machine": None, "name": SERVER_NAME, "shares_made": 0}
+state = {"ready": False, "machine": None, "name": SERVER_NAME, "shares_made": 0, "plex_pass": True}
 lock = threading.Lock()
 
 
@@ -257,6 +259,9 @@ class StandIn(BaseHTTPRequestHandler):
                 if pin:
                     pin["authToken"] = TOKEN_START + secrets.token_hex(8)
             return self.answer(204 if pin else 404, {})
+        if path.path == "/stand-in/plex-pass":
+            state["plex_pass"] = urllib.parse.parse_qs(path.query).get("active") == ["true"]
+            return self.answer(204, {})
         if self.sharing_path() == ["shared_servers"]:
             return self.invite()
         return self.answer(404, {})
@@ -307,6 +312,8 @@ class StandIn(BaseHTTPRequestHandler):
             if rest == ["shared_servers"]:
                 with lock:
                     return self.answer(200, shares_xml(), "application/xml")
+        if path == "/api/v2/user":
+            return self.answer(200, {"subscription": {"active": state["plex_pass"]}}) if self.signed_in() else self.answer(401, {})
         if path == "/api/v2/resources":
             if not self.signed_in():
                 return self.answer(401, {})

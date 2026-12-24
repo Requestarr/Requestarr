@@ -10,6 +10,7 @@ using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Handlers;
+using Requestarr.Core.Editions;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Metadata;
 using Requestarr.Core.Provisioning;
@@ -126,6 +127,8 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<Requestarr.Core.Access.IAccessRequestService>(Mocker.Resolve<Requestarr.Core.Access.AccessRequestService>());
             Mocker.SetConstant<IAnimeService>(Mocker.Resolve<AnimeService>());
             Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
+            Mocker.SetConstant<IEditionService>(Mocker.Resolve<EditionService>());
+            Mocker.SetConstant<IEditionSearch>(Mocker.Resolve<EditionSearch>());
             Mocker.SetConstant<IRequestService>(Mocker.Resolve<RequestService>());
             Mocker.SetConstant<ILanguageSwitchService>(Mocker.Resolve<LanguageSwitchService>());
             Mocker.SetConstant<Requestarr.Core.Music.IQualitySwitchService>(Mocker.Resolve<Requestarr.Core.Music.QualitySwitchService>());

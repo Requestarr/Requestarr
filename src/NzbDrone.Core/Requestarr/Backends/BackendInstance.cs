@@ -9,6 +9,7 @@ using NzbDrone.Core.ThingiProvider;
 using NzbDrone.Core.Validation;
 using Requestarr.Core.Anime;
 using Requestarr.Core.Backends.MediaManagers;
+using Requestarr.Core.Editions;
 using Requestarr.Core.Upgrades;
 using Requestarr.Core.Users;
 
@@ -32,7 +33,8 @@ namespace Requestarr.Core.Backends
     // What a Sonarr, Radarr or Lidarr is for: a request goes to the instance whose purpose matches what is asked for
     // (BackendService.ForRequest), never by member. Everything ("All other shows", "All other movies"; stored under its
     // first name): whatever no other purpose claims, one per type, and while none has it those requests are paused.
-    // Anime: Sonarr only, anime shows. Nothing: an extra instance no new request goes to.
+    // Anime: Sonarr only, anime shows. Nothing: an extra instance no new request goes to. SpecialEditions: Sonarr and Radarr,
+    // the cuts kept apart from the standard ones (Editions).
     public enum InstancePurpose
     {
         [FieldOption("All other", Hint = "")]
@@ -42,7 +44,10 @@ namespace Requestarr.Core.Backends
         Anime = 1,
 
         [FieldOption("Nothing yet", Hint = "")]
-        Nothing = 2
+        Nothing = 2,
+
+        [FieldOption("Special editions", Hint = "")]
+        SpecialEditions = 3
     }
 
     // One configured Sonarr / Radarr / Lidarr instance (row in Backends), any number per type: a Servarr provider
@@ -284,6 +289,15 @@ namespace Requestarr.Core.Backends
         // How many days a member's /upgrade waits for a better copy before the title goes back to its own quality profile.
         [FieldDefinition(29, Label = "BackendUpgradeGiveUpDays", Type = FieldType.Number, Section = MediaManagerActions.UpgradesSection)]
         public int UpgradeGiveUpDays { get; set; } = UpgradeTiers.DefaultGiveUpDays;
+
+        // Sonarr and Radarr: the cut a request gets when nobody picks one (EditionList). Preferred, not required: a title
+        // without it still arrives as its standard cut.
+        [FieldDefinition(30, Label = "BackendDefaultVersion", Type = FieldType.Select, SelectOptionsProviderAction = MediaManagerActions.Versions, Section = MediaManagerActions.VersionSection)]
+        public string DefaultVersion { get; set; } = EditionList.StandardKey;
+
+        // Sonarr only: where a show's extended episodes go (ExtendedEpisodes).
+        [FieldDefinition(31, Label = "BackendExtendedEpisodes", Type = FieldType.Select, SelectOptionsProviderAction = MediaManagerActions.ExtendedEpisodeChoices, Section = MediaManagerActions.ExtendedEpisodesSection)]
+        public string ExtendedEpisodes { get; set; } = Editions.ExtendedEpisodes.Replace;
 
         private UpgradeRule OwnUpgradeRule(string tier)
         {

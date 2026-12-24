@@ -165,7 +165,7 @@ function RequestLabels({ request }: { request: PortalRequest }) {
   );
 }
 
-// What the header doesn't say: progress, the decision's reason, the title's series fix and whether it's applied (or
+// What the header doesn't say: progress, the decision's reason, the version picked, the title's series fix and whether it's applied (or
 // the fix it was added with), an anime show's language, the seasons there, and when it was decided and fulfilled; plain
 // values, as the Edit window sets them. A row with nothing to show is left out.
 function moreRows(
@@ -176,6 +176,7 @@ function moreRows(
   const rows: [string, ReactNode][] = [
     ['PortalProgress', detail.progressDetail],
     ['PortalReason', detail.decisionReason],
+    ['PortalVersion', detail.version],
     [
       'PortalSeriesFix',
       detail.seriesFix ? seriesFixText(detail.seriesFix) : detail.appliedFix,

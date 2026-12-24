@@ -503,7 +503,7 @@ Ports come in one band per environment, so the first digit says which one you're
 | Lidarr (test) | http://localhost:28686 | http://localhost:38686 | root folder `/data/music`, no login (localhost-bound) |
 | Plex (test) | http://localhost:23400 | http://localhost:33400 | a real Plex Media Server, claimed by the throwaway test server owner's Plex account (see Plex test accounts below) as "Requestarr QA test Plex" or "Requestarr Dev test Plex"; its libraries are the test Sonarr's, Radarr's and Lidarr's folders |
 | SABnzbd (test) | none | http://localhost:38080 | dev only, and only when started with `real-apps` (see Real downloads on dev below) |
-| plex.tv stand-in | none | http://localhost:33401 | dev only: plays Plex's account service, so Plex sign-in, the server list and sharing work without a Plex account, for the fast checks; `/stand-in/shares` lists the shares it holds. QA's Requestarr uses real plex.tv |
+| plex.tv stand-in | none | http://localhost:33401 | dev only: plays Plex's account service, so Plex sign-in, the server list and sharing work without a Plex account, for the fast checks; `/stand-in/shares` lists the shares it holds, and `/stand-in/plex-pass?active=false` (a POST) takes Plex Pass off its account until it restarts. QA's Requestarr uses real plex.tv |
 
 Other commands:
 
@@ -535,6 +535,8 @@ The test Sonarr, Radarr and Lidarr have no indexer or download client, so nothin
 | `fast-votes off` / `fast-votes status` | Back to the real settings / says which is on. | **🧪 Dev: fast votes are off** in `#requestarr-admin`. |
 
 **A throwaway Bazarr.** `docker/test-bazarr.py` starts one linked to the dev stack's (or a lane's) test Sonarr and Radarr for the live subtitles check, and removes it afterwards: `up` with the title folders to use, `files`, `stop`, `down`. It first puts a small real video over the placeholder ones in those folders, with English (Full, SDH and Forced), French, Japanese and Icelandic subtitles inside. The video itself is Bazarr's only source of subtitles, so the check decides what can be found and no subtitle site is asked.
+
+**Test apps for movie and show versions.** `docker/test-editions.py` gives the dev stack (or a lane) a second Radarr and Sonarr for Special editions, and gives all four test apps `docker/stand-in-indexer.py`, an indexer with invented releases, for the live versions check: `up`, `deliver` (what the apps have asked for arrives and is imported), `releases`, `down`. The apps do all the searching, choosing and importing themselves; nothing is downloaded and no real indexer is asked. Another check can use the indexer on its own: `TITLES` in it says which titles it has and in which versions.
 
 Fast votes can't be on anywhere but a local test stack: they need a marker file in Requestarr's data folder (what `fast-votes on` creates) *and* the `REQUESTARR_DEV_STACK` variable that only `docker/compose.yaml` sets; any other install ignores the file. They stay on across `up`/`down` until you turn them off, and `reset-qa` and `reset-dev` always start with them off.
 

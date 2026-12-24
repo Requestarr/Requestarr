@@ -15,6 +15,7 @@ using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord.Gateway;
+using Requestarr.Core.Editions;
 using Requestarr.Core.Music;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
@@ -455,6 +456,14 @@ namespace Requestarr.Core.Availability
                 .Where(s => s.Episodes.Any())
                 .ToList();
             var available = aired.Where(s => s.Episodes.All(e => e.HasFile)).Select(s => s.Season).OrderBy(s => s).ToList();
+
+            // A version that takes the place of what the show has: a season's files from before it don't count, nor while
+            // more of the season is on its way.
+            if (EditionReplacement.IsAsked(instance, request.ContentType, request.Edition))
+            {
+                var files = await _backends.ApiFor(instance).GetFilesAsync(instance.Config, itemId);
+                available = available.Where(s => !queue.Any(q => q.SeasonNumber == null || q.SeasonNumber == s) && EditionReplacement.HasArrived(request, s, files)).ToList();
+            }
 
             // Seasons that haven't aired yet don't hold a request back; it needs something aired.
             return aired.Any() && available.Count == aired.Count

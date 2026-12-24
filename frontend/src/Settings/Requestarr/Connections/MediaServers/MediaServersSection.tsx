@@ -13,7 +13,8 @@ import {
 } from 'Store/Actions/settingsActions';
 import { ProviderConnection } from '../Providers/providerConnection';
 import ProviderSection from '../Providers/ProviderSection';
-import MediaServerLibraries from './MediaServerLibraries';
+import MediaServerExtra from './MediaServerExtra';
+import { editionsProps } from './plexPass';
 
 // One of each kind (Plex); under the fields, what each of its libraries holds. The actions are Servarr's, in JavaScript.
 const mediaServers: ProviderConnection = {
@@ -38,7 +39,8 @@ const mediaServers: ProviderConnection = {
     test: testMediaServer,
     cancelTest: cancelTestMediaServer,
   } as unknown as ProviderConnection['actions'],
-  Extra: MediaServerLibraries,
+  fieldProps: editionsProps,
+  Extra: MediaServerExtra,
 };
 
 function MediaServersSection() {

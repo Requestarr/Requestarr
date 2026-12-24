@@ -25,7 +25,7 @@ namespace Requestarr.Core.Test.Requests
             _user = new RequestarrUser { Id = 7, DisplayName = "member" };
             Mocker.GetMock<IUserManagementService>().Setup(s => s.FindByDiscordId(Member)).Returns(_user);
             Mocker.GetMock<IRequestService>()
-                .Setup(s => s.RequestAsync(It.IsAny<RequestCaller>(), It.IsAny<ContentType>(), It.IsAny<int>(), It.IsAny<SeasonChoice>()))
+                .Setup(s => s.RequestAsync(It.IsAny<RequestCaller>(), It.IsAny<ContentType>(), It.IsAny<int>(), It.IsAny<SeasonChoice>(), It.IsAny<string>()))
                 .ReturnsAsync(new RequestResult(true, "sent", new Request { Id = 3 }, RequestOutcome.Sent));
         }
 
@@ -54,7 +54,7 @@ namespace Requestarr.Core.Test.Requests
             var result = await Subject.RequestAsync(Member + 1, ContentType.Tv, Pokemon);
 
             result.Success.Should().BeFalse();
-            Mocker.GetMock<IRequestService>().Verify(s => s.RequestAsync(It.IsAny<RequestCaller>(), It.IsAny<ContentType>(), It.IsAny<int>(), It.IsAny<SeasonChoice>()), Times.Never());
+            Mocker.GetMock<IRequestService>().Verify(s => s.RequestAsync(It.IsAny<RequestCaller>(), It.IsAny<ContentType>(), It.IsAny<int>(), It.IsAny<SeasonChoice>(), It.IsAny<string>()), Times.Never());
         }
 
         [Test]
@@ -63,7 +63,7 @@ namespace Requestarr.Core.Test.Requests
             OnTestStack(false);
 
             (await Subject.RequestAsync(Member, ContentType.Tv, Pokemon)).Should().BeNull();
-            Mocker.GetMock<IRequestService>().Verify(s => s.RequestAsync(It.IsAny<RequestCaller>(), It.IsAny<ContentType>(), It.IsAny<int>(), It.IsAny<SeasonChoice>()), Times.Never());
+            Mocker.GetMock<IRequestService>().Verify(s => s.RequestAsync(It.IsAny<RequestCaller>(), It.IsAny<ContentType>(), It.IsAny<int>(), It.IsAny<SeasonChoice>(), It.IsAny<string>()), Times.Never());
         }
     }
 }

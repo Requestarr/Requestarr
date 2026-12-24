@@ -198,8 +198,8 @@ namespace Requestarr.Core.Provisioning
         public string ApiKey { get; set; }
         public bool Enabled { get; set; } = true;
 
-        // What it's for: everything | anime | nothing (InstancePurpose). Default: true is the older way to say everything,
-        // still read.
+        // What it's for: everything | anime | specialEditions | nothing (InstancePurpose). Default: true is the older way
+        // to say everything, still read.
         public string Purpose { get; set; }
         public bool Default { get; set; }
         public bool PollingOnly { get; set; }
@@ -219,6 +219,13 @@ namespace Requestarr.Core.Provisioning
 
         // Sonarr and Radarr: whether titles here get their series fix: global (the server's setting, the default) | on | off.
         public string ApplySeriesFixes { get; set; }
+
+        // Sonarr and Radarr: the version a request gets when nobody picks one, by its key in EditionList (standard, the
+        // default | extended | directors ...); Sonarr has only standard and extended.
+        public string DefaultVersion { get; set; }
+
+        // Sonarr only: replace (the default) | separate.
+        public string ExtendedEpisodes { get; set; }
         public List<string> Tags { get; set; } = new();
 
         // Sonarr only: anime sub/dub. Optional; on with the defaults when left out.

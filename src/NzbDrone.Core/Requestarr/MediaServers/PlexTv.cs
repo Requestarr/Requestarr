@@ -33,6 +33,9 @@ namespace Requestarr.Core.MediaServers
         string TokenFor(int pinId);
         IReadOnlyList<PlexServerChoice> Servers(string token);
 
+        // Whether the signed-in account has Plex Pass now.
+        bool HasPlexPass(string token);
+
         // The server's libraries as plex.tv numbers them for sharing, by the server's own key for each.
         IReadOnlyDictionary<string, int> SectionIds(string token, string serverId);
 
@@ -98,6 +101,9 @@ namespace Requestarr.Core.MediaServers
                 .Select(r => new PlexServerChoice((string)r["clientIdentifier"], (string)r["name"], AddressOf(r)))
                 .ToList());
         }
+
+        public bool HasPlexPass(string token) =>
+            Read(Builder("api/v2/user", token).Build(), user => (bool?)user["subscription"]?["active"] == true);
 
         // plex.tv's sharing calls (the ones Plex's web app makes) answer in XML.
         public IReadOnlyDictionary<string, int> SectionIds(string token, string serverId) =>

@@ -22,7 +22,13 @@ import {
   MediaManagerSettings,
   portOf,
 } from './mediaManagerSettings';
-import { PURPOSE_FIELD, purposeChoices, usePurpose } from './purpose';
+import {
+  PURPOSE_FIELD,
+  purposeChoices,
+  purposeOf,
+  SPECIAL_EDITIONS,
+  usePurpose,
+} from './purpose';
 import UpgradeRows from './UpgradeRows';
 import useChoices, { kindsOf, problemOf } from './useChoices';
 
@@ -32,13 +38,16 @@ export {
 } from './mediaManagerSettings';
 
 // The schema's sections (MediaManagerActions on the server): Sonarr's own fields (series type and the default anime
-// language), the anime ones, Lidarr's own (its metadata profile), Sonarr's and Radarr's Apply series fixes, and the
+// language), the anime ones, Lidarr's own (its metadata profile), Sonarr's and Radarr's Apply series fixes and Default
+// version, Sonarr's Extended episodes, and the
 // Upgrades rows (resolutions for Sonarr and Radarr, lossy and lossless for Lidarr: the schema sends each its own), then
 // what every app's upgrades have.
 const SONARR_SECTION = 'sonarr';
 const ANIME_SECTION = 'anime';
 const LIDARR_SECTION = 'lidarr';
 const SERIES_FIX_SECTION = 'seriesFixes';
+const VERSION_SECTION = 'versions';
+const EXTENDED_EPISODES_SECTION = 'extendedEpisodes';
 const VIDEO_UPGRADES_SECTION = 'videoUpgrades';
 const MUSIC_UPGRADES_SECTION = 'musicUpgrades';
 const UPGRADES_SECTION = 'upgrades';
@@ -233,6 +242,27 @@ function MediaManagerField({ field, locked, onChange, ...extras }: FieldProps) {
   );
 }
 
+// The schema's sections this app's settings show under its name, in order (undefined: what every app has). One for
+// Special editions has no version settings: only versions somebody picked go there.
+function mainSections(item: MediaManagerItem, app: string) {
+  if (app === LIDARR) {
+    return [undefined, LIDARR_SECTION];
+  }
+
+  const isSonarr = app === SONARR;
+  const sections = isSonarr
+    ? [undefined, SONARR_SECTION, SERIES_FIX_SECTION]
+    : [undefined, SERIES_FIX_SECTION];
+
+  if (purposeOf(item) === SPECIAL_EDITIONS) {
+    return sections;
+  }
+
+  return isSonarr
+    ? [...sections, VERSION_SECTION, EXTENDED_EPISODES_SECTION]
+    : [...sections, VERSION_SECTION];
+}
+
 // Lidarr's tiers are lossy and lossless; Sonarr's and Radarr's are resolutions.
 function upgradeSectionsFor(app: string) {
   return [
@@ -248,7 +278,8 @@ interface MediaManagerFormProps {
 
 // A Sonarr, Radarr or Lidarr's settings, as Prowlarr's application modal shows them: how its downloads reach Requestarr,
 // its name, whether it's in use (a saved one only: a new one is), then its provider fields from the schema, Sonarr's
-// own and its anime settings only for Sonarr, Lidarr's own only for Lidarr, Apply series fixes for Sonarr and Radarr.
+// own and its anime settings only for Sonarr, Lidarr's own only for Lidarr, Apply series fixes and the versions for
+// Sonarr and Radarr.
 // Advanced fields stay in their place, shown by Show Advanced in the footer.
 function MediaManagerForm({ settings, isReadOnly }: MediaManagerFormProps) {
   const dispatch = useDispatch();
@@ -314,10 +345,7 @@ function MediaManagerForm({ settings, isReadOnly }: MediaManagerFormProps) {
         />
       )}
 
-      {fieldsIn(undefined)}
-      {app === SONARR && fieldsIn(SONARR_SECTION)}
-      {app === LIDARR && fieldsIn(LIDARR_SECTION)}
-      {app !== LIDARR && fieldsIn(SERIES_FIX_SECTION)}
+      {mainSections(item, app).flatMap(fieldsIn)}
 
       {app === SONARR && (
         <FieldSet legend={translate('InstanceAnime')}>

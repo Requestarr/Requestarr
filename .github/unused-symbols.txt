@@ -14,7 +14,6 @@ Requestarr.Core.Backends.BackendSettings.UpgradeWithin480p  # a field of the med
 Requestarr.Core.Backends.BackendSettings.UpgradeWithin720p  # a field of the media managers' provider form (the Upgrades rows), read and set through Servarr's schema
 Requestarr.Core.Backends.BackendSettings.UpgradeWithinLossless  # a field of the media managers' provider form (the Upgrades rows), read and set through Servarr's schema
 Requestarr.Core.Backends.BackendSettings.UpgradeWithinLossy  # a field of the media managers' provider form (the Upgrades rows), read and set through Servarr's schema
-Requestarr.Core.Backends.QueueEntry.SeasonNumber  # part of Sonarr's and Radarr's download queue this record mirrors
 Requestarr.Core.Backends.QueueEntry.Size  # part of Sonarr's and Radarr's download queue this record mirrors
 Requestarr.Core.Backends.QueueEntry.Title  # part of Sonarr's and Radarr's download queue this record mirrors
 Requestarr.Core.MediaServers.MediaServerRefresh  # the container hands it to /subtitles as IMediaServerRefresh

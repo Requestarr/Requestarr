@@ -5,6 +5,7 @@ using FluentValidation;
 using FluentValidation.Results;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.ThingiProvider;
+using Requestarr.Core.Editions;
 using Requestarr.Core.Settings;
 using Requestarr.Core.Users;
 
@@ -19,10 +20,14 @@ namespace Requestarr.Core.Backends.MediaManagers
         public const string AnimeLanguages = "getAnimeLanguages";
         public const string MetadataProfiles = "getMetadataProfiles";
         public const string SeriesFixChoices = "getSeriesFixChoices";
+        public const string Versions = "getVersions";
+        public const string ExtendedEpisodeChoices = "getExtendedEpisodeChoices";
         public const string SonarrSection = "sonarr";
         public const string AnimeSection = "anime";
         public const string LidarrSection = "lidarr";
         public const string SeriesFixSection = "seriesFixes";
+        public const string VersionSection = "versions";
+        public const string ExtendedEpisodesSection = "extendedEpisodes";
         public const string VideoUpgradesSection = "videoUpgrades";
         public const string MusicUpgradesSection = "musicUpgrades";
         public const string UpgradesSection = "upgrades";
@@ -72,6 +77,7 @@ namespace Requestarr.Core.Backends.MediaManagers
     public abstract class MediaManagerBase : IMediaManager
     {
         private static readonly string[] SeriesTypeChoices = { "standard", "anime", "daily" };
+        private static readonly string[] ExtendedEpisodeChoices = { ExtendedEpisodes.Replace, ExtendedEpisodes.Separate };
 
         // Dub first, as the owner asked, in the bot's own words (DiscordText.LanguageChoice).
         private static readonly (string Value, string Name)[] AnimeLanguageChoices =
@@ -133,6 +139,8 @@ namespace Requestarr.Core.Backends.MediaManagers
             MediaManagerActions.AnimeLanguages => Options(AnimeLanguageChoices),
             MediaManagerActions.MetadataProfiles => HintedOptions(Reached().MetadataProfiles.Select(p => (p.Name, p.Name, p.Kinds))),
             MediaManagerActions.SeriesFixChoices => Options(SeriesFixChoices()),
+            MediaManagerActions.Versions => Options(EditionList.For(Name).Select(e => (e.Key, e.Name))),
+            MediaManagerActions.ExtendedEpisodeChoices => Options(ExtendedEpisodeChoices.Select(c => (c, ExtendedEpisodes.Words(c)))),
             _ => null
         };
 

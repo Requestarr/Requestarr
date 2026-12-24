@@ -132,6 +132,9 @@ export interface PortalRequestDetail {
   followers: PortalFollower[];
   appliedFix: string | null;
 
+  // The version picked on its card (Extended, Director's Cut); left out when nobody picked one.
+  version?: string | null;
+
   // The title's own settings, for its Edit window: its series fix, and an anime show's Dub or Sub; null when it has none.
   seriesFix: PortalSeriesFix | null;
   language: PortalLanguage | null;
@@ -223,7 +226,7 @@ export interface PortalInstance {
   enabled: boolean;
 
   // What it's for: requests go by what is asked for, never by member.
-  purpose: 'everything' | 'anime' | 'nothing';
+  purpose: 'everything' | 'anime' | 'nothing' | 'specialEditions';
 
   // What a new member gets for the type, read from its instance for everything.
   defaultAccess: AccessState;

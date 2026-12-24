@@ -6,6 +6,7 @@ using Requestarr.Core.Anime;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Editions;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Requests
@@ -35,6 +36,10 @@ namespace Requestarr.Core.Requests
         public const string ApproveLanguage = "req-lang-approve";
         public const string DenyLanguage = "req-lang-deny";
         public const string Cancel = "req-cancel";
+
+        // A movie's or show's Version menu: {type}:{externalId}[:{query}]. The version picked then rides last on the
+        // card's own buttons and menus.
+        public const string Version = "req-ver";
         public const string Approve = "req-approve";
         public const string Available = "req-available";
         public const string Deny = "req-deny";
@@ -62,6 +67,9 @@ namespace Requestarr.Core.Requests
     public static class RequestCards
     {
         public const int OverviewLength = 700;
+
+        // The Version menu's first choice: no version picked.
+        public const string ServerDefault = "default";
 
         public const uint DetailColor = 0x5865F2;
         public const uint SentColor = 0x2ECC71;
@@ -182,7 +190,7 @@ namespace Requestarr.Core.Requests
         // In the library with nothing on its way. A sent request still downloading is listed by
         // Sonarr / Radarr already, but isn't there yet: others can follow it to hear when it is. An artist in the library
         // may still lack the albums a member wants, so it's never done.
-        public static bool InLibraryAndDone(TitleState state) => state.Item.LibraryId.HasValue && state.Active?.IsTracked != true && !state.IsMusic;
+        public static bool InLibraryAndDone(TitleState state) => state.InLibrary && state.Active?.IsTracked != true && !state.IsMusic;
 
         // Anime already in the library or requested: the card shows its language, and the ask to switch it.
         private static bool ShowsAnimeLanguage(TitleState state) =>
@@ -222,7 +230,7 @@ namespace Requestarr.Core.Requests
             else
             {
                 lines.AddRange(NewRequestLines(type, state));
-                buttons.AddRange(NewRequestButtons(type, externalId));
+                buttons.AddRange(NewRequestButtons(type, externalId, state.Version));
             }
 
             if (ShowsAnimeLanguage(state))
@@ -242,10 +250,34 @@ namespace Requestarr.Core.Requests
             {
                 Content = string.Join("\n", lines),
                 Embeds = new List<InteractionEmbed> { Card(type, item, DetailColor) },
-                SelectMenu = menu,
+                SelectMenu = menu ?? VersionMenu(type, state, externalId, query),
                 Buttons = buttons
             };
         }
+
+        // The versions there are of the title, the server default first; null while there's nothing to choose.
+        private static InteractionSelectMenu VersionMenu(ContentType type, TitleState state, int externalId, string query)
+        {
+            if (!state.Versions.Any())
+            {
+                return null;
+            }
+
+            var id = $"{RequestRoutes.Version}:{TypeKey(type)}:{externalId}";
+            var withQuery = $"{id}:{query}";
+            var serverDefault = new InteractionSelectOption(DiscordText.ServerDefaultVersion(state.DefaultVersion.NameOn(type)), ServerDefault);
+
+            return new InteractionSelectMenu
+            {
+                CustomId = query != null && withQuery.Length <= DiscordLimits.CustomIdLength ? withQuery : id,
+                Placeholder = DiscordText.VersionLabel,
+                Options = state.Versions.Select(v => new InteractionSelectOption(v.NameOn(type), v.Key, null, v == state.Version))
+                    .Prepend(serverDefault).ToList()
+            };
+        }
+
+        // The version a button or menu carries last, or nothing.
+        private static string With(Edition version) => version == null ? string.Empty : $":{version.Key}";
 
         // A title nobody has open: why it was turned down last time, and for anime the language it will get.
         private static IEnumerable<string> NewRequestLines(ContentType type, TitleState state)
@@ -262,16 +294,16 @@ namespace Requestarr.Core.Requests
         }
 
         // A title nobody has open: All seasons and Choose seasons for a show, Request for a movie.
-        private static IEnumerable<InteractionButton> NewRequestButtons(ContentType type, int externalId)
+        private static IEnumerable<InteractionButton> NewRequestButtons(ContentType type, int externalId, Edition version)
         {
             if (type == ContentType.Tv)
             {
-                yield return new InteractionButton { CustomId = $"{RequestRoutes.TvAll}:{externalId}", Label = DiscordText.AllSeasons, Style = ButtonStyle.Success };
-                yield return new InteractionButton { CustomId = $"{RequestRoutes.TvChoose}:{externalId}", Label = DiscordText.ChooseSeasonsLabel, Style = ButtonStyle.Primary };
+                yield return new InteractionButton { CustomId = $"{RequestRoutes.TvAll}:{externalId}{With(version)}", Label = DiscordText.AllSeasons, Style = ButtonStyle.Success };
+                yield return new InteractionButton { CustomId = $"{RequestRoutes.TvChoose}:{externalId}{With(version)}", Label = DiscordText.ChooseSeasonsLabel, Style = ButtonStyle.Primary };
                 yield break;
             }
 
-            yield return new InteractionButton { CustomId = $"{RequestRoutes.Make}:{TypeKey(type)}:{externalId}", Label = DiscordText.RequestLabel, Style = ButtonStyle.Success };
+            yield return new InteractionButton { CustomId = $"{RequestRoutes.Make}:{TypeKey(type)}:{externalId}{With(version)}", Label = DiscordText.RequestLabel, Style = ButtonStyle.Success };
         }
 
         // A member asks an admin to switch the language; while an ask waits, the card says so instead.
@@ -297,7 +329,7 @@ namespace Requestarr.Core.Requests
 
             if (!state.CallerOwnsActive && !state.CallerFollows)
             {
-                yield return new InteractionButton { CustomId = $"{RequestRoutes.Follow}:{TypeKey(type)}:{externalId}", Label = DiscordText.FollowLabel, Style = ButtonStyle.Primary };
+                yield return new InteractionButton { CustomId = $"{RequestRoutes.Follow}:{TypeKey(type)}:{externalId}{With(state.Version)}", Label = DiscordText.FollowLabel, Style = ButtonStyle.Primary };
             }
         }
 
@@ -319,10 +351,16 @@ namespace Requestarr.Core.Requests
             var pages = PageCount(item);
             page = Math.Clamp(page, 0, pages - 1);
             picks ??= new SeasonChoice(false, Array.Empty<int>(), false);
-            var spec = EncodeSeasons(picks);
+            var version = With(state.Version);
+            var spec = EncodeSeasons(picks) + version;
             var onPage = PageSeasons(item, page);
 
             var lines = new List<string> { DiscordText.BlockHeader(ContentType.Tv, DiscordText.StepSeasons), DiscordText.ChooseSeasonsPrompt };
+
+            if (state.Version != null)
+            {
+                lines.Insert(1, DiscordText.VersionLine(state.Version));
+            }
 
             if (state.Anime != null)
             {
@@ -348,10 +386,10 @@ namespace Requestarr.Core.Requests
                 buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvPage}:{tvdbId}:{page + 1}:{spec}", Label = DiscordText.NextSeasons(Range(item, page + 1)) });
             }
 
-            var toggled = EncodeSeasons(picks with { Future = !picks.Future });
+            var toggled = EncodeSeasons(picks with { Future = !picks.Future }) + version;
             buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvPage}:{tvdbId}:{page}:{toggled}", Label = DiscordText.FutureToggle(picks.Future), Style = picks.Future ? ButtonStyle.Primary : ButtonStyle.Secondary });
             buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.TvReview}:{tvdbId}:{spec}", Label = DiscordText.ContinueLabel, Style = ButtonStyle.Success, Disabled = !picks.Seasons.Any() && !picks.Future });
-            buttons.Add(BackButton(tvdbId));
+            buttons.Add(BackButton(tvdbId, version));
 
             var menu = new InteractionSelectMenu
             {
@@ -395,16 +433,18 @@ namespace Requestarr.Core.Requests
         public static InteractionReply Confirm(TitleState state, SeasonChoice choice)
         {
             var tvdbId = state.Item.TvdbId.Value;
+            var spec = EncodeSeasons(choice) + With(state.Version);
             var languageLine = state.Anime != null ? "\n" + DiscordText.LanguageLine(state.NewLanguage) : string.Empty;
+            var versionLine = state.Version != null ? "\n" + DiscordText.VersionLine(state.Version) : string.Empty;
 
             return new InteractionReply
             {
-                Content = DiscordText.BlockHeader(ContentType.Tv, DiscordText.StepConfirm) + languageLine + "\n" + DiscordText.YouChose(DiscordText.SeasonChoiceText(choice, state.Item.Seasons)),
+                Content = DiscordText.BlockHeader(ContentType.Tv, DiscordText.StepConfirm) + languageLine + versionLine + "\n" + DiscordText.YouChose(DiscordText.SeasonChoiceText(choice, state.Item.Seasons)),
                 Embeds = new List<InteractionEmbed> { Card(ContentType.Tv, state.Item, DetailColor) },
                 Buttons = new List<InteractionButton>
                 {
-                    new() { CustomId = $"{RequestRoutes.TvConfirm}:{tvdbId}:{EncodeSeasons(choice)}", Label = DiscordText.RequestLabel, Style = ButtonStyle.Success },
-                    new() { CustomId = $"{RequestRoutes.TvPage}:{tvdbId}:0:{EncodeSeasons(choice)}", Label = DiscordText.BackLabel, Style = ButtonStyle.Secondary }
+                    new() { CustomId = $"{RequestRoutes.TvConfirm}:{tvdbId}:{spec}", Label = DiscordText.RequestLabel, Style = ButtonStyle.Success },
+                    new() { CustomId = $"{RequestRoutes.TvPage}:{tvdbId}:0:{spec}", Label = DiscordText.BackLabel, Style = ButtonStyle.Secondary }
                 }
             };
         }
@@ -463,9 +503,14 @@ namespace Requestarr.Core.Requests
             return reply;
         }
 
-        // How the title was added: its anime language, and the series fix it went in with.
+        // How the title was added: the version picked, its anime language, and the series fix it went in with.
         private static IEnumerable<string> HowItWasAdded(Request request)
         {
+            if (EditionList.Find(request.Edition) is { } version)
+            {
+                yield return DiscordText.VersionLine(version);
+            }
+
             if (request.Language.HasValue)
             {
                 yield return DiscordText.LanguageLine(request.Language.Value);
@@ -1002,8 +1047,8 @@ namespace Requestarr.Core.Requests
                 : new InteractionButton { CustomId = customId, Label = DiscordText.BackToResults, Style = ButtonStyle.Secondary };
         }
 
-        private static InteractionButton BackButton(int tvdbId) =>
-            new() { CustomId = $"{RequestRoutes.TvBack}:{tvdbId}", Label = DiscordText.BackLabel, Style = ButtonStyle.Secondary };
+        private static InteractionButton BackButton(int tvdbId, string version) =>
+            new() { CustomId = $"{RequestRoutes.TvBack}:{tvdbId}{version}", Label = DiscordText.BackLabel, Style = ButtonStyle.Secondary };
 
         // The title's page elsewhere: IMDb for a movie or show, MusicBrainz for an artist.
         private static string PageOf(MediaLookupResult item)

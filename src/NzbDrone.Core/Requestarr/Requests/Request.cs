@@ -87,6 +87,16 @@ namespace Requestarr.Core.Requests
 
         // The series fix it was added to Sonarr with (its reason), shown on its card; null without one.
         public string AppliedFix { get; set; }
+
+        // The version picked on its card, by its key in Editions.EditionList; null for the server default.
+        public string Edition { get; set; }
+
+        // It went to a Special editions connection, so it says nothing about where the title's other requests go.
+        public bool KeptApart { get; set; }
+
+        // How the library's show was before the version picked took its episodes' place; null for any other request.
+        public ReplacedShow Replaced { get; set; }
+
         public DateTime Requested { get; set; }
         public DateTime? Decided { get; set; }
         public DateTime? Fulfilled { get; set; }

@@ -32,8 +32,15 @@ function ProviderForm({ connection, settings }: ProviderFormProps) {
   const advancedSettings = useSelector(
     (state: AppState) => state.settings.advancedSettings
   );
-  const { provider, section, actions, isSingle, fieldLabel, Extra } =
-    connection;
+  const {
+    provider,
+    section,
+    actions,
+    isSingle,
+    fieldLabel,
+    fieldProps,
+    Extra,
+  } = connection;
   const { item, validationErrors, validationWarnings } = settings;
 
   const onInputChange = useCallback(
@@ -70,6 +77,7 @@ function ProviderForm({ connection, settings }: ProviderFormProps) {
           section={section}
           {...field}
           label={fieldLabel?.(field) ?? field.label}
+          {...fieldProps?.(field, item)}
           onChange={onFieldChange}
         />
       ))}
