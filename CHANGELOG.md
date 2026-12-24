@@ -16,6 +16,18 @@ written then; the versions after it, 0.4.0 to 0.6.0, never reached the testers a
 0.7.0004 on, every finished goal's build takes the next number, the beta and the release carry the number of the build
 promoted to them, and a beta heading names the goals' builds it includes.
 
+## Unreleased
+
+### For users
+
+#### New
+- **Subtitles in any language:** type /subtitles and a title to get subtitles for a movie, an episode or a whole season. Pick a language and a type, or just press Get subtitles for the server's defaults. Your channel says when they're in.
+
+### For admins
+
+#### New
+- **Bazarr connection:** connect Bazarr under Settings, Connections, Subtitles, and members can get subtitles themselves. You pick the default language and type. The command shows only while Bazarr is connected, and you're told when a search couldn't be done.
+
 ## 0.7.0053 (2026-12-21), with 0.7.0051 to 0.7.0053
 
 ### For users

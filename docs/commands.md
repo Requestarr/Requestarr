@@ -1,11 +1,12 @@
 # Requestarr command reference
 
-Requestarr registers exactly six Discord commands:
+Requestarr registers six Discord commands, and a seventh, `/subtitles`, while a Bazarr is connected:
 
 - **`/request`** for everyone.
 - **`/history`** for everyone.
 - **`/replace`** for everyone; it offers the kinds you can request.
 - **`/upgrade`** for everyone; it offers the kinds you can request.
+- **`/subtitles`** for everyone, only while a Bazarr is connected; it offers the kinds you can request.
 - **`/help`** for everyone.
 - **`/admin`** for admins only: `/admin user`, `/admin requests`, `/admin history` and `/admin help`. It's hidden from members without Manage Server.
 
@@ -150,6 +151,18 @@ Asks for a better-quality copy of a title in the library, for the kinds you can 
 
 The best one allowed is picked to start with. A choice that needs an admin says "(an admin will need to OK it)". **Upgrade** asks for it; **Cancel** closes the card. Each connection's **Upgrades** setting says what happens at once, what waits for an admin and what's turned off (section 4.10 of the setup guide). At once, a search for the better copy starts, and it swaps in when it's found. When nothing better turns up in the days the connection sets (7 to start with), you hear so in your channel and the title stays as it was. Waiting for an admin, the ask goes to the admin queue and you hear back in your channel. At the best quality the server keeps, it says so.
 
+### `/subtitles {title}`
+
+Gets subtitles for a movie or a show in the library, in any language, for the kinds you can request. It's there only while the admin has a Bazarr connected. Start typing the title, as for `/replace` (music isn't listed). A card only you see asks the rest, and starts on the server's defaults, so **Get subtitles** alone is enough:
+
+| Menu | What to pick |
+|---|---|
+| Season, Episode | TV: a season with downloaded episodes, then **All episodes** (picked to start with) or one. |
+| Language | **Server default**, the common languages, or **Another language…**, which opens a box to type any other. |
+| Type | **Server default**, **Full** (all spoken words), **SDH** (spoken words and sounds), **Forced** (foreign language parts only) or **All** (the three, each looked for on its own). The info button explains them. |
+
+There's no admin step and no limit. The search runs in the background and the answer comes as a message in your channel, mentioning you: they're in, which ones are in and which didn't turn up, or none turned up. If the search itself couldn't be done, you're told the admins know, and the reason goes to the admin channel.
+
 ### `/help`
 
 Opens help that only you can see. It starts with a short overview, then you pick topics from a menu, with **Back** to return. Topics:
@@ -161,6 +174,7 @@ Opens help that only you can see. It starts with a short overview, then you pick
 - downloads and availability
 - replacing a bad copy (when you can request something)
 - getting a better copy (when you can request something)
+- subtitles (while a Bazarr is connected)
 - my requests and cancelling
 - your requests from before (when you have imported ones)
 - limits

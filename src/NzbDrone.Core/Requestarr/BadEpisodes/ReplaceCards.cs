@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.Discord;
@@ -41,22 +40,17 @@ namespace Requestarr.Core.BadEpisodes
     // whole album or one track; a movie nothing. Then the reason, then Replace and Cancel.
     public static class ReplaceCards
     {
-        public const string PageValue = "page";
-
-        // A long menu shows this many at a time, with Earlier and Later around them.
-        private const int PerPage = DiscordLimits.ChoicesPerMenu - 2;
-
         public static InteractionReply Card(ReplaceView view, ReplaceState state, IReadOnlyList<(string Value, string Label)> reasons)
         {
             var menus = new List<InteractionSelectMenu>();
 
             if (view.Type != ContentType.Movie)
             {
-                menus.Add(Menu(ReplaceRoutes.Part, state, Paged(view.Parts, state.PartPage, state.Part), view.Type == ContentType.Tv ? DiscordText.ReplaceSeasonPlaceholder : DiscordText.ReplaceAlbumPlaceholder));
+                menus.Add(Menu(ReplaceRoutes.Part, state, PagedOptions.Page(view.Parts, state.PartPage, state.Part?.ToString()), view.Type == ContentType.Tv ? DiscordText.ReplaceSeasonPlaceholder : DiscordText.ReplaceAlbumPlaceholder));
 
                 if (state.Part != null && view.Pieces.Count > 0)
                 {
-                    menus.Add(Menu(ReplaceRoutes.Piece, state, Paged(view.Pieces, state.PiecePage, state.Piece), view.Type == ContentType.Tv ? DiscordText.ReplaceEpisodePlaceholder : DiscordText.ReplaceTrackPlaceholder));
+                    menus.Add(Menu(ReplaceRoutes.Piece, state, PagedOptions.Page(view.Pieces, state.PiecePage, state.Piece?.ToString()), view.Type == ContentType.Tv ? DiscordText.ReplaceEpisodePlaceholder : DiscordText.ReplaceTrackPlaceholder));
                 }
             }
 
@@ -80,38 +74,7 @@ namespace Requestarr.Core.BadEpisodes
         // Whether the card has everything Replace needs.
         public static bool Complete(ReplaceState state, ContentType type) => state.Reason != null && (type == ContentType.Movie || (state.Part != null && state.Piece != null));
 
-        // A menu's value: a page of it to show, or a pick.
-        public static int? PageOf(string value) =>
-            value?.StartsWith(PageValue + ":", StringComparison.Ordinal) == true && int.TryParse(value[(PageValue.Length + 1)..], out var page) ? page : null;
-
         private static InteractionSelectMenu Menu(string route, ReplaceState state, List<InteractionSelectOption> options, string placeholder) =>
             new() { CustomId = $"{route}:{state.Id}", Placeholder = placeholder, Options = options };
-
-        // Up to a menu's worth at once; a longer list a page at a time, with Earlier and Later to move.
-        private static List<InteractionSelectOption> Paged(IReadOnlyList<InteractionSelectOption> all, int page, int? picked)
-        {
-            var marked = all.Select(o => o with { Default = o.Value == picked?.ToString() }).ToList();
-
-            if (marked.Count <= DiscordLimits.ChoicesPerMenu)
-            {
-                return marked;
-            }
-
-            var last = (marked.Count - 1) / PerPage;
-            var shown = Math.Clamp(page, 0, last);
-            var options = marked.Skip(shown * PerPage).Take(PerPage).ToList();
-
-            if (shown > 0)
-            {
-                options.Insert(0, new InteractionSelectOption(DiscordText.EarlierChoice, $"{PageValue}:{shown - 1}"));
-            }
-
-            if (shown < last)
-            {
-                options.Add(new InteractionSelectOption(DiscordText.LaterChoice, $"{PageValue}:{shown + 1}"));
-            }
-
-            return options;
-        }
     }
 }

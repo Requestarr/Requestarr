@@ -62,6 +62,9 @@ namespace NzbDrone.Core.Datastore
             Mapper.Entity<MediaServerDefinition>("MediaServers").RegisterModel()
                   .Ignore(x => x.ImplementationName)
                   .Ignore(x => x.Message);
+            Mapper.Entity<Requestarr.Core.Subtitles.SubtitleAppDefinition>("SubtitleApps").RegisterModel()
+                  .Ignore(x => x.ImplementationName)
+                  .Ignore(x => x.Message);
             Mapper.Entity<AuditEntry>("AuditEntries").RegisterModel();
             Mapper.Entity<DiscordGuildConfig>("DiscordGuildConfigs").RegisterModel();
             Mapper.Entity<BackendInstance>("Backends").RegisterModel()

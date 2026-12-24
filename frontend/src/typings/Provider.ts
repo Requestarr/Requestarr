@@ -1,8 +1,8 @@
 import ModelBase from 'App/ModelBase';
 import { ProviderField } from 'typings/MediaManager';
 
-// A media server (Plex), as the media servers' provider API sends it.
-interface MediaServer extends ModelBase {
+// A media server (Plex) or subtitle app (Bazarr), as its provider API sends it.
+interface Provider extends ModelBase {
   name: string;
   enable: boolean;
   implementation: string;
@@ -12,4 +12,4 @@ interface MediaServer extends ModelBase {
   tags: number[];
 }
 
-export default MediaServer;
+export default Provider;

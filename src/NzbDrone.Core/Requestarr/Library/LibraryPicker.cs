@@ -20,7 +20,7 @@ namespace Requestarr.Core.Library
     // A picked title: its kind, its connection and its ID there.
     public record LibraryKey(ContentType Type, int BackendId, int ItemId);
 
-    // The title option /replace and /upgrade share: titles from the whole library, every kind the caller can use, each
+    // The title option /replace, /upgrade and /subtitles share: titles from the whole library, every kind the caller can use, each
     // marked with its kind and picked as "{connection}:{title}". Admins use every kind with a connection; members the
     // kinds their access allows.
     public interface ILibraryPicker
@@ -29,8 +29,9 @@ namespace Requestarr.Core.Library
         // /request offers types.
         bool CanUse(RequestarrUser user, bool admin, ContentType type);
 
-        // Titles matching what's typed, at most a menu's worth; withFiles: only titles that have something downloaded.
-        Task<IReadOnlyList<InteractionChoice>> TitleChoicesAsync(RequestarrUser user, bool admin, string typed, bool withFiles);
+        // Titles matching what's typed, at most a menu's worth; withFiles: only titles that have something downloaded. Of: only these
+        // kinds (null: every kind).
+        Task<IReadOnlyList<InteractionChoice>> TitleChoicesAsync(RequestarrUser user, bool admin, string typed, bool withFiles, IReadOnlyCollection<ContentType> of = null);
 
         // A title option's value as a title on a connection that's there: its kind, connection and ID. Null for anything
         // typed by hand.
@@ -54,11 +55,11 @@ namespace Requestarr.Core.Library
             ContentTypes.IsOffered(type) && _backends.EverConnected(type) &&
             (admin || (_access.GetForUser(user.Id).FirstOrDefault(a => a.ContentType == type)?.State ?? _backends.DefaultAccess(type)) != AccessState.Off);
 
-        public async Task<IReadOnlyList<InteractionChoice>> TitleChoicesAsync(RequestarrUser user, bool admin, string typed, bool withFiles)
+        public async Task<IReadOnlyList<InteractionChoice>> TitleChoicesAsync(RequestarrUser user, bool admin, string typed, bool withFiles, IReadOnlyCollection<ContentType> of = null)
         {
             var term = (typed ?? string.Empty).Trim();
             var found = new List<LibraryPick>();
-            var types = ContentTypes.Offered.Where(t => CanUse(user, admin, t)).Select(BackendImplementations.ForContentType).ToHashSet();
+            var types = ContentTypes.Offered.Where(t => (of == null || of.Contains(t)) && CanUse(user, admin, t)).Select(BackendImplementations.ForContentType).ToHashSet();
 
             foreach (var instance in _backends.All().Where(b => b.Enable && b.EverConnected && types.Contains(b.Implementation)))
             {

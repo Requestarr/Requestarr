@@ -23,6 +23,7 @@ namespace Requestarr.Core.Test.Datastore
         [TestCase("AuditEntries")]
         [TestCase("DiscordGuildConfigs")]
         [TestCase("Backends")]
+        [TestCase("SubtitleApps")]
         public void core_table_should_exist(string table)
         {
             using var connection = Mocker.Resolve<IMainDatabase>().OpenConnection();

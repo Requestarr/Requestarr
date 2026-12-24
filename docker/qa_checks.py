@@ -135,6 +135,7 @@ CHECKS = {
     "live replace episode": Check("live", "LiveReplaceEpisodeFixture", "requests", ("[grab]", "[flag]", "[outcome]", "[follow]", "[record]", "[gone]")),
     "live replace movie and music": Check("live", "LiveReplaceAndUpgradeFixture", "requests", ("[movie replace]", "[track replace]")),
     "live upgrade": Check("live", "LiveReplaceAndUpgradeFixture", "requests", ("[upgrade]", "[approval]", "[best]", "[resting]", "[give up]", "[music upgrade]")),
+    "live subtitles": Check("live", "LiveSubtitlesFixture", "requests", ("[connection]", "[default]", "[language]", "[another]", "[sdh]", "[forced]", "[all]", "[none]", "[episode]", "[season]", "[off]")),
     "live deleted movie": Check("live", "LiveDeletedTitleFixture", "requests", ("[gone]",)),
     "live anime language": Check("live", "LiveBackendFixture", "requests", ("[default]", "[ask]", "[approve]", "[deny]", "[switch]", "[choice]")),
     "live music requests": Check("live", "LiveMusicFixture", "requests", ("[all]", "[albums]", "[approved]", "[denied]", "[follower]")),
@@ -181,7 +182,7 @@ LIVE_LANES = [
     ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture", "LiveImportRoleFixture",
      "LiveReplaceAndUpgradeFixture"],  # about 100, 135, 145, 35, 80
     ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture",
-     "LiveDeletedTitleFixture"],  # about 90, 120, 80, 75, 30
+     "LiveDeletedTitleFixture", "LiveSubtitlesFixture"],  # about 90, 120, 80, 75, 30, 130
     # Only the last sets up a lane's layout in the dev server.
     ["LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
      "LiveReplaceEpisodeFixture", "LiveMusicFixture"],  # 50, 30, 20, 55, 50, 75, 125
@@ -194,7 +195,7 @@ NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFix
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
                "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
-               "LiveReplaceEpisodeFixture", "LiveDeletedTitleFixture"}
+               "LiveReplaceEpisodeFixture", "LiveDeletedTitleFixture", "LiveSubtitlesFixture"}
 LANE_PREFIX = "lane%d-"
 LANE_PROJECT = "requestarr-dev-lane%d"
 # Lane N's test Radarr, Sonarr and Lidarr are on these ports plus N (the dev stack's are 37878, 38989 and 38686).
@@ -207,7 +208,7 @@ COMPOSE = os.path.join(HERE, "compose.yaml")
 # bot in start this far apart, across every lane. These use a stand-in for Discord, or no bot at all.
 SIGN_IN_APART_SECONDS = 8
 NO_SIGN_IN = {"LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveMusicFixture", "LivePlexTvStandInFixture",
-              "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LiveReplaceAndUpgradeFixture"}
+              "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LiveReplaceAndUpgradeFixture", "LiveSubtitlesFixture"}
 # And at most this many hold the bot at once: each sets the server up when it starts, and with more Discord's limits on
 # one server's channels and messages slowed them past their timeouts. A lane's first check makes its whole layout of
 # channels, groups and roles, so those start further apart still.

@@ -172,6 +172,7 @@ namespace Requestarr.Core.Test.Portal
                 new Lazy<IAccessRequestService>(() => access),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
+                new Lazy<Requestarr.Core.Subtitles.ISubtitleConnection>(() => null),
                 Mocker.Resolve<IEventAggregator>(),
                 LogManager.GetLogger("LiveDiscord"));
             var gateway = new DiscordNetGateway(host, settings);

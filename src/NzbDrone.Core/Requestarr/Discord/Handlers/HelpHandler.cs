@@ -6,6 +6,7 @@ using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Metadata;
 using Requestarr.Core.Requests;
+using Requestarr.Core.Subtitles;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Discord.Handlers
@@ -21,9 +22,11 @@ namespace Requestarr.Core.Discord.Handlers
         private readonly Backends.IBackendService _backends;
         private readonly IMediaServerConnections _mediaServers;
         private readonly IRequestRepository _requests;
+        private readonly ISubtitleConnection _subtitles;
 
-        public HelpHandler(ICallerResolver callers, IUserMediaAccessRepository access, IMediaServerAccountRepository accounts, IMetadataService metadata, Backends.IBackendService backends, IMediaServerConnections mediaServers, IRequestRepository requests)
+        public HelpHandler(ICallerResolver callers, IUserMediaAccessRepository access, IMediaServerAccountRepository accounts, IMetadataService metadata, Backends.IBackendService backends, IMediaServerConnections mediaServers, IRequestRepository requests, ISubtitleConnection subtitles)
         {
+            _subtitles = subtitles;
             _requests = requests;
             _mediaServers = mediaServers;
             _callers = callers;
@@ -93,7 +96,7 @@ namespace Requestarr.Core.Discord.Handlers
                 : HelpCatalog.Topic(tree, viewer, picked);
 
         // What every user could see: each type whose app has connected.
-        private HelpViewer Everything => new(ContentTypes.Requestable.Where(_backends.EverConnected).ToList(), false);
+        private HelpViewer Everything => new(ContentTypes.Requestable.Where(_backends.EverConnected).ToList(), false, Subtitles: _subtitles.IsConnected);
 
         // An active user sees topics for their own access; an admin who isn't a user sees everything.
         private HelpViewer Viewer(CallerContext caller)
@@ -111,7 +114,7 @@ namespace Requestarr.Core.Discord.Handlers
                 var types = ContentTypes.Offered.Where(t => _backends.EverConnected(t) && (access.FirstOrDefault(a => a.ContentType == t)?.State ?? _backends.DefaultAccess(t)) != AccessState.Off).ToList();
                 var imported = _requests.All().Any(r => r.Imported && r.OwnerUserId == user.Id);
 
-                return new HelpViewer(types, _accounts.GetForUser(user.Id).Any(), PlexServer: _mediaServers.IsConnected(MediaServers.MediaServerProvider.Plex), Imported: imported);
+                return new HelpViewer(types, _accounts.GetForUser(user.Id).Any(), PlexServer: _mediaServers.IsConnected(MediaServers.MediaServerProvider.Plex), Imported: imported, Subtitles: _subtitles.IsConnected);
             }
 
             return caller.IsAdmin ? Everything : null;

@@ -8,15 +8,33 @@ using Requestarr.Core.Test.Framework;
 
 namespace Requestarr.Core.Test.Discord.Harness
 {
-    // Runs what dev.ps1 fake-download runs (docker/fake-download.py) on this run's test Sonarr and Radarr, with the
-    // variables dev.ps1 gives it, and logs its output. The automated run names its Python (LIVE_PYTHON).
+    // Runs what dev.ps1 fake-download runs (docker/fake-download.py) on this run's test Sonarr and Radarr, and logs its output.
     public static class LiveFakeDownload
+    {
+        public static void Run(params string[] arguments)
+        {
+            var output = LiveStackScript.Run("fake-download.py", arguments);
+            Log($"[fake-download] fake-download {string.Join(" ", arguments.Select(a => a.Contains(' ') ? $"\"{a}\"" : a))} on {LiveDev.ComposeProject}");
+
+            foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                Log($"[fake-download]   {line.TrimEnd('\r')}");
+            }
+        }
+
+        private static void Log(string line) => TestContext.Progress.WriteLine(line);
+    }
+
+    // One of docker's helpers run on this run's stack or lane, with the variables dev.ps1 gives it. The automated run names
+    // its Python (LIVE_PYTHON).
+    public static class LiveStackScript
     {
         private const int WaitMilliseconds = 300000;
 
-        public static void Run(params string[] arguments)
+        // What it printed; it failing fails the check.
+        public static string Run(string name, params string[] arguments)
         {
-            var script = System.IO.Path.Combine(RepoFiles.Path("docker"), "fake-download.py");
+            var script = System.IO.Path.Combine(RepoFiles.Path("docker"), name);
             var python = Environment.GetEnvironmentVariable("LIVE_PYTHON") ?? "python";
             var variables = new Dictionary<string, string>
             {
@@ -25,13 +43,8 @@ namespace Requestarr.Core.Test.Discord.Harness
                 ["SONARR_TEST_PORT"] = new Uri(LiveDev.SonarrUrl).Port.ToString(),
                 ["LIDARR_TEST_PORT"] = new Uri(LiveDev.LidarrUrl).Port.ToString()
             };
-            var output = Execute(variables, new[] { python, script }.Concat(arguments).ToArray());
-            Log($"[fake-download] fake-download {string.Join(" ", arguments.Select(a => a.Contains(' ') ? $"\"{a}\"" : a))} on {LiveDev.ComposeProject}");
 
-            foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-            {
-                Log($"[fake-download]   {line.TrimEnd('\r')}");
-            }
+            return Execute(variables, new[] { python, script }.Concat(arguments).ToArray());
         }
 
         private static string Execute(Dictionary<string, string> variables, params string[] args)
@@ -53,7 +66,5 @@ namespace Requestarr.Core.Test.Discord.Harness
             process.ExitCode.Should().Be(0, output);
             return output;
         }
-
-        private static void Log(string line) => TestContext.Progress.WriteLine(line);
     }
 }

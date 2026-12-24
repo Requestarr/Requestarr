@@ -108,6 +108,7 @@ namespace Requestarr.Core.Test.Qa
                 new Lazy<IAccessRequestService>(() => null),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
+                new Lazy<Requestarr.Core.Subtitles.ISubtitleConnection>(() => null),
                 Mocker.Resolve<IEventAggregator>(),
                 LogManager.GetLogger("LiveDiscord"));
 

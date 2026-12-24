@@ -4,6 +4,35 @@ What the owner tests on the QA server, in Discord, before a build goes to stagin
 
 Every pull request adds its items under Unreleased, the way it adds its changelog lines. Each item is a bold name, numbered Steps (at most 5, one short action each), Expect bullets (at most 4, one thing to see each) and a line saying who checks it: the automated checks, naming the check that verifies it (run before every promotion to QA), or the owner, with the reason a person has to (it needs human eyes, the behavior wanted isn't settled, or the automated checks couldn't verify it). No sentence over 20 words and no item over 80; a longer item is two items. Unreleased is what to test since the last build the beta testers got: a change to something an Unreleased item already tests rewrites that item instead of adding another. The promotion to staging gives them the build's number. See docs/development.md#qa-checklist.
 
+## Unreleased
+- **Connecting Bazarr**
+  - Steps:
+    1. In the web app, open Settings, then Connections.
+    2. Under Subtitles, press the plus card, then Bazarr.
+    3. Fill in the address and key, press Test, then Save.
+  - Expect:
+    - The default language is English and the type Full.
+    - The info icon beside Default type explains each type.
+    - A Bazarr card that says Connected.
+  - Checked automatically: the web app connection windows check.
+- **Getting subtitles**
+  - Steps:
+    1. In your request channel, type /subtitles and a movie's name.
+    2. Press Get subtitles.
+    3. Do it again with another language, and with All.
+  - Expect:
+    - Your channel says it's looking, then that they're in.
+    - All names which types came and which didn't.
+  - Checked automatically: the live subtitles check.
+- **Subtitles for a whole season**
+  - Steps:
+    1. Type /subtitles and a show's name.
+    2. Keep All episodes, pick a language and press Get subtitles.
+  - Expect:
+    - Your channel says the season's subtitles are in.
+    - Each episode has a new subtitle file beside its video.
+  - Checked automatically: the live subtitles check.
+
 ## 0.7.0053 (2026-12-21)
 - **An upgrade finishes on its own**
   - Steps:

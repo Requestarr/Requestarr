@@ -520,12 +520,13 @@ Requestarr checks admin status itself on every command and button click. What Di
 
 ### 5.3 Who sees which commands
 
-Requestarr registers exactly six commands:
+Requestarr registers six commands, and a seventh, `/subtitles`, while a Bazarr is connected:
 
 - **`/request`** is visible to everyone. Its type list is filled in for each person from their own access, so someone without TV access never sees TV. Someone who can't request there (another member's channel, or the admin channel) sees why in the list instead of an empty one. A type also stays hidden until a Sonarr, Radarr or Lidarr for it has connected at least once (5.7).
 - **`/history`** is visible to everyone. In a member's own channel it posts their imported requests there, once (5.15 says where they come from).
 - **`/replace`** is visible to everyone and works in a member's own channel for the kinds they can request (admins: every kind with a connection). It takes only the title; the rest is picked on a card only they see. It replaces a bad episode, movie, album or track in the library at once, with no step for you: the app that has it drops the file, marks the download it came from as failed (the app's own blocklist) and searches again. The admin feed gets a card for each, with the outcome.
 - **`/upgrade`** is visible to everyone and works in a member's own channel for the kinds they can request (admins: every kind with a connection). It takes only the title; the resolution and quality are picked on a card only they see. It looks for a better copy on a temporary quality profile of its own, or asks you first, as each connection's **Upgrades** setting says (4.10).
+- **`/subtitles`** is visible to everyone while a Bazarr is connected (section 8), and works in a member's own channel for the kinds they can request. It gets subtitles for a title in the library in any language, with no step for you.
 - **`/help`** is visible to everyone. It opens user help, which only the asker can see, filtered to what they can use.
 - **`/admin`** has four parts: `/admin user` opens a member's card, `/admin requests` goes through everything waiting on you one item at a time, `/admin history` posts imported requests in a member's channel (or, without a member, everyone's and the feed's), and `/admin help` opens admin help. It is registered so that only members with **Manage Server** see it, which means ordinary users never do.
 
@@ -946,6 +947,16 @@ Its edit window has the same fields as a Radarr's, plus **Metadata profile**. It
 
 **Music approvals and quality.** Albums of a kind the Lidarr's metadata profile leaves out (a live album under Standard) wait for an admin even with automatic access. Approving changes Lidarr as little as it can: the artist moves to a copy of its metadata profile with only the kinds asked for added (one Lidarr has already, or a new one named after it, such as "Standard + live"), every album that brings in is left unmonitored, and only the albums asked for are monitored and searched. Quality is per artist. A member picking a higher quality switches the artist's quality profile at once and searches for better files; a lower one waits in the admin queue, because approving it deletes the artist's files to free their space and downloads them again. "Higher" is where the profile's cutoff sits in Lidarr's order of qualities; with equal cutoffs, the profile allowing the better best quality ranks higher, and equal in both is the same quality. Admins can change a music request's quality on its page in the web app.
 
+## 8. Bazarr (optional)
+
+Connect Bazarr and members can get subtitles themselves, in any language, with `/subtitles`. Bazarr must be version 1.5.3 or newer, and already connected to the same Sonarr and Radarr.
+
+**Connecting.** In the web app, open **Settings → Connections**, press the plus card under **Subtitles**, then **Bazarr**. Fill in its **Address** and **API key** (in Bazarr: Settings, General), pick the **Default language** and **Default type**, press **Test**, then **Save**. The defaults are what a member gets by pressing Get subtitles without picking anything. The command appears in Discord as soon as it's saved, and goes when you delete the connection.
+
+**Every title needs a language profile in Bazarr.** Bazarr looks for nothing for a title without one. Any profile will do: members can get languages it doesn't have, and Requestarr never changes it. A new title gets one by itself when Bazarr's Settings, Languages has a default profile for series and movies.
+
+**When it can't be done.** If Bazarr can't be reached, refuses the key, or the title has no profile, the member hears that the admins have been told, and the admin channel gets the reason, at most once an hour for the same one. With Plex connected, Requestarr has Plex read the title again so the new subtitles show.
+
 ## Developing Requestarr
 
 Working on Requestarr itself, or testing a build by hand? Two local stacks, each with test Sonarr and Radarr instances and its own Discord server and bot, run side by side: QA (the `qa` branch, for testing by hand) is started with `.\docker\dev.ps1 up` from PowerShell in the repo folder (or `docker/dev.sh up` with Git Bash), and dev (the `dev` branch, for automated testing) with `.\docker\dev.ps1 -Stack dev up`. Changes merge to `dev` first and reach `qa` only when promoted ([release flow](development.md#release-flow)). Their helpers stop and start a test instance, make a requested title look downloaded (`fake-download`), and make removal votes take minutes instead of days (`fast-votes on`). If PowerShell says running scripts is disabled, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once (or use `.\docker\dev.cmd`). Everything is in [development](development.md#docker-stack).
@@ -1109,7 +1120,7 @@ If you'd rather keep the container's settings in a file, [`deploy/beta/compose.y
 
 The first beta folder (with its own Sonarr and Radarr, `-beta` media folders and `update.sh`) is retired: beta now shares production's Sonarr and Radarr. No beta server ran it, so there's nothing to move.
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 - **"Private application cannot have a default authorization link":** set Installation → Install Link to None first.
 - **The bot cannot create or assign roles:** move the bot's role higher in Server Settings → Roles.

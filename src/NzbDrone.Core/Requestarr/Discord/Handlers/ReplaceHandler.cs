@@ -149,7 +149,7 @@ namespace Requestarr.Core.Discord.Handlers
         // The card with one more pick: a new season or album starts its episode or track over.
         private static ReplaceState Picked(ReplaceState state, string route, string value)
         {
-            var page = ReplaceCards.PageOf(value);
+            var page = PagedOptions.PageOf(value);
             int? number = int.TryParse(value, out var parsed) ? parsed : null;
 
             return route switch
@@ -261,12 +261,8 @@ namespace Requestarr.Core.Discord.Handlers
         private async Task<(List<InteractionSelectOption> Parts, List<InteractionSelectOption> Pieces)> EpisodeChoicesAsync(LibraryKey show, ReplaceState state)
         {
             var episodes = await _flags.EpisodesWithFilesAsync(show.BackendId, show.ItemId);
-            var seasons = episodes.Select(e => e.SeasonNumber).Distinct().OrderBy(s => s)
-                .Select(s => new InteractionSelectOption(s == 0 ? DiscordText.Specials : DiscordText.SeasonLabel(s), s.ToString())).ToList();
-            var inSeason = episodes.Where(e => e.SeasonNumber == state.Part).OrderBy(e => e.EpisodeNumber)
-                .Select(e => new InteractionSelectOption(Label(DiscordText.EpisodeChoice(e.EpisodeNumber, e.Title)), e.EpisodeNumber.ToString())).ToList();
 
-            return (seasons, inSeason);
+            return (EpisodeOptions.Seasons(episodes), EpisodeOptions.Episodes(episodes, state.Part));
         }
 
         // An album's tracks start with the whole album.

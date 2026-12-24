@@ -20,8 +20,8 @@ namespace Requestarr.Core.Discord.Help
     // Everything is the admin's view of user help and an admin who isn't a user.
     // Tmdb: a The Movie Database key is set, so its credits are shown. PlexServer: a Plex server is connected, so
     // Link Plex is on their panel (the admin's view shows it either way).
-    // Imported: an import brought requests of theirs.
-    public record HelpViewer(IReadOnlyCollection<ContentType> Types, bool Linked, bool Tmdb = false, bool PlexServer = true, bool Imported = true)
+    // Imported: an import brought requests of theirs. Subtitles: a subtitle app is connected, so /subtitles is there.
+    public record HelpViewer(IReadOnlyCollection<ContentType> Types, bool Linked, bool Tmdb = false, bool PlexServer = true, bool Imported = true, bool Subtitles = true)
     {
         public static HelpViewer Everything => new(ContentTypes.Requestable, false);
 
@@ -156,6 +156,17 @@ namespace Requestarr.Core.Discord.Help
                              "The best one allowed is picked to start with. Some upgrades start at once and the new files swap in when they're found; others need an admin's OK, and your channel hears back. When nothing better turns up, it says that too. " +
                              "If the title is already the best this server keeps, it says so.",
                 Commands = new[] { Upgrades.UpgradeRoutes.Command }
+            },
+            new HelpTopic
+            {
+                Key = "subtitles",
+                Title = "Getting subtitles",
+                Summary = "In any language",
+                Visible = v => v.Subtitles && v.Types.Any(t => t != ContentType.Music),
+                Intro = _ => "`/subtitles` in your channel gets subtitles for a movie or show that's downloaded: pick the title, then on the card only you see, the season and episode for a show, the language and the type. " +
+                             $"The server's usual language and type are picked to start with; **{Subtitles.SubtitleText.AnotherLanguage}** takes any language you type.\n" +
+                             $"{Subtitles.SubtitleText.KindsExplained}\n**{Subtitles.SubtitleText.AllTypes}:** all three. Your channel says when they're in, or that none turned up.",
+                Commands = new[] { Subtitles.SubtitleRoutes.Command }
             },
             new HelpTopic
             {

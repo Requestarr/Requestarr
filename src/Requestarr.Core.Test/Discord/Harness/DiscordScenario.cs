@@ -14,6 +14,7 @@ using Requestarr.Core.MediaServers;
 using Requestarr.Core.Metadata;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Requests;
+using Requestarr.Core.Subtitles;
 using Requestarr.Core.Test.Framework;
 using Requestarr.Core.Users;
 
@@ -38,6 +39,9 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         // Media servers the admin has connected (none by default, as on a real server today).
         protected FakeMediaServers ConnectedMediaServers { get; private set; }
+
+        // The subtitle app the admin has connected (none by default).
+        protected FakeSubtitles ConnectedSubtitles { get; private set; }
         protected DiscordGuildConfig Config => Mocker.Resolve<IGuildSetupService>().GetConfig();
         protected ulong AdminChannel => ulong.Parse(Config.AdminChannelId);
 
@@ -89,6 +93,8 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<Requestarr.Core.Upgrades.IUpgradeProfileRepository>(Mocker.Resolve<Requestarr.Core.Upgrades.UpgradeProfileRepository>());
             ConnectedMediaServers = new FakeMediaServers();
             Mocker.SetConstant<IMediaServerConnections>(ConnectedMediaServers);
+            ConnectedSubtitles = new FakeSubtitles();
+            Mocker.SetConstant<ISubtitleConnection>(ConnectedSubtitles);
             UseBackends();
             Mocker.SetConstant<Requestarr.Core.Music.IMusicCatalog>(Mocker.Resolve<Requestarr.Core.Music.MusicCatalog>());
             Mocker.SetConstant<Requestarr.Core.Music.IMusicSender>(Mocker.Resolve<Requestarr.Core.Music.MusicSender>());
@@ -137,6 +143,10 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<Requestarr.Core.Upgrades.ITitleUpgradeService>(Mocker.Resolve<Requestarr.Core.Upgrades.TitleUpgradeService>());
             Mocker.SetConstant<Requestarr.Core.Upgrades.IUpgradeService>(Mocker.Resolve<Requestarr.Core.Upgrades.UpgradeService>());
 
+            var subtitles = Mocker.Resolve<SubtitleService>();
+            subtitles.Background = work => work();
+            Mocker.SetConstant<ISubtitleService>(subtitles);
+
             Mocker.Resolve<IGuildSetupService>().EnsureAsync().GetAwaiter().GetResult();
 
             Harness = new InteractionHarness(
@@ -150,6 +160,7 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<HistoryHandler>(),
                 Mocker.Resolve<ReplaceHandler>(),
                 Mocker.Resolve<UpgradeHandler>(),
+                Mocker.Resolve<SubtitlesHandler>(),
                 Mocker.Resolve<SeasonsHandler>(),
                 Mocker.Resolve<AdminRequestsHandler>(),
                 Mocker.Resolve<OutageHandler>(),

@@ -25,7 +25,7 @@ namespace Requestarr.Core.Test.Admin
         [Test]
         public void exactly_request_history_replace_upgrade_help_and_admin_are_registered()
         {
-            var commands = DiscordCommandDefinitions.Build().Cast<SlashCommandProperties>().ToDictionary(c => c.Name.Value);
+            var commands = DiscordCommandDefinitions.Build(subtitles: false).Cast<SlashCommandProperties>().ToDictionary(c => c.Name.Value);
 
             commands.Keys.Should().BeEquivalentTo("request", "history", "replace", "upgrade", "help", "admin");
             commands["admin"].DefaultMemberPermissions.Value.Should().Be(GuildPermission.ManageGuild);
@@ -35,9 +35,18 @@ namespace Requestarr.Core.Test.Admin
         }
 
         [Test]
+        public void subtitles_is_registered_only_with_a_subtitle_app_connected()
+        {
+            var commands = DiscordCommandDefinitions.Build(subtitles: true).Cast<SlashCommandProperties>().ToDictionary(c => c.Name.Value);
+
+            commands.Keys.Should().BeEquivalentTo("request", "history", "replace", "upgrade", "subtitles", "help", "admin");
+            commands["subtitles"].Options.Value.Single().Should().Match<ApplicationCommandOptionProperties>(o => o.Name == "title" && o.IsAutocomplete == true);
+        }
+
+        [Test]
         public void admin_tree_holds_every_admin_command()
         {
-            var admin = DiscordCommandDefinitions.Build().Cast<SlashCommandProperties>().Single(c => c.Name.Value == "admin");
+            var admin = DiscordCommandDefinitions.Build(subtitles: false).Cast<SlashCommandProperties>().Single(c => c.Name.Value == "admin");
 
             admin.Options.Value.Should().OnlyContain(o => o.Type == ApplicationCommandOptionType.SubCommand);
             admin.Options.Value.Select(o => o.Name).Should().Equal("user", "requests", "history", "help");
@@ -47,7 +56,7 @@ namespace Requestarr.Core.Test.Admin
 
             admin.Options.Value.Single(o => o.Name == "requests").Options.Should().BeNullOrEmpty("it walks everything; no number or title to know");
             admin.Options.Value.Single(o => o.Name == "help").Options.Should().BeNullOrEmpty();
-            DiscordCommandDefinitions.Leaves().Select(l => l.Path).Should().Equal("request", "history", "replace", "upgrade", "help", "admin user", "admin requests", "admin history", "admin help");
+            DiscordCommandDefinitions.Leaves().Select(l => l.Path).Should().Equal("request", "history", "replace", "upgrade", "subtitles", "help", "admin user", "admin requests", "admin history", "admin help");
         }
 
         [TestCase("user add")]

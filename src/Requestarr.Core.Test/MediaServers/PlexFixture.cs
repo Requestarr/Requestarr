@@ -210,6 +210,29 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void a_refresh_reaches_the_title_with_the_same_id_in_the_libraries_of_its_kind()
+        {
+            var dune = new MediaServerTitle(ContentType.Movie, "Dune", 2021, new[] { "tmdb://438631" });
+            Mocker.GetMock<IPlexServerApi>().Setup(s => s.Sections(Address, "token")).Returns(new[] { new PlexSection("1", "Movies", "movie"), new PlexSection("2", "TV Shows", "show") });
+            Mocker.GetMock<IPlexServerApi>().Setup(s => s.Find(Address, "token", "1", "Dune")).Returns(new[]
+            {
+                new PlexItem("70", "Dune", 1984, new[] { "tmdb://841" }),
+                new PlexItem("71", "Dune", 2021, new[] { "imdb://tt1160419", "tmdb://438631" })
+            });
+
+            Subject.Refresh(dune).Should().BeTrue();
+            Mocker.GetMock<IPlexServerApi>().Verify(s => s.Refresh(Address, "token", "71"), Times.Once());
+            Mocker.GetMock<IPlexServerApi>().Verify(s => s.Refresh(Address, "token", "70"), Times.Never());
+
+            Mocker.GetMock<IPlexServerApi>().Setup(s => s.Find(Address, "token", "1", null)).Returns(Array.Empty<PlexItem>());
+            Subject.Refresh(dune with { Ids = new[] { "tmdb://1" } }).Should().BeFalse("no title on the server has that ID");
+
+            Mocker.GetMock<IPlexServerApi>().Setup(s => s.Find(Address, "token", "1", null)).Returns(new[] { new PlexItem("72", "Der Wüstenplanet", 2021, new[] { "tmdb://1" }) });
+            Subject.Refresh(dune with { Ids = new[] { "tmdb://1" } }).Should().BeTrue("a title Plex names differently is found by its ID");
+            Mocker.GetMock<IPlexServerApi>().Verify(s => s.Refresh(Address, "token", "72"), Times.Once());
+        }
+
+        [Test]
         public void the_address_is_the_one_typed_or_the_one_plex_gives()
         {
             Subject.AddressOf(_settings).Should().Be(Address);

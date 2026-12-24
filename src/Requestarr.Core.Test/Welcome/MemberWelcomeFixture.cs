@@ -9,6 +9,7 @@ using NzbDrone.Core.ThingiProvider.Events;
 using Requestarr.Core.Announcements;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Discord;
+using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Imports;
 using Requestarr.Core.MediaServers;
@@ -66,6 +67,21 @@ namespace Requestarr.Core.Test.Welcome
             await Welcomes.EnsureAsync(UserFor(Alice).Id);
 
             WelcomeOf(Alice).Content.Should().Contain("</request:11> ask for").And.Contain("</history:12>").And.Contain("</replace:13>").And.Contain("</upgrade:15>").And.Contain("</help:14>");
+        }
+
+        [Test]
+        public void the_subtitles_line_comes_and_goes_with_the_connection_in_the_same_message()
+        {
+            var id = UserFor(Alice).WelcomeMessageId;
+
+            ConnectedSubtitles.IsConnected = true;
+            Welcomes.HandleAsync(new DiscordCommandsChangedEvent());
+            WelcomeOf(Alice).Content.Should().Contain("`/upgrade` get a better-quality copy\n`/subtitles` get subtitles in any language\n`/help`");
+
+            ConnectedSubtitles.IsConnected = false;
+            Welcomes.HandleAsync(new DiscordCommandsChangedEvent());
+            WelcomeOf(Alice).Content.Should().NotContain("/subtitles");
+            UserFor(Alice).WelcomeMessageId.Should().Be(id);
         }
 
         [Test]

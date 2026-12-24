@@ -12,7 +12,7 @@ import { fetchOptions } from 'Store/Actions/providerOptionActions';
 import { setMediaServerFieldValue } from 'Store/Actions/settingsActions';
 import translate from 'Utilities/String/translate';
 import { problemOf } from '../MediaManagers/useChoices';
-import { MediaServerItem } from './mediaServerSettings';
+import { ProviderItem } from '../Providers/providerConnection';
 
 // The provider action that lists the server's libraries (MediaServerActions on the server), and the field it fills.
 const LIBRARIES_ACTION = 'getLibraries';
@@ -39,7 +39,7 @@ const setFieldValue = setMediaServerFieldValue as unknown as (change: {
   value: unknown;
 }) => { type: string };
 
-function fieldValue(item: MediaServerItem, name: string) {
+function fieldValue(item: ProviderItem, name: string) {
   return item.fields.find((field) => field.name === name)?.value;
 }
 
@@ -54,7 +54,7 @@ function typeChoices() {
 
 // The server's libraries, loaded once it's signed in to and picked, and again when the server or its address changes.
 // The field takes the list as it loads, so libraries new on the server are saved with their first guess.
-function useLibraries(item: MediaServerItem) {
+function useLibraries(item: ProviderItem) {
   const dispatch = useDispatch();
   const list = useSelector(
     (state: AppState) =>
@@ -95,7 +95,7 @@ function useLibraries(item: MediaServerItem) {
 
 // What each of the server's libraries holds, as settings rows in Servarr's form groups: movies, TV or music go to the
 // members whose access allows them; Not shared goes to nobody. Shown once there's a server to read them from.
-function MediaServerLibraries({ item }: { item: MediaServerItem }) {
+function MediaServerLibraries({ item }: { item: ProviderItem }) {
   const dispatch = useDispatch();
   const { list, libraries } = useLibraries(item);
   const problem = problemOf(list);

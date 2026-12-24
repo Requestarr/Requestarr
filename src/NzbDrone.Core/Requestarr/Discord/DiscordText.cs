@@ -707,7 +707,7 @@ namespace Requestarr.Core.Discord
 
         // The first message in a member's channel (the wording the owner approved, 2026-12-13): each line only when the
         // member can use it, commands as mentions they can click.
-        public record MemberWelcomeParts(string DiscordUserId, IReadOnlyList<ContentType> CanRequest, MediaServerProvider? LinkOffer, int OldRequests);
+        public record MemberWelcomeParts(string DiscordUserId, IReadOnlyList<ContentType> CanRequest, MediaServerProvider? LinkOffer, int OldRequests, bool Subtitles = false);
 
         public static string MemberWelcome(MemberWelcomeParts parts)
         {
@@ -725,6 +725,11 @@ namespace Requestarr.Core.Discord
             {
                 commands.Add($"{CommandMentions.Of(BadEpisodes.ReplaceRoutes.Command)} swap out a broken episode, movie or song");
                 commands.Add($"{CommandMentions.Of(Upgrades.UpgradeRoutes.Command)} get a better-quality copy");
+            }
+
+            if (parts.Subtitles && parts.CanRequest.Any(t => t != ContentType.Music))
+            {
+                commands.Add($"{CommandMentions.Of(Subtitles.SubtitleRoutes.Command)} {Subtitles.SubtitleText.WelcomeLine}");
             }
 
             commands.Add($"{CommandMentions.Of("help")} everything else");
