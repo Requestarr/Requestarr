@@ -507,7 +507,7 @@ update_beta_server() {
         if wait_for_image "$commit" && python "$here/docker/beta-server.py" update "$number"; then
             return
         fi
-        echo "The beta server wasn't updated. The promotion itself is done."
+        echo "The beta server's update didn't finish, or couldn't be confirmed. The promotion itself is done."
     fi
     echo "Once the image is published (gh run list --workflow image.yml), update the beta server by hand:"
     echo "      in Portainer: Containers, requestarr-beta, Recreate, turn on Re-pull image, Recreate"
