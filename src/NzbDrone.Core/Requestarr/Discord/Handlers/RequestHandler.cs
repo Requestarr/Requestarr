@@ -445,7 +445,8 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
-            var page = picksAt == 2 && args.Count > 1 && int.TryParse(args[1], out var p) ? p : 0;
+            var hasPage = interaction.Route is RequestRoutes.TvPage or RequestRoutes.TvPick;
+            var page = hasPage && args.Count > 1 && int.TryParse(args[1], out var p) ? p : 0;
             var picks = picksAt > 0 && args.Count > picksAt ? RequestCards.DecodeSeasons(args[picksAt]) : null;
 
             // A sub/dub choice on custom IDs from before the default language (a last ":d" or ":s") is left unread.
@@ -598,15 +599,10 @@ namespace Requestarr.Core.Discord.Handlers
             _waiting[messageId] = shown;
 
             var isFound = await _requests.LookForVersionsAsync(type, shown);
+            var detail = isFound ? await _requests.DetailAsync(caller, type, externalId) : null;
 
-            if (!_waiting.TryRemove(card) || !isFound)
-            {
-                return;
-            }
-
-            var detail = await _requests.DetailAsync(caller, type, externalId);
-
-            if (detail.Error == null)
+            // Last of all: anything pressed until now has moved the card on.
+            if (_waiting.TryRemove(card) && detail is { Error: null })
             {
                 await responder.EditAsync(RequestCards.Detail(type, detail.Value, query));
             }

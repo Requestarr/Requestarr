@@ -83,7 +83,8 @@ namespace Requestarr.Core.Editions
         // release's name and may hold such a word itself, so it isn't read.
         public static IReadOnlyList<Edition> In(string release, string title, IReadOnlyList<Edition> cuts)
         {
-            var named = cuts.Where(e => e.IsIn(AfterTitle(release, title))).ToList();
+            var afterTitle = AfterTitle(release, title);
+            var named = cuts.Where(e => e.IsIn(afterTitle)).ToList();
 
             return named.Any() ? named : new List<Edition> { Standard };
         }

@@ -906,8 +906,9 @@ namespace Requestarr.Core.Discord
         public static string CancelNotStopped(Request request) =>
             $"Request #{request.Id} wasn't cancelled: the search for it couldn't be stopped. Nothing changed; try again in a moment.";
 
-        public static string AdminCancelledSent(Request request, string instance) =>
-            $"Cancelled request #{request.Id} for {request.Label}. It stays in {instance} but is no longer monitored there, so nothing more is searched for or downloaded. Nothing was deleted.";
+        public static string AdminCancelledSent(Request request, string instance) => request.Replaced != null
+            ? $"Cancelled request #{request.Id} for {request.Label}. {instance} no longer looks for that version. What the library had stays as it was."
+            : $"Cancelled request #{request.Id} for {request.Label}. It stays in {instance} but is no longer monitored there, so nothing more is searched for or downloaded. Nothing was deleted.";
 
         // Adding seasons to a TV request.
         public const string AddSeasonsLabel = "Add seasons";

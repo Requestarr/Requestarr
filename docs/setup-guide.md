@@ -504,7 +504,7 @@ A cut picked on a card goes there and only releases of that cut are taken. Reque
 
 **Shows.** A show's versions are Standard and Extended. **Extended episodes** on the Sonarr says what happens when a member picks Extended:
 
-- **Replace standard:** the show stays where it is and extended releases take the place of its standard episodes.
+- **Replace standard:** the show stays where it is and extended releases take the place of its standard episodes. A season counts as there once its own extended episodes are. Cancel the request and the show goes on as it was.
 - **Separate show:** the show goes to a second Sonarr, set up as the second Radarr is, with **Special editions** as what it's for. Its folder ends in `{edition-Extended}`. Add its root folder to your Plex TV library and Plex lists it as an entry of its own. This needs Plex Media Server 1.43.3 or newer.
 
 ## 5. Admin setup in Discord
@@ -945,7 +945,7 @@ Connect Plex to have Requestarr share your libraries with members: each linked m
 
 If Plex can't be reached or refuses a change, the change to the member still goes through. The admin channel is told once, and Requestarr tries again every 15 minutes until the share matches.
 
-**Editions.** Turn on **Editions** in the Plex window to let members pick a version of a movie or show (section 4.11). Plex shows versions only with Plex Pass on the account that owns the server; without it the setting can't be turned on, and a link leads to Plex Pass.
+**Editions.** Turn on **Editions** in the Plex window to let members pick a version of a movie or show (section 4.11). Plex shows versions only with Plex Pass on the account that owns the server; without it the setting can't be turned on, and a link leads to Plex Pass. If Plex Pass ends later, cards stop offering versions and **System → Status** says so.
 
 Disconnecting Plex in Requestarr leaves the shares already on Plex as they are; remove them in Plex if you want them gone.
 

@@ -544,19 +544,22 @@ namespace Requestarr.Core.Requests
         {
             var target = version == null ? home : _editions.Route(type, home, version);
 
-            if (target == null)
-            {
-                return (home, atHome, DiscordText.VersionGone);
-            }
-
-            if (target.Id == home.Id)
+            if (target?.Id == home.Id)
             {
                 return (home, atHome, null);
             }
 
+            var externalId = atHome.ExternalId(type).Value;
+
+            // A card open since before another cut was asked for: the Special editions connection holds one.
+            if (target == null || _requests.ForTitle(type, externalId).Any(r => r.BackendId == target.Id && r.IsActive && r.Edition != version.Key))
+            {
+                return (home, atHome, DiscordText.VersionGone);
+            }
+
             try
             {
-                var item = await Lookup(target, type, atHome.ExternalId(type).Value);
+                var item = await Lookup(target, type, externalId);
 
                 return (target, item, item == null ? DiscordText.TitleNotFound : null);
             }
@@ -570,10 +573,10 @@ namespace Requestarr.Core.Requests
         // Where a title's requests go: the instance it was last sent to while that one is still in use (its library has
         // it, and anyone else asking follows that request), otherwise the instance for what it is. A removed record's
         // instance no longer has it (removed there, or deleted or moved off it by hand), so it decides nothing. Nor does a
-        // special edition's: it's kept apart from the title itself.
+        // special edition's, whatever its connection is for now: it's kept apart from the title itself.
         private BackendInstance Home(ContentType type, int externalId, bool isAnime) =>
             _requests.ForTitle(type, externalId).Newest()
-                .Where(r => r.Status != RequestStatus.Removed)
+                .Where(r => r.Status != RequestStatus.Removed && !r.KeptApart)
                 .Select(r => _backends.Find(r.BackendId ?? 0))
                 .FirstOrDefault(b => b is { IsDeleted: false, Enable: true } && b.Config.Purpose != InstancePurpose.SpecialEditions)
             ?? _backends.ForRequest(type, isAnime);
@@ -620,7 +623,9 @@ namespace Requestarr.Core.Requests
 
             // Anime: the language an admin chose for the show, else the instance's default, whoever asks (a show already
             // there keeps its own).
-            return await NewRequestAsync(caller, access, type, externalId, state, seasons, state.Anime == null ? null : state.NewLanguage);
+            var language = state.Replaces ? state.Language : state.NewLanguage;
+
+            return await NewRequestAsync(caller, access, type, externalId, state, seasons, state.Anime == null ? null : language);
         }
 
         // A title with a fix already in its app gets the fix too, so it still applies; a request made now shows it.
@@ -719,6 +724,7 @@ namespace Requestarr.Core.Requests
                 Language = language,
                 AppliedFix = state.AppliedFix,
                 Edition = state.Version?.Key,
+                KeptApart = state.Instance.Config.Purpose == InstancePurpose.SpecialEditions,
                 PosterUrl = item.PosterUrl,
                 Media = RequestMedia.From(item, Clock()),
                 Requested = Clock()
@@ -978,14 +984,16 @@ namespace Requestarr.Core.Requests
             _requests.Update(request);
 
             var reasonDetail = request.DecisionReason != null ? "; " + request.DecisionReason : string.Empty;
-            _audit.Record(admin, "request.cancel", "request", request.Id.ToString(), wasSent ? $"unmonitored on {instance.Name}{reasonDetail}" : request.DecisionReason);
+            var stopped = request.Replaced == null ? "unmonitored" : "the show as it was before";
+            _audit.Record(admin, "request.cancel", "request", request.Id.ToString(), wasSent ? $"{stopped} on {instance.Name}{reasonDetail}" : request.DecisionReason);
             await RefreshOrNotify(request, null, DiscordText.RequestCancelledByAdminNotice(request.Label, request.Id, request.DecisionReason));
 
             return ServiceResult.Ok(wasSent ? DiscordText.AdminCancelledSent(request, instance.Name) : DiscordText.AdminCancelled(request));
         }
 
         // Already in Sonarr / Radarr / Lidarr: stop the search there, delete nothing. False when it couldn't. Albums chosen
-        // from an artist stop alone: the artist may have others someone wants.
+        // from an artist stop alone: the artist may have others someone wants. A show from before a request for another
+        // version of it goes on as it was.
         private async Task<bool> TryUnmonitorAsync(Request request, BackendInstance instance)
         {
             try
@@ -993,6 +1001,10 @@ namespace Requestarr.Core.Requests
                 if (request.ContentType == ContentType.Music && !request.AllSeasons)
                 {
                     await _lidarr.UnmonitorAlbumsAsync(instance.Config, await AskedAlbumIdsAsync(request, instance));
+                }
+                else if (request.Replaced != null)
+                {
+                    await PutBackAsync(request, instance);
                 }
                 else
                 {
@@ -1005,6 +1017,19 @@ namespace Requestarr.Core.Requests
             {
                 _logger.Warn(ex, "Request {0}: could not unmonitor it on {1}", request.Id, instance?.Name);
                 return false;
+            }
+        }
+
+        private async Task PutBackAsync(Request request, BackendInstance instance)
+        {
+            if (request.Replaced.QualityProfileId is { } profile)
+            {
+                await _sonarr.SetQualityProfileAsync(instance.Config, request.ExternalItemId.Value, profile);
+            }
+
+            if (request.Replaced.Unmonitored.Any())
+            {
+                await _sonarr.UnmonitorSeasonsAsync(instance.Config, request.ExternalItemId.Value, request.Replaced.Unmonitored);
             }
         }
 
@@ -1211,7 +1236,17 @@ namespace Requestarr.Core.Requests
 
             try
             {
-                await _sonarr.AddSeasonsAsync(instance.Config, request.ExternalItemId.Value, seasons, future);
+                // The library may have the seasons already, but not in the version asked for.
+                if (Replaces(request, instance))
+                {
+                    var added = await _sonarr.SearchSeasonsAsync(instance.Config, request.ExternalItemId.Value, seasons, future);
+                    request.Replaced?.Unmonitored.AddRange(added);
+                }
+                else
+                {
+                    await _sonarr.AddSeasonsAsync(instance.Config, request.ExternalItemId.Value, seasons, future);
+                }
+
                 return null;
             }
             catch (BackendException ex)
@@ -1325,6 +1360,7 @@ namespace Requestarr.Core.Requests
             if (target != null)
             {
                 request.BackendId = target.Id;
+                request.KeptApart = target.Config.Purpose == InstancePurpose.SpecialEditions;
                 request.ExternalItemId = null;
             }
 
@@ -1733,7 +1769,7 @@ namespace Requestarr.Core.Requests
                 {
                     ContentType.Movie => await _radarr.AddMovieAsync(instance.Config, item, profileId, root, tags),
                     ContentType.Music => await _music.SendAsync(request, instance, item, profileId, root),
-                    _ when replaces => await ReplaceShowAsync(request, instance, item.LibraryId.Value, profileId),
+                    _ when replaces => await ReplaceShowAsync(request, instance, item, profileId),
                     _ => await _sonarr.AddSeriesAsync(instance.Config, item, profileId, root, seriesType, request.Seasons, request.MonitorFutureSeasons, tags, edition.FolderEnding)
                 };
 
@@ -1792,10 +1828,12 @@ namespace Requestarr.Core.Requests
 
         // A version that takes the place of a library show's episodes: the show moves to the profile that prefers it, and
         // the seasons asked for are searched again. What it has stays until the better copy arrives.
-        private async Task<int> ReplaceShowAsync(Request request, BackendInstance instance, int seriesId, int profileId)
+        private async Task<int> ReplaceShowAsync(Request request, BackendInstance instance, MediaLookupResult show, int profileId)
         {
-            await _backends.ApiFor(instance).SetQualityProfileAsync(instance.Config, seriesId, profileId);
-            await _sonarr.SearchSeasonsAsync(instance.Config, seriesId, request.Seasons, request.MonitorFutureSeasons);
+            var seriesId = show.LibraryId.Value;
+            request.Replaced ??= new ReplacedShow { QualityProfileId = show.QualityProfileId };
+            await _sonarr.SetQualityProfileAsync(instance.Config, seriesId, profileId);
+            request.Replaced.Unmonitored.AddRange(await _sonarr.SearchSeasonsAsync(instance.Config, seriesId, request.Seasons, request.MonitorFutureSeasons));
 
             return seriesId;
         }

@@ -62,6 +62,9 @@ namespace Requestarr.Core.MediaServers
 
         // Whether it lists a title's editions (cuts) apart, and the admin turned that on.
         bool ShowsEditions { get; }
+
+        // Asks the server again whether it can list them. True when its settings changed with the answer.
+        bool CheckEditions();
     }
 
     // What every media server does, as the media managers' MediaManagerBase: its default settings and its settings typed.
@@ -80,6 +83,8 @@ namespace Requestarr.Core.MediaServers
         public abstract MediaServerProvider Provider { get; }
 
         public virtual bool ShowsEditions => false;
+
+        public virtual bool CheckEditions() => false;
 
         public IEnumerable<ProviderDefinition> DefaultDefinitions
         {

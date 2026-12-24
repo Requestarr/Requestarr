@@ -39,13 +39,16 @@ DOWNLOADS = "/data/editions-downloads"
 VIDEO = f"{DOWNLOADS}/video.mkv"
 VIDEO_SECONDS = 660
 WAIT_SECONDS = 180
-# The four apps. root: the second ones' root folder, which up makes; the stack's own have theirs already.
+# The four apps. library: the root folder. own: a second app, which up makes with its root folder and down removes; the
+# stack's own test apps have theirs already.
 APPS = {
     "radarr": {"kind": "radarr", "port": 7878, "category": 2040, "library": "/data/movies"},
     "sonarr": {"kind": "sonarr", "port": 8989, "category": 5040, "library": "/data/tv"},
     "radarr-editions": {"kind": "radarr", "port": 7878, "category": 2040, "library": "/data/movies-editions", "own": True},
     "sonarr-editions": {"kind": "sonarr", "port": 8989, "category": 5040, "library": "/data/tv-editions", "own": True},
 }
+OWN = [app for app, about in APPS.items() if about.get("own")]
+OWN_LIBRARIES = " ".join(APPS[app]["library"] for app in OWN)
 
 
 def fail(message):
@@ -66,7 +69,7 @@ def media(script, user="1000:1000"):
 
 
 def container(app):
-    return f"{PROJECT}-{app}" if APPS[app].get("own") else f"{PROJECT}-{app}-test-1"
+    return f"{PROJECT}-{app}" if app in OWN else f"{PROJECT}-{app}-test-1"
 
 
 def key(app):
@@ -109,7 +112,7 @@ def wait_until(ready, what):
 def up():
     down()
     folders = [app["library"] for app in APPS.values()] + [f"{DOWNLOADS}/{name}/{end}" for name in APPS for end in ("nzb", "done")]
-    media(f"mkdir -p {' '.join(folders)} && chown -R 1000:1000 {DOWNLOADS} {' '.join(a['library'] for a in APPS.values() if a.get('own'))}", user="0")
+    media(f"mkdir -p {' '.join(folders)} && chown -R 1000:1000 {DOWNLOADS} {OWN_LIBRARIES}", user="0")
     # One frame a second in full HD: the apps take the quality from the picture's size over the name's.
     media(f"ffmpeg -v error -y -f lavfi -i color=c=black:s=1920x1080:r=1:d={VIDEO_SECONDS} -f lavfi -i anullsrc=r=22050:cl=mono "
           f"-t {VIDEO_SECONDS} -c:v libx264 -preset ultrafast -c:a aac -b:a 16k -metadata:s:a:0 language=eng {VIDEO}")
@@ -119,13 +122,13 @@ def up():
     docker("cp", os.path.join(HERE, "stand-in-indexer.py"), f"{INDEXER}:/stand-in-indexer.py")
     docker("start", INDEXER)
 
-    for app in (name for name, about in APPS.items() if about.get("own")):
+    for app in OWN:
         start(app, network)
     for app in APPS:
         wait_until(lambda: call(app, "GET", "system/status"), f"{app} starting")
         connect(app)
     print(json.dumps({app: {"url": address(app), "network": f"http://{container(app)}:{APPS[app]['port']}", "root": APPS[app]["library"]}
-                      for app in APPS if APPS[app].get("own")}))
+                      for app in OWN}))
 
 
 def start(app, network):
@@ -145,7 +148,7 @@ def connect(app):
     client = {"nzbFolder": f"{DOWNLOADS}/{app}/nzb", "watchFolder": f"{DOWNLOADS}/{app}/done"}
     add(app, "indexer", "Newznab", indexer, enableRss=False, enableAutomaticSearch=True, enableInteractiveSearch=True, priority=1)
     add(app, "downloadclient", "UsenetBlackhole", client, enable=True, priority=1)
-    if APPS[app].get("own"):
+    if app in OWN:
         call(app, "POST", "rootfolder", {"path": APPS[app]["library"]})
 
 
@@ -205,12 +208,12 @@ def releases():
 
 def down():
     for app in APPS:
-        if not APPS[app].get("own") and docker("ps", "-q", "--filter", f"name=^{container(app)}$"):
+        if app not in OWN and docker("ps", "-q", "--filter", f"name=^{container(app)}$"):
             for resource in ("indexer", "downloadclient"):
                 for ours in [r for r in call(app, "GET", resource) if r["name"] == NAME]:
                     call(app, "DELETE", f"{resource}/{ours['id']}")
-    docker("rm", "-f", "-v", INDEXER, *[container(app) for app in APPS if APPS[app].get("own")], check=False)
-    media(f"rm -rf {DOWNLOADS} {' '.join(a['library'] for a in APPS.values() if a.get('own'))}", user="0")
+    docker("rm", "-f", "-v", INDEXER, *[container(app) for app in OWN], check=False)
+    media(f"rm -rf {DOWNLOADS} {OWN_LIBRARIES}", user="0")
 
 
 COMMANDS = {"up": up, "deliver": deliver, "releases": releases, "down": down}

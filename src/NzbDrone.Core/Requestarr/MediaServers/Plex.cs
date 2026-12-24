@@ -60,6 +60,14 @@ namespace Requestarr.Core.MediaServers
             }
         }
 
+        public override bool CheckEditions()
+        {
+            var had = Settings.PlexPass;
+            ReadPlexPass();
+
+            return Settings.PlexPass != had;
+        }
+
         // Plex's account service being away doesn't fail a test of the server: what it last said stays.
         private void ReadPlexPass()
         {

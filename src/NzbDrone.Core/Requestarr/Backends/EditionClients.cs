@@ -2,6 +2,8 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using NzbDrone.Common.Http;
@@ -16,8 +18,9 @@ namespace Requestarr.Core.Backends
         // it's taken out again, every lookup and list here says the library doesn't have it.
         Task<int> AddForSearchAsync(BackendSettings settings, MediaLookupResult item, int qualityProfileId, string rootFolder, int tagId);
 
-        // Takes such a title out again. Files already in its folder are never deleted.
-        Task RemoveSearchedAsync(BackendSettings settings, int itemId);
+        // Takes such a title out again. Files already in its folder are never deleted. One an admin has started monitoring
+        // meanwhile is theirs now: it stays, without the tag.
+        Task RemoveSearchedAsync(BackendSettings settings, int itemId, int tagId);
 
         // The names of the releases the app's indexers have for a library title now (a show's: one season's), without the
         // ones of another title or a quality its profile doesn't take.
@@ -42,7 +45,11 @@ namespace Requestarr.Core.Backends
         // quality the profile doesn't take. The others (the library's copy is as good, say) are about now.
         private static readonly string[] NotForIt = { "unknown", "wrong", "not wanted in profile", "unable to parse" };
 
-        private readonly ConcurrentDictionary<(string Url, int Id), bool> _searched = new();
+        // What a lookup says of a title only because it's in the library.
+        private static readonly string[] OfALibraryTitle = { "id", "path", "tags" };
+
+        // The titles there only to be searched, by their own ID; the app's number for each once it has one.
+        private readonly ConcurrentDictionary<(string Url, int ExternalId), int?> _searched = new();
 
         protected EditionApiBase(IHttpClient httpClient)
             : base(httpClient)
@@ -58,37 +65,81 @@ namespace Requestarr.Core.Backends
             body["tags"] = new JArray(tagId);
             body["addOptions"] = NoSearch;
 
-            var id = (int)JObject.Parse(await PostAsync(settings, ItemResource, body))["id"];
-            _searched[(settings.Url, id)] = true;
-            await AddedItemAsync(settings, id);
+            // Hidden before it's there: a lookup in between never takes it for the library's.
+            var key = (settings.Url, (int)body[ExternalIdParameter]);
+            _searched[key] = null;
 
-            return id;
+            try
+            {
+                var id = (int)JObject.Parse(await PostAsync(settings, ItemResource, body))["id"];
+                _searched[key] = id;
+
+                return id;
+            }
+            catch (BackendException)
+            {
+                _searched.TryRemove(key, out _);
+                throw;
+            }
         }
 
         // The app's add options for a title it shouldn't search for.
         protected abstract JObject NoSearch { get; }
 
-        public async Task RemoveSearchedAsync(BackendSettings settings, int itemId)
+        public async Task RemoveSearchedAsync(BackendSettings settings, int itemId, int tagId)
         {
-            await SendAsync(settings, $"{ItemResource}/{itemId}", null, System.Net.Http.HttpMethod.Delete, ("deleteFiles", "false"), (ExclusionParameter, "false"));
-            _searched.TryRemove((settings.Url, itemId), out _);
+            try
+            {
+                var item = await AddedItemAsync(settings, itemId);
+
+                if ((bool?)item["monitored"] == true)
+                {
+                    await SetTagsAsync(settings, itemId, item["tags"].Select(t => (int)t).Where(t => t != tagId).ToList());
+                }
+                else
+                {
+                    await SendAsync(settings, $"{ItemResource}/{itemId}", null, HttpMethod.Delete, ("deleteFiles", "false"), (ExclusionParameter, "false"));
+                }
+            }
+            catch (BackendException ex) when (ex.InnerException is HttpException { Response.StatusCode: HttpStatusCode.NotFound })
+            {
+                // Somebody took it out already.
+            }
+
+            foreach (var gone in _searched.Where(s => s.Key.Url == settings.Url && s.Value == itemId).ToList())
+            {
+                _searched.TryRemove(gone);
+            }
         }
 
-        protected override bool IsHidden(BackendSettings settings, int itemId) => _searched.ContainsKey((settings.Url, itemId));
+        protected override bool IsHidden(BackendSettings settings, JObject item) =>
+            (int?)item[ExternalIdParameter] is { } externalId && _searched.ContainsKey((settings.Url, externalId));
 
-        // A lookup's title as the rest of Requestarr sees it: one that's only there for its search isn't in the library.
+        // A lookup's title as the rest of Requestarr sees it: one that's only there for its search isn't in the library,
+        // and nothing of its stay there goes into what a request adds.
         protected MediaLookupResult Seen(BackendSettings settings, MediaLookupResult item)
         {
-            if (item.LibraryId is { } id && IsHidden(settings, id))
+            if (item.LibraryId == null || JObject.Parse(item.Raw) is not { } raw || !IsHidden(settings, raw))
             {
-                item.LibraryId = null;
+                return item;
             }
+
+            foreach (var ofItsStay in OfALibraryTitle)
+            {
+                raw.Remove(ofItsStay);
+            }
+
+            item.LibraryId = null;
+            item.Raw = raw.ToString(Newtonsoft.Json.Formatting.None);
 
             return item;
         }
 
         public async Task<List<string>> SearchReleasesAsync(BackendSettings settings, int itemId, int? season)
         {
+            // One just added has no seasons to search until the app is done with it.
+            await AddedItemAsync(settings, itemId);
+
             var query = new List<(string Key, object Value)> { (QueueItemParameter, itemId) };
 
             if (season.HasValue)

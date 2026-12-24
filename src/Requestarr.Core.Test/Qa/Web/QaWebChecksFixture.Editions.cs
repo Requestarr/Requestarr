@@ -11,7 +11,7 @@ namespace Requestarr.Core.Test.Qa.Web
     public partial class QaWebChecksFixture
     {
         private const string DefaultVersion = "Default version";
-        private const string EditionsGroup = "[...document.querySelectorAll('[class*=\"ModalBody\"] [class*=\"FormGroup-group\"]')].find(g => g.innerText.trim().startsWith('Editions'))";
+        private const string EditionsGroup = $"{ModalGroups}.find(g => g.innerText.trim().startsWith('Editions'))";
         private const string EditionsToggle = $"{EditionsGroup}.querySelector('input[type=checkbox]')";
         private const string EditionsLink = $"{EditionsGroup}.querySelector('a')";
         private const string PurposeGroup = $"{ModalGroups}.find(g => g.innerText.trim().startsWith('What this Radarr is for'))";

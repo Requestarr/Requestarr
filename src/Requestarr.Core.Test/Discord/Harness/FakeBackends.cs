@@ -346,8 +346,16 @@ namespace Requestarr.Core.Test.Discord.Harness
             return id;
         });
 
-        public Task RemoveSearchedAsync(BackendSettings settings, int itemId) => Run(() =>
+        // Set to have the app refuse to let such a title go.
+        public bool KeepsSearched { get; set; }
+
+        public Task RemoveSearchedAsync(BackendSettings settings, int itemId, int tagId) => Run(() =>
         {
+            if (KeepsSearched)
+            {
+                throw new BackendException("it didn't answer");
+            }
+
             Searched.Remove(itemId);
             SearchedRemoved.Add(itemId);
             return true;
@@ -869,9 +877,19 @@ namespace Requestarr.Core.Test.Discord.Harness
         // Library shows whose seasons were searched for again.
         public List<(int SeriesId, List<int> Seasons, bool Future)> SeasonSearches { get; } = new();
 
-        public Task SearchSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture) => Run(() =>
+        // The seasons of any show nothing looked for until a request asked for them.
+        public List<int> UnmonitoredSeasons { get; } = new();
+        public List<(int SeriesId, List<int> Seasons)> SeasonsUnmonitored { get; } = new();
+
+        public Task<List<int>> SearchSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture) => Run(() =>
         {
             SeasonSearches.Add((seriesId, seasons.ToList(), monitorFuture));
+            return seasons.Where(UnmonitoredSeasons.Contains).ToList();
+        });
+
+        public Task UnmonitorSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons) => Run(() =>
+        {
+            SeasonsUnmonitored.Add((seriesId, seasons.ToList()));
             return true;
         });
 

@@ -4,9 +4,11 @@ using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
+using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Editions;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
@@ -68,10 +70,8 @@ namespace Requestarr.Core.Test.Editions
 
         private Task<InteractionRun> Pick(InteractionReply card, string version) => Harness.SendAsync(On(FakeInteraction.SelectMenu(card.SelectMenu.CustomId, version)));
 
-        private Task<InteractionRun> Press(InteractionReply card, string label) =>
-            Harness.SendAsync(On(FakeInteraction.Button(card.Buttons.Single(b => b.Label == label).CustomId)));
-
-        private static string RequestLabel(InteractionReply card) => card.Buttons.First(b => b.CustomId.StartsWith(RequestRoutes.Make)).Label;
+        private Task<InteractionRun> Press(InteractionReply card, string route) =>
+            Harness.SendAsync(On(FakeInteraction.Button(card.Buttons.Single(b => b.CustomId.StartsWith(route)).CustomId)));
 
         [Test]
         public async Task the_card_shows_at_once_and_its_versions_follow_the_search()
@@ -127,7 +127,7 @@ namespace Requestarr.Core.Test.Editions
             var run = await Open("movie", Dune);
 
             run.LastReply.SelectMenu.Should().BeNull();
-            RequestLabel(run.LastReply).Should().NotBeNull();
+            run.LastReply.Buttons.Should().Contain(b => b.CustomId.StartsWith(RequestRoutes.Make));
             ExceptionVerification.ExpectedWarns(1);
         }
 
@@ -138,7 +138,7 @@ namespace Requestarr.Core.Test.Editions
             var picked = (await Pick(card, "directors")).LastReply;
             picked.SelectMenu.Options.Single(o => o.Default).Value.Should().Be("directors");
 
-            await Press(picked, RequestLabel(picked));
+            await Press(picked, RequestRoutes.Make);
 
             var add = Radarr.Adds.Single();
             add.Url.Should().Be(SpecialRadarr);
@@ -157,12 +157,12 @@ namespace Requestarr.Core.Test.Editions
         public async Task the_standard_copy_stays_where_it_is_and_can_be_asked_for_as_well()
         {
             var card = (await Open("movie", Dune)).LastReply;
-            await Press(card, RequestLabel(card));
+            await Press(card, RequestRoutes.Make);
             Radarr.Adds.Single().Url.Should().Be(StandardRadarr);
 
             var again = (await Open("movie", Dune)).LastReply;
             var picked = (await Pick(again, "directors")).LastReply;
-            await Press(picked, RequestLabel(picked));
+            await Press(picked, RequestRoutes.Make);
 
             Radarr.Adds.Select(a => a.Url).Should().Equal(StandardRadarr, SpecialRadarr);
             Radarr.Deletes.Should().BeEmpty();
@@ -176,7 +176,7 @@ namespace Requestarr.Core.Test.Editions
             var card = (await Open("movie", Dune)).LastReply;
             card.SelectMenu.Options.Select(o => o.Value).Should().Contain(new[] { "directors", "extended" });
             var picked = (await Pick(card, "directors")).LastReply;
-            await Press(picked, RequestLabel(picked));
+            await Press(picked, RequestRoutes.Make);
 
             (await Open("movie", Dune)).LastReply.SelectMenu.Options.Select(o => o.Value).Should().Equal("default", "standard", "directors");
         }
@@ -229,7 +229,7 @@ namespace Requestarr.Core.Test.Editions
             var card = (await Open("tv", Severance)).LastReply;
             card.SelectMenu.Options.Select(o => o.Label).Should().Equal("Server default (Standard)", "Standard", "Extended");
             var picked = (await Pick(card, "extended")).LastReply;
-            await Harness.SendAsync(On(FakeInteraction.Button(picked.Buttons.Single(b => b.CustomId.StartsWith(RequestRoutes.TvAll)).CustomId)));
+            await Press(picked, RequestRoutes.TvAll);
 
             Sonarr.Adds.Should().BeEmpty("the show is there already");
             Sonarr.ProfileChanges.Single().ItemId.Should().Be(show);
@@ -245,12 +245,12 @@ namespace Requestarr.Core.Test.Editions
             var card = (await Open("tv", Severance)).LastReply;
             var picked = (await Pick(card, "extended")).LastReply;
 
-            var seasons = (await Harness.SendAsync(On(FakeInteraction.Button(picked.Buttons.Single(b => b.CustomId.StartsWith(RequestRoutes.TvChoose)).CustomId)))).LastReply;
+            var seasons = (await Press(picked, RequestRoutes.TvChoose)).LastReply;
             seasons.Content.Should().Contain("Version: **Extended**");
             var chosen = (await Harness.SendAsync(On(FakeInteraction.SelectMenu(seasons.SelectMenu.CustomId, "s1")))).LastReply;
-            var review = (await Harness.SendAsync(On(FakeInteraction.Button(chosen.Buttons.Single(b => b.CustomId.StartsWith(RequestRoutes.TvReview)).CustomId)))).LastReply;
+            var review = (await Press(chosen, RequestRoutes.TvReview)).LastReply;
             review.Content.Should().Contain("Version: **Extended**");
-            await Harness.SendAsync(On(FakeInteraction.Button(review.Buttons.Single(b => b.CustomId.StartsWith(RequestRoutes.TvConfirm)).CustomId)));
+            await Press(review, RequestRoutes.TvConfirm);
 
             var add = Sonarr.Adds.Single();
             add.Url.Should().Be(SpecialSonarr);
@@ -265,7 +265,7 @@ namespace Requestarr.Core.Test.Editions
             await SetAccess(Alice, "movie", "approval");
             var card = (await Open("movie", Dune)).LastReply;
             var picked = (await Pick(card, "directors")).LastReply;
-            await Press(picked, RequestLabel(picked));
+            await Press(picked, RequestRoutes.Make);
 
             LastAdminMessage.Embeds.SelectMany(e => new[] { e.Description }.Concat(e.Fields.Select(f => f.Value)))
                 .Append(LastAdminMessage.Content).Where(t => t != null).Should().Contain(t => t.Contains("Version: **Director's Cut**"));
@@ -280,6 +280,70 @@ namespace Requestarr.Core.Test.Editions
             Connect(specialRadarr: false, specialSonarr: false);
 
             (await Pick(card, "directors")).LastReply.Content.Should().Contain(DiscordText.VersionGone);
+        }
+
+        [Test]
+        public async Task a_title_the_app_wont_let_go_isnt_taken_for_the_librarys_and_goes_later()
+        {
+            Radarr.KeepsSearched = true;
+            var card = (await Open("movie", Dune)).LastReply;
+            await Press(card, RequestRoutes.Make);
+
+            LastRequest.Status.Should().Be(RequestStatus.Failed, "what's there is only the search's");
+            Radarr.Adds.Should().BeEmpty();
+
+            Radarr.KeepsSearched = false;
+            Mocker.Resolve<EditionSearch>().HandleAsync(new BackendsCheckedEvent());
+            Radarr.Searched.Should().BeEmpty();
+
+            ExceptionVerification.ExpectedWarns(1);
+            ExceptionVerification.ExpectedErrors(1);
+        }
+
+        [Test]
+        public async Task an_older_card_cant_join_a_member_to_another_cut()
+        {
+            Radarr.Releases[(Dune, null)].Add("Dune.2021.Extended.Cut.1080p.BluRay.x264-GRP");
+            var card = (await Open("movie", Dune)).LastReply;
+            await Press((await Pick(card, "directors")).LastReply, RequestRoutes.Make);
+
+            (await Pick(card, "extended")).LastReply.Content.Should().Contain(DiscordText.VersionGone);
+        }
+
+        [Test]
+        public async Task a_special_cuts_connection_never_becomes_the_titles_home()
+        {
+            var card = (await Open("movie", Dune)).LastReply;
+            await Press((await Pick(card, "directors")).LastReply, RequestRoutes.Make);
+            LastRequest.KeptApart.Should().BeTrue();
+
+            Instance("Radarr Special").Config.Purpose = InstancePurpose.Everything;
+            await RequestMovie(Alice, Dune);
+
+            Radarr.Adds.Last().Url.Should().Be(StandardRadarr);
+        }
+
+        [Test]
+        public async Task cancelling_puts_a_show_back_as_it_was()
+        {
+            Connect(specialRadarr: false, specialSonarr: false, extendedEpisodes: "replace");
+            Sonarr.ProfileDetails.Add(FakeArr.VideoProfile(4, "HD-1080p", 1080, "web"));
+            const int show = 55;
+            const int ownProfile = 4;
+            Sonarr.Catalog.Single(c => c.TvdbId == Severance).LibraryId = show;
+            Sonarr.ProfileOf[show] = ownProfile;
+            Sonarr.UnmonitoredSeasons.Add(2);
+            Sonarr.Season(show, 1, 9, 9);
+            Sonarr.Season(show, 2, 10, 10);
+            var card = (await Open("tv", Severance)).LastReply;
+            await Press((await Pick(card, "extended")).LastReply, RequestRoutes.TvAll);
+
+            var cancelled = await Requests.AdminCancelAsync(LastRequest.Id, "changed my mind", Actor.System, "admin");
+
+            cancelled.Message.Should().Contain("What the library had stays as it was");
+            Sonarr.ProfileChanges.Last().Should().Be((show, ownProfile));
+            Sonarr.SeasonsUnmonitored.Single().Seasons.Should().Equal(2);
+            Sonarr.Monitored.Should().NotContainKey(show, "it was monitored before the request");
         }
 
         private static async Task Wait(Func<bool> until)

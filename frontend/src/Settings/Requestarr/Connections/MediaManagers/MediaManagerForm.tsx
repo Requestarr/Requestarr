@@ -250,16 +250,17 @@ function mainSections(item: MediaManagerItem, app: string) {
   }
 
   const isSonarr = app === SONARR;
+  const sections = isSonarr
+    ? [undefined, SONARR_SECTION, SERIES_FIX_SECTION]
+    : [undefined, SERIES_FIX_SECTION];
 
-  return [
-    undefined,
-    ...(isSonarr ? [SONARR_SECTION] : []),
-    SERIES_FIX_SECTION,
-    ...(purposeOf(item) === SPECIAL_EDITIONS ? [] : [VERSION_SECTION]),
-    ...(isSonarr && purposeOf(item) !== SPECIAL_EDITIONS
-      ? [EXTENDED_EPISODES_SECTION]
-      : []),
-  ];
+  if (purposeOf(item) === SPECIAL_EDITIONS) {
+    return sections;
+  }
+
+  return isSonarr
+    ? [...sections, VERSION_SECTION, EXTENDED_EPISODES_SECTION]
+    : [...sections, VERSION_SECTION];
 }
 
 // Lidarr's tiers are lossy and lossless; Sonarr's and Radarr's are resolutions.

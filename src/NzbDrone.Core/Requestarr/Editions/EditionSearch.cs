@@ -23,7 +23,8 @@ namespace Requestarr.Core.Editions
         // its card has versions to offer that it didn't have before. Never throws: a search that fails offers nothing.
         Task<bool> LookAsync(ContentType type, BackendInstance home, MediaLookupResult item);
 
-        // Before a request adds the title: takes it out again if it's only there for a search still running.
+        // Before a request adds the title: takes it out again if it's only there for a search. A BackendException when the
+        // app couldn't.
         Task MakeWayAsync(ContentType type, int externalId);
     }
 
@@ -52,7 +53,10 @@ namespace Requestarr.Core.Editions
 
         private readonly ConcurrentDictionary<(ContentType, int), (DateTime At, IReadOnlyList<Edition> Versions)> _found = new();
         private readonly ConcurrentDictionary<(ContentType, int), Lazy<Task>> _searches = new();
+
+        // Titles in an app only for a search, from before they're added until they're surely out, and those on their way out.
         private readonly ConcurrentDictionary<(ContentType, int), Lazy<Task<Visitor>>> _visitors = new();
+        private readonly ConcurrentDictionary<(ContentType, int), Lazy<Task>> _leaving = new();
         private readonly ConcurrentDictionary<(ContentType, int), DateTime> _requested = new();
         private readonly ConcurrentDictionary<int, bool> _tidied = new();
 
@@ -76,7 +80,7 @@ namespace Requestarr.Core.Editions
         }
 
         // A title that's in an app only while its releases are searched for.
-        private record Visitor(BackendInstance Instance, int ItemId);
+        private record Visitor(BackendInstance Instance, int ItemId, int TagId);
 
         public IReadOnlyList<Edition> Offered(ContentType type, BackendInstance home, MediaLookupResult item)
         {
@@ -123,43 +127,74 @@ namespace Requestarr.Core.Editions
             // Before looking for a visitor, as a search puts its visitor down before looking here: one always sees the other.
             _requested[(type, externalId)] = Clock();
 
-            return TakeOutAsync(type, externalId);
+            return TakeOutAsync((type, externalId));
         }
 
-        private async Task TakeOutAsync(ContentType type, int externalId)
+        // The title out of the app again, if a search put it there. Two who need it out wait for one removal; one that
+        // fails leaves it noted, for whoever needs it out next.
+        private async Task TakeOutAsync((ContentType Type, int ExternalId) title)
         {
-            if (!_visitors.TryRemove((type, externalId), out var arriving))
+            if (_visitors.TryGetValue(title, out var arriving))
             {
-                return;
+                await _leaving.GetOrAdd(title, _ => new Lazy<Task>(() => RemoveAsync(title, arriving))).Value;
             }
+        }
 
-            Visitor visitor;
-
+        private async Task RemoveAsync((ContentType Type, int ExternalId) title, Lazy<Task<Visitor>> arriving)
+        {
             try
             {
-                visitor = await arriving.Value;
+                if (await ArrivedAsync(arriving) is { } visitor)
+                {
+                    await ApiFor(visitor.Instance).RemoveSearchedAsync(visitor.Instance.Config, visitor.ItemId, visitor.TagId);
+                }
+
+                _visitors.TryRemove(new KeyValuePair<(ContentType, int), Lazy<Task<Visitor>>>(title, arriving));
+            }
+            finally
+            {
+                _leaving.TryRemove(title, out _);
+            }
+        }
+
+        // Null when it never got in; the search says why. The app may have added it without managing to answer, so its next
+        // check looks for titles left behind.
+        private async Task<Visitor> ArrivedAsync(Lazy<Task<Visitor>> arriving)
+        {
+            try
+            {
+                return await arriving.Value;
             }
             catch (BackendException)
             {
-                // It never got in, so there's nothing to take out; the search says why.
-                return;
-            }
-
-            try
-            {
-                await ApiFor(visitor.Instance).RemoveSearchedAsync(visitor.Instance.Config, visitor.ItemId);
-            }
-            catch (BackendException ex)
-            {
-                _logger.Warn(ex, "A title added to look for its versions couldn't be taken out again; the next start does it");
+                _tidied.Clear();
+                return null;
             }
         }
 
-        // What a search left behind when Requestarr stopped in the middle of one, once for each connection.
+        private async Task TryTakeOutAsync((ContentType Type, int ExternalId) title)
+        {
+            try
+            {
+                await TakeOutAsync(title);
+            }
+            catch (BackendException ex)
+            {
+                _logger.Warn(ex, "A title added to look for its versions couldn't be taken out again; the next check does it");
+            }
+        }
+
+        // What a search left behind: titles an app wouldn't let go, and, once for each connection, those from when Requestarr
+        // stopped in the middle of a search.
         public void HandleAsync(BackendsCheckedEvent message) => TidyAsync().GetAwaiter().GetResult();
 
         private async Task TidyAsync()
         {
+            foreach (var title in _visitors.Keys.Where(t => !_searches.ContainsKey(t)).ToList())
+            {
+                await TryTakeOutAsync(title);
+            }
+
             foreach (var instance in _backends.All().Where(b => b.Enable && EditionList.For(b.Implementation).Any() && !_tidied.ContainsKey(b.Id)))
             {
                 // Not while a search is running: its own title has the tag too.
@@ -191,7 +226,7 @@ namespace Requestarr.Core.Editions
 
             foreach (var itemId in await api.TaggedAsync(instance.Config, tag.Id))
             {
-                await api.RemoveSearchedAsync(instance.Config, itemId);
+                await api.RemoveSearchedAsync(instance.Config, itemId, tag.Id);
                 _logger.Info("Took out a title left on {0} by a version search", instance.Name);
             }
         }
@@ -207,9 +242,14 @@ namespace Requestarr.Core.Editions
         {
             var target = _editions.Route(type, home, edition);
 
-            if (target == null || target.Id == home.Id)
+            if (target == null)
             {
-                return target != null;
+                return false;
+            }
+
+            if (target.Id == home.Id)
+            {
+                return true;
             }
 
             var held = _requests.ForTitle(type, externalId).Where(r => r.BackendId == target.Id && r.IsActive).Newest().FirstOrDefault();
@@ -236,7 +276,7 @@ namespace Requestarr.Core.Editions
             }
             finally
             {
-                await TakeOutAsync(type, externalId);
+                await TryTakeOutAsync((type, externalId));
             }
         }
 
@@ -276,7 +316,7 @@ namespace Requestarr.Core.Editions
                        ?? throw new BackendException("there's no root folder to add it to");
             var tag = (await api.GetTagsAsync(instance.Config)).FirstOrDefault(IsSearchTag) ?? await api.CreateTagAsync(instance.Config, SearchTag);
 
-            return new Visitor(instance, await api.AddForSearchAsync(instance.Config, item, profile.Id, root, tag.Id));
+            return new Visitor(instance, await api.AddForSearchAsync(instance.Config, item, profile.Id, root, tag.Id), tag.Id);
         }
 
         private async Task<IReadOnlyList<Edition>> VersionsAsync(ContentType type, BackendInstance instance, int itemId, MediaLookupResult item)

@@ -95,6 +95,7 @@ namespace NzbDrone.Core.HealthCheck
         DiscordMissingPermission,
         BackendUnavailable,
         WebhookUnreachable,
-        TmdbBuiltInKeyFailing
+        TmdbBuiltInKeyFailing,
+        PlexPassMissing
     }
 }

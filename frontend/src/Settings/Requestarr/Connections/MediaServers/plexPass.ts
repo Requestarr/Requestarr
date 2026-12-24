@@ -61,14 +61,15 @@ export function usePlexPass(item: ProviderItem) {
   }, [dispatch, hasPlexPass, known]);
 }
 
-// Plex lists editions only for an account with Plex Pass: without it the toggle can't be used, and says where to get it.
+// Plex lists editions only for an account with Plex Pass: without it the toggle can't be turned on, and says where to get
+// it. One left on when Plex Pass ended can still be turned off.
 export function editionsProps(field: ProviderField, item: ProviderItem) {
   if (field.name !== EDITIONS_FIELD || fieldValue(item, PLEX_PASS_FIELD)) {
     return {};
   }
 
   return {
-    isDisabled: true,
+    isDisabled: !field.value,
     ...(fieldValue(item, 'authToken')
       ? { helpLink: GET_PLEX_PASS, helpLinkText: translate('GetPlexPass') }
       : {}),

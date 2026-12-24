@@ -6,6 +6,7 @@ using Newtonsoft.Json.Linq;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Requests;
+using Requestarr.Core.Upgrades;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Editions
@@ -77,7 +78,7 @@ namespace Requestarr.Core.Editions
         {
             var api = ApiFor(instance);
             var tagId = await TagAsync(instance, edition);
-            var name = $"Requestarr: {edition.Name}";
+            var name = NameFor(edition);
             var required = $"/{edition.Pattern}/i";
             var profile = (await api.GetReleaseProfilesAsync(instance.Config)).FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) ?? new ReleaseProfile { Name = name };
 
@@ -117,7 +118,7 @@ namespace Requestarr.Core.Editions
             var api = ApiFor(instance);
 
             // The format first: the app lists it in every profile from then on.
-            var formatId = await api.EnsureCustomFormatAsync(instance.Config, $"Requestarr: {edition.Name}", edition.Pattern);
+            var formatId = await api.EnsureCustomFormatAsync(instance.Config, NameFor(edition), edition.Pattern);
             var profiles = await _backends.ApiFor(instance).GetQualityProfileDetailsAsync(instance.Config);
             var basis = profiles.First(p => (int)p["id"] == basisId);
 
@@ -144,6 +145,9 @@ namespace Requestarr.Core.Editions
             return (int)existing["id"];
         }
 
+        // What the version's release profile and custom format are called in the app.
+        private static string NameFor(Edition edition) => RequestarrProfiles.PermanentName(edition.Name);
+
         private IEditionApi ApiFor(BackendInstance instance) =>
             instance.Implementation == BackendImplementations.Radarr ? _radarr : _sonarr;
     }
@@ -155,14 +159,14 @@ namespace Requestarr.Core.Editions
         public static bool IsAsked(BackendInstance instance, ContentType type, string edition) =>
             type == ContentType.Tv && EditionList.Find(edition) is { IsStandard: false } && instance != null && instance.Config.Purpose != InstancePurpose.SpecialEditions;
 
-        // The standard episodes stay until it arrives: a file of the seasons asked for says it's that version, or all of
-        // them came after the request.
-        public static bool HasArrived(Request request, IReadOnlyList<LibraryFile> files)
+        // The standard episodes of a season stay until it arrives: one of its files says it's that version, or all of them
+        // came after the request.
+        public static bool HasArrived(Request request, int season, IReadOnlyList<LibraryFile> files)
         {
             var edition = EditionList.Find(request.Edition);
-            var asked = files.Where(f => f.SeasonNumber is { } season && request.Seasons.Contains(season)).ToList();
+            var there = files.Where(f => f.SeasonNumber == season).ToList();
 
-            return asked.Any(f => f.Release != null && edition.IsIn(f.Release)) || (asked.Any() && asked.All(f => f.Added > request.Requested));
+            return there.Any(f => f.Release != null && edition.IsIn(f.Release)) || (there.Any() && there.All(f => f.Added > request.Requested));
         }
     }
 }

@@ -457,11 +457,12 @@ namespace Requestarr.Core.Availability
                 .ToList();
             var available = aired.Where(s => s.Episodes.All(e => e.HasFile)).Select(s => s.Season).OrderBy(s => s).ToList();
 
-            // A version that takes the place of what the show has: the files there before it don't count.
-            if (EditionReplacement.IsAsked(instance, request.ContentType, request.Edition) &&
-                (queue.Any() || !EditionReplacement.HasArrived(request, await _backends.ApiFor(instance).GetFilesAsync(instance.Config, itemId))))
+            // A version that takes the place of what the show has: a season's files from before it don't count, nor while
+            // more of the season is on its way.
+            if (EditionReplacement.IsAsked(instance, request.ContentType, request.Edition))
             {
-                return Summarize(request, queue, Array.Empty<int>());
+                var files = await _backends.ApiFor(instance).GetFilesAsync(instance.Config, itemId);
+                available = available.Where(s => !queue.Any(q => q.SeasonNumber == null || q.SeasonNumber == s) && EditionReplacement.HasArrived(request, s, files)).ToList();
             }
 
             // Seasons that haven't aired yet don't hold a request back; it needs something aired.

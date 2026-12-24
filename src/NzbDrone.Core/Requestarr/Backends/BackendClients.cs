@@ -289,10 +289,13 @@ namespace Requestarr.Core.Backends
         Task AddSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture);
 
         // Monitors these seasons of a library series and searches for each of them again, the ones it has files of too.
-        Task SearchSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture);
+        Task<List<int>> SearchSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture);
 
         // Deletes those seasons' episode files and unmonitors the seasons; the show stays.
         Task DeleteSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons);
+
+        // Stops looking for these seasons; their files stay.
+        Task UnmonitorSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons);
 
         // A season's history, newest first: what Sonarr grabbed, imported and marked failed.
         Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int seasonNumber);
@@ -486,11 +489,11 @@ namespace Requestarr.Core.Backends
 
         public async Task<List<LibraryTitle>> GetLibraryAsync(BackendSettings settings) =>
             (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, ItemResource) ?? new List<Newtonsoft.Json.Linq.JObject>())
-            .Where(item => !IsHidden(settings, (int)item["id"]))
+            .Where(item => !IsHidden(settings, item))
             .Select(item => LibraryTitleOf(item) with { QualityProfileId = (int?)item["qualityProfileId"] }).ToList();
 
         // A title that's only there for a moment, for Requestarr itself (EditionApiBase), and so isn't in the library.
-        protected virtual bool IsHidden(BackendSettings settings, int itemId) => false;
+        protected virtual bool IsHidden(BackendSettings settings, Newtonsoft.Json.Linq.JObject item) => false;
 
         public async Task<MediaLookupResult> GetItemAsync(BackendSettings settings, int itemId)
         {
@@ -822,7 +825,7 @@ namespace Requestarr.Core.Backends
         {
             var owned = (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, ItemResource, (ExternalIdParameter, externalId)))?.FirstOrDefault(s => (int?)s[ExternalIdParameter] == externalId);
 
-            if (owned == null || (int?)owned["id"] is not > 0 || IsHidden(settings, (int)owned["id"]))
+            if (owned == null || (int?)owned["id"] is not > 0 || IsHidden(settings, owned))
             {
                 return null;
             }
@@ -978,7 +981,7 @@ namespace Requestarr.Core.Backends
             var movie = Seen(settings, Map(result));
             var owned = (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "movie", ("tmdbId", tmdbId)))?.FirstOrDefault();
 
-            if (owned != null && (int?)owned["id"] is > 0 && !IsHidden(settings, (int)owned["id"]))
+            if (owned != null && (int?)owned["id"] is > 0 && !IsHidden(settings, owned))
             {
                 movie.LibraryId = (int)owned["id"];
                 movie.HasFile = (bool?)owned["hasFile"] ?? false;
@@ -1077,7 +1080,13 @@ namespace Requestarr.Core.Backends
                 await SendAsync(settings, "episodefile/bulk", new { episodeFileIds = doomed }, System.Net.Http.HttpMethod.Delete);
             }
 
-            // Unmonitor the seasons and their episodes, so nothing is downloaded again.
+            // So nothing is downloaded again.
+            await UnmonitorSeasonsAsync(settings, seriesId, seasons);
+        }
+
+        public async Task UnmonitorSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons)
+        {
+            // The seasons and their episodes: Sonarr keeps both.
             var series = await GetAsync<Newtonsoft.Json.Linq.JObject>(settings, $"series/{seriesId}");
 
             foreach (var season in series["seasons"]?.OfType<Newtonsoft.Json.Linq.JObject>() ?? Enumerable.Empty<Newtonsoft.Json.Linq.JObject>())
@@ -1138,10 +1147,12 @@ namespace Requestarr.Core.Backends
         public async Task AddSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture) =>
             await SearchEachAsync(settings, seriesId, await MonitorAsync(settings, seriesId, seasons, monitorFuture));
 
-        public async Task SearchSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture)
+        public async Task<List<int>> SearchSeasonsAsync(BackendSettings settings, int seriesId, IReadOnlyCollection<int> seasons, bool monitorFuture)
         {
-            await MonitorAsync(settings, seriesId, seasons, monitorFuture);
+            var added = await MonitorAsync(settings, seriesId, seasons, monitorFuture);
             await SearchEachAsync(settings, seriesId, seasons);
+
+            return added;
         }
 
         private async Task SearchEachAsync(BackendSettings settings, int seriesId, IEnumerable<int> seasons)
@@ -1194,7 +1205,7 @@ namespace Requestarr.Core.Backends
             {
                 var owned = (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "series", ("tvdbId", tvdbId)))?.FirstOrDefault(s => (int?)s["tvdbId"] == tvdbId);
 
-                if (owned != null && (int?)owned["id"] is > 0 && !IsHidden(settings, (int)owned["id"]))
+                if (owned != null && (int?)owned["id"] is > 0 && !IsHidden(settings, owned))
                 {
                     series.LibraryId = (int)owned["id"];
                     series.TagIds = owned["tags"]?.Select(t => (int)t).ToList() ?? new List<int>();
@@ -1224,11 +1235,7 @@ namespace Requestarr.Core.Backends
             }
 
             body["seasons"] = seasonArray;
-
-            if (tags != null && tags.Count > 0)
-            {
-                body["tags"] = new Newtonsoft.Json.Linq.JArray(tags);
-            }
+            body["tags"] = new Newtonsoft.Json.Linq.JArray(tags ?? Array.Empty<int>());
 
             // Sonarr's lookup says what it would call the show's folder.
             if (folderEnding != null)

@@ -38,7 +38,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     2. Type /request and a movie with a Director's Cut.
     3. Pick Director's Cut under Version, then press Request.
   - Expect:
-    - The Version menu starts on Server default.
+    - The Version menu lists Server default first.
     - The cut arrives in the second Radarr, named with its edition.
     - The standard copy stays where it was.
   - Checked automatically: the live versions check.

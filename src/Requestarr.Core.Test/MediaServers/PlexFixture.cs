@@ -56,6 +56,17 @@ namespace Requestarr.Core.Test.MediaServers
                 .Should().BeEquivalentTo(new { options = new[] { new { hasPlexPass = plexPass } } });
         }
 
+        [TestCase(true, false, true)]
+        [TestCase(true, true, false)]
+        public void a_plex_pass_that_lapsed_is_noticed(bool had, bool has, bool expected)
+        {
+            _settings.PlexPass = had;
+            Mocker.GetMock<IPlexTv>().Setup(t => t.HasPlexPass("token")).Returns(has);
+
+            Subject.CheckEditions().Should().Be(expected);
+            _settings.PlexPass.Should().Be(has);
+        }
+
         [Test]
         public void test_passes_with_plex_away_and_keeps_what_it_last_said_about_plex_pass()
         {

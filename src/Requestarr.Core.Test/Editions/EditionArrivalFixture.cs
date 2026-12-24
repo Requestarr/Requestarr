@@ -37,8 +37,8 @@ namespace Requestarr.Core.Test.Editions
             _request = result.Request;
         }
 
-        private static List<LibraryFile> Files(string release, DateTime added) =>
-            new() { new LibraryFile(1, new JObject()) { Release = release, Added = added, SeasonNumber = 1 } };
+        private static List<LibraryFile> Files(string release, DateTime added, int season = 1) =>
+            new() { new LibraryFile(season, new JObject()) { Release = release, Added = added, SeasonNumber = season } };
 
         private async Task<RequestStatus> StatusNow()
         {
@@ -67,6 +67,21 @@ namespace Requestarr.Core.Test.Editions
             Sonarr.FilesOf[Show] = Files("Severance.S01E01.1080p.WEB-DL-GRP", Now.AddHours(1));
 
             (await StatusNow()).Should().Be(RequestStatus.Available);
+        }
+
+        [Test]
+        public async Task seasons_added_are_searched_again_and_each_waits_for_its_own_episodes()
+        {
+            Sonarr.SeasonSearches.Clear();
+            await Requests.AddSeasonsAsync(_request.Id, UserFor(Alice), false, Actor.System, new SeasonChoice(false, new[] { 2 }, false));
+            Sonarr.SeasonSearches.Single().Seasons.Should().Equal(2);
+            Sonarr.SeasonAdds.Should().BeEmpty("the show has the season already, only not extended");
+
+            Sonarr.FilesOf[Show] = Files("Severance.S01.EXTENDED.1080p.WEB-DL-GRP", Now.AddDays(-1))
+                .Concat(Files("Severance.S02E01.1080p.WEB-DL-GRP", Now.AddDays(-1), season: 2)).ToList();
+
+            (await StatusNow()).Should().Be(RequestStatus.Approved);
+            Reload(_request.Id).AvailableSeasons.Should().Equal(1);
         }
 
         [Test]
