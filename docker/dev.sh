@@ -25,6 +25,11 @@
 #   docker/dev.sh plex-sign-in [--owner-email <a> --member-email <a>]   sign in the two throwaway Plex test accounts
 #                                                 (Plex's link and code, once each), then claim the stack's test Plex
 #   docker/dev.sh plex-status                      which Plex test accounts are signed in (no values printed)
+#   docker/dev.sh real-apps prowlarr              dev only: link your own Prowlarr for the real download test (asks for its
+#                                                 address and API key, once; it's only read and searched)
+#   docker/dev.sh real-apps sabnzbd               start the test SABnzbd, to add your servers in its page (kept after resets)
+#   docker/dev.sh real-apps start|stop            the real test: link the test Sonarr and Radarr to both, or undo it and stop SABnzbd
+#   docker/dev.sh real-apps status|unlink|forget-prowlarr   what's linked; only undo the links; forget the address and key
 #
 # On Windows, docker/dev.ps1 does the same from PowerShell. Secret values are read from docker/secrets.env
 # and never printed.
@@ -38,6 +43,8 @@ TEMPLATE="$DIR/secrets.env.example"
 
 # Git Bash on Windows rewrites container paths unless told not to.
 export MSYS_NO_PATHCONV=1
+# No "What's next" lines from Docker after a command that says what's wrong itself.
+export DOCKER_CLI_HINTS=false
 
 die() {
     echo "dev.sh: $*" >&2
@@ -150,6 +157,8 @@ prepare() {
             STACK_PLEX_TV_TEST_PORT="${DEV_PLEX_TV_TEST_PORT:-33401}"
             STACK_PLEX_TV_URL="http://plex-tv-test:8080"
             STACK_PLEX_SIGN_IN_URL="http://localhost:$STACK_PLEX_TV_TEST_PORT"
+            # The real download test's SABnzbd (compose.yaml's real-apps profile), off unless asked for.
+            STACK_SABNZBD_TEST_PORT="${DEV_SABNZBD_TEST_PORT:-38080}"
             ;;
         *) die "--stack is qa or dev (got '$STACK')" ;;
     esac
@@ -162,7 +171,7 @@ prepare() {
         STACK_DISCORD_BOT_TOKEN STACK_DISCORD_APPLICATION_ID STACK_DISCORD_GUILD_ID STACK_DISCORD_ADMIN_ROLE_ID \
         STACK_GITHUB_ISSUES_TOKEN STACK_AUTH_REQUIRED REQUESTARR_STAGED_VERSIONS COMPOSE_PROFILES STACK_PLEX_TEST_PORT
     if [ "$STACK" = dev ]; then
-        export STACK_PLEX_TV_TEST_PORT STACK_PLEX_TV_URL STACK_PLEX_SIGN_IN_URL
+        export STACK_PLEX_TV_TEST_PORT STACK_PLEX_TV_URL STACK_PLEX_SIGN_IN_URL STACK_SABNZBD_TEST_PORT
     fi
 }
 
@@ -324,11 +333,60 @@ stacks() {
     done
 }
 
+# One real-apps.py command, inside the stack's network. What it's told is on standard input, never an argument.
+real_apps_run() {
+    compose --progress quiet run --rm -T --no-deps real-apps "$1"
+}
+
+sabnzbd_on() {
+    [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.service=sabnzbd-test")" ]
+}
+
+start_sabnzbd() {
+    real_apps_run prepare < /dev/null
+    compose up -d --wait sabnzbd-test
+    echo "The test SABnzbd is on: http://localhost:$STACK_SABNZBD_TEST_PORT/config/server/. What you enter there stays after resets and restarts."
+}
+
+# The owner's Prowlarr address and key, typed once. The key is never shown, nor put on a command line.
+save_prowlarr() {
+    local address key
+    read -r -p "Prowlarr address (the one you open it at): " address
+    read -rs -p "Prowlarr API key (Settings, General; it stays hidden): " key
+    echo
+    printf '%s\n' "$address" "$key" | real_apps_run save-prowlarr
+}
+
+real_apps() {
+    case "$1" in
+        prowlarr) save_prowlarr ;;
+        sabnzbd) start_sabnzbd ;;
+        start) start_sabnzbd; real_apps_run link < /dev/null ;;
+        stop)
+            real_apps_run unlink < /dev/null
+            compose --profile real-apps stop sabnzbd-test
+            echo "The test SABnzbd is off. Its settings are kept."
+            ;;
+        status)
+            real_apps_run status < /dev/null
+            if sabnzbd_on; then echo "Test SABnzbd: on"; else echo "Test SABnzbd: off"; fi
+            ;;
+        unlink|forget-prowlarr) real_apps_run "$1" < /dev/null ;;
+        *) die "real-apps prowlarr, sabnzbd, start, stop, status, unlink or forget-prowlarr" ;;
+    esac
+}
+
 reset_test_backends() {
+    # The test SABnzbd downloads to the test media, so it stops too, and starts again if it was on. Its settings and the
+    # Prowlarr link are on volumes of their own, which stay.
+    local sabnzbd_was_on=""
+    if sabnzbd_on; then sabnzbd_was_on=1; fi
+    compose --profile real-apps rm -sf sabnzbd-test
     # The test Plex shares the test media, so it stops too while the media is emptied; it keeps its own settings.
     compose rm -sf sonarr-test radarr-test lidarr-test test-backends-init plex-test
     docker volume rm "${PROJECT}_sonarr-test-config" "${PROJECT}_radarr-test-config" "${PROJECT}_lidarr-test-config" "${PROJECT}_test-media" 2>/dev/null || true
     compose up -d --wait sonarr-test radarr-test lidarr-test test-backends-init plex-test
+    if [ -n "$sabnzbd_was_on" ]; then start_sabnzbd; fi
     echo "Test backends reset to empty ($STACK_NAME stack)"
 }
 
@@ -418,7 +476,7 @@ case "${1:-}" in
         ;;
     check) prepare; check ;;
     stacks) stacks ;;
-    down) prepare; compose down ;;
+    down) prepare; compose --profile '*' down ;;
     reset-test-backends) prepare; reset_test_backends ;;
     reset-qa|reset-uat) only_stack qa "$1"; prepare; reset_stack "${2:-}" ;;
     reset-dev) only_stack dev "$1"; prepare; reset_stack "${2:-}" ;;
@@ -441,6 +499,7 @@ case "${1:-}" in
         REQUESTARR_COMPOSE_PROJECT="$PROJECT" RADARR_TEST_PORT="$STACK_RADARR_TEST_PORT" SONARR_TEST_PORT="$STACK_SONARR_TEST_PORT" \
             LIDARR_TEST_PORT="$STACK_LIDARR_TEST_PORT" python -I "$DIR/fake-download.py" "$@"
         ;;
+    real-apps) only_stack dev "$1"; prepare; real_apps "${2:-}" ;;
     fast-votes) prepare; fast_votes "${2:-}" ;;
     plex-sign-in)
         shift
@@ -455,7 +514,7 @@ case "${1:-}" in
         QA_GATE_URL="http://localhost:$STACK_REQUESTARR_PORT" python -I "$DIR/qa-gate.py" "$@"
         ;;
     *)
-        sed -n '2,28p' "$0"
+        sed -n '2,33p' "$0"
         exit 1
         ;;
 esac

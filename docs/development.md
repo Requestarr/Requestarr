@@ -487,6 +487,7 @@ Ports come in one band per environment, so the first digit says which one you're
 | Radarr (test) | http://localhost:27878 | http://localhost:37878 | root folder `/data/movies`, no login (localhost-bound) |
 | Lidarr (test) | http://localhost:28686 | http://localhost:38686 | root folder `/data/music`, no login (localhost-bound) |
 | Plex (test) | http://localhost:23400 | http://localhost:33400 | a real Plex Media Server, claimed by the throwaway test server owner's Plex account (see Plex test accounts below) as "Requestarr QA test Plex" or "Requestarr Dev test Plex"; its libraries are the test Sonarr's, Radarr's and Lidarr's folders |
+| SABnzbd (test) | none | http://localhost:38080 | dev only, and only when started with `real-apps` (see Real downloads on dev below) |
 | plex.tv stand-in | none | http://localhost:33401 | dev only: plays Plex's account service, so Plex sign-in, the server list and sharing work without a Plex account, for the fast checks; `/stand-in/shares` lists the shares it holds. QA's Requestarr uses real plex.tv |
 
 Other commands:
@@ -500,6 +501,7 @@ Other commands:
 - `logs requestarr`: follows the Requestarr logs (Ctrl+C to stop).
 - `init`: creates `docker/secrets.env` (see Secrets below); `up` runs it.
 - `plex-sign-in`: signs in the two throwaway Plex test accounts (see Plex test accounts below), then claims the stack's test Plex. `plex-status` says which are signed in.
+- `real-apps`: dev only, off unless asked for: your own Prowlarr's indexers and a test SABnzbd for the real download test (see Real downloads on dev below).
 
 ### Helpers for testing by hand
 
@@ -519,7 +521,30 @@ The test Sonarr, Radarr and Lidarr have no indexer or download client, so nothin
 
 Fast votes can't be on anywhere but a local test stack: they need a marker file in Requestarr's data folder (what `fast-votes on` creates) *and* the `REQUESTARR_DEV_STACK` variable that only `docker/compose.yaml` sets; any other install ignores the file. They stay on across `up`/`down` until you turn them off, and `reset-qa` and `reset-dev` always start with them off.
 
-Host ports can be changed in `docker/secrets.env`: `REQUESTARR_PORT`, `SONARR_TEST_PORT` and `RADARR_TEST_PORT` for the QA stack, the same names starting `DEV_` for the dev stack. Neither stack touches another deployment.
+Host ports can be changed in `docker/secrets.env`: `REQUESTARR_PORT`, `SONARR_TEST_PORT` and `RADARR_TEST_PORT` for the QA stack, the same names starting `DEV_` for the dev stack (and `DEV_SABNZBD_TEST_PORT`). Neither stack touches another deployment.
+
+### Real downloads on dev
+
+The real download test searches real indexers and downloads real files, which no other check does. It's started by hand, never by a promotion's checks or GitHub. Two things are entered once, by hand, and kept:
+
+```powershell
+.\docker\dev.ps1 real-apps prowlarr    # asks for your own Prowlarr's address and its API key (Settings, General)
+.\docker\dev.ps1 real-apps sabnzbd     # starts the test SABnzbd at http://localhost:38080: add your servers there
+```
+
+| Command | What it does |
+|---|---|
+| `real-apps prowlarr` | Asks for the address and the key (hidden while you type), checks them, and keeps them. Run it again to change them. |
+| `real-apps sabnzbd` | Starts the test SABnzbd, reachable from this PC only. It downloads to `/data/real-test`, a scratch folder on the test media. |
+| `real-apps start` | Starts SABnzbd and links the test Sonarr and Radarr to it and to every Usenet indexer turned on in Prowlarr, each through Prowlarr's own address for that indexer. RSS and automatic search are off on every one, so only the test grabs anything. The links are made afresh each time. |
+| `real-apps stop` | Removes those links and stops SABnzbd. What was entered stays. |
+| `real-apps status` | Whether Prowlarr is linked and SABnzbd is on. |
+| `real-apps unlink` | Only removes the links. A promotion's checks run it first, so their results never depend on an indexer. |
+| `real-apps forget-prowlarr` | Forgets the address and the key. |
+
+- **Kept through everything.** The address and key are on one Docker volume and SABnzbd's settings on another. `up`, a rebuild, `reset-dev`, a promotion's checks and a restart of the PC leave both alone. A reset deletes the test Sonarr's and Radarr's settings, links included; `real-apps start` makes them again. SABnzbd is started again after a reset if it was on. Only deleting the volumes `requestarr-dev_real-apps` and `requestarr-dev_sabnzbd-test-config` in Docker loses them.
+- **Prowlarr is only read and searched.** `docker/real-apps.py` lists its indexers and changes nothing there. Searches and grabs count against the limits set in it.
+- **Nothing entered is shown.** The commands never print the address, the key or an indexer's name.
 
 ### Secrets
 

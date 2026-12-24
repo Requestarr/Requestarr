@@ -726,6 +726,8 @@ def run_all_web(out, env, commit, timings):
     there, and those that need a Requestarr just set up on a second one."""
     password = secrets.token_urlsafe(24)
     timed("dev stack up at the commit, signed in", timings, lambda: stack(["up"], login_env(password), ref=commit))
+    # No check may depend on what the owner's indexers have that day, should the real download test have been left on.
+    stack(["real-apps", "unlink"])
     with ThreadPoolExecutor(max_workers=1) as pool:
         fresh = pool.submit(timed, "web app checks on a Requestarr just set up (the test member's made-up history)", timings,
                             lambda: run_web_fresh(out, env))
