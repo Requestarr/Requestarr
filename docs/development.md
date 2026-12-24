@@ -538,9 +538,9 @@ The real download test searches real indexers and downloads real files, which no
 | `real-apps sabnzbd` | Starts the test SABnzbd, reachable from this PC only. It downloads to `/data/real-test`, a scratch folder on the test media. |
 | `real-apps start` | Starts SABnzbd and links the test Sonarr and Radarr to it and to every Usenet indexer turned on in Prowlarr, each through Prowlarr's own address for that indexer. RSS and automatic search are off on every one, so only the test grabs anything. The links are made afresh each time. |
 | `real-apps stop` | Removes those links and stops SABnzbd. What was entered stays. |
-| `real-apps status` | Whether Prowlarr is linked and SABnzbd is on. |
+| `real-apps status` | Whether Prowlarr is entered, whether each test app is linked, and whether SABnzbd is on. |
 | `real-apps unlink` | Only removes the links. A promotion's checks run it first, so their results never depend on an indexer. |
-| `real-apps forget-prowlarr` | Forgets the address and the key. |
+| `real-apps forget-prowlarr` | Removes the links, then forgets the address and the key. |
 
 - **Kept through everything.** The address and key are on one Docker volume and SABnzbd's settings on another. `up`, a rebuild, `reset-dev`, a promotion's checks and a restart of the PC leave both alone. A reset deletes the test Sonarr's and Radarr's settings, links included; `real-apps start` makes them again. SABnzbd is started again after a reset if it was on. Only deleting the volumes `requestarr-dev_real-apps` and `requestarr-dev_sabnzbd-test-config` in Docker loses them.
 - **Prowlarr is only read and searched.** `docker/real-apps.py` lists its indexers and changes nothing there. Searches and grabs count against the limits set in it.

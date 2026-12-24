@@ -25,10 +25,10 @@
 #   .\docker\dev.ps1 plex-sign-in [--owner-email <a> --member-email <a>]   sign in the two throwaway Plex test accounts
 #                                                    (Plex's link and code, once each), then claim the stack's test Plex
 #   .\docker\dev.ps1 plex-status                     which Plex test accounts are signed in (no values printed)
-#   .\docker\dev.ps1 real-apps prowlarr             dev only: link your own Prowlarr for the real download test (asks for its
+#   .\docker\dev.ps1 real-apps prowlarr              dev only: link your own Prowlarr for the real download test (asks for its
 #                                                    address and API key, once; it's only read and searched)
-#   .\docker\dev.ps1 real-apps sabnzbd              start the test SABnzbd, to add your servers in its page (kept after resets)
-#   .\docker\dev.ps1 real-apps start|stop           the real test: link the test Sonarr and Radarr to both, or undo it and stop SABnzbd
+#   .\docker\dev.ps1 real-apps sabnzbd               start the test SABnzbd, to add your servers in its page (kept after resets)
+#   .\docker\dev.ps1 real-apps start|stop            the real test: link the test Sonarr and Radarr to both, or undo it and stop SABnzbd
 #   .\docker\dev.ps1 real-apps status|unlink|forget-prowlarr   what's linked; only undo the links; forget the address and key
 #
 # Needs Docker Desktop and Git, and Python 3 for check, the resets and fake-download. Secret values are
@@ -494,9 +494,10 @@ function Real-Apps([string]$what) {
         'sabnzbd' { Start-Sabnzbd }
         'start' { Start-Sabnzbd; Invoke-Real-Apps 'link' }
         'stop' {
-            Invoke-Real-Apps 'unlink'
+            # SABnzbd first: it goes off even when a test app doesn't answer.
             Compose --profile real-apps stop sabnzbd-test
             Write-Host 'The test SABnzbd is off. Its settings are kept.'
+            Invoke-Real-Apps 'unlink'
         }
         'status' {
             Invoke-Real-Apps 'status'

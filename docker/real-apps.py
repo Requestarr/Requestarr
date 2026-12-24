@@ -35,7 +35,8 @@ LINK_NAME = "Real test: "
 # How a container reaches this PC, where "localhost" would be the container itself.
 THIS_PC = "host.docker.internal"
 TIMEOUT_SECONDS = 60
-# name, address, the variable with its key, its first Newznab category (they come in thousands), its SABnzbd category field
+# name, address, the variable with its key, its first Newznab category (they come in thousands), the field that holds its
+# SABnzbd category, that category
 APPS = (
     ("Sonarr", "http://sonarr-test:8989", "SONARR_TEST_API_KEY", 5000, "tvCategory", "tv"),
     ("Radarr", "http://radarr-test:7878", "RADARR_TEST_API_KEY", 2000, "movieCategory", "movies"),
@@ -100,6 +101,8 @@ def usenet_indexers(prowlarr):
 
 
 def save_prowlarr():
+    # PowerShell puts a byte order mark in front of what it pipes when its console is on UTF-8.
+    sys.stdin.reconfigure(encoding="utf-8-sig")
     address, key = sys.stdin.readline().strip(), sys.stdin.readline().strip()
     if not address or not key:
         raise Problem("Both the address and the API key are needed. Nothing was saved.")
@@ -116,7 +119,9 @@ def save_prowlarr():
 def forget_prowlarr():
     if os.path.exists(PROWLARR_FILE):
         os.remove(PROWLARR_FILE)
-    print("Prowlarr is no longer linked.")
+    # The links in the test apps hold the address and the key too.
+    unlink()
+    print("Prowlarr's address and key are forgotten.")
 
 
 def sabnzbd_key():
@@ -159,12 +164,16 @@ def categories(indexer, first):
     return sorted({c["id"] for c in every if first <= c["id"] < first + 1000})
 
 
+def links(address, key):
+    """What the real test added to an app: each one's kind and id."""
+    return [(kind, item["id"]) for kind in ("indexer", "downloadclient")
+            for item in call("%s/api/v3/%s" % (address, kind), key) if item["name"].startswith(LINK_NAME)]
+
+
 def unlink_app(name, address, key):
     try:
-        for kind in ("indexer", "downloadclient"):
-            for item in call("%s/api/v3/%s" % (address, kind), key):
-                if item["name"].startswith(LINK_NAME):
-                    call("%s/api/v3/%s/%d" % (address, kind, item["id"]), key, "DELETE")
+        for kind, number in links(address, key):
+            call("%s/api/v3/%s/%d" % (address, kind, number), key, "DELETE")
     except OSError:
         raise Problem("The test %s didn't answer, so its links are still there." % name) from None
 
@@ -187,11 +196,11 @@ def link_app(app, prowlarr, indexers):
         wanted = categories(indexer, first_category)
         if not wanted:
             continue
-        link = filled(newznab, indexer["name"], {
-            "baseUrl": "%s/%d/" % (prowlarr["address"], indexer["id"]), "apiPath": "/api", "apiKey": prowlarr["key"], "categories": wanted},
-            enableRss=False, enableAutomaticSearch=False, enableInteractiveSearch=True)
+        linked = filled(newznab, indexer["name"], {
+            "baseUrl": "%s/%d/" % (prowlarr["address"], indexer["id"]), "apiPath": "/api", "apiKey": prowlarr["key"],
+            "categories": wanted}, enableRss=False, enableAutomaticSearch=False, enableInteractiveSearch=True)
         try:
-            call(address + "/api/v3/indexer?forceSave=true", key, "POST", link)
+            call(address + "/api/v3/indexer?forceSave=true", key, "POST", linked)
             taken += 1
         except OSError:
             # Its answer can name the address, so it isn't shown.
@@ -214,13 +223,25 @@ def link():
 
 
 def unlink():
+    problems = []
     for name, address, key_name, *_ in APPS:
-        unlink_app(name, address, os.environ[key_name])
+        try:
+            unlink_app(name, address, os.environ[key_name])
+        except Problem as problem:
+            problems.append(str(problem))
+    if problems:
+        raise Problem("\n".join(problems))
     print("The test Sonarr and Radarr are linked to neither Prowlarr nor SABnzbd.")
 
 
 def status():
-    print("Prowlarr: %s" % ("linked" if kept_prowlarr() else "not linked"))
+    print("Prowlarr: %s" % ("address and key saved" if kept_prowlarr() else "not linked"))
+    for name, address, key_name, *_ in APPS:
+        try:
+            state = "linked for the real test" if links(address, os.environ[key_name]) else "not linked"
+        except OSError:
+            state = "not answering"
+        print("Test %s: %s" % (name, state))
 
 
 def self_test():

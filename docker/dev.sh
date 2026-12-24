@@ -363,9 +363,10 @@ real_apps() {
         sabnzbd) start_sabnzbd ;;
         start) start_sabnzbd; real_apps_run link < /dev/null ;;
         stop)
-            real_apps_run unlink < /dev/null
+            # SABnzbd first: it goes off even when a test app doesn't answer.
             compose --profile real-apps stop sabnzbd-test
             echo "The test SABnzbd is off. Its settings are kept."
+            real_apps_run unlink < /dev/null
             ;;
         status)
             real_apps_run status < /dev/null
