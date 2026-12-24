@@ -195,7 +195,7 @@ backends:
       apiKey: ${RADARR_API_KEY}
       qualityProfile: HD-1080p      # profile name (or ID) in that Radarr
       rootFolder: /movies           # must already exist as a root folder in that Radarr
-      purpose: everything           # everything (All other shows or movies) | anime | nothing
+      purpose: everything           # everything (All other shows or movies) | anime | specialEditions | nothing
   sonarr:
     - name: Sonarr
       url: http://sonarr:8989
@@ -213,11 +213,13 @@ backends:
 | `browserUrl` | no | Where your browser opens the instance, when `url` only works from Requestarr (a container name). A request's page and its feed card link to the title's page there (**Open in Sonarr**, **Open in Radarr**); without it, `url` is used when a browser can reach it, and otherwise there's no link and the request's page says so. On a server set up in the web app, it's **Address for links** on the instance. |
 | `apiKey` | yes | Use a `${VAR}` reference to `secrets.env`. |
 | `applySeriesFixes` | no | Sonarr and Radarr: `global` (default, the server's **Auto Apply** on Settings, Series Fixes), `on` or `off`. On a server set up in the web app, it's **Apply series fixes** on the connection (4.8). |
+| `defaultVersion` | no | Sonarr and Radarr: the version requests get when the member picks none (section 4.11): `standard` (the default), `extended`, or for Radarr also `directors`, `final`, `unrated`, `uncut`, `uncensored`, `ultimate`, `imax`, `openmatte`, `remastered`, `restored`, `special`, `collectors`, `anniversary`, `assembly`, `rogue`, `imperial`, `diamond`, `signature`, `redux`, `encore`, `despecialized` or `fanedit`. **Default version** on the connection. |
+| `extendedEpisodes` | no | Sonarr only: `replace` (the default) or `separate` (section 4.11). **Extended episodes** on the connection. |
 | `qualityProfile` | no | Defaults to the instance's first profile. |
 | `rootFolder` | no | Defaults to the instance's first root folder. |
 | `seriesType` | no | Sonarr only. Applied to every series this instance gets from Requestarr. |
 | `metadataProfile` | no | Lidarr only: the metadata profile's name (or ID). The release kinds it allows are what members get without approval (section 7). Defaults to the profile named Standard, else the first. |
-| `purpose` | no | What the instance is for (section 4.4): `everything` (**All other shows** or **All other movies** in the web app: whatever no other instance takes), `anime` (Sonarr only: anime shows) or `nothing` (an extra no new request goes to). One instance per purpose per type. The older `default: true` still reads as `everything`. On a server set up in the web app, it's **What this Sonarr is for** (or Radarr) on the instance, shown once a type has more than one. |
+| `purpose` | no | What the instance is for (section 4.4): `everything` (**All other shows** or **All other movies** in the web app: whatever no other instance takes), `anime` (Sonarr only: anime shows), `specialEditions` (Sonarr and Radarr: versions kept apart from the standard copies, section 4.11) or `nothing` (an extra no new request goes to). One instance per purpose per type. The older `default: true` still reads as `everything`. On a server set up in the web app, it's **What this Sonarr is for** (or Radarr) on the instance, shown once a type has more than one. |
 | `enabled` | no | `false` keeps the instance but stops using it. |
 | `pollingOnly` | no | `true`: no webhook on this instance; downloads are found by the backup poll only (section 4.9). |
 | `defaultAccess` | no | What a new member gets for the type, read from the type's `everything` instance (All other shows or movies): `off`, `approval` or `auto` (section 5.5). Defaults to `auto`. On a server set up in the web app, it's **Default access for new members** on the instance. |
@@ -259,6 +261,7 @@ A request goes to the Sonarr or Radarr whose purpose matches what is asked for, 
 
 - **Anime** (the title's own genres say so) goes to the Sonarr for **Anime**, when one is turned on, and otherwise to the Sonarr for **All other shows**.
 - **The rest** goes to the type's instance for **All other shows** (Sonarr) or **All other movies** (Radarr).
+- **A version kept apart from the standard copy**, such as a Director's Cut, goes to the type's instance for **Special editions** (section 4.11).
 
 Each purpose belongs to one instance per type. In the web app, choosing a purpose another instance has moves it here.
 
@@ -482,6 +485,27 @@ Members' `/upgrade` asks for a better copy of a title. Each Sonarr and Radarr co
 **Give up after (days)**, 7 to start with, is how long an upgrade waits. When nothing better comes by then, the title goes back to the profile it was on, the member is told in their channel, and the admin feed gets a card. When only some of a show's or an artist's files got better by then, it counts as done.
 
 A temporary profile is deleted once no title is on it. Requestarr never changes your own profiles and only ever deletes ones it made; rename one and it's yours. **Requestarr's profiles** in the connection's **Upgrades** lists the ones there now, with how many titles are on each. If you give a title another profile while its upgrade runs, the upgrade ends and the title stays where you put it. Titles upgraded with build 0.7.0050 stay on the profile they were moved to.
+
+### 4.11 Movie and show versions
+
+With Plex's **Editions** on (section 6), the card of a movie or show gets a **Version** menu when releases of more than one version are found: Standard, Extended, Director's Cut, Final Cut, Unrated, IMAX and the others Radarr recognizes. Requestarr looks when the card opens, and the menu appears when the search ends. Its first choice, **Server default**, is the connection's **Default version**.
+
+**How it looks.** Radarr and Sonarr can only search for a title they have. For a title not in the library, Requestarr adds it unmonitored, searches and removes it again, so notifications you've set up there may mention it. What it finds is kept for about 6 hours.
+
+**Default version** is a preference: when no release of that version turns up, the title still arrives in another.
+
+**Movies.** Special cuts live on a Radarr of their own, so the standard copy stays where it is:
+
+1. Run a second Radarr with a root folder of its own, such as `/movies-editions`.
+2. Connect it under **Settings → Connections** and set **What this Radarr is for** to **Special editions**.
+3. In Plex, edit your movie library and add that folder to it, beside the one it has. Both cuts then show under one title.
+
+A cut picked on a card goes there and only releases of that cut are taken. Requestarr adds Plex's edition tag to that Radarr's movie file naming, so a file ends in, for example, `{edition-Directors Cut}`. That Radarr holds one cut of each movie. Without it, cards offer only the standard cut and the default version.
+
+**Shows.** A show's versions are Standard and Extended. **Extended episodes** on the Sonarr says what happens when a member picks Extended:
+
+- **Replace standard:** the show stays where it is and extended releases take the place of its standard episodes.
+- **Separate show:** the show goes to a second Sonarr, set up as the second Radarr is, with **Special editions** as what it's for. Its folder ends in `{edition-Extended}`. Add its root folder to your Plex TV library and Plex lists it as an entry of its own. This needs Plex Media Server 1.43.3 or newer.
 
 ## 5. Admin setup in Discord
 
@@ -920,6 +944,8 @@ Connect Plex to have Requestarr share your libraries with members: each linked m
 **Friends you shared before.** If a member's account already has a share on your server (you shared it in Plex yourself), linking keeps that share and sends no invite. Every library it had stays; Requestarr adds the ones the member's access gives that it lacks, such as Music. From then on Requestarr adds and removes only the libraries it added: access turned off, a suspension or a removal takes the share back to what you had shared, never less. Requestarr never changes a share's other settings, such as downloads, for any share.
 
 If Plex can't be reached or refuses a change, the change to the member still goes through. The admin channel is told once, and Requestarr tries again every 15 minutes until the share matches.
+
+**Editions.** Turn on **Editions** in the Plex window to let members pick a version of a movie or show (section 4.11). Plex shows versions only with Plex Pass on the account that owns the server; without it the setting can't be turned on, and a link leads to Plex Pass.
 
 Disconnecting Plex in Requestarr leaves the shares already on Plex as they are; remove them in Plex if you want them gone.
 

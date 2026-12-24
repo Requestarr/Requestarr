@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Special editions connection:** add a second Radarr for Special editions and special cuts go there, so the standard copy stays. Extended episodes of a show can replace the standard ones, or go to a second Sonarr as a show of their own.

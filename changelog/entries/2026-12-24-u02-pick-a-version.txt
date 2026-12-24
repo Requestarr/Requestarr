@@ -1,0 +1,3 @@
+audience: users
+kind: new
+line: **Pick a version:** when a movie or show comes in more than one version, such as Extended or a Director's Cut, its card has a Version menu. Leave it on Server default if you don't mind which.
