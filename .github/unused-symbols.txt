@@ -17,6 +17,7 @@ Requestarr.Core.Backends.BackendSettings.UpgradeWithinLossy  # a field of the me
 Requestarr.Core.Backends.QueueEntry.SeasonNumber  # part of Sonarr's and Radarr's download queue this record mirrors
 Requestarr.Core.Backends.QueueEntry.Size  # part of Sonarr's and Radarr's download queue this record mirrors
 Requestarr.Core.Backends.QueueEntry.Title  # part of Sonarr's and Radarr's download queue this record mirrors
+Requestarr.Core.MediaServers.MediaServerRefresh  # the container hands it to /subtitles as IMediaServerRefresh
 Requestarr.Core.MediaServers.MediaServerRepository  # the media servers' table: the container hands it to the factory as IMediaServerRepository
 Requestarr.Core.MediaServers.ShareStatus.Requested  # a value of the media server share stored in the database
 Requestarr.Core.Provisioning.BackendInstanceProvisioning.Tags  # read from the provisioning file
@@ -84,3 +85,5 @@ Requestarr.Core.SeriesFixes.SeriesFixEntry.MustNotContain  # in the Series Fixes
 Requestarr.Core.SeriesFixes.SeriesFixEntry.Name  # in the Series Fixes page's API answer, which the web app reads
 Requestarr.Core.SeriesFixes.SeriesFixUse.Label  # in the Series Fixes page's API answer, which the web app reads
 Requestarr.Core.SeriesFixes.SeriesFixUse.RequestId  # in the Series Fixes page's API answer, which the web app reads
+Requestarr.Core.Subtitles.SubtitleAppRepository  # the subtitle app's table: the container hands it to the factory as ISubtitleAppRepository
+Requestarr.Core.Subtitles.SubtitleConnection  # the container hands it to the command, its help and its welcome line as ISubtitleConnection
