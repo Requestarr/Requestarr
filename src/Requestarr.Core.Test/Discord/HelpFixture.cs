@@ -41,6 +41,16 @@ namespace Requestarr.Core.Test.Discord
         }
 
         [Test]
+        public async Task subtitles_has_a_topic_while_a_subtitle_app_is_connected()
+        {
+            ConnectedSubtitles.IsConnected = true;
+
+            Topics(await UserHelp(Alice)).Should().Contain("subtitles");
+            (await Harness.SendAsync(FakeInteraction.SelectMenu("help:user", "subtitles").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice))))
+                .LastReply.Content.Should().Contain("**Forced:** foreign language parts only");
+        }
+
+        [Test]
         public async Task the_panel_help_button_opens_the_same_help()
         {
             Topics(await Harness.SendAsync(PanelButton(Alice, PanelRoutes.Help))).Should().Equal(AllUserTopics);

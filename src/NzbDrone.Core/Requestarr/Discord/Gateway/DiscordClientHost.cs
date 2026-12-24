@@ -10,10 +10,12 @@ using NLog;
 using NzbDrone.Common.Messaging;
 using NzbDrone.Core.Lifecycle;
 using NzbDrone.Core.Messaging.Events;
+using NzbDrone.Core.ThingiProvider.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Settings;
+using Requestarr.Core.Subtitles;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Discord.Gateway
@@ -28,6 +30,11 @@ namespace Requestarr.Core.Discord.Gateway
     }
 
     public class DiscordStatusChangedEvent : IEvent
+    {
+    }
+
+    // The bot registered other commands than it had (/subtitles came or went), and knows their IDs.
+    public class DiscordCommandsChangedEvent : IEvent
     {
     }
 
@@ -85,6 +92,9 @@ namespace Requestarr.Core.Discord.Gateway
     // watchdog, and handing interactions to the dispatcher.
     public class DiscordClientHost : IDiscordClientHost,
                                      IHandleAsync<ProvisioningCompletedEvent>,
+                                     IHandleAsync<ProviderAddedEvent<ISubtitleApp>>,
+                                     IHandleAsync<ProviderUpdatedEvent<ISubtitleApp>>,
+                                     IHandleAsync<ProviderDeletedEvent<ISubtitleApp>>,
                                      IHandle<ApplicationShutdownRequested>
     {
         // Only what Requestarr needs: server structure, member join/leave and role changes, and that a message was
@@ -102,11 +112,14 @@ namespace Requestarr.Core.Discord.Gateway
         private readonly Lazy<Requestarr.Core.Access.IAccessRequestService> _access;
         private readonly Lazy<IDiscordServerChoice> _serverChoice;
         private readonly Lazy<IDiscordAdmins> _admins;
+        private readonly Lazy<ISubtitleConnection> _subtitles;
         private readonly IEventAggregator _eventAggregator;
         private readonly Logger _logger;
         private readonly SemaphoreSlim _startLock = new(1, 1);
         private readonly SemaphoreSlim _readyLock = new(1, 1);
 
+        // Whether the commands registered last had /subtitles; null before the first time.
+        private bool? _registeredSubtitles;
         private DiscordWatchdog _watchdog;
         private Timer _watchdogTimer;
         private TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -120,6 +133,7 @@ namespace Requestarr.Core.Discord.Gateway
                                  Lazy<Requestarr.Core.Access.IAccessRequestService> access,
                                  Lazy<IDiscordServerChoice> serverChoice,
                                  Lazy<IDiscordAdmins> admins,
+                                 Lazy<ISubtitleConnection> subtitles,
                                  IEventAggregator eventAggregator,
                                  Logger logger)
         {
@@ -132,6 +146,7 @@ namespace Requestarr.Core.Discord.Gateway
             _access = access;
             _serverChoice = serverChoice;
             _admins = admins;
+            _subtitles = subtitles;
             _eventAggregator = eventAggregator;
             _logger = logger;
         }
@@ -376,6 +391,58 @@ namespace Requestarr.Core.Discord.Gateway
 
         private static bool CanRunIn(SocketGuild guild) => guild.CurrentUser?.GuildPermissions is { ManageChannels: true, ManageRoles: true };
 
+        // Replaces every registered command, so commands from older versions disappear. Checks running side by side in one
+        // server (ChannelLayout.CheckLane) leave it to the dev stack's bot: they'd register the same commands, and Discord
+        // takes that call for a server one at a time.
+        private async Task RegisterCommandsAsync(SocketGuild guild)
+        {
+            var withSubtitles = _subtitles.Value?.IsConnected ?? false;
+
+            if (ChannelLayout.CheckLane.Length == 0)
+            {
+                var registered = await guild.BulkOverwriteApplicationCommandAsync(DiscordCommandDefinitions.Build(withSubtitles).ToArray());
+                CommandMentions.Learn(registered.Select(c => (c.Name, c.Id)));
+            }
+            else
+            {
+                CommandMentions.Learn((await guild.GetApplicationCommandsAsync()).Select(c => (c.Name, c.Id)));
+            }
+
+            _registeredSubtitles = withSubtitles;
+        }
+
+        // /subtitles comes and goes with the subtitle app's connection.
+        public void HandleAsync(ProviderAddedEvent<ISubtitleApp> message) => SubtitlesChangedAsync().GetAwaiter().GetResult();
+
+        public void HandleAsync(ProviderUpdatedEvent<ISubtitleApp> message) => SubtitlesChangedAsync().GetAwaiter().GetResult();
+
+        public void HandleAsync(ProviderDeletedEvent<ISubtitleApp> message) => SubtitlesChangedAsync().GetAwaiter().GetResult();
+
+        private async Task SubtitlesChangedAsync()
+        {
+            await _readyLock.WaitAsync();
+
+            try
+            {
+                // Not in its server yet: setting it up registers the commands.
+                if (_registeredSubtitles == null || _registeredSubtitles == _subtitles.Value?.IsConnected || Client?.GetGuild(_settings.Current.GuildId) is not { } guild)
+                {
+                    return;
+                }
+
+                await RegisterCommandsAsync(guild);
+                _eventAggregator.PublishEvent(new DiscordCommandsChangedEvent());
+            }
+            catch (Exception ex)
+            {
+                _logger.Error(ex, "Registering the commands again failed; the next start does it");
+            }
+            finally
+            {
+                _readyLock.Release();
+            }
+        }
+
         // Requestarr's channels, roles, commands and panels in its server.
         private async Task SetUpServerAsync()
         {
@@ -394,18 +461,7 @@ namespace Requestarr.Core.Discord.Gateway
                 await _admins.Value.EnsureOwnerAsync();
             }
 
-            // Replaces every registered command, so commands from older versions disappear. Checks running side by side in
-            // one server (ChannelLayout.CheckLane) leave it to the dev stack's bot: they'd register the same commands, and
-            // Discord takes that call for a server one at a time.
-            if (ChannelLayout.CheckLane.Length == 0)
-            {
-                var registered = await guild.BulkOverwriteApplicationCommandAsync(DiscordCommandDefinitions.Build().ToArray());
-                CommandMentions.Learn(registered.Select(c => (c.Name, c.Id)));
-            }
-            else
-            {
-                CommandMentions.Learn((await guild.GetApplicationCommandsAsync()).Select(c => (c.Name, c.Id)));
-            }
+            await RegisterCommandsAsync(guild);
 
             await _panels.Value.EnsureAllAsync();
             await _feed.Value.SeedAsync();

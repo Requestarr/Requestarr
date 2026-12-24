@@ -131,6 +131,23 @@ namespace Requestarr.Core.MediaServers
                 .ToList();
         }
 
+        // The new files show up at once instead of when Plex next scans, or when someone happens to open the title. Every
+        // library of its kind is looked in, shared through Requestarr or not.
+        public override bool Refresh(MediaServerTitle title)
+        {
+            var url = AddressOf(Settings);
+            var items = _server.Sections(url, Settings.AuthToken).Where(l => Guess(l.Kind) == title.Type)
+                .SelectMany(l => _server.Find(url, Settings.AuthToken, l.Key, title.Title))
+                .Where(i => i.Is(title)).ToList();
+
+            foreach (var item in items)
+            {
+                _server.Refresh(url, Settings.AuthToken, item.Key);
+            }
+
+            return items.Count > 0;
+        }
+
         private List<int> SectionsFor(IReadOnlyCollection<string> libraries)
         {
             if (libraries.Count == 0)

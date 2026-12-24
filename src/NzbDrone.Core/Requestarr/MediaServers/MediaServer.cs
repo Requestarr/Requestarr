@@ -20,6 +20,9 @@ namespace Requestarr.Core.MediaServers
     // One of a media server's libraries: the server's key for it and its name.
     public record MediaServerLibrary(string Key, string Title);
 
+    // A title as a media server might know it: its kind, name and year, and its IDs elsewhere ("tvdb://81189").
+    public record MediaServerTitle(ContentType Type, string Title, int? Year, IReadOnlyList<string> Ids);
+
     // An account the server is shared with: the share's id, and the account's name and email as the server lists them
     // (either may be empty, as for an invite sent to an email not yet accepted), and the server's keys of the libraries
     // it holds now.
@@ -52,6 +55,9 @@ namespace Requestarr.Core.MediaServers
 
         // Everyone the server is shared with, as the server lists them.
         IReadOnlyList<MediaServerShare> Shares();
+
+        // Has the server look at a title's files again. False when it isn't in any of its libraries.
+        bool Refresh(MediaServerTitle title);
     }
 
     // What every media server does, as the media managers' MediaManagerBase: its default settings and its settings typed.
@@ -90,6 +96,8 @@ namespace Requestarr.Core.MediaServers
         public abstract string Adopt(string shareId, IReadOnlyCollection<string> libraries);
 
         public abstract IReadOnlyList<MediaServerShare> Shares();
+
+        public abstract bool Refresh(MediaServerTitle title);
 
         // A test that failed, under the field it's about.
         protected static ValidationResult Failed(string field, string problem) =>

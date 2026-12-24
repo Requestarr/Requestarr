@@ -4,7 +4,7 @@ import AppSectionState, {
   AppSectionSaveState,
 } from 'App/State/AppSectionState';
 import MediaManager, { TestAllResult } from 'typings/MediaManager';
-import MediaServer from 'typings/MediaServer';
+import Provider from 'typings/Provider';
 import General from 'typings/Settings/General';
 import UiSettings from 'typings/Settings/UiSettings';
 
@@ -25,15 +25,15 @@ interface MediaManagerAppState
   testAllResults: TestAllResult[] | null;
 }
 
-// The media servers (Plex), the same provider section without Test All.
-interface MediaServerAppState
-  extends AppSectionState<MediaServer>,
+// The media servers (Plex) and the subtitle app (Bazarr): the same provider section without Test All.
+export interface ProviderAppState
+  extends AppSectionState<Provider>,
     AppSectionDeleteState,
     AppSectionSaveState {
   isSchemaFetching: boolean;
   isSchemaPopulated: boolean;
-  schema: MediaServer[];
-  selectedSchema: Partial<MediaServer>;
+  schema: Provider[];
+  selectedSchema: Partial<Provider>;
   isTesting: boolean;
 }
 
@@ -43,7 +43,8 @@ interface SettingsAppState {
   advancedSettings: boolean;
   general: GeneralAppState;
   mediaManagers: MediaManagerAppState;
-  mediaServers: MediaServerAppState;
+  mediaServers: ProviderAppState;
+  subtitleApps: ProviderAppState;
   ui: UiSettingsAppState;
 }
 

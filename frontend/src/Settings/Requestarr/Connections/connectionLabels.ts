@@ -1,6 +1,6 @@
 import { kinds } from 'Helpers/Props';
 import MediaManager from 'typings/MediaManager';
-import MediaServer from 'typings/MediaServer';
+import Provider from 'typings/Provider';
 import translate from 'Utilities/String/translate';
 import {
   AppSettings,
@@ -100,7 +100,7 @@ export function mediaManagerLabels(
   ];
 }
 
-// A media server is tested before it's saved, so a saved one that's turned on was reached.
-export function mediaServerLabels(item: MediaServer): CardLabel[] {
+// A media server or subtitle app is tested before it's saved, so a saved one that's turned on was reached.
+export function providerLabels(item: Provider): CardLabel[] {
   return [item.enable ? connected() : grey('InstanceTurnedOff')];
 }

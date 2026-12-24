@@ -12,24 +12,15 @@ import usePrevious from 'Helpers/Hooks/usePrevious';
 import { kinds, sizes } from 'Helpers/Props';
 import PendingChangesModal from 'Settings/PendingChangesModal';
 import { clearPendingChanges } from 'Store/Actions/baseActions';
-import {
-  cancelSaveMediaServer,
-  cancelTestMediaServer,
-  deleteMediaServer,
-  saveMediaServer,
-  testMediaServer,
-} from 'Store/Actions/settingsActions';
 import translate from 'Utilities/String/translate';
 import ConnectionFailure from '../ConnectionFailure';
 import ConnectionModalFooter from '../ConnectionModalFooter';
 import useLeaveWarning from '../useLeaveWarning';
-import MediaServerForm from './MediaServerForm';
-import {
-  MEDIA_SERVERS_SECTION,
-  useMediaServerSettings,
-} from './mediaServerSettings';
+import { ProviderConnection, useProviderSettings } from './providerConnection';
+import ProviderForm from './ProviderForm';
 
-interface DeleteMediaServerModalProps {
+interface DeleteProviderModalProps {
+  connection: ProviderConnection;
   id: number;
   name: string;
   isOpen: boolean;
@@ -38,11 +29,11 @@ interface DeleteMediaServerModalProps {
 }
 
 // Servarr's delete confirm, as Prowlarr's application modal asks before Delete; closed once the delete goes through.
-function DeleteMediaServerModal(props: DeleteMediaServerModalProps) {
-  const { id, name, isOpen, onDeleted, onCancel } = props;
+function DeleteProviderModal(props: DeleteProviderModalProps) {
+  const { connection, id, name, isOpen, onDeleted, onCancel } = props;
   const dispatch = useDispatch();
   const { isDeleting, deleteError } = useSelector(
-    (state: AppState) => state.settings.mediaServers
+    (state: AppState) => state.settings[connection.stateKey]
   );
   const wasDeleting = usePrevious(isDeleting);
 
@@ -53,8 +44,8 @@ function DeleteMediaServerModal(props: DeleteMediaServerModalProps) {
   }, [wasDeleting, isDeleting, deleteError, onDeleted]);
 
   const onConfirm = useCallback(
-    () => dispatch(deleteMediaServer({ id })),
-    [dispatch, id]
+    () => dispatch(connection.actions.remove({ id })),
+    [dispatch, connection, id]
   );
 
   return (
@@ -62,7 +53,7 @@ function DeleteMediaServerModal(props: DeleteMediaServerModalProps) {
       isOpen={isOpen}
       kind={kinds.DANGER}
       title={translate('InstanceDeleteTitle', { name })}
-      message={translate('MediaServerDeleteMessage', { name })}
+      message={translate(connection.deleteMessage, { name })}
       confirmLabel={translate('Delete')}
       isSpinning={isDeleting}
       onConfirm={onConfirm}
@@ -71,7 +62,8 @@ function DeleteMediaServerModal(props: DeleteMediaServerModalProps) {
   );
 }
 
-interface EditMediaServerModalContentProps {
+interface EditProviderModalContentProps {
+  connection: ProviderConnection;
   id?: number;
   onModalClose: () => void;
   onCancel: () => void;
@@ -79,10 +71,10 @@ interface EditMediaServerModalContentProps {
 
 // Prowlarr's EditApplicationModalContent with its connector, as hooks: the form, then Delete, Show Advanced, Test,
 // Cancel and Save; closed once a save goes through.
-function EditMediaServerModalContent(props: EditMediaServerModalContentProps) {
-  const { id, onModalClose, onCancel } = props;
+function EditProviderModalContent(props: EditProviderModalContentProps) {
+  const { connection, id, onModalClose, onCancel } = props;
   const dispatch = useDispatch();
-  const settings = useMediaServerSettings(id);
+  const settings = useProviderSettings(connection, id);
   const { isFetching, error, isSaving, saveError, isTesting, item } = settings;
   const wasSaving = usePrevious(isSaving);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -94,12 +86,12 @@ function EditMediaServerModalContent(props: EditMediaServerModalContentProps) {
   }, [wasSaving, isSaving, saveError, onModalClose]);
 
   const onSavePress = useCallback(
-    () => dispatch(saveMediaServer({ id })),
-    [dispatch, id]
+    () => dispatch(connection.actions.save({ id })),
+    [dispatch, connection, id]
   );
   const onTestPress = useCallback(
-    () => dispatch(testMediaServer({ id })),
-    [dispatch, id]
+    () => dispatch(connection.actions.test({ id })),
+    [dispatch, connection, id]
   );
   const onDeletePress = useCallback(() => setIsDeleting(true), []);
   const onDeleteCancel = useCallback(() => setIsDeleting(false), []);
@@ -116,12 +108,12 @@ function EditMediaServerModalContent(props: EditMediaServerModalContentProps) {
         {isFetching && <LoadingIndicator />}
 
         {!isFetching && !!error && (
-          <Alert kind={kinds.DANGER}>
-            {translate('MediaServersLoadError')}
-          </Alert>
+          <Alert kind={kinds.DANGER}>{translate(connection.loadError)}</Alert>
         )}
 
-        {!isFetching && !error && <MediaServerForm settings={settings} />}
+        {!isFetching && !error && (
+          <ProviderForm connection={connection} settings={settings} />
+        )}
 
         <ConnectionFailure error={saveError} />
       </ModalBody>
@@ -140,7 +132,8 @@ function EditMediaServerModalContent(props: EditMediaServerModalContentProps) {
       />
 
       {id && (
-        <DeleteMediaServerModal
+        <DeleteProviderModal
+          connection={connection}
           id={id}
           name={item.name.value}
           isOpen={isDeleting}
@@ -152,34 +145,38 @@ function EditMediaServerModalContent(props: EditMediaServerModalContentProps) {
   );
 }
 
-interface EditMediaServerModalProps {
+interface EditProviderModalProps {
+  connection: ProviderConnection;
   isOpen: boolean;
   id?: number;
   onModalClose: () => void;
 }
 
-// Adds a media server, or changes the saved one, as Prowlarr's EditApplicationModal(Connector): closing it drops the
+// Adds a provider, or changes the saved one, as Prowlarr's EditApplicationModal(Connector): closing it drops the
 // changes not saved and stops a save or test still running. Leaving with changes not saved asks first.
-function EditMediaServerModal({
+function EditProviderModal({
+  connection,
   isOpen,
   id,
   onModalClose,
-}: EditMediaServerModalProps) {
+}: EditProviderModalProps) {
   const dispatch = useDispatch();
-  const { hasPendingChanges, item } = useMediaServerSettings(id);
+  const { hasPendingChanges, item } = useProviderSettings(connection, id);
 
   const onClose = useCallback(() => {
-    dispatch(clearPendingChanges({ section: MEDIA_SERVERS_SECTION }));
-    dispatch(cancelTestMediaServer({ section: MEDIA_SERVERS_SECTION }));
-    dispatch(cancelSaveMediaServer({ section: MEDIA_SERVERS_SECTION }));
+    const { section, actions } = connection;
+    dispatch(clearPendingChanges({ section }));
+    dispatch(actions.cancelTest({ section }));
+    dispatch(actions.cancelSave({ section }));
     onModalClose();
-  }, [dispatch, onModalClose]);
+  }, [dispatch, connection, onModalClose]);
   const leave = useLeaveWarning(isOpen && hasPendingChanges, onClose);
 
   return (
     <Modal isOpen={isOpen} size={sizes.LARGE} onModalClose={leave.onClose}>
       {isOpen && (
-        <EditMediaServerModalContent
+        <EditProviderModalContent
+          connection={connection}
           id={id}
           onModalClose={onClose}
           onCancel={leave.onClose}
@@ -199,4 +196,4 @@ function EditMediaServerModal({
   );
 }
 
-export default EditMediaServerModal;
+export default EditProviderModal;

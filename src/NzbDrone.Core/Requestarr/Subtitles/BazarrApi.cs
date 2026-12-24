@@ -1,0 +1,153 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using NzbDrone.Common.Http;
+using Requestarr.Core.Users;
+
+namespace Requestarr.Core.Subtitles
+{
+    // A show or movie as Bazarr has it, by the ID its own app gave it. HasProfile: it has a language profile, without which
+    // Bazarr answers every search as done and looks nowhere.
+    public record BazarrTitle(string Title, string ExternalId, bool HasProfile);
+
+    // A search or other job in Bazarr's queue. Done: it ended, whatever came of it.
+    public record BazarrJob(int Id, string Name, bool Done, bool Failed);
+
+    // One video to search for: an episode of a show, or a movie (no episode).
+    public record BazarrVideo(int TitleId, int? EpisodeId)
+    {
+        public bool IsMovie => EpisodeId == null;
+    }
+
+    // What Bazarr has recorded for a video: how many entries, and the newest one's language code.
+    public record BazarrHistory(int Total, string NewestLanguage);
+
+    // Bazarr's own API (1.4 and up), at the address and with the key in the connection's settings. Every failure is a
+    // SubtitleException that names the address and what went wrong.
+    public interface IBazarrApi
+    {
+        Task<string> VersionAsync(BazarrSettings settings);
+        Task<IReadOnlyList<SubtitleLanguage>> LanguagesAsync(BazarrSettings settings);
+
+        // Null when Bazarr doesn't have it.
+        Task<BazarrTitle> TitleAsync(BazarrSettings settings, ContentType type, int id);
+        Task<BazarrHistory> HistoryAsync(BazarrSettings settings, BazarrVideo video);
+        Task<IReadOnlyList<BazarrJob>> JobsAsync(BazarrSettings settings);
+
+        // Queues a search. Bazarr answers before it has looked, the same for a video it doesn't know.
+        Task SearchAsync(BazarrSettings settings, BazarrVideo video, string language, SubtitleKind kind);
+    }
+
+    public class BazarrApi : IBazarrApi
+    {
+        private readonly IHttpClient _http;
+
+        public BazarrApi(IHttpClient http)
+        {
+            _http = http;
+        }
+
+        public async Task<string> VersionAsync(BazarrSettings settings) =>
+            (string)(await ReadAsync(settings, "system/status"))["data"]?["bazarr_version"] ?? throw new SubtitleException(SubtitleText.AnsweredOddly(settings.Url));
+
+        public async Task<IReadOnlyList<SubtitleLanguage>> LanguagesAsync(BazarrSettings settings) =>
+            (await ReadAsync(settings, "system/languages")).Select(l => new SubtitleLanguage((string)l["code2"], (string)l["name"], (string)l["code3"]))
+                .Where(l => !string.IsNullOrEmpty(l.Code) && !string.IsNullOrEmpty(l.Name)).ToList();
+
+        public async Task<BazarrTitle> TitleAsync(BazarrSettings settings, ContentType type, int id)
+        {
+            var (resource, idName, externalId) = type == ContentType.Movie ? ("movies", "radarrid[]", "imdbId") : ("series", "seriesid[]", "tvdbId");
+            var found = await ReadAsync(settings, resource, (idName, id));
+
+            return found["data"]?.FirstOrDefault() is { } title
+                ? new BazarrTitle((string)title["title"], (string)title[externalId], (int?)title["profileId"] != null)
+                : null;
+        }
+
+        public async Task<BazarrHistory> HistoryAsync(BazarrSettings settings, BazarrVideo video)
+        {
+            var history = await ReadAsync(settings,
+                video.IsMovie ? "movies/history" : "episodes/history",
+                video.IsMovie ? ("radarrid", video.TitleId) : ("episodeid", video.EpisodeId),
+                ("length", 1));
+            var newest = history["data"]?.FirstOrDefault()?["language"];
+
+            return new BazarrHistory((int?)history["total"] ?? 0, newest is JObject ? (string)newest["code2"] : null);
+        }
+
+        public async Task<IReadOnlyList<BazarrJob>> JobsAsync(BazarrSettings settings) =>
+            ((await ReadAsync(settings, "system/jobs"))["data"] ?? new JArray()).Select(j => new BazarrJob(
+                (int)j["job_id"],
+                (string)j["job_name"],
+                (string)j["status"] is not ("pending" or "running"),
+                (string)j["status"] == "failed")).ToList();
+
+        public Task SearchAsync(BazarrSettings settings, BazarrVideo video, string language, SubtitleKind kind)
+        {
+            var options = new (string, object)[] { ("language", language), ("hi", Flag(kind == SubtitleKind.Sdh)), ("forced", Flag(kind == SubtitleKind.Forced)) };
+
+            return video.IsMovie
+                ? SendAsync(settings, HttpMethod.Patch, "movies/subtitles", options.Prepend(("radarrid", video.TitleId)))
+                : SendAsync(settings, HttpMethod.Patch, "episodes/subtitles", options.Prepend(("episodeid", video.EpisodeId)).Prepend(("seriesid", video.TitleId)));
+        }
+
+        private static string Flag(bool on) => on ? "true" : "false";
+
+        private async Task<JToken> ReadAsync(BazarrSettings settings, string resource, params (string Name, object Value)[] query)
+        {
+            var content = await SendAsync(settings, HttpMethod.Get, resource, query);
+
+            try
+            {
+                return JToken.Parse(content);
+            }
+            catch (Newtonsoft.Json.JsonException ex)
+            {
+                throw new SubtitleException(SubtitleText.AnsweredOddly(settings.Url), ex);
+            }
+        }
+
+        private async Task<string> SendAsync(BazarrSettings settings, HttpMethod method, string resource, IEnumerable<(string Name, object Value)> query)
+        {
+            try
+            {
+                var builder = new HttpRequestBuilder($"{settings.Url.Trim().TrimEnd('/')}/api/{resource}").SetHeader("X-API-KEY", settings.ApiKey).Accept(HttpAccept.Json);
+
+                foreach (var (name, value) in query)
+                {
+                    builder.AddQueryParam(name, value);
+                }
+
+                var request = builder.Build();
+                request.Method = method;
+
+                return (await _http.ExecuteAsync(request)).Content;
+            }
+            catch (HttpException ex) when (ex.Response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                throw new SubtitleKeyException(ex);
+            }
+            catch (HttpException ex)
+            {
+                throw new SubtitleException(SubtitleText.Refused(settings.Url, (int)ex.Response.StatusCode), ex);
+            }
+            catch (Exception ex) when (ex is not SubtitleException)
+            {
+                throw new SubtitleException(SubtitleText.Unreachable(settings.Url, ex.Message), ex);
+            }
+        }
+    }
+
+    // The API key isn't the one the app has.
+    public class SubtitleKeyException : SubtitleException
+    {
+        public SubtitleKeyException(Exception inner)
+            : base(SubtitleText.WrongKey, inner)
+        {
+        }
+    }
+}

@@ -122,7 +122,7 @@ const selectOptionsShape = {
 ProviderFieldFormGroup.propTypes = {
   advancedSettings: PropTypes.bool.isRequired,
   name: PropTypes.string.isRequired,
-  label: PropTypes.string,
+  label: PropTypes.node,
   helpText: PropTypes.string,
   helpTextWarning: PropTypes.string,
   helpLink: PropTypes.string,

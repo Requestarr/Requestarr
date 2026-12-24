@@ -14,6 +14,7 @@ using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Imports;
 using Requestarr.Core.MediaServers;
+using Requestarr.Core.Subtitles;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Discord
@@ -25,7 +26,7 @@ namespace Requestarr.Core.Discord
     }
 
     // The first message in a member's channel: what to do next, only what they can use. One per member, edited in place
-    // (never posted twice) when what it says changes: a media server connected or removed, their link, their access, their
+    // (never posted twice) when what it says changes: a media server or subtitle app connected or removed, their link, their access, their
     // old requests posted or brought over. The panel stays the channel's newest message below it. Only onboarding (which
     // tells them) and the start (for channels made before) post one; every other change edits the one there.
     public interface IMemberWelcome
@@ -43,7 +44,8 @@ namespace Requestarr.Core.Discord
                                  IHandleAsync<ProviderAddedEvent<IMediaServer>>,
                                  IHandleAsync<ProviderUpdatedEvent<IMediaServer>>,
                                  IHandleAsync<ProviderDeletedEvent<IMediaServer>>,
-                                 IHandleAsync<ImportedHistoryChangedEvent>
+                                 IHandleAsync<ImportedHistoryChangedEvent>,
+                                 IHandleAsync<DiscordCommandsChangedEvent>
     {
         private readonly IRequestarrUserRepository _users;
         private readonly IUserIdentityRepository _identities;
@@ -51,6 +53,7 @@ namespace Requestarr.Core.Discord
         private readonly IBackendService _backends;
         private readonly IPanelService _panels;
         private readonly IHistoryPosting _history;
+        private readonly ISubtitleConnection _subtitles;
         private readonly IDiscordGuildGateway _gateway;
         private readonly Logger _logger;
 
@@ -65,6 +68,7 @@ namespace Requestarr.Core.Discord
                              IBackendService backends,
                              IPanelService panels,
                              IHistoryPosting history,
+                             ISubtitleConnection subtitles,
                              IDiscordGuildGateway gateway,
                              Logger logger)
         {
@@ -74,6 +78,7 @@ namespace Requestarr.Core.Discord
             _backends = backends;
             _panels = panels;
             _history = history;
+            _subtitles = subtitles;
             _gateway = gateway;
             _logger = logger;
         }
@@ -116,6 +121,9 @@ namespace Requestarr.Core.Discord
         public void HandleAsync(ProviderUpdatedEvent<IMediaServer> message) => KeepAll(refreshPanels: true, post: false);
 
         public void HandleAsync(ProviderDeletedEvent<IMediaServer> message) => KeepAll(refreshPanels: true, post: false);
+
+        // /subtitles came or went, and the bot knows its commands' new IDs.
+        public void HandleAsync(DiscordCommandsChangedEvent message) => KeepAll(refreshPanels: false, post: false);
 
         // Old requests posted, queued, imported or cancelled: the note and its count follow.
         public void HandleAsync(ImportedHistoryChangedEvent message)
@@ -196,7 +204,7 @@ namespace Requestarr.Core.Discord
         {
             var canRequest = CanRequest(user);
             var oldRequests = _history.NotInChannel(user.Id);
-            var parts = new DiscordText.MemberWelcomeParts(discordId, canRequest, _panels.LinkOffer(user), oldRequests);
+            var parts = new DiscordText.MemberWelcomeParts(discordId, canRequest, _panels.LinkOffer(user), oldRequests, _subtitles.IsConnected);
             var buttons = new List<InteractionButton>();
 
             if (oldRequests > 0)

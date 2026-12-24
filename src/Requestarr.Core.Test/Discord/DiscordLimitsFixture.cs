@@ -121,7 +121,7 @@ namespace Requestarr.Core.Test.Discord
         public void slash_commands_should_build_within_discord_limits()
         {
             // Discord.Net validates names, descriptions (100), choice counts (25) on Build().
-            var commands = DiscordCommandDefinitions.Build().Cast<SlashCommandProperties>().ToList();
+            var commands = DiscordCommandDefinitions.Build(subtitles: true).Cast<SlashCommandProperties>().ToList();
 
             foreach (var option in commands.SelectMany(c => Flatten(c.Options.IsSpecified ? c.Options.Value : null)))
             {

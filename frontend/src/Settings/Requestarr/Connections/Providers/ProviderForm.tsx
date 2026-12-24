@@ -7,16 +7,8 @@ import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
 import ProviderFieldFormGroup from 'Components/Form/ProviderFieldFormGroup';
 import { inputTypes } from 'Helpers/Props';
-import {
-  setMediaServerFieldValue,
-  setMediaServerValue,
-} from 'Store/Actions/settingsActions';
 import translate from 'Utilities/String/translate';
-import MediaServerLibraries from './MediaServerLibraries';
-import {
-  MEDIA_SERVERS_SECTION,
-  MediaServerSettings,
-} from './mediaServerSettings';
+import { ProviderConnection, ProviderSettings } from './providerConnection';
 
 interface SettingChange {
   name: string;
@@ -28,30 +20,28 @@ const ProviderFieldGroup = ProviderFieldFormGroup as unknown as ComponentType<
   Record<string, unknown>
 >;
 
-// Servarr's value actions, typed: their payload creators are JavaScript.
-const setValue = setMediaServerValue as unknown as (change: SettingChange) => {
-  type: string;
-};
-const setFieldValue = setMediaServerFieldValue as unknown as (
-  change: SettingChange
-) => { type: string };
+interface ProviderFormProps {
+  connection: ProviderConnection;
+  settings: ProviderSettings;
+}
 
-// A media server's settings, as Prowlarr's application modal shows them: its name, then its provider fields from the
-// schema (for Plex: Sign in with Plex, the server, its address under Show Advanced), then what each library holds.
-function MediaServerForm({ settings }: { settings: MediaServerSettings }) {
+// A provider's settings, as Prowlarr's application modal shows them: its name, then its fields from the schema (for
+// Plex: Sign in with Plex, the server, its address under Show Advanced), then what's its own.
+function ProviderForm({ connection, settings }: ProviderFormProps) {
   const dispatch = useDispatch();
   const advancedSettings = useSelector(
     (state: AppState) => state.settings.advancedSettings
   );
+  const { provider, section, actions, fieldLabel, Extra } = connection;
   const { item, validationErrors, validationWarnings } = settings;
 
   const onInputChange = useCallback(
-    (change: SettingChange) => dispatch(setValue(change)),
-    [dispatch]
+    (change: SettingChange) => dispatch(actions.setValue(change)),
+    [dispatch, actions]
   );
   const onFieldChange = useCallback(
-    (change: SettingChange) => dispatch(setFieldValue(change)),
-    [dispatch]
+    (change: SettingChange) => dispatch(actions.setFieldValue(change)),
+    [dispatch, actions]
   );
 
   return (
@@ -74,17 +64,18 @@ function MediaServerForm({ settings }: { settings: MediaServerSettings }) {
         <ProviderFieldGroup
           key={field.name}
           advancedSettings={advancedSettings}
-          provider="mediaserver"
+          provider={provider}
           providerData={item}
-          section={MEDIA_SERVERS_SECTION}
+          section={section}
           {...field}
+          label={fieldLabel?.(field) ?? field.label}
           onChange={onFieldChange}
         />
       ))}
 
-      <MediaServerLibraries item={item} />
+      {Extra && <Extra item={item} />}
     </Form>
   );
 }
 
-export default MediaServerForm;
+export default ProviderForm;

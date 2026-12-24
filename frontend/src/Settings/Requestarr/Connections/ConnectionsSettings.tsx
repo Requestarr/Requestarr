@@ -17,7 +17,8 @@ import { TestOutcome } from './connectionLabels';
 import ConnectionsToolbar from './ConnectionsToolbar';
 import DiscordSection from './Discord/DiscordSection';
 import MediaManagersSection from './MediaManagers/MediaManagersSection';
-import { MediaServersSection } from './MediaServers/MediaServersSection';
+import MediaServersSection from './MediaServers/MediaServersSection';
+import SubtitlesSection from './Subtitles/SubtitlesSection';
 import WebhookAddressField from './WebhookAddressField';
 import styles from './Connections.css';
 
@@ -74,7 +75,7 @@ interface ConnectionCardsProps {
   onSaved: () => void;
 }
 
-// The sections in the owner's order: Discord, Media managers and their series fixes, Media servers, then Options.
+// The sections in the owner's order: Discord, Media managers and their series fixes, Media servers, Subtitles, then Options.
 // The Movie Database and GitHub keys aren't here: they come from the server's environment, never the web app.
 function ConnectionCards({
   settings,
@@ -92,6 +93,8 @@ function ConnectionCards({
       <MediaManagersSection settings={settings} outcomes={outcomes} />
 
       <MediaServersSection />
+
+      <SubtitlesSection />
 
       <FieldSet legend={translate('Options')}>
         <WebhookAddressField form={options} />
