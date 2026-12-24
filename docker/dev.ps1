@@ -25,6 +25,11 @@
 #   .\docker\dev.ps1 plex-sign-in [--owner-email <a> --member-email <a>]   sign in the two throwaway Plex test accounts
 #                                                    (Plex's link and code, once each), then claim the stack's test Plex
 #   .\docker\dev.ps1 plex-status                     which Plex test accounts are signed in (no values printed)
+#   .\docker\dev.ps1 real-apps prowlarr              dev only: link your own Prowlarr for the real download test (asks for its
+#                                                    address and API key, once; it's only read and searched)
+#   .\docker\dev.ps1 real-apps sabnzbd               start the test SABnzbd, to add your servers in its page (kept after resets)
+#   .\docker\dev.ps1 real-apps start|stop            the real test: link the test Sonarr and Radarr to both, or undo it and stop SABnzbd
+#   .\docker\dev.ps1 real-apps status|unlink|forget-prowlarr   what's linked; only undo the links; forget the address and key
 #
 # Needs Docker Desktop and Git, and Python 3 for check, the resets and fake-download. Secret values are
 # read from docker\secrets.env and never printed. If PowerShell says running scripts is disabled, run once:
@@ -32,6 +37,8 @@
 # or use .\docker\dev.cmd, which runs this script whatever the policy is.
 
 $ErrorActionPreference = 'Continue'
+# No "What's next" lines from Docker after a command that says what's wrong itself.
+$env:DOCKER_CLI_HINTS = 'false'
 $Dir = $PSScriptRoot
 $Repo = Split-Path $Dir -Parent
 $Secrets = Join-Path $Dir 'secrets.env'
@@ -205,6 +212,8 @@ function Get-StackInfo([string]$which) {
                     COMPOSE_PROFILES = 'plex,plex-stand-in'
                     STACK_PLEX_TEST_PORT = $plexPort
                     STACK_PLEX_TV_TEST_PORT = $plexTvPort
+                    # The real download test's SABnzbd (compose.yaml's real-apps profile), off unless asked for.
+                    STACK_SABNZBD_TEST_PORT = (Value $s 'DEV_SABNZBD_TEST_PORT' '38080')
                     STACK_PLEX_TV_URL = 'http://plex-tv-test:8080'
                     STACK_PLEX_SIGN_IN_URL = "http://localhost:$plexTvPort"
                 }
@@ -215,13 +224,19 @@ function Get-StackInfo([string]$which) {
     }
 }
 
-function Compose {
+# docker compose on the stack, whatever it answers ($LASTEXITCODE says).
+function Invoke-Compose {
     $info = $script:Info
-    # Inside the script block $args would be the block's own (empty) arguments.
+    # Inside the script block $args and $input would be the block's own (empty) ones.
     $composeArgs = $args
+    $piped = @($input)
     With-Env $info.Env {
-        docker compose -p $info.Project -f (Join-Path $Dir 'compose.yaml') --env-file $Secrets @composeArgs
+        $piped | docker compose -p $info.Project -f (Join-Path $Dir 'compose.yaml') --env-file $Secrets @composeArgs
     }
+}
+
+function Compose {
+    Invoke-Compose @args
     if ($LASTEXITCODE -ne 0) { Fail "docker compose $($args -join ' ') failed (exit $LASTEXITCODE)" }
 }
 
@@ -448,12 +463,63 @@ function Stacks {
     }
 }
 
+# One real-apps.py command, inside the stack's network. What it's told is passed on standard input, never as an argument.
+function Invoke-Real-Apps([string]$command, [string[]]$told = @()) {
+    $told | Invoke-Compose --progress quiet run --rm -T --no-deps real-apps $command
+    # It has said why itself.
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+}
+
+function Test-Sabnzbd-On {
+    return [bool](docker ps -q --filter "label=com.docker.compose.project=$($script:Info.Project)" --filter 'label=com.docker.compose.service=sabnzbd-test')
+}
+
+function Start-Sabnzbd {
+    Invoke-Real-Apps 'prepare'
+    Compose up -d --wait sabnzbd-test
+    Write-Host "The test SABnzbd is on: http://localhost:$($script:Info.Env.STACK_SABNZBD_TEST_PORT)/config/server/. What you enter there stays after resets and restarts."
+}
+
+# The owner's Prowlarr address and key, typed once. The key is never shown, nor put on a command line.
+function Save-Prowlarr {
+    $address = Read-Host 'Prowlarr address (the one you open it at)'
+    $key = Read-Host 'Prowlarr API key (Settings, General; it stays hidden)' -AsSecureString
+    $plain = (New-Object System.Net.NetworkCredential('', $key)).Password
+    Invoke-Real-Apps 'save-prowlarr' @($address, $plain)
+}
+
+function Real-Apps([string]$what) {
+    switch ($what) {
+        'prowlarr' { Save-Prowlarr }
+        'sabnzbd' { Start-Sabnzbd }
+        'start' { Start-Sabnzbd; Invoke-Real-Apps 'link' }
+        'stop' {
+            # SABnzbd first: it goes off even when a test app doesn't answer.
+            Compose --profile real-apps stop sabnzbd-test
+            Write-Host 'The test SABnzbd is off. Its settings are kept.'
+            Invoke-Real-Apps 'unlink'
+        }
+        'status' {
+            Invoke-Real-Apps 'status'
+            Write-Host "Test SABnzbd: $(if (Test-Sabnzbd-On) { 'on' } else { 'off' })"
+        }
+        'unlink' { Invoke-Real-Apps 'unlink' }
+        'forget-prowlarr' { Invoke-Real-Apps 'forget-prowlarr' }
+        default { Fail 'real-apps prowlarr, sabnzbd, start, stop, status, unlink or forget-prowlarr' }
+    }
+}
+
 function Reset-Test-Backends {
     $project = $script:Info.Project
+    # The test SABnzbd downloads to the test media, so it stops too, and starts again if it was on. Its settings and the
+    # Prowlarr link are on volumes of their own, which stay.
+    $sabnzbdWasOn = Test-Sabnzbd-On
+    Compose --profile real-apps rm -sf sabnzbd-test
     # The test Plex shares the test media, so it stops too while the media is emptied; it keeps its own settings.
     Compose rm -sf sonarr-test radarr-test lidarr-test test-backends-init plex-test
     docker volume rm "${project}_sonarr-test-config" "${project}_radarr-test-config" "${project}_lidarr-test-config" "${project}_test-media" 2>$null | Out-Null
     Compose up -d --wait sonarr-test radarr-test lidarr-test test-backends-init plex-test
+    if ($sabnzbdWasOn) { Start-Sabnzbd }
     Write-Host "Test backends reset to empty ($($script:Info.Name) stack)"
 }
 
@@ -553,7 +619,7 @@ switch ($Command) {
     }
     'check' { Require-Docker; $script:Info = Get-StackInfo $Stack; Check }
     'stacks' { Require-Docker; Stacks }
-    'down' { Require-Docker; $script:Info = Get-StackInfo $Stack; Compose down }
+    'down' { Require-Docker; $script:Info = Get-StackInfo $Stack; Compose --profile '*' down }
     'reset-test-backends' { Require-Docker; $script:Info = Get-StackInfo $Stack; Reset-Test-Backends }
     { $_ -in @('reset-qa', 'reset-uat') } { Require-Docker; Only-Stack 'qa'; $script:Info = Get-StackInfo $Stack; Reset-Stack (First-Rest) }
     'reset-dev' { Require-Docker; Only-Stack 'dev'; $script:Info = Get-StackInfo $Stack; Reset-Stack (First-Rest) }
@@ -585,6 +651,7 @@ switch ($Command) {
         $code = With-Env $vars { Invoke-Python (@((Join-Path $Dir 'fake-download.py')) + $Rest) }
         if ($code -ne 0) { exit $code }
     }
+    'real-apps' { Require-Docker; Only-Stack 'dev'; $script:Info = Get-StackInfo $Stack; Real-Apps (First-Rest) }
     'fast-votes' { Require-Docker; $script:Info = Get-StackInfo $Stack; Fast-Votes (First-Rest) }
     'plex-sign-in' {
         Require-Docker
@@ -604,7 +671,7 @@ switch ($Command) {
         exit $code
     }
     default {
-        Get-Content $PSCommandPath | Select-Object -Skip 1 -First 29 | ForEach-Object { $_ -replace '^# ?', '' }
+        Get-Content $PSCommandPath | Select-Object -Skip 1 -First 34 | ForEach-Object { $_ -replace '^# ?', '' }
         exit 1
     }
 }

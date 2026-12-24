@@ -208,6 +208,45 @@ services:
       start_period: 120s
       retries: 40
 
+  # Dev only, off unless asked for (dev.ps1 real-apps; docs/development.md#real-downloads-on-dev): a real download
+  # program for the real download test, on this PC only. What the owner enters in it is on its own volume, which no reset
+  # touches. It downloads to a scratch folder on the test media.
+  sabnzbd-test:
+    profiles: [real-apps]
+    image: ${SABNZBD_TEST_IMAGE:-lscr.io/linuxserver/sabnzbd:latest}
+    hostname: sabnzbd-test
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+    volumes:
+      - sabnzbd-test-config:/config
+      - test-media:/data
+    ports:
+      - "127.0.0.1:${STACK_SABNZBD_TEST_PORT:-0}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api?mode=version"]
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
+    restart: unless-stopped
+
+  # Runs one real-apps command (docker/real-apps.py) and ends: it's inside the stack's network, where the test Sonarr and
+  # Radarr are, and the only thing that opens the volume with the owner's Prowlarr address and key.
+  real-apps:
+    profiles: [real-apps]
+    image: ${PYTHON_IMAGE:-python:3-alpine}
+    entrypoint: ["python", "-I", "/real-apps.py"]
+    environment:
+      SONARR_TEST_API_KEY: ${SONARR_TEST_API_KEY}
+      RADARR_TEST_API_KEY: ${RADARR_TEST_API_KEY}
+    volumes:
+      - ./real-apps.py:/real-apps.py:ro
+      - real-apps:/kept
+      - sabnzbd-test-config:/sabnzbd
+      - test-media:/data
+
 volumes:
   requestarr-config:
   sonarr-test-config:
@@ -215,4 +254,6 @@ volumes:
   lidarr-test-config:
   plex-test-config:
   plex-tv-test-shares:
+  sabnzbd-test-config:
+  real-apps:
   test-media:
