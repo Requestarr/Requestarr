@@ -65,6 +65,9 @@ namespace Requestarr.Core.Portal
         // Music: the albums there so far, by name (AvailableSeasons holds Requestarr's numbers for them).
         public string AvailableParts { get; init; }
 
+        // The version picked on its card, in words; null when nobody picked one.
+        public string Version { get; init; }
+
         public PortalSeriesFix SeriesFix { get; init; }
         public PortalLanguage Language { get; init; }
     }

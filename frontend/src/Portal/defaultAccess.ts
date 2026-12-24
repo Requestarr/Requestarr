@@ -10,7 +10,9 @@ function defaultAccess(
     (one) => one.enabled && one.contentType === type
   );
   const instance =
-    turnedOn.find((one) => one.purpose === 'everything') ?? turnedOn[0];
+    turnedOn.find((one) => one.purpose === 'everything') ??
+    turnedOn.find((one) => one.purpose !== 'specialEditions') ??
+    turnedOn[0];
 
   return instance?.defaultAccess ?? 'off';
 }

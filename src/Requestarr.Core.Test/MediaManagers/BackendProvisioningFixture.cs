@@ -8,6 +8,7 @@ using Requestarr.Core.Backends.MediaManagers;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Users;
+using Requestarr.Test.Common;
 
 namespace Requestarr.Core.Test.MediaManagers
 {
@@ -76,6 +77,31 @@ namespace Requestarr.Core.Test.MediaManagers
             Instance("Radarr").Config.ApplySeriesFixes.Should().Be(SeriesFixDefaults.Off);
             Instance("Sonarr").Config.ApplySeriesFixes.Should().Be(SeriesFixDefaults.Global);
             Instance("Lidarr").Config.ApplySeriesFixes.Should().Be(SeriesFixDefaults.Global, "Lidarr has no series fixes");
+        }
+
+        [Test]
+        public void provisioning_sets_special_editions_and_each_connections_versions_and_standard_when_left_out()
+        {
+            Backends.SyncFromProvisioning(new BackendsProvisioning
+            {
+                Radarr = new List<BackendInstanceProvisioning>
+                {
+                    new() { Name = "Radarr", Url = "http://r", ApiKey = "k", DefaultVersion = "Extended", ExtendedEpisodes = "separate" },
+                    new() { Name = "Radarr Special", Url = "http://r2", ApiKey = "k", Purpose = "specialEditions" }
+                },
+                Sonarr = new List<BackendInstanceProvisioning> { new() { Name = "Sonarr", Url = "http://s", ApiKey = "k", DefaultVersion = "directors", ExtendedEpisodes = "Separate" } },
+                Lidarr = new List<BackendInstanceProvisioning> { new() { Name = "Lidarr", Url = "http://l", ApiKey = "k", Purpose = "specialEditions" } }
+            });
+
+            Instance("Radarr").Config.DefaultVersion.Should().Be("extended");
+            Instance("Radarr").Config.ExtendedEpisodes.Should().Be("replace", "a movie has no episodes");
+            Instance("Radarr Special").Config.DefaultVersion.Should().Be("standard");
+            Instance("Sonarr").Config.DefaultVersion.Should().Be("standard", "a show has no director's cut");
+            Instance("Sonarr").Config.ExtendedEpisodes.Should().Be("separate");
+            Backends.SpecialEditions(ContentType.Movie).Name.Should().Be("Radarr Special");
+            Backends.SpecialEditions(ContentType.Tv).Should().BeNull();
+            Backends.SpecialEditions(ContentType.Music).Should().BeNull("music has no special editions");
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]

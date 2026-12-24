@@ -87,6 +87,9 @@ namespace Requestarr.Core.Requests
 
         // The series fix it was added to Sonarr with (its reason), shown on its card; null without one.
         public string AppliedFix { get; set; }
+
+        // The version picked on its card, by its key in Editions.EditionList; null for the server default.
+        public string Edition { get; set; }
         public DateTime Requested { get; set; }
         public DateTime? Decided { get; set; }
         public DateTime? Fulfilled { get; set; }

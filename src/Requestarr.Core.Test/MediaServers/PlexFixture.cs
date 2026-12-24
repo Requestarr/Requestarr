@@ -9,6 +9,7 @@ using Requestarr.Core.Audit;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Test.Framework;
 using Requestarr.Core.Users;
+using Requestarr.Test.Common;
 
 namespace Requestarr.Core.Test.MediaServers
 {
@@ -37,6 +38,34 @@ namespace Requestarr.Core.Test.MediaServers
             Subject.Test().IsValid.Should().BeTrue();
 
             Mocker.GetMock<IPlexServerApi>().Verify(s => s.Sections(Address, "token"), Times.Once());
+        }
+
+        [TestCase(true, true, true)]
+        [TestCase(true, false, false)]
+        [TestCase(false, true, false)]
+        public void versions_show_with_editions_on_and_plex_pass_on_the_account(bool editions, bool plexPass, bool expected)
+        {
+            _settings.Editions = editions;
+            Mocker.GetMock<IPlexTv>().Setup(t => t.HasPlexPass("token")).Returns(plexPass);
+
+            Subject.Test().IsValid.Should().BeTrue();
+
+            _settings.PlexPass.Should().Be(plexPass, "a save keeps what the test read");
+            Subject.ShowsEditions.Should().Be(expected);
+            Subject.RequestAction(MediaServerActions.PlexPass, new Dictionary<string, string>())
+                .Should().BeEquivalentTo(new { options = new[] { new { hasPlexPass = plexPass } } });
+        }
+
+        [Test]
+        public void test_passes_with_plex_away_and_keeps_what_it_last_said_about_plex_pass()
+        {
+            _settings.PlexPass = true;
+            Mocker.GetMock<IPlexTv>().Setup(t => t.HasPlexPass("token")).Throws(new MediaServerException("away"));
+
+            Subject.Test().IsValid.Should().BeTrue();
+
+            _settings.PlexPass.Should().BeTrue();
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]
@@ -252,7 +281,7 @@ namespace Requestarr.Core.Test.MediaServers
         public void Setup()
         {
             _stored = new List<MediaServerDefinition>();
-            _plex = new Plex(Mocker.GetMock<IPlexTv>().Object, Mocker.GetMock<IPlexServerApi>().Object);
+            _plex = new Plex(Mocker.GetMock<IPlexTv>().Object, Mocker.GetMock<IPlexServerApi>().Object, TestLogger);
 
             Mocker.SetConstant<IEnumerable<IMediaServer>>(new IMediaServer[] { _plex });
             Mocker.GetMock<IServiceProvider>().Setup(c => c.GetService(typeof(Plex))).Returns(_plex);
@@ -308,6 +337,22 @@ namespace Requestarr.Core.Test.MediaServers
 
             _stored.Single().Enable = false;
             connections.Connected().Should().BeEmpty();
+        }
+
+        [Test]
+        public void versions_show_only_for_a_connected_server_that_lists_editions()
+        {
+            var connections = new MediaServerConnections(Subject);
+            Subject.Create(Form());
+            connections.ShowEditions().Should().BeFalse();
+
+            var settings = (PlexSettings)_stored.Single().Settings;
+            settings.Editions = true;
+            settings.PlexPass = true;
+            connections.ShowEditions().Should().BeTrue();
+
+            _stored.Single().Enable = false;
+            connections.ShowEditions().Should().BeFalse();
         }
     }
 }

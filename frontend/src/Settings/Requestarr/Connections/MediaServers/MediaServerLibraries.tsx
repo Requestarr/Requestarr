@@ -12,7 +12,7 @@ import { fetchOptions } from 'Store/Actions/providerOptionActions';
 import { setMediaServerFieldValue } from 'Store/Actions/settingsActions';
 import translate from 'Utilities/String/translate';
 import { problemOf } from '../MediaManagers/useChoices';
-import { ProviderItem } from '../Providers/providerConnection';
+import { fieldValue, ProviderItem } from '../Providers/providerConnection';
 
 // The provider action that lists the server's libraries (MediaServerActions on the server), and the field it fills.
 const LIBRARIES_ACTION = 'getLibraries';
@@ -38,10 +38,6 @@ const setFieldValue = setMediaServerFieldValue as unknown as (change: {
   name: string;
   value: unknown;
 }) => { type: string };
-
-function fieldValue(item: ProviderItem, name: string) {
-  return item.fields.find((field) => field.name === name)?.value;
-}
 
 function typeChoices() {
   return [

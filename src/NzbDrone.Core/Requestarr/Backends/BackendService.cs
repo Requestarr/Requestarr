@@ -9,6 +9,7 @@ using NzbDrone.Core.HealthCheck;
 using NzbDrone.Core.Localization;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Backends.MediaManagers;
+using Requestarr.Core.Editions;
 using Requestarr.Core.Music;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Users;
@@ -37,8 +38,8 @@ namespace Requestarr.Core.Backends
         BackendInstance Find(int id);
         BackendInstance FindByName(string name);
 
-        // The type's instance for all other requests, else its first one turned on: where titles are looked up, and
-        // whose default access new members get. Never where a request goes (ForRequest).
+        // The type's instance for all other requests, else its first one turned on (its Special editions one last): where
+        // titles are looked up, and whose default access new members get. Never where a request goes (ForRequest).
         BackendInstance Default(ContentType type);
 
         // The type's instance for all other requests (Everything) while it's turned on, or null: those requests are then
@@ -48,6 +49,9 @@ namespace Requestarr.Core.Backends
         // Where a request goes, by what is asked for: anime to the Anime Sonarr when one is turned on, everything else
         // (and anime without one) to the type's instance for all other requests; null while that one is off or deleted.
         BackendInstance ForRequest(ContentType type, bool isAnime);
+
+        // The type's Special editions instance while it's turned on, or null.
+        BackendInstance SpecialEditions(ContentType type);
 
         // What a member gets for a type until an admin sets it: the default access of the type's instance for all other
         // requests (even while it's off, so a pause changes nobody's access), or off when the type has no instance on.
@@ -108,29 +112,24 @@ namespace Requestarr.Core.Backends
             var implementation = BackendImplementations.ForContentType(type);
             var candidates = _repository.All().Where(b => b.Enable && b.Implementation == implementation).OrderBy(b => b.Id).ToList();
 
-            return candidates.FirstOrDefault(b => b.Config.Purpose == InstancePurpose.Everything) ?? candidates.FirstOrDefault();
+            return candidates.FirstOrDefault(b => b.Config.Purpose == InstancePurpose.Everything)
+                   ?? candidates.FirstOrDefault(b => b.Config.Purpose != InstancePurpose.SpecialEditions)
+                   ?? candidates.FirstOrDefault();
         }
 
-        public BackendInstance AllOther(ContentType type)
+        public BackendInstance AllOther(ContentType type) => InUseFor(type, InstancePurpose.Everything);
+
+        public BackendInstance ForRequest(ContentType type, bool isAnime) =>
+            type == ContentType.Tv && isAnime ? InUseFor(type, InstancePurpose.Anime) ?? AllOther(type) : AllOther(type);
+
+        public BackendInstance SpecialEditions(ContentType type) => InUseFor(type, InstancePurpose.SpecialEditions);
+
+        // The type's instance turned on for a purpose, or null.
+        private BackendInstance InUseFor(ContentType type, InstancePurpose purpose)
         {
             var implementation = BackendImplementations.ForContentType(type);
 
-            return _repository.All().Where(b => b.Enable && b.Implementation == implementation && b.Config.Purpose == InstancePurpose.Everything).MinBy(b => b.Id);
-        }
-
-        public BackendInstance ForRequest(ContentType type, bool isAnime)
-        {
-            if (type != ContentType.Tv || !isAnime)
-            {
-                return AllOther(type);
-            }
-
-            var anime = _repository.All()
-                .Where(b => b.Enable && b.Implementation == BackendImplementations.Sonarr && b.Config.Purpose == InstancePurpose.Anime)
-                .OrderBy(b => b.Id)
-                .FirstOrDefault();
-
-            return anime ?? AllOther(type);
+            return _repository.All().Where(b => b.Enable && b.Implementation == implementation && b.Config.Purpose == purpose).MinBy(b => b.Id);
         }
 
         public AccessState DefaultAccess(ContentType type)
@@ -184,6 +183,8 @@ namespace Requestarr.Core.Backends
                     Purpose = purpose,
                     PollingOnly = entry.PollingOnly,
                     ApplySeriesFixes = implementation == BackendImplementations.Lidarr ? SeriesFixDefaults.Global : SeriesFixDefaults.Key(entry.ApplySeriesFixes),
+                    DefaultVersion = EditionList.DefaultFor(implementation, entry.DefaultVersion).Key,
+                    ExtendedEpisodes = ExtendedEpisodes.Key(implementation == BackendImplementations.Sonarr ? entry.ExtendedEpisodes : null),
                     DefaultAccess = Discord.Handlers.HandlerSupport.ParseLevel(entry.DefaultAccess?.Trim()) ?? AccessState.AutoApprove,
                     AnimeEnabled = entry.Anime?.Enabled ?? true,
                     AnimeLanguage = Anime.AnimeDefaults.LanguageKey(Anime.AnimeDefaults.ParseLanguage(entry.Anime?.Language ?? entry.Anime?.Priority)),
@@ -304,7 +305,7 @@ namespace Requestarr.Core.Backends
         }
 
         // One type's entries with what each is for, keeping each purpose to one instance: a later entry claiming a taken
-        // purpose (or Anime on Radarr) is for nothing, and with none for everything the first one for nothing takes it.
+        // purpose (or one its app has no use for) is for nothing, and with none for everything the first one for nothing takes it.
         private IEnumerable<(string Implementation, BackendInstanceProvisioning Instance, InstancePurpose Purpose)> WithPurposes(string implementation, List<BackendInstanceProvisioning> entries)
         {
             var listed = entries ?? new List<BackendInstanceProvisioning>();
@@ -313,9 +314,7 @@ namespace Requestarr.Core.Backends
 
             for (var i = 0; i < purposes.Count; i++)
             {
-                var allowed = purposes[i] != InstancePurpose.Anime || implementation == BackendImplementations.Sonarr;
-
-                if (purposes[i] != InstancePurpose.Nothing && (!allowed || !taken.Add(purposes[i])))
+                if (purposes[i] != InstancePurpose.Nothing && (!HasUseFor(implementation, purposes[i]) || !taken.Add(purposes[i])))
                 {
                     _logger.Warn("Provisioning: {0} '{1}' is for nothing: {2} is taken by an earlier one or isn't for {0}", implementation, listed[i].Name, purposes[i]);
                     purposes[i] = InstancePurpose.Nothing;
@@ -332,8 +331,15 @@ namespace Requestarr.Core.Backends
             return listed.Select((entry, i) => (implementation, entry, purposes[i]));
         }
 
-        // A provisioning file's purpose: everything | anime | nothing. Files written before purposes said Default instead,
-        // which still reads as Everything.
+        private static bool HasUseFor(string implementation, InstancePurpose purpose) => purpose switch
+        {
+            InstancePurpose.Anime => implementation == BackendImplementations.Sonarr,
+            InstancePurpose.SpecialEditions => implementation != BackendImplementations.Lidarr,
+            _ => true
+        };
+
+        // A provisioning file's purpose: everything | anime | specialEditions | nothing. Files written before purposes said
+        // Default instead, which still reads as Everything.
         private static InstancePurpose ProvisionedPurpose(BackendInstanceProvisioning entry)
         {
             if (Enum.TryParse<InstancePurpose>(entry.Purpose?.Trim(), true, out var purpose))

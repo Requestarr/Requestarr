@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using FluentValidation;
 using FluentValidation.Results;
+using NLog;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.MediaServers
@@ -14,14 +15,18 @@ namespace Requestarr.Core.MediaServers
     {
         private readonly IPlexTv _plexTv;
         private readonly IPlexServerApi _server;
+        private readonly Logger _logger;
 
-        public Plex(IPlexTv plexTv, IPlexServerApi server)
+        public Plex(IPlexTv plexTv, IPlexServerApi server, Logger logger)
         {
+            _logger = logger;
             _plexTv = plexTv;
             _server = server;
         }
 
         public override MediaServerProvider Provider => MediaServerProvider.Plex;
+
+        public override bool ShowsEditions => Settings.Editions && Settings.PlexPass;
 
         public override ValidationResult Test()
         {
@@ -45,11 +50,26 @@ namespace Requestarr.Core.MediaServers
                 }
 
                 _server.Sections(url, Settings.AuthToken);
+                ReadPlexPass();
+
                 return new ValidationResult();
             }
             catch (MediaServerException ex)
             {
                 return Failed(nameof(PlexSettings.Url), ex.Message);
+            }
+        }
+
+        // Plex's account service being away doesn't fail a test of the server: what it last said stays.
+        private void ReadPlexPass()
+        {
+            try
+            {
+                Settings.PlexPass = _plexTv.HasPlexPass(Settings.AuthToken);
+            }
+            catch (MediaServerException ex)
+            {
+                _logger.Warn(ex, "Plex couldn't be asked whether the account has Plex Pass");
             }
         }
 
@@ -65,6 +85,7 @@ namespace Requestarr.Core.MediaServers
                     MediaServerActions.FinishSignIn => FinishSignIn(Query(query, "pinId")),
                     MediaServerActions.Servers => Options(Servers().Select(s => (s.Id, s.Name, s.Address))),
                     MediaServerActions.Libraries => new { options = Libraries() },
+                    MediaServerActions.PlexPass => new { options = new[] { new { hasPlexPass = _plexTv.HasPlexPass(Settings.AuthToken) } } },
                     _ => null
                 };
             }

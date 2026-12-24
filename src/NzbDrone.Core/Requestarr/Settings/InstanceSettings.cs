@@ -7,6 +7,7 @@ using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Backends.MediaManagers;
 using Requestarr.Core.Discord;
+using Requestarr.Core.Editions;
 using Requestarr.Core.Music;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Upgrades;
@@ -23,7 +24,8 @@ namespace Requestarr.Core.Settings
                                 string DubRequired, string DubIgnored, string SubRequired, string SubIgnored, string BrowserUrl = null,
                                 AccessState DefaultAccess = AccessState.NeedsApproval, string MetadataProfile = null,
                                 string ApplySeriesFixes = SeriesFixDefaults.Global, IReadOnlyList<UpgradeRule> Upgrades = null,
-                                int UpgradeGiveUpDays = UpgradeTiers.DefaultGiveUpDays);
+                                int UpgradeGiveUpDays = UpgradeTiers.DefaultGiveUpDays,
+                                string DefaultVersion = EditionList.StandardKey, string ExtendedEpisodes = Editions.ExtendedEpisodes.Replace);
 
     // The API key is never shown back, only whether one is saved.
     public record InstanceView(int Id, InstanceInput Settings, bool ApiKeySet);
@@ -109,7 +111,7 @@ namespace Requestarr.Core.Settings
         {
             var existing = id is { } saved ? _backends.Find(saved) : null;
 
-            if ((Problem(id, existing, input) ?? AnimeProblem(input)) is { } problem)
+            if ((Problem(id, existing, input) ?? PurposeProblem(input)) is { } problem)
             {
                 return new InstanceSaveResult(null, problem);
             }
@@ -197,8 +199,12 @@ namespace Requestarr.Core.Settings
             return input.UpgradeGiveUpDays is < 1 or > UpgradeTiers.MaxGiveUpDays ? $"Give up after 1 to {UpgradeTiers.MaxGiveUpDays} days." : null;
         }
 
-        private static string AnimeProblem(InstanceInput input) =>
-            input.Purpose == InstancePurpose.Anime && input.Implementation != BackendImplementations.Sonarr ? "Anime is for Sonarr only." : null;
+        private static string PurposeProblem(InstanceInput input) => input.Purpose switch
+        {
+            InstancePurpose.Anime when input.Implementation != BackendImplementations.Sonarr => "Anime is for Sonarr only.",
+            InstancePurpose.SpecialEditions when input.Implementation == BackendImplementations.Lidarr => "Music has no special editions.",
+            _ => null
+        };
 
         // The type's other instances that aren't deleted.
         private List<BackendInstance> Others(string implementation, int? id) =>
@@ -226,6 +232,7 @@ namespace Requestarr.Core.Settings
         {
             InstancePurpose.Everything => DiscordText.AllOtherLabel(DiscordText.TypeOf(instance)).ToLowerInvariant(),
             InstancePurpose.Anime => "anime",
+            InstancePurpose.SpecialEditions => "special editions",
             _ => "nothing yet"
         };
 
@@ -283,7 +290,9 @@ namespace Requestarr.Core.Settings
                 ("sub terms", $"{InstanceInputs.Terms(settings.SubRequired)} / {InstanceInputs.Terms(settings.SubIgnored)}"),
                 ("apply series fixes", SeriesFixDefaults.Words(settings.ApplySeriesFixes)),
                 ("upgrades", UpgradeTiers.Words(settings.Upgrades, instance.Implementation)),
-                ("upgrades give up after (days)", settings.UpgradeGiveUpDays.ToString())
+                ("upgrades give up after (days)", settings.UpgradeGiveUpDays.ToString()),
+                ("default version", EditionList.DefaultFor(instance.Implementation, settings.DefaultVersion).Name),
+                ("extended episodes", ExtendedEpisodes.Words(settings.ExtendedEpisodes))
             };
         }
 
@@ -312,7 +321,9 @@ namespace Requestarr.Core.Settings
                 SubIgnored = TermList(input.SubIgnored),
                 ApplySeriesFixes = lidarr ? SeriesFixDefaults.Global : SeriesFixDefaults.Key(input.ApplySeriesFixes),
                 Upgrades = UpgradeTiers.Normalize(input.Upgrades ?? saved?.Upgrades, input.Implementation),
-                UpgradeGiveUpDays = input.UpgradeGiveUpDays
+                UpgradeGiveUpDays = input.UpgradeGiveUpDays,
+                DefaultVersion = EditionList.DefaultFor(input.Implementation, input.DefaultVersion).Key,
+                ExtendedEpisodes = ExtendedEpisodes.Key(sonarr ? input.ExtendedEpisodes : null)
             };
         }
 
@@ -361,7 +372,9 @@ namespace Requestarr.Core.Settings
                 settings.MetadataProfile,
                 settings.ApplySeriesFixes,
                 settings.Upgrades,
-                settings.UpgradeGiveUpDays);
+                settings.UpgradeGiveUpDays,
+                settings.DefaultVersion,
+                settings.ExtendedEpisodes);
         }
 
         public static string Terms(IEnumerable<string> terms) => terms == null ? string.Empty : string.Join(", ", terms);

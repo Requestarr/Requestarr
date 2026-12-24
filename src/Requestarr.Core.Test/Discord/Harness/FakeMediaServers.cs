@@ -11,5 +11,10 @@ namespace Requestarr.Core.Test.Discord.Harness
         public IReadOnlyList<MediaServerProvider> Connected() => Servers;
 
         public bool IsConnected(MediaServerProvider provider) => Servers.Contains(provider);
+
+        // Whether a server lists editions (Plex's Editions, with Plex Pass).
+        public bool Editions { get; set; }
+
+        public bool ShowEditions() => Editions;
     }
 }

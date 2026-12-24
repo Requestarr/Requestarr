@@ -11,6 +11,7 @@ export const PURPOSE_FIELD = 'purposeChoice';
 const EVERYTHING = 0;
 const ANIME = 1;
 const NOTHING = 2;
+export const SPECIAL_EDITIONS = 3;
 
 // Each type's words for its other requests, by app: shows unless it's another app's.
 const ALL_OTHER_LABEL: Record<string, string> = {
@@ -22,12 +23,19 @@ const ALL_OTHER_STOPS: Record<string, string> = {
   Lidarr: 'InstanceAllOtherStopsMusic',
 };
 
+// The purposes an app has no use for: only Sonarr has anime, and music has no special editions.
+const UNUSED_PURPOSES: Record<string, number[]> = {
+  Radarr: [ANIME],
+  Lidarr: [ANIME, SPECIAL_EDITIONS],
+};
+
 // Each purpose's words: the one for whatever no other instance takes is said by what it takes, shows, movies or music.
 function purposeWords(app: string): Record<number, string> {
   return {
     [EVERYTHING]: ALL_OTHER_LABEL[app] ?? 'InstancePurposeLabelAllOtherShows',
     [ANIME]: 'InstancePurposeLabelAnime',
     [NOTHING]: 'InstancePurposeLabelNothing',
+    [SPECIAL_EDITIONS]: 'InstancePurposeLabelSpecialEditions',
   };
 }
 
@@ -36,7 +44,9 @@ const setFieldValue = setMediaManagerFieldValue as unknown as (change: {
   value: unknown;
 }) => { type: string };
 
-function purposeOf(instance: { fields: { name: string; value: unknown }[] }) {
+export function purposeOf(instance: {
+  fields: { name: string; value: unknown }[];
+}) {
   return instance.fields.find((field) => field.name === PURPOSE_FIELD)
     ?.value as number | undefined;
 }
@@ -68,13 +78,13 @@ function useOthers(item: MediaManagerItem) {
 }
 
 // The purpose field's words: shown only when the type has more than one instance (alone, an instance takes all of its
-// type's requests), no Anime for Radarr, and what saving would move from another instance. A new instance added beside
+// type's requests), only the ones its app has a use for, and what saving would move from another instance. A new instance added beside
 // others starts on Nothing yet, so it never takes the others' requests by accident.
 export function usePurpose(item: MediaManagerItem, app: string) {
   const dispatch = useDispatch();
   const others = useOthers(item);
   const chosen = purposeOf(item);
-  const allowsAnime = app === 'Sonarr';
+  const unused = UNUSED_PURPOSES[app] ?? [];
   const isNew = !item.id?.value;
   const hasOthers = others.length > 0;
   // Settled once, when the form's value first arrives: the admin can still choose all other afterwards.
@@ -107,7 +117,9 @@ export function usePurpose(item: MediaManagerItem, app: string) {
           app,
           purpose: translate(words[EVERYTHING]),
         }),
-        ...(allowsAnime ? [translate('InstancePurposeAnimeHelp')] : []),
+        ...(unused.includes(ANIME)
+          ? []
+          : [translate('InstancePurposeAnimeHelp')]),
         translate('InstancePurposeNothingHelp'),
       ],
       helpTextWarning: holder
@@ -117,18 +129,18 @@ export function usePurpose(item: MediaManagerItem, app: string) {
           })
         : undefined,
     },
-    allowsAnime,
+    unused,
     labels: words,
   };
 }
 
-// The purpose's choices this type offers, in its words: Anime only for Sonarr.
+// The purpose's choices this type offers, in its words.
 export function purposeChoices<T extends { value: number; name?: string }>(
   options: T[] | undefined,
   purpose: ReturnType<typeof usePurpose>
 ) {
   return options
-    ?.filter((option) => purpose.allowsAnime || option.value !== ANIME)
+    ?.filter((option) => !purpose.unused.includes(option.value))
     .map((option) => ({
       ...option,
       name: translate(purpose.labels[option.value]),

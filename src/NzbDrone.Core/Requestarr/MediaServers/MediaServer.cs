@@ -15,6 +15,7 @@ namespace Requestarr.Core.MediaServers
         public const string FinishSignIn = "getOAuthToken";
         public const string Servers = "getServers";
         public const string Libraries = "getLibraries";
+        public const string PlexPass = "getPlexPass";
     }
 
     // One of a media server's libraries: the server's key for it and its name.
@@ -58,6 +59,9 @@ namespace Requestarr.Core.MediaServers
 
         // Has the server look at a title's files again. False when it isn't in any of its libraries.
         bool Refresh(MediaServerTitle title);
+
+        // Whether it lists a title's editions (cuts) apart, and the admin turned that on.
+        bool ShowsEditions { get; }
     }
 
     // What every media server does, as the media managers' MediaManagerBase: its default settings and its settings typed.
@@ -74,6 +78,8 @@ namespace Requestarr.Core.MediaServers
         public ProviderDefinition Definition { get; set; }
 
         public abstract MediaServerProvider Provider { get; }
+
+        public virtual bool ShowsEditions => false;
 
         public IEnumerable<ProviderDefinition> DefaultDefinitions
         {
