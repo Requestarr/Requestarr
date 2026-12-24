@@ -77,6 +77,7 @@ namespace Requestarr.Core.Test.MediaServers
             var member = PlexTvTestAccounts.MemberUsername();
             var pins = Both(real, standIn, "create a sign-in", HttpMethod.Post, _ => "/api/v2/pins?strong=true", token: false);
             Both(real, standIn, "read the sign-in", HttpMethod.Get, side => $"/api/v2/pins/{JsonDocument.Parse(side == real ? pins.Real : pins.StandIn).RootElement.GetProperty("id")}", token: false);
+            Both(real, standIn, "whether the account has Plex Pass", HttpMethod.Get, _ => "/api/v2/user");
             Both(real, standIn, "list the servers", HttpMethod.Get, _ => "/api/v2/resources?includeHttps=1");
             var servers = Both(real, standIn, "the server's libraries", HttpMethod.Get, _ => $"/api/servers/{serverId}", xml: true);
             var sharesPath = $"/api/servers/{serverId}/shared_servers";
