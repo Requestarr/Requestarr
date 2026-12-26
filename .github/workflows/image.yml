@@ -196,7 +196,7 @@ jobs:
             docker rm -f "check-${platform#linux/}" >/dev/null
           done
           echo "No secret files, variables or build steps; both platforms start." >> "$GITHUB_STEP_SUMMARY"
-          # Installed as the setup guide's B.2 does (linux/amd64): a clean log, the version as people read it, updates
+          # Installed as docs/beta.md's B.2 does (linux/amd64): a clean log, the version as people read it, updates
           # from the container.
           docker/image-as-installed.sh "$REF" "${{ steps.tags.outputs.label }}" | tee -a "$GITHUB_STEP_SUMMARY"
 

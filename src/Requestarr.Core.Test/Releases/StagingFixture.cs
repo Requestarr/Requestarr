@@ -53,7 +53,7 @@ namespace Requestarr.Core.Test.Releases
             dockerfile.Should().Contain($"ENV {ReleaseEnvironment.ReleaseVersionVariable}=$RELEASE_VERSION").And.Contain("-p:RequestarrVersion=\"$BUILD_NUMBER\"");
 
             // The image says its updates come from the container (Servarr's package_info), and the checks start it the way
-            // the setup guide's B.2 installs it, on every pull request and on what's published.
+            // docs/beta.md's B.2 installs it, on every pull request and on what's published.
             dockerfile.Should().Contain("UpdateMethod=Docker").And.Contain("> /app/package_info");
             Read(".github", "workflows", "build.yml").Should().Contain("docker/image-as-installed.sh requestarr:ci");
             image.Should().Contain("docker/image-as-installed.sh \"$REF\"");
@@ -94,8 +94,8 @@ namespace Requestarr.Core.Test.Releases
             Read("docker", "compose.yaml").Should().Contain("REQUESTARR_AUTH_REQUIRED: ${STACK_AUTH_REQUIRED:-disabledForLocalAddresses}");
             Read("docker", "dev.ps1").Should().Contain("STACK_AUTH_REQUIRED = 'enabled'").And.Contain("'DEV_AUTH_REQUIRED' 'disabledForLocalAddresses'");
             Read("docker", "dev.sh").Should().Contain("STACK_AUTH_REQUIRED=\"enabled\"").And.Contain("STACK_AUTH_REQUIRED=\"${auth_required:-${DEV_AUTH_REQUIRED:-disabledForLocalAddresses}}\"");
-            Read("docs", "setup-guide.md").Should().Contain("keep **Authentication Required** on **Enabled** (beta requires sign-in for every address, so it needs no allowed hosts)")
-                .And.Contain("Changing the web portal password").And.Contain("REQUESTARR_ADMIN_PASSWORD");
+            Read("docs", "beta.md").Should().Contain("keep **Authentication Required** on **Enabled** (beta requires sign-in for every address, so it needs no allowed hosts)");
+            Read("docs", "setup-guide.md").Should().Contain("Changing the web portal password").And.Contain("REQUESTARR_ADMIN_PASSWORD");
         }
 
         [Test]
@@ -126,12 +126,8 @@ namespace Requestarr.Core.Test.Releases
         [Test]
         public void the_owner_has_a_server_guide_in_container_managers_order()
         {
-            var guide = Read("docs", "setup-guide.md");
-            var start = guide.IndexOf("## Running the beta\n");
-
-            start.Should().BeGreaterThan(0);
-            var section = guide.Substring(start, guide.IndexOf("\n## ", start + 10) - start);
-            var steps = Regex.Matches(section, @"^### B\.(\d+) (?<title>.+)$", RegexOptions.Multiline).Select(m => m.Groups["title"].Value.Trim()).ToList();
+            var section = Read("docs", "beta.md");
+            var steps = Regex.Matches(section, @"^## B\.(\d+) (?<title>.+)$", RegexOptions.Multiline).Select(m => m.Groups["title"].Value.Trim()).ToList();
             steps.Should().Equal(
                 "Download the image", "Run it", "The first-run setup", "Delete files, and why it starts off", "Check Requestarr in Discord", "Updating", "Going to a specific build", "Rolling back", "With a compose file instead");
             Regex.Matches(section, @"\*\*Check:\*\*").Count.Should().BeGreaterOrEqualTo(8, "each step says what to check");
@@ -152,7 +148,7 @@ namespace Requestarr.Core.Test.Releases
             section.Should().NotContain("update.sh rollback").And.NotContain("http://requestarr:9797");
 
             var development = Read("docs", "development.md");
-            development.Should().Contain("### Published images").And.Contain("### Version posts").And.Contain("./release.sh promote-staging").And.Contain("linux/arm64");
+            development.Should().Contain("](beta.md)").And.Contain("### Published images").And.Contain("### Version posts").And.Contain("./release.sh promote-staging").And.Contain("linux/arm64");
         }
     }
 }

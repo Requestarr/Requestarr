@@ -512,7 +512,7 @@ update_beta_server() {
     echo "Once the image is published (gh run list --workflow image.yml), update the beta server by hand:"
     echo "      in Portainer: Containers, requestarr-beta, Recreate, turn on Re-pull image, Recreate"
     echo "      or in Container Manager: download requestarr/requestarr's beta tag again, then stop, reset and start"
-    echo "      requestarr-beta (docs/setup-guide.md, B.6)."
+    echo "      requestarr-beta (docs/beta.md, B.6)."
 }
 
 # Only for a promotion the owner asked for that stopped before its last step.

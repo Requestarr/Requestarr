@@ -25,7 +25,7 @@ their items under "## Unreleased", the way they add changelog lines; the staging
     variable names, since the owner reads these in Discord;
   - only what the QA server can test (owner, 2026-11-20): no Unreleased item needs the beta or production server
     (the Synology, Container Manager, installing or updating beta or production). Those come only after a staging
-    promotion, so as a QA item they would block the promotion they need; they go in the setup guide's checks instead.
+    promotion, so as a QA item they would block the promotion they need; they go in the beta page's checks (docs/beta.md) instead.
 """
 import os
 import re
@@ -174,7 +174,7 @@ def finished(item, wordings):
 
 
 def beta_only(line, name, text):
-    return [(line, "item '%s' needs %s, which the QA server hasn't: put it in the setup guide's checks and the staging "
+    return [(line, "item '%s' needs %s, which the QA server hasn't: put it in docs/beta.md's checks and the staging "
                    "promotion's reply instead" % (name, what))
             for pattern, what in BETA_ONLY if pattern.search(text)][:1]
 
