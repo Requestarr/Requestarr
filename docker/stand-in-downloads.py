@@ -108,14 +108,29 @@ def feed(host, category, releases):
 </rss>"""
 
 
+def in_downloads(path):
+    """The path, refused when a name in it leads out of the downloads folder."""
+    full = os.path.normpath(path)
+    if not full.startswith(f"{DOWNLOADS}/"):
+        raise ValueError("outside the downloads folder")
+    return full
+
+
 def put(place, name):
     """A folder with the video in it, both of this name."""
-    folder = f"{DOWNLOADS}/{place}/{name}"
+    video = in_downloads(f"{DOWNLOADS}/{place}/{name}/{name}.mkv")
+    folder = os.path.dirname(video)
     os.makedirs(folder, exist_ok=True)
-    shutil.copy(VIDEO, f"{folder}/{name}.mkv")
-    for path in (f"{DOWNLOADS}/{place}", folder, f"{folder}/{name}.mkv"):
+    shutil.copy(VIDEO, video)
+    for path in (os.path.dirname(folder), folder, video):
         os.chown(path, APP_USER, APP_USER)
     return folder
+
+
+def release_of(upload):
+    """The release's name, from the file name an app sends its NZB under."""
+    file_name = upload.partition(b"filename=")[2].partition(b"\r\n")[0].partition(b";")[0]
+    return file_name.strip(b' "').removesuffix(b".nzb").decode()
 
 
 def arrive(name, category):
@@ -177,8 +192,7 @@ class StandIn(BaseHTTPRequestHandler):
         if path == "/stand-in/leave":
             return self.answer({"path": put("left", json.loads(body)["name"])})
         if path == "/client/api":
-            name = re.search(rb'filename="?([^";\r\n]+)\.nzb"?', body)
-            return self.answer({"status": True, "nzo_ids": [arrive(name[1].decode(), asked.get("cat", "movies"))]})
+            return self.answer({"status": True, "nzo_ids": [arrive(release_of(body), asked.get("cat", "movies"))]})
         return self.answer("", status=404)
 
 
