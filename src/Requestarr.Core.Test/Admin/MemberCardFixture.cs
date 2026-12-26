@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
+using Moq;
 using NUnit.Framework;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Handlers;
@@ -60,8 +62,16 @@ namespace Requestarr.Core.Test.Admin
             menus[0].Options.Select(o => (o.Value, o.Default)).Should().Equal(("auto", false), ("approval", true), ("off", false));
             menus[2].Options.Single(o => o.Default).Value.Should().Be("off", "Music starts off, and every type is shown to the admin");
             menus[3].Options.Select(o => o.Value).Should().Equal("limit:movie", "limit:tv", "limit:music", "requests");
-            Labels(card).Should().Equal(DiscordText.AdminLinkPlexLabel, DiscordText.SuspendLabel, DiscordText.RemoveLabel);
+            Labels(card).Should().Equal("Link Plex…", DiscordText.SuspendLabel, DiscordText.RemoveLabel);
             (menus.Count + 1).Should().BeLessThanOrEqualTo(5, "Discord allows five rows");
+        }
+
+        [Test]
+        public async Task with_no_media_server_connected_theres_nothing_to_link()
+        {
+            ConnectedMediaServers.Servers.Clear();
+
+            Labels((await MemberCard(Alice)).LastReply).Should().Equal(DiscordText.SuspendLabel, DiscordText.RemoveLabel);
         }
 
         [Test]
@@ -85,7 +95,7 @@ namespace Requestarr.Core.Test.Admin
             var run = await MemberButton(Alice, AdminRoutes.Link, "1:a");
 
             run.Responder.Replies.First().Content.Should().Contain("Plex `alice_plex`", "the card is refreshed with the link");
-            Labels(run.Responder.Replies.First()).Should().Contain(DiscordText.ChangePlexLabel).And.NotContain(DiscordText.ApproveLinkLabel);
+            Labels(run.Responder.Replies.First()).Should().Contain(DiscordText.MediaAccountLabel("Plex", true)).And.NotContain(DiscordText.ApproveLinkLabel);
             run.LastReply.Ephemeral.Should().BeTrue();
             Mocker.Resolve<IMediaServerAccessRequestRepository>().Get(1).Status.Should().Be(AccessRequestStatus.Approved);
         }
@@ -156,10 +166,96 @@ namespace Requestarr.Core.Test.Admin
 
             var bad = await MemberForm($"adm-limit-form:{Alice}:movie", ("limit", "lots"));
             bad.LastReply.Content.Should().Be(DiscordText.InvalidLimit);
+        }
 
-            var plex = await MemberButton(Alice, AdminRoutes.Plex);
-            plex.Responder.LastModal.CustomId.Should().Be($"adm-plex-form:{Alice}");
+        [Test]
+        public async Task the_plex_button_lists_the_servers_accounts_and_links_the_one_picked()
+        {
+            ConnectPlex(new MediaServerShare("41", "alice_plex", "alice@example.com"), new MediaServerShare("42", "", "invited@example.com"));
+            Labels(await CardNow(Alice)).Should().Contain("Link Plex…").And.NotContain("Plex…");
+
+            var opened = (await MemberButton(Alice, AdminRoutes.Plex)).LastReply;
+
+            opened.Content.Should().Contain("Plex account: not linked");
+            opened.SelectMenu.CustomId.Should().Be($"adm-plex-pick:{Alice}");
+            opened.SelectMenu.Placeholder.Should().Be("Pick an account");
+            opened.SelectMenu.Options.Select(o => (o.Label, o.Value, o.Default)).Should().Equal(("alice_plex", "41", false), ("invited@example.com", "42", false), ("Invite someone new…", "invite", false));
+            opened.SelectMenu.Options.Last().Description.Should().Be("Plex will send them an invite.");
+            Labels(opened).Should().Equal(DiscordText.BackLabel);
+
+            var linked = await MemberMenu(Alice, AdminRoutes.PlexPick, "41");
+
+            linked.LastReply.Content.Should().Be("`alice_plex` is now linked to alice.");
+            Labels(linked.Responder.Replies.First()).Should().Contain("Plex…").And.NotContain("Link Plex…");
+        }
+
+        [Test]
+        public async Task inviting_someone_new_is_the_only_choice_that_asks_for_a_name()
+        {
+            ConnectPlex();
+
+            var invite = await MemberMenu(Alice, AdminRoutes.PlexPick, "invite");
+
+            invite.Responder.LastModal.CustomId.Should().Be($"adm-plex-form:{Alice}");
             (await MemberForm($"adm-plex-form:{Alice}", ("username", "alice_plex"))).Responder.Replies.First().Content.Should().Contain("Plex `alice_plex`");
+        }
+
+        [Test]
+        public async Task a_linked_member_is_unlinked_from_the_card_after_a_question()
+        {
+            ConnectPlex(new MediaServerShare("41", "alice_plex", "alice@example.com"));
+            await MemberMenu(Alice, AdminRoutes.PlexPick, "41");
+
+            var opened = (await MemberButton(Alice, AdminRoutes.Plex)).LastReply;
+            opened.SelectMenu.Options.First(o => o.Default).Label.Should().Be("alice_plex");
+            Labels(opened).Should().Equal(DiscordText.UnlinkLabel, DiscordText.BackLabel);
+
+            var asked = (await MemberButton(Alice, AdminRoutes.PlexUnlink)).LastReply;
+            asked.Content.Should().Be("Unlink `alice_plex` from alice? They keep the Plex libraries they had before linking.");
+            Mocker.Resolve<IMediaServerAccountRepository>().GetForUser(UserFor(Alice).Id).Should().ContainSingle("nothing changes before the answer");
+
+            var unlinked = await MemberButton(Alice, AdminRoutes.PlexUnlinkConfirm);
+
+            unlinked.LastReply.Content.Should().Be("`alice_plex` is unlinked and back in the list to match.");
+            Labels(unlinked.Responder.Replies.First()).Should().Contain("Link Plex…");
+        }
+
+        [Test]
+        public async Task a_server_that_cant_be_reached_says_so_and_still_unlinks()
+        {
+            var server = ConnectPlex(new MediaServerShare("41", "alice_plex", "alice@example.com"));
+            await MemberMenu(Alice, AdminRoutes.PlexPick, "41");
+            server.Setup(s => s.Shares()).Throws(new MediaServerException("plex.tv couldn't be reached."));
+
+            var opened = (await MemberButton(Alice, AdminRoutes.Plex)).LastReply;
+
+            opened.Content.Should().Contain("`alice_plex`").And.Contain("plex.tv couldn't be reached.");
+            Labels(opened).Should().Contain(DiscordText.UnlinkLabel);
+            (await MemberButton(Alice, AdminRoutes.PlexUnlinkConfirm)).LastReply.Content.Should().Be("`alice_plex` is unlinked.");
+        }
+
+        [Test]
+        public async Task more_accounts_than_a_menu_holds_go_a_page_at_a_time()
+        {
+            ConnectPlex(Enumerable.Range(1, 60).Select(i => new MediaServerShare($"{i}", $"friend{i:00}", null)).ToArray());
+
+            var first = (await MemberButton(Alice, AdminRoutes.Plex)).LastReply.SelectMenu.Options;
+            first.Count.Should().BeLessThanOrEqualTo(25);
+            var second = (await MemberMenu(Alice, AdminRoutes.PlexPick, first.Last().Value)).LastReply.SelectMenu.Options;
+
+            second.Select(o => o.Label).Should().Contain("friend30").And.NotContain("friend01");
+        }
+
+        private Mock<IMediaServer> ConnectPlex(params MediaServerShare[] shares)
+        {
+            var server = new Mock<IMediaServer>();
+            server.SetupGet(s => s.Provider).Returns(MediaServerProvider.Plex);
+            server.Setup(s => s.Shares()).Returns(shares);
+            var plex = new MediaServerDefinition { Id = 1, Name = "Plex", Enable = true };
+            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition> { plex });
+            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.GetInstance(plex)).Returns(server.Object);
+
+            return server;
         }
 
         [Test]

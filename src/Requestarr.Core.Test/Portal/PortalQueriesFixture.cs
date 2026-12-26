@@ -182,7 +182,9 @@ namespace Requestarr.Core.Test.Portal
             detail.Requests.Select(r => r.Title).Should().Equal("Dune");
             detail.Following.Select(r => r.Title).Should().Equal("Heat");
             detail.Removals.Select(r => r.Status).Should().Equal(RemovalStatus.Kept);
-            detail.MediaServer.Should().Be("Plex: alice_plex");
+            detail.MediaServer.Should().Be("Plex");
+            detail.Member.MediaAccount.Should().Be("alice_plex");
+            Subject.Members().Single(m => m.Id == _alice.Id).MediaAccount.Should().Be("alice_plex");
             detail.History.Select(e => e.What).Should().Equal("Added", "Limit changed");
         }
 

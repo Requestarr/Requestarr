@@ -172,10 +172,11 @@ namespace Requestarr.Core.Portal
             // Only follows of requests that still exist, as the member's own page lists them.
             var following = _subscribers.All().Where(s => ids.Contains(s.RequestId)).ToLookup(s => s.UserId);
             var accounts = DiscordAccounts();
+            var linked = _mediaAccounts.Linked().ToLookup(a => a.UserId.Value, a => a.Username);
 
             return _users.All()
                 .OrderBy(u => u.DisplayName, StringComparer.OrdinalIgnoreCase)
-                .Select(u => Member(u, requests[u.Id].ToList(), following[u.Id].ToList(), accounts))
+                .Select(u => Member(u, requests[u.Id].ToList(), following[u.Id].ToList(), accounts) with { MediaAccount = linked[u.Id].FirstOrDefault() })
                 .ToList();
         }
 
@@ -199,14 +200,15 @@ namespace Requestarr.Core.Portal
             var discordNames = PortalText.DiscordNames(_identities.All(), names);
             var history = _audit.ForTarget("user", id.ToString()).OrderBy(e => e.Timestamp).Select(e => PortalText.Event(e, names, discordNames)).ToList();
 
+            var linked = _mediaAccounts.GetForUser(id).FirstOrDefault();
             var importedFrom = user.IsImported ? user.ImportedFrom ?? Imports.RequestrrSource.SourceName : null;
 
             return new PortalMemberDetail(
-                Member(user, own, follows, accounts),
+                Member(user, own, follows, accounts) with { MediaAccount = linked?.Username },
                 own.Select(rows.Of).ToList(),
                 following.Select(rows.Of).ToList(),
                 removals,
-                MediaServer(id),
+                linked?.Provider.ToString(),
                 history,
                 HistoryTrimmedAfter(user.Added),
                 importedFrom);
@@ -310,12 +312,6 @@ namespace Requestarr.Core.Portal
             // A limit without its own window counts the last 7 days, as requests and the member card do.
             int? days = access.QuotaLimit.HasValue ? (int)(access.QuotaWindow ?? DefaultQuotaWindow).TotalDays : null;
             return new PortalAccess(access.ContentType, access.State, access.QuotaLimit, days);
-        }
-
-        private string MediaServer(int userId)
-        {
-            var linked = _mediaAccounts.GetForUser(userId).FirstOrDefault();
-            return linked == null ? null : $"{linked.Provider}: {linked.Username}";
         }
 
         // As RemovalService.LatestFor: the open removal, or else the newest. A request's page and its row both use it.

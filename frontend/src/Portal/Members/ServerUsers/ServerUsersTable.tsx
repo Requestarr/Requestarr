@@ -21,31 +21,25 @@ export type Row = Omit<PortalServerUser, 'id'> & {
 
 const NOBODY = 'none';
 
-// Why the member in the picker is there: the suggestion's reason, or the admin's own pick.
+// How the suggested member was found.
 const TAGS = {
   same: { kind: kinds.SUCCESS, label: 'PortalMatchSame' },
   close: { kind: kinds.WARNING, label: 'PortalMatchClose' },
-  picked: { kind: kinds.INFO, label: 'PortalMatchPicked' },
   none: { kind: kinds.DEFAULT, label: 'PortalMatchNone' },
 } as const;
-
-function tagFor(row: Row, picked: number | null) {
-  if (picked === null) {
-    return TAGS.none;
-  }
-
-  return picked === row.memberId ? TAGS[row.match] : TAGS.picked;
-}
 
 function columns(server: string): Column[] {
   return [
     {
       name: 'user',
-      label: () => translate('PortalServerUser', { server }),
+      label: () => translate('PortalServerAccount', { server }),
       isVisible: true,
     },
-    { name: 'member', label: () => translate('PortalMember'), isVisible: true },
-    { name: 'match', label: () => translate('PortalMatch'), isVisible: true },
+    {
+      name: 'member',
+      label: () => translate('PortalDiscordMember'),
+      isVisible: true,
+    },
   ];
 }
 
@@ -57,7 +51,7 @@ interface RowProps {
 }
 
 function UserRow({ row, picked, choices, onPick }: RowProps) {
-  const tag = tagFor(row, picked);
+  const tag = TAGS[row.match];
   const onChange = useCallback(
     ({ value }: { value: string }) =>
       onPick(row.id, value === NOBODY ? null : Number(value)),
@@ -70,6 +64,12 @@ function UserRow({ row, picked, choices, onPick }: RowProps) {
       <TableRowCell>
         {row.username || row.email}
         {row.username && row.email ? <div>{row.email}</div> : null}
+        {/* About the suggestion: the admin's own pick needs none. */}
+        {picked === (row.memberId ?? null) && (
+          <div className={styles.tag}>
+            <Label kind={tag.kind}>{translate(tag.label)}</Label>
+          </div>
+        )}
       </TableRowCell>
       <TableRowCell className={styles.member}>
         <SelectInput
@@ -78,9 +78,6 @@ function UserRow({ row, picked, choices, onPick }: RowProps) {
           values={choices}
           onChange={onChange}
         />
-      </TableRowCell>
-      <TableRowCell>
-        <Label kind={tag.kind}>{translate(tag.label)}</Label>
       </TableRowCell>
     </TableRow>
   );

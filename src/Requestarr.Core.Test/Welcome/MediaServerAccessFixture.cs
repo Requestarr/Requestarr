@@ -60,13 +60,11 @@ namespace Requestarr.Core.Test.Welcome
         }
 
         [Test]
-        public void the_admin_help_explains_why_media_server_buttons_are_hidden()
+        public void the_admin_help_says_when_media_server_buttons_show()
         {
             var mediaserver = HelpCatalog.AdminTopics.Single(t => t.Key == "mediaserver").Intro(HelpViewer.Everything);
-            var access = HelpCatalog.AdminTopics.Single(t => t.Key == "access").Intro(HelpViewer.Everything);
 
-            mediaserver.Should().Contain("only show for a media server you've connected").And.Contain("hidden for now");
-            access.Should().Contain("no media server buttons").And.Contain("Link Plex is gone from member panels");
+            mediaserver.Should().Contain("only show for a media server you've connected").And.Contain("changes or unlinks it");
         }
 
         [Test]

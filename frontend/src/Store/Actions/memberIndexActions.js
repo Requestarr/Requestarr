@@ -37,6 +37,8 @@ export const defaultState = {
   columns: [
     { ...column('name', () => translate('PortalMember')), isModifiable: false },
     column('status', () => translate('PortalStatus')),
+    // Named after the connected server by the page (useMemberColumns), and left out of the table without one.
+    column('mediaAccount', () => translate('PortalMediaServer')),
     ...ACCESS_TYPES.map((type) => column(`access-${type}`, () => contentTypeText(type), type !== 'music')),
     column('requests', () => translate('PortalRequests')),
     column('active', () => translate('PortalActive')),

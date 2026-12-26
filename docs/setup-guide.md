@@ -495,7 +495,7 @@ Open it with `/admin user`, or with **Users** or **Add or find a member** on the
 |---|---|
 | **Movies access**, **TV access**, **Music access** | **off:** they can't request it. **needs approval:** each request waits for you. **auto-approve:** requests go straight through. |
 | **Limits, their requests…** | How many requests in how many days, for each type (0 removes the limit), and a list of their requests. |
-| **Link Plex…** / **Change Plex link…** | Links their Plex account. |
+| **Link Plex…** / **Plex…** | Links their Plex account: pick one already on your server, or **Invite someone new…**. Once linked, change it or unlink it. |
 | **Approve Plex link** / **Deny Plex link** | While they're asking for Plex access. |
 | **Suspend** / **Unsuspend** | Suspended, they can read their channel but can't request. |
 | **Remove** | Asks first. Archives their channel and keeps their history. **Add to Requestarr** brings them back. |
@@ -650,7 +650,9 @@ If Requestarr can't reach the server at the address Plex gives, turn on **Show A
 - Suspending or removing a member unshares everything Requestarr shared.
 - A library marked **Not shared** is never shared by Requestarr.
 
-**Friends you already share with** keep every library they have. Requestarr adds and removes only the ones it added itself.
+**Friends you already share with** keep every library they have. Requestarr adds and removes only the ones it added itself. In the web app, open **Members**, then **Plex users**, to match them to their Discord members and link them together. Nobody is invited again.
+
+**Linked the wrong person?** On the same page, under **Linked**, press **Change** to pick another member, or **Unlink**. Unlinking gives a friend back exactly the libraries they had before. Someone Requestarr invited loses access.
 
 If Plex can't be reached, the admin channel is told once, and Requestarr tries again every 15 minutes.
 

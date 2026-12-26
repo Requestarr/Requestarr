@@ -12,6 +12,26 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
   - Expect:
     - The setup guide opens at Can't sign in.
   - Checked automatically: the web app sign-in page check.
+- **Match your server's users**
+  - Steps:
+    1. Connect Plex, then open Members, then Plex users.
+    2. Tick the matches you want.
+    3. Press Link accounts.
+  - Expect:
+    - A line at the top says what the page is for.
+    - Only Same name rows start ticked.
+    - The button counts what's ticked.
+    - Linked people move to Linked; no invite is sent.
+  - Checked automatically: the live plex users check.
+- **Change or unlink an account**
+  - Steps:
+    1. Under Linked, press Change and pick another member.
+    2. Press Unlink, then Unlink again.
+  - Expect:
+    - The account moves to that member, with no new invite.
+    - A friend keeps the libraries they had before linking.
+    - Someone Requestarr invited loses access.
+  - Checked automatically: the live plex users check.
 
 ## 0.7.0060 (2026-12-26)
 - **Connecting Bazarr**

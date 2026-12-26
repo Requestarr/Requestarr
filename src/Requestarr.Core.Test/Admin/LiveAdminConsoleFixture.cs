@@ -132,6 +132,8 @@ namespace Requestarr.Core.Test.Admin
             Mocker.SetConstant(panels);
             users = Mocker.Resolve<UserManagementService>();
             Mocker.SetConstant(users);
+            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition>());
+            Mocker.SetConstant<IMediaServerLinks>(Mocker.Resolve<MediaServerLinks>());
             Mocker.SetConstant<IAnimeService>(Mocker.Resolve<AnimeService>());
             Mocker.UseRequestService();
             var handlers = new IInteractionHandler[] { Mocker.Resolve<AdminConsoleHandler>(), Mocker.Resolve<RequestHandler>(), Mocker.Resolve<ApprovalHandler>(), Mocker.Resolve<SeasonsHandler>(), Mocker.Resolve<MediaServerHandler>(), Mocker.Resolve<PanelHandler>(), Mocker.Resolve<AdminRequestsHandler>() };
@@ -268,9 +270,10 @@ namespace Requestarr.Core.Test.Admin
                 Log($"[plex] their panel buttons after: [{string.Join("] [", Buttons(panelAfter))}]; linked account: {Mocker.Resolve<IMediaServerAccountRepository>().GetForUser(user.Id).Single().Username}");
                 Buttons(panelAfter).Should().NotContain(DiscordText.PanelLinkPlex);
 
-                // 9. Old /admin user mediaserver: the member card's Link Plex form (here: change the link).
-                var plexForm = await Send(dispatcher, AsOwner(FakeInteraction.Button($"{AdminRoutes.Plex}:{target.Id}")));
-                Log($"[plex form] {DiscordText.ChangePlexLabel} opened {plexForm.Responder.LastModal?.CustomId}");
+                // 9. Old /admin user mediaserver: the member card's Plex menu, someone new invited (here: change the
+                // link).
+                var plexForm = await Send(dispatcher, AsOwner(FakeInteraction.SelectMenu($"{AdminRoutes.PlexPick}:{target.Id}", MediaAccountCards.Invite)));
+                Log($"[plex form] {DiscordText.InviteAccountChoice} opened {plexForm.Responder.LastModal?.CustomId}");
                 var relinked = await Send(dispatcher, AsOwner(FakeInteraction.ModalSubmit($"{AdminRoutes.PlexForm}:{target.Id}").WithField(AdminRoutes.PlexField, "live_test_plex2")));
                 Log($"[plex form] {relinked.LastReply.Content}; linked account now: {Mocker.Resolve<IMediaServerAccountRepository>().GetForUser(user.Id).Single().Username}");
                 Mocker.Resolve<IMediaServerAccountRepository>().GetForUser(user.Id).Single().Username.Should().Be("live_test_plex2");

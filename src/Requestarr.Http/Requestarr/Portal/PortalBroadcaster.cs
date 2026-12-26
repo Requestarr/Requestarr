@@ -6,6 +6,7 @@ using NzbDrone.SignalR;
 using Requestarr.Core.Access;
 using Requestarr.Core.Anime;
 using Requestarr.Core.Backends;
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
@@ -26,6 +27,8 @@ namespace Requestarr.Http.Portal
                                      IHandle<ModelEvent<LanguageSwitch>>,
                                      IHandle<ModelEvent<Requestarr.Core.Music.QualitySwitch>>,
                                      IHandle<ModelEvent<Requestarr.Core.Upgrades.UpgradeAsk>>,
+                                     IHandle<MediaServerLinkedEvent>,
+                                     IHandle<MediaServerUnlinkedEvent>,
                                      IHandle<AdminQueueChangedEvent>
     {
         // How long the portal must be quiet before the pages are told.
@@ -53,6 +56,11 @@ namespace Requestarr.Http.Portal
         public void Handle(ModelEvent<RequestarrUser> message) => _members.Execute();
 
         public void Handle(ModelEvent<UserMediaAccess> message) => _members.Execute();
+
+        // Members lists each member's account on the media server.
+        public void Handle(MediaServerLinkedEvent message) => _members.Execute();
+
+        public void Handle(MediaServerUnlinkedEvent message) => _members.Execute();
 
         public void Handle(ModelEvent<AccessRequest> message) => _queue.Execute();
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SelectDispatch, useSelect } from 'App/SelectContext';
 import { callApi } from 'Settings/Requestarr/requestarrApi';
 import translate from 'Utilities/String/translate';
+import { plainText } from '../../portalText';
 import { Row } from './ServerUsersTable';
 
 interface LinkAnswer {
@@ -20,9 +21,22 @@ function tick(selectDispatch: SelectDispatch, id: number, isSelected: boolean) {
   selectDispatch({ type: 'toggleSelected', id, isSelected, shiftKey: false });
 }
 
-// The member picked for each row: the suggestion until the admin picks another. A row is ticked while it has a member;
-// a member picked on one row leaves any other, so linking never links one member twice. The page starts afresh when
-// the list itself changes.
+// What the admin reads after linking, besides why any failed.
+function doneText(count: number) {
+  if (count === 0) {
+    return [];
+  }
+
+  return [
+    count === 1
+      ? translate('PortalLinkedAccount')
+      : translate('PortalLinkedAccounts', { count }),
+  ];
+}
+
+// The member picked for each row: the suggestion until the admin picks another. Only a suggestion with the same name
+// starts ticked: a close one is a guess to check first. Picking a member ticks the row, and a member picked on one row
+// leaves any other, so linking never links one member twice. The page starts afresh when the list itself changes.
 export function usePicks(rows: Row[]) {
   const [overrides, setOverrides] = useState<Record<number, number | null>>({});
   const [, selectDispatch] = useSelect();
@@ -38,13 +52,15 @@ export function usePicks(rows: Row[]) {
   );
   const tickedFor = useRef<Row[] | null>(null);
 
-  // Opened, or listing others: the ticks follow the picks. Refreshed to the same list, the admin's ticks stay.
+  // Once: refreshed to the same list, the admin's ticks stay.
   useEffect(() => {
     if (tickedFor.current === null) {
       tickedFor.current = rows;
-      rows.forEach(({ id }) => tick(selectDispatch, id, picks[id] != null));
+      rows.forEach(({ id, match }) =>
+        tick(selectDispatch, id, match === 'same')
+      );
     }
-  }, [rows, picks, selectDispatch]);
+  }, [rows, selectDispatch]);
 
   const onPick = useCallback(
     (rowId: number, memberId: number | null) => {
@@ -85,10 +101,7 @@ export function useLink(onLinked: () => void) {
           );
           setOutcome({
             isDone: failed.length === 0,
-            message: [
-              translate('PortalLinkedCount', { count: answer.done }),
-              ...failed,
-            ].join(' '),
+            message: plainText([...doneText(answer.done), ...failed].join(' ')),
           });
           onLinked();
         },
@@ -101,5 +114,7 @@ export function useLink(onLinked: () => void) {
     [onLinked]
   );
 
-  return { isLinking, outcome, link };
+  const clearOutcome = useCallback(() => setOutcome(undefined), []);
+
+  return { isLinking, outcome, link, clearOutcome };
 }

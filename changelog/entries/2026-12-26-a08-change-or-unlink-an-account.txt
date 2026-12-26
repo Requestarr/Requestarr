@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Change or unlink an account:** a media server account linked to the wrong member can now be moved to another member or unlinked, from the server's users page, the member's page or the member card in Discord. A friend you already shared with gets back exactly the libraries they had.

@@ -191,6 +191,9 @@ export interface PortalMember {
   lastRequest: string | null;
   byType: { contentType: ContentType; count: number }[];
   importedRequests: number;
+
+  // Their account on the media server; null while they aren't linked.
+  mediaAccount: string | null;
 }
 
 export interface PortalMemberDetail {
@@ -198,6 +201,8 @@ export interface PortalMemberDetail {
   requests: PortalRequest[];
   following: PortalRequest[];
   removals: PortalRemoval[];
+
+  // The server their account is on; null while they aren't linked.
   mediaServer: string | null;
   history: PortalEvent[];
   historyTrimmedAfter: string | null;
@@ -293,13 +298,32 @@ export interface PortalServerUser {
   match: ServerUserMatch;
 }
 
-// The connected media server's unlinked users and the members they can be linked to.
+// A member and their account on the media server. losesLibraries: unlinking ends its share; otherwise it goes back to
+// the libraries it had before.
+export interface MediaServerLink {
+  memberId: number;
+  member: string;
+  account: string;
+  losesLibraries: boolean;
+}
+
+// One member's link and the accounts it can be changed to, for the window on their page.
+export interface MemberLinkChoices {
+  // Why the server's accounts couldn't be read.
+  error: string | null;
+  server: string;
+  link: MediaServerLink | null;
+  accounts: { id: string; account: string }[];
+}
+
+// The connected media server's unlinked users, the members they can be linked to, and everyone linked.
 export interface PortalServerUsers {
   // Why the server's list couldn't be read.
   error?: string;
   server: string;
   users: PortalServerUser[];
   members: { id: number; name: string }[];
+  linked: MediaServerLink[];
 }
 
 // Someone in the Discord server who isn't onboarded yet, for Add member.

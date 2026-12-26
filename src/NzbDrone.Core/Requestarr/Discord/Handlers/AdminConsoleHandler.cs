@@ -23,8 +23,11 @@ namespace Requestarr.Core.Discord.Handlers
         public const string More = "adm-more";              // adm-more:{d}: limit:{type}, requests
         public const string Limit = "adm-limit";            // adm-limit:{d}, value type -> form
         public const string LimitForm = "adm-limit-form";   // adm-limit-form:{d}:{type}
-        public const string Plex = "adm-plex";              // adm-plex:{d} -> form
-        public const string PlexForm = "adm-plex-form";     // adm-plex-form:{d}
+        public const string Plex = "adm-plex";              // adm-plex:{d}: their account on the media server
+        public const string PlexPick = "adm-plex-pick";     // adm-plex-pick:{d}, value an account, invite or a page
+        public const string PlexForm = "adm-plex-form";     // adm-plex-form:{d}: invite someone new
+        public const string PlexUnlink = "adm-plex-unlink"; // asks first
+        public const string PlexUnlinkConfirm = "adm-plex-unlink-ok";
         public const string Link = "adm-link";              // adm-link:{d}:{accessRequestId}:{a|d}
         public const string Suspend = "adm-suspend";
         public const string Unsuspend = "adm-unsuspend";
@@ -49,7 +52,7 @@ namespace Requestarr.Core.Discord.Handlers
         private readonly IRequestarrUserRepository _userStore;
         private readonly IUserIdentityRepository _identities;
         private readonly IUserMediaAccessRepository _access;
-        private readonly IMediaServerAccountRepository _accounts;
+        private readonly IMediaServerLinks _links;
         private readonly IMediaServerAccessRequestRepository _accessRequests;
         private readonly IBackendService _backends;
         private readonly IDiscordGuildGateway _gateway;
@@ -62,7 +65,7 @@ namespace Requestarr.Core.Discord.Handlers
                                    IRequestarrUserRepository userStore,
                                    IUserIdentityRepository identities,
                                    IUserMediaAccessRepository access,
-                                   IMediaServerAccountRepository accounts,
+                                   IMediaServerLinks links,
                                    IMediaServerAccessRequestRepository accessRequests,
                                    IBackendService backends,
                                    IDiscordGuildGateway gateway,
@@ -76,7 +79,7 @@ namespace Requestarr.Core.Discord.Handlers
             _userStore = userStore;
             _identities = identities;
             _access = access;
-            _accounts = accounts;
+            _links = links;
             _accessRequests = accessRequests;
             _backends = backends;
             _gateway = gateway;
@@ -94,7 +97,10 @@ namespace Requestarr.Core.Discord.Handlers
             (InteractionKind.SelectMenu, AdminRoutes.Limit),
             (InteractionKind.ModalSubmit, AdminRoutes.LimitForm),
             (InteractionKind.Button, AdminRoutes.Plex),
+            (InteractionKind.SelectMenu, AdminRoutes.PlexPick),
             (InteractionKind.ModalSubmit, AdminRoutes.PlexForm),
+            (InteractionKind.Button, AdminRoutes.PlexUnlink),
+            (InteractionKind.Button, AdminRoutes.PlexUnlinkConfirm),
             (InteractionKind.Button, AdminRoutes.Link),
             (InteractionKind.Button, AdminRoutes.Suspend),
             (InteractionKind.Button, AdminRoutes.Unsuspend),
@@ -132,11 +138,13 @@ namespace Requestarr.Core.Discord.Handlers
                 AdminRoutes.Refresh => responder.UpdateMessageAsync(await MemberCard(member)),
                 AdminRoutes.Remove => responder.UpdateMessageAsync(await MemberCard(member, confirmRemove: true)),
                 AdminRoutes.Limit => ShowLimitFormAsync(responder, member, HandlerSupport.ParseType(First(interaction.Values))),
-                AdminRoutes.Plex => responder.ShowModalAsync(PlexForm(member)),
+                AdminRoutes.Plex => ShowAccountsAsync(responder, member, 0),
+                AdminRoutes.PlexPick => PickAccountAsync(interaction, responder, member, actor),
+                AdminRoutes.PlexUnlink => AskUnlinkAsync(responder, member),
                 AdminRoutes.Access => ChangeAccessAsync(interaction, responder, member, actor),
                 AdminRoutes.More => HandleMoreAsync(interaction, responder, member),
-                AdminRoutes.LimitForm or AdminRoutes.PlexForm => SaveFormAsync(interaction, responder, member, actor),
-                AdminRoutes.Add or AdminRoutes.Suspend or AdminRoutes.Unsuspend or AdminRoutes.RemoveConfirm or AdminRoutes.Link => ChangeMembershipAsync(interaction, responder, member, actor),
+                AdminRoutes.LimitForm => SaveLimitAsync(interaction, responder, member, actor),
+                AdminRoutes.Add or AdminRoutes.Suspend or AdminRoutes.Unsuspend or AdminRoutes.RemoveConfirm or AdminRoutes.Link or AdminRoutes.PlexForm or AdminRoutes.PlexUnlinkConfirm => ChangeMemberAsync(interaction, responder, member, actor),
                 _ => Task.CompletedTask
             });
         }
@@ -216,21 +224,59 @@ namespace Requestarr.Core.Discord.Handlers
             }
         }
 
-        // Forms and the older menus: the card changes in place, the outcome comes privately.
-        private async Task SaveFormAsync(DiscordInteraction interaction, IInteractionResponder responder, ulong member, Actor actor)
+        // Their account on the media server and the ones it can be, read from the server: acknowledge first.
+        private async Task ShowAccountsAsync(IInteractionResponder responder, ulong member, int page)
         {
-            var result = interaction.Route switch
+            await responder.DeferAsync();
+            await responder.EditAsync(_users.FindByDiscordId(member) is { } user
+                ? MediaAccountCards.Picker(member, user.DisplayName, _links.ChoicesFor(user.Id), page)
+                : await MemberCard(member));
+        }
+
+        // The menu of accounts: another page, the form to invite someone, the one they have already, or a new one.
+        private async Task PickAccountAsync(DiscordInteraction interaction, IInteractionResponder responder, ulong member, Actor actor)
+        {
+            var picked = First(interaction.Values);
+
+            if (PagedOptions.PageOf(picked) is { } page)
             {
-                AdminRoutes.LimitForm => SetLimit(interaction, member, actor),
-                _ => LinkPlex(interaction, member, actor)
-            };
+                await ShowAccountsAsync(responder, member, page);
+            }
+            else if (picked == MediaAccountCards.Invite)
+            {
+                await responder.ShowModalAsync(MediaAccountCards.InviteForm(member));
+            }
+            else if (picked == MediaAccountCards.Current)
+            {
+                await responder.UpdateMessageAsync(await MemberCard(member));
+            }
+            else
+            {
+                await ChangeMemberAsync(interaction, responder, member, actor);
+            }
+        }
+
+        private async Task AskUnlinkAsync(IInteractionResponder responder, ulong member)
+        {
+            // Unlinked meanwhile, from the web app or another copy of the card: the card as it is now.
+            var link = _users.FindByDiscordId(member) is { } user ? _links.Of(user.Id) : null;
+
+            await responder.UpdateMessageAsync(link == null
+                ? await MemberCard(member)
+                : MediaAccountCards.ConfirmUnlink(member, _links.ServerFor(link.MemberId), link));
+        }
+
+        // The card changes in place, the outcome comes privately.
+        private async Task SaveLimitAsync(DiscordInteraction interaction, IInteractionResponder responder, ulong member, Actor actor)
+        {
+            var result = SetLimit(interaction, member, actor);
 
             await responder.UpdateMessageAsync(await MemberCard(member));
             await responder.FollowupAsync(Private(result));
         }
 
-        // Changes that call Discord several times: acknowledge first.
-        private async Task ChangeMembershipAsync(DiscordInteraction interaction, IInteractionResponder responder, ulong member, Actor actor)
+        // Changes that call Discord several times, or the media server: acknowledge first.
+        private async Task ChangeMemberAsync(DiscordInteraction interaction, IInteractionResponder responder, ulong member, Actor actor)
         {
             await responder.DeferAsync();
             var result = interaction.Route switch
@@ -239,6 +285,9 @@ namespace Requestarr.Core.Discord.Handlers
                 AdminRoutes.Suspend => await _users.SuspendAsync(member, actor),
                 AdminRoutes.Unsuspend => await _users.UnsuspendAsync(member, actor),
                 AdminRoutes.RemoveConfirm => await _users.RemoveAsync(member, actor),
+                AdminRoutes.PlexForm => WithMember(member, id => _links.Link(id, interaction.Fields.GetValueOrDefault(AdminRoutes.PlexField), actor)),
+                AdminRoutes.PlexPick => WithMember(member, id => LinkPicked(id, First(interaction.Values), actor)),
+                AdminRoutes.PlexUnlinkConfirm => WithMember(member, id => _links.Unlink(id, actor)),
                 _ => await DecideLink(interaction, actor)
             };
 
@@ -276,10 +325,18 @@ namespace Requestarr.Core.Discord.Handlers
             return string.IsNullOrWhiteSpace(text) || int.TryParse(text.Trim(), out days);
         }
 
-        private ServiceResult LinkPlex(DiscordInteraction interaction, ulong member, Actor actor)
+        private ServiceResult WithMember(ulong member, Func<int, ServiceResult> act) =>
+            _users.FindByDiscordId(member) is { } user ? act(user.Id) : ServiceResult.Fail(DiscordText.NotARequestarrUser);
+
+        // Picked by its share on the server, read again: someone else may have been linked to it since the menu was
+        // shown.
+        private ServiceResult LinkPicked(int memberId, string shareId, Actor actor)
         {
-            interaction.Fields.TryGetValue(AdminRoutes.PlexField, out var username);
-            return _users.LinkMediaServer(member, MediaServerProvider.Plex, username, actor);
+            var choices = _links.ChoicesFor(memberId);
+
+            return choices.Accounts.FirstOrDefault(a => a.Id == shareId) is { } account
+                ? _links.Link(memberId, account.Account, actor)
+                : ServiceResult.Fail(choices.Error ?? DiscordText.AccountGone);
         }
 
         // One menu per type ("adm-access:{d}:{type}", value the level), or the older single menu
@@ -314,13 +371,6 @@ namespace Requestarr.Core.Discord.Handlers
                 new(AdminRoutes.LimitField, DiscordText.LimitField, Required: true, MaxLength: 4, Paragraph: false),
                 new(AdminRoutes.DaysField, DiscordText.DaysField, Required: false, MaxLength: 3, Paragraph: false)
             }
-        };
-
-        private static InteractionModal PlexForm(ulong member) => new()
-        {
-            CustomId = $"{AdminRoutes.PlexForm}:{member}",
-            Title = DiscordText.PlexTitle,
-            Fields = new List<InteractionTextField> { new(AdminRoutes.PlexField, DiscordText.PlexField, Required: true, MaxLength: 100, Paragraph: false) }
         };
 
         private async Task<ServiceResult> DecideLink(DiscordInteraction interaction, Actor actor)
@@ -431,15 +481,18 @@ namespace Requestarr.Core.Discord.Handlers
 
         private List<InteractionButton> CardButtons(ulong member, RequestarrUser user, DateTime? blocked, List<MediaServerAccessRequest> pending)
         {
-            var linked = _accounts.GetForUser(user.Id).Any();
-            var buttons = new List<InteractionButton>
+            var buttons = new List<InteractionButton>();
+
+            // With no media server connected there's nothing to link them on.
+            if (_links.ServerFor(user.Id) is { } server)
             {
-                new() { CustomId = $"{AdminRoutes.Plex}:{member}", Label = linked ? DiscordText.ChangePlexLabel : DiscordText.AdminLinkPlexLabel, Style = ButtonStyle.Secondary },
-                user.Status == UserStatus.Suspended
-                    ? new InteractionButton { CustomId = $"{AdminRoutes.Unsuspend}:{member}", Label = DiscordText.UnsuspendLabel, Style = ButtonStyle.Success }
-                    : new InteractionButton { CustomId = $"{AdminRoutes.Suspend}:{member}", Label = DiscordText.SuspendLabel, Style = ButtonStyle.Secondary },
-                new() { CustomId = $"{AdminRoutes.Remove}:{member}", Label = DiscordText.RemoveLabel, Style = ButtonStyle.Danger }
-            };
+                buttons.Add(new InteractionButton { CustomId = $"{AdminRoutes.Plex}:{member}", Label = DiscordText.MediaAccountLabel(server, _links.Of(user.Id) != null), Style = ButtonStyle.Secondary });
+            }
+
+            buttons.Add(user.Status == UserStatus.Suspended
+                ? new InteractionButton { CustomId = $"{AdminRoutes.Unsuspend}:{member}", Label = DiscordText.UnsuspendLabel, Style = ButtonStyle.Success }
+                : new InteractionButton { CustomId = $"{AdminRoutes.Suspend}:{member}", Label = DiscordText.SuspendLabel, Style = ButtonStyle.Secondary });
+            buttons.Add(new InteractionButton { CustomId = $"{AdminRoutes.Remove}:{member}", Label = DiscordText.RemoveLabel, Style = ButtonStyle.Danger });
 
             if (blocked.HasValue)
             {

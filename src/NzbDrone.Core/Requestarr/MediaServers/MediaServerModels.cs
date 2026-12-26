@@ -30,7 +30,9 @@ namespace Requestarr.Core.MediaServers
 
     public class MediaServerAccount : ModelBase
     {
-        public int UserId { get; set; }
+        // The member it's linked to. Null once an admin unlinked it, until its share is let go on the server
+        // (MediaServerSharing), which then deletes the record.
+        public int? UserId { get; set; }
         public MediaServerProvider Provider { get; set; }
         public string Username { get; set; }
         public ShareStatus ShareStatus { get; set; }
@@ -48,6 +50,14 @@ namespace Requestarr.Core.MediaServers
 
         // Why the last update of the share failed; set until one goes through (MediaServerSharing tries again).
         public string ShareError { get; set; }
+
+        // What letting its share go does: one Requestarr made ends, and the account loses every library with it; one it
+        // took over goes back to the libraries that were the account's own.
+        public bool LosesLibraries() => RemoteShareId != null && KeptLibraries is not { Count: > 0 };
+
+        // Whether its share went to the account it names: not while a change to another account is still to reach the
+        // server, when the share is the old account's.
+        public bool HasOwnShare() => RemoteShareId != null && SharedWith == Username;
     }
 
     public class MediaServerAccessRequest : ModelBase
@@ -65,6 +75,10 @@ namespace Requestarr.Core.MediaServers
     {
         MediaServerAccount Find(int userId, MediaServerProvider provider);
         List<MediaServerAccount> GetForUser(int userId);
+        List<MediaServerAccount> Linked();
+
+        // Unlinked by an admin, their share not let go on the server yet.
+        List<MediaServerAccount> Unlinked();
         List<MediaServerAccount> WithShareErrors();
     }
 
@@ -85,9 +99,19 @@ namespace Requestarr.Core.MediaServers
             return Query(a => a.UserId == userId);
         }
 
+        public List<MediaServerAccount> Linked()
+        {
+            return Query(a => a.UserId != null);
+        }
+
+        public List<MediaServerAccount> Unlinked()
+        {
+            return Query(a => a.UserId == null);
+        }
+
         public List<MediaServerAccount> WithShareErrors()
         {
-            return Query(a => a.ShareError != null);
+            return Query(a => a.ShareError != null && a.UserId != null);
         }
     }
 

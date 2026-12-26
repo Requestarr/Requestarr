@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **See who's linked:** the Members list has a column with each member's media server account, and it now shows at the top of their page.

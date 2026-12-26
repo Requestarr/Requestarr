@@ -29,10 +29,16 @@ namespace Requestarr.Core.MediaServers
     // it holds now.
     public record MediaServerShare(string Id, string Username, string Email, IReadOnlyList<string> Libraries = null)
     {
+        // The account as people see it: its name, or the email an invite not accepted yet went to.
+        public string Account => string.IsNullOrEmpty(Username) ? Email : Username;
+
         // Whether this share went to the account a member gave, by its name or its email.
         public bool IsFor(string account) =>
             !string.IsNullOrEmpty(account) &&
             (string.Equals(Username, account, StringComparison.OrdinalIgnoreCase) || string.Equals(Email, account, StringComparison.OrdinalIgnoreCase));
+
+        // Whether it's this link's share: by name or email, or by the share itself (its account renamed on the server since).
+        public bool IsOf(MediaServerAccount account) => IsFor(account.Username) || Id == account.RemoteShareId;
     }
 
     // A media server members are shared libraries on: Plex now, Jellyfin later, as Servarr providers. Everything

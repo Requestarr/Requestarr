@@ -175,6 +175,7 @@ export function plainText(discord: string) {
       moment.unix(Number(seconds)).format('MMMM D, YYYY, h:mma')
     )
     .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/`(.+?)`/g, '$1')
     .replace(/<#\d+>/g, translate('PortalTheirChannel'))
     .replace(/<@!?\d+>\s*/g, '');
 }

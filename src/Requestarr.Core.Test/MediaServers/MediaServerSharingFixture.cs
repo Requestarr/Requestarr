@@ -66,7 +66,8 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.GetMock<IRequestarrUserRepository>().Setup(r => r.Find(UserId)).Returns(() => _user);
             Mocker.GetMock<IUserMediaAccessRepository>().Setup(r => r.GetForUser(UserId)).Returns(() => _access);
             Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.GetForUser(UserId)).Returns(() => new List<MediaServerAccount> { _account });
-            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.All()).Returns(() => new List<MediaServerAccount> { _account });
+            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.Linked()).Returns(() => new List<MediaServerAccount> { _account });
+            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.Unlinked()).Returns(new List<MediaServerAccount>());
             Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.WithShareErrors())
                 .Returns(() => _account.ShareError == null ? new List<MediaServerAccount>() : new List<MediaServerAccount> { _account });
             Mocker.GetMock<IGuildSetupService>().Setup(g => g.GetConfig()).Returns(new DiscordGuildConfig { AdminChannelId = AdminChannel.ToString() });

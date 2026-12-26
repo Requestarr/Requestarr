@@ -5,6 +5,7 @@ import SortMenuItem from 'Components/Menu/SortMenuItem';
 import { align } from 'Helpers/Props';
 import SortDirection from 'Helpers/Props/SortDirection';
 import translate from 'Utilities/String/translate';
+import useMediaServer from '../MediaAccount/useMediaServer';
 
 // The same columns the table sorts by.
 const SORTS: [string, string][] = [
@@ -29,11 +30,18 @@ interface MembersSortMenuProps {
 // Prowlarr's IndexerIndexSortMenu, for members.
 function MembersSortMenu(props: MembersSortMenuProps) {
   const { sortKey, sortDirection, isDisabled, onSortSelect } = props;
+  const server = useMediaServer();
+  const sorts = [
+    ...SORTS.map(([name, label]) => [name, translate(label)]),
+    ...(server
+      ? [['mediaAccount', translate('PortalServerAccount', { server })]]
+      : []),
+  ];
 
   return (
     <SortMenu isDisabled={isDisabled} alignMenu={align.RIGHT}>
       <MenuContent>
-        {SORTS.map(([name, label]) => (
+        {sorts.map(([name, label]) => (
           <SortMenuItem
             key={name}
             name={name}
@@ -41,7 +49,7 @@ function MembersSortMenu(props: MembersSortMenuProps) {
             sortDirection={sortDirection}
             onPress={onSortSelect}
           >
-            {translate(label)}
+            {label}
           </SortMenuItem>
         ))}
       </MenuContent>

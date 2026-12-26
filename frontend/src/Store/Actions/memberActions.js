@@ -52,6 +52,7 @@ export const sortPredicates = {
   name: (item) => item.name.toLowerCase(),
   status: (item) => memberStatusText(item.status),
   byType: (item) => item.requests,
+  mediaAccount: (item) => item.mediaAccount?.toLowerCase(),
   ...Object.fromEntries(ACCESS_TYPES.map((type) => [`access-${type}`, (item) => accessFor(item, type)]))
 };
 

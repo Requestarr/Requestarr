@@ -97,7 +97,19 @@ namespace Requestarr.Core.Discord
             return DiscordLimits.Truncate(string.Join("\n", lines), DiscordLimits.MessageLength);
         }
 
-        public static string MediaServerLinked(string name, MediaServerProvider provider, string username) => $"Linked {name}'s {provider} account `{username}`.";
+        public static string MediaServerLinked(string name, string account) => $"`{account}` is now linked to {name}.";
+
+        public const string AccountGone = "That account isn't there to pick any more.";
+
+        public static string AccountLinkedToAnother(string account, string name) => $"`{account}` is already linked to {name}.";
+
+        // StillShared: the server is still shared with the account, so it's among those to match again.
+        public static string MediaServerUnlinked(string account, bool stillShared) =>
+            stillShared ? $"`{account}` is unlinked and back in the list to match." : $"`{account}` is unlinked.";
+
+        public static string ConfirmUnlink(string server, MediaServerLink link) =>
+            $"Unlink `{link.Account}` from {link.Member}? " +
+            (link.LosesLibraries ? $"They lose access to your {server} libraries." : $"They keep the {server} libraries they had before linking.");
 
         public static string AccessRequestSent(MediaServerProvider provider) => $"Thanks! Your {provider} access request was sent to the admin.";
 
@@ -1315,8 +1327,6 @@ namespace Requestarr.Core.Discord
         public const string PickMemberPrompt = "Pick a member to add them or open their card.";
         public const string PickMemberPlaceholder = "Pick a member";
         public const string AddMemberLabel = "Add to Requestarr";
-        public const string AdminLinkPlexLabel = "Link Plex…";
-        public const string ChangePlexLabel = "Change Plex link…";
         public const string SuspendLabel = "Suspend";
         public const string UnsuspendLabel = "Unsuspend";
         public const string RemoveLabel = "Remove";
@@ -1328,12 +1338,23 @@ namespace Requestarr.Core.Discord
         public const string LimitTitle = "Request limit";
         public const string LimitField = "Requests allowed (0 = no limit)";
         public const string DaysField = "Per how many days";
-        public const string PlexTitle = "Link a Plex account";
-        public const string PlexField = "Plex username or email";
+        public const string PickAccountPlaceholder = "Pick an account";
+        public const string InviteAccountChoice = "Invite someone new…";
+        public const string InviteAccountTitle = "Invite someone new";
+        public const string InviteAccountField = "Username or email";
+        public const string UnlinkLabel = "Unlink";
         public const string PickRequestPlaceholder = "Open a request";
         public const string CancelReasonTitle = "Cancel request";
         public const string CancelReasonLabel = "Reason shown to the user (optional)";
         public const string InvalidLimit = "The limit must be a number from 0 to 1000, and the days from 1 to 365.";
+
+        // The member card's button for their account on the media server.
+        public static string MediaAccountLabel(string server, bool isLinked) => isLinked ? $"{server}…" : $"Link {server}…";
+
+        public static string MediaAccountLine(string server, string account) =>
+            account == null ? $"{server} account: not linked" : $"{server} account: `{account}`";
+
+        public static string InviteAccountNote(string server) => $"{server} will send them an invite.";
 
         public static string MemberNotAdded(string name, ulong discordId) =>
             $"**{name}** (<@{discordId}>) isn't a Requestarr user. **{AddMemberLabel}** creates their role, private channel and panel; each type starts at its instance's default access for new members, set in the web app's Connections.";

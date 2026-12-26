@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Imports;
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Portal;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
@@ -29,7 +30,11 @@ namespace Requestarr.Http.Portal
     // PostHistory: whether their imported requests go out in their new channels; left out, as the server's setting says.
     public record OnboardBody(List<OnboardPerson> People, List<OnboardAccess> Access, bool? PostHistory = null);
 
-    public record PlexBody(string Username);
+    // A member's account on the media server: its username or email.
+    public record MediaAccountBody(string Username);
+
+    // The member a link goes to.
+    public record MoveLinkBody(int MemberId);
 
     public record AccessLevel(ContentType ContentType, AccessState State);
 
@@ -44,13 +49,15 @@ namespace Requestarr.Http.Portal
         private readonly IPortalMemberActions _members;
         private readonly IPortalOnboarding _onboarding;
         private readonly IPortalServerUsers _serverUsers;
+        private readonly IMediaServerLinks _links;
 
-        public PortalActionsController(IPortalActions actions, IPortalMemberActions members, IPortalOnboarding onboarding, IPortalServerUsers serverUsers)
+        public PortalActionsController(IPortalActions actions, IPortalMemberActions members, IPortalOnboarding onboarding, IPortalServerUsers serverUsers, IMediaServerLinks links)
         {
             _actions = actions;
             _members = members;
             _onboarding = onboarding;
             _serverUsers = serverUsers;
+            _links = links;
         }
 
         [HttpPost("/api/v1/portal/requests/{id:int}/approve")]
@@ -151,7 +158,8 @@ namespace Requestarr.Http.Portal
         public async Task<IActionResult> ServerMembers() =>
             await _members.ServerMembersAsync() is { } people ? Json(people) : Conflict(new { message = "The Discord bot isn't connected, so the server's people can't be listed." });
 
-        // The connected media server's users who aren't linked to a member, each with the member suggested.
+        // The connected media server's users who aren't linked to a member, each with the member suggested, and
+        // everyone linked.
         [HttpGet("/api/v1/portal/server-users")]
         [Produces("application/json")]
         public IActionResult ServerUsers() =>
@@ -205,8 +213,19 @@ namespace Requestarr.Http.Portal
         [HttpPost("/api/v1/portal/members/{id:int}/remove")]
         public Task<IActionResult> Remove(int id) => Act(admin => _members.RemoveAsync(id, admin));
 
-        [HttpPost("/api/v1/portal/members/{id:int}/plex")]
-        public Task<IActionResult> LinkPlex(int id, [FromBody] PlexBody body) => Act(admin => Task.FromResult(_members.LinkPlex(id, body?.Username, admin)));
+        // The member's account on the media server, and the accounts it can be changed to.
+        [HttpGet("/api/v1/portal/members/{id:int}/media-link")]
+        [Produces("application/json")]
+        public IActionResult MediaLink(int id) => Json(_links.ChoicesFor(id));
+
+        [HttpPost("/api/v1/portal/members/{id:int}/media-link")]
+        public Task<IActionResult> LinkMediaAccount(int id, [FromBody] MediaAccountBody body) => Act(admin => Task.FromResult(_links.Link(id, body?.Username, admin)));
+
+        [HttpPost("/api/v1/portal/members/{id:int}/media-link/move")]
+        public Task<IActionResult> MoveMediaLink(int id, [FromBody] MoveLinkBody body) => Act(admin => Task.FromResult(_links.Move(id, body?.MemberId ?? 0, admin)));
+
+        [HttpDelete("/api/v1/portal/members/{id:int}/media-link")]
+        public Task<IActionResult> Unlink(int id) => Act(admin => Task.FromResult(_links.Unlink(id, admin)));
 
         [HttpPost("/api/v1/portal/members/{id:int}/post-history")]
         public Task<IActionResult> PostHistory(int id) => Act(admin => Task.FromResult(_members.PostHistory(id, admin)));

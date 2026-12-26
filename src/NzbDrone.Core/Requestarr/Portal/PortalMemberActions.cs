@@ -7,7 +7,6 @@ using Requestarr.Core.Audit;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Imports;
-using Requestarr.Core.MediaServers;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
 
@@ -38,8 +37,6 @@ namespace Requestarr.Core.Portal
         Task<ServiceResult> SuspendAsync(int memberId, Actor admin);
         Task<ServiceResult> UnsuspendAsync(int memberId, Actor admin);
         Task<ServiceResult> RemoveAsync(int memberId, Actor admin);
-        ServiceResult LinkPlex(int memberId, string username, Actor admin);
-        ServiceResult LinkMediaServer(int memberId, MediaServerProvider provider, string username, Actor admin);
 
         // Their imported requests in their own channel, once.
         ServiceResult PostHistory(int memberId, Actor admin);
@@ -162,11 +159,6 @@ namespace Requestarr.Core.Portal
         public Task<ServiceResult> UnsuspendAsync(int memberId, Actor admin) => WithDiscordAsync(memberId, id => _users.UnsuspendAsync(id, admin));
 
         public Task<ServiceResult> RemoveAsync(int memberId, Actor admin) => WithDiscordAsync(memberId, id => _users.RemoveAsync(id, admin));
-
-        public ServiceResult LinkPlex(int memberId, string username, Actor admin) => LinkMediaServer(memberId, MediaServerProvider.Plex, username, admin);
-
-        public ServiceResult LinkMediaServer(int memberId, MediaServerProvider provider, string username, Actor admin) =>
-            WithDiscord(memberId, id => _users.LinkMediaServer(id, provider, username, admin));
 
         public ServiceResult PostHistory(int memberId, Actor admin) => _history.PostMember(memberId, admin);
 
