@@ -29,6 +29,9 @@ namespace Requestarr.Core.MediaServers
     // it holds now.
     public record MediaServerShare(string Id, string Username, string Email, IReadOnlyList<string> Libraries = null)
     {
+        // The account as people see it: its name, or the email an invite not accepted yet went to.
+        public string Account => string.IsNullOrEmpty(Username) ? Email : Username;
+
         // Whether this share went to the account a member gave, by its name or its email.
         public bool IsFor(string account) =>
             !string.IsNullOrEmpty(account) &&

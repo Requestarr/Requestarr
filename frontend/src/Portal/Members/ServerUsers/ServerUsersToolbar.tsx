@@ -6,6 +6,17 @@ import PageToolbarSeparator from 'Components/Page/Toolbar/PageToolbarSeparator';
 import { icons } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 
+// What pressing the button will do, by how many are ticked.
+function linkLabel(count: number) {
+  if (count === 0) {
+    return translate('PortalLinkAccounts');
+  }
+
+  return count === 1
+    ? translate('PortalLinkAccount')
+    : translate('PortalLinkAccountsCount', { count });
+}
+
 interface ServerUsersToolbarProps {
   server: string;
   confirmed: number;
@@ -31,7 +42,7 @@ function ServerUsersToolbar(props: ServerUsersToolbarProps) {
         <PageToolbarSeparator />
 
         <PageToolbarButton
-          label={translate('PortalLinkConfirmed', { count: props.confirmed })}
+          label={linkLabel(props.confirmed)}
           iconName={icons.CHECK}
           spinningName={icons.REFRESH}
           isSpinning={props.isLinking}

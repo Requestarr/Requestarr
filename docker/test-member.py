@@ -221,12 +221,12 @@ def plex_username():
 
 def link(member, username):
     status, detail = api("/api/v1/portal/members/%d" % member["id"])
-    if status == 200 and detail.get("mediaServer") == "Plex: " + username:
+    if status == 200 and detail["member"].get("mediaAccount") == username:
         return True
     if STAND_IN:
         # A share the stand-in kept from before a reset of Requestarr's data, so the new link's is the only one.
         call(STAND_IN + "/stand-in/shares?username=" + urllib.parse.quote(username), "DELETE")
-    status, answer = api("/api/v1/portal/members/%d/plex" % member["id"], "POST", {"username": username})
+    status, answer = api("/api/v1/portal/members/%d/media-link" % member["id"], "POST", {"username": username})
     if status != 200:
         return say("linking their Plex account failed: %s" % message(answer))
     say("linked to the test member Plex account.")
@@ -337,12 +337,13 @@ def status():
     member = find_member(name) if name else None
     if not member:
         return say("not a member here." if name else "no DISCORD_TEST_MEMBERS.")
-    linked = (api("/api/v1/portal/members/%d" % member["id"])[1] or {}).get("mediaServer")
+    detail = api("/api/v1/portal/members/%d" % member["id"])[1] or {}
+    linked = (detail.get("member") or {}).get("mediaAccount")
     username = plex_username()
     libraries = shared_libraries(username) if username else None
     if not linked:
         plex_line = "not linked to Plex"
-    elif username and linked == "Plex: " + username:
+    elif username and linked == username:
         plex_line = "linked to the test member Plex account"
     else:
         plex_line = "linked to another Plex account"

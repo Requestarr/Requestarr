@@ -33,6 +33,7 @@ import {
 } from '../PortalTypes';
 import { RequestTableRow } from '../Requests/requestCell';
 import usePortal from '../usePortal';
+import useMediaServer from './MediaAccount/useMediaServer';
 import { memberStatusKind } from './MemberStatusLabel';
 import useMemberDetailActions from './useMemberDetailActions';
 import useProfileColor from './useProfileColor';
@@ -48,14 +49,19 @@ function DiscordId({ id }: { id: string }) {
   );
 }
 
-// The member's rows, title then value: who they are, then one row per type they have a setting for; a row with
+// The member's rows, title then value: their account on the media server, who they are, then one row per type they have a setting for; a row with
 // nothing to show is left out.
 function memberRows(
   detail: PortalMemberDetail,
+  server: string | undefined,
   dateText: (date: string | null) => string
 ): [string, ReactNode][] {
   const { member } = detail;
   const rows: [string, ReactNode][] = [
+    [
+      translate('PortalServerAccount', { server: server ?? '' }),
+      server && (member.mediaAccount ?? translate('PortalNotLinked')),
+    ],
     [
       translate('PortalDiscordId'),
       member.discordId && <DiscordId id={member.discordId} />,
@@ -64,10 +70,6 @@ function memberRows(
     [translate('PortalFirstRequest'), dateText(member.firstRequest)],
     [translate('PortalLastRequest'), dateText(member.lastRequest)],
     [translate('PortalAdded'), dateText(member.added)],
-    [
-      translate('PortalMediaServer'),
-      detail.mediaServer ?? translate('PortalNotLinked'),
-    ],
     ...member.access.map((access): [string, ReactNode] => [
       contentTypeText(access.contentType),
       accessText(access),
@@ -77,13 +79,18 @@ function memberRows(
   return rows.filter(([, value]) => value);
 }
 
-function Summary({ detail }: { detail: PortalMemberDetail }) {
+interface SummaryProps {
+  detail: PortalMemberDetail;
+  server?: string;
+}
+
+function Summary({ detail, server }: SummaryProps) {
   const dateText = useDateText();
 
   return (
     <FieldSet legend={translate('Details')}>
       <DescriptionList>
-        {memberRows(detail, dateText).map(([title, value]) => (
+        {memberRows(detail, server, dateText).map(([title, value]) => (
           <DescriptionListItem key={title} title={title} data={value} />
         ))}
       </DescriptionList>
@@ -173,6 +180,8 @@ interface MemberDetailProps {
 function MemberDetail({ detail, round, onDone }: MemberDetailProps) {
   const { member } = detail;
   const actions = useMemberDetailActions(detail, onDone);
+  const connected = useMediaServer();
+  const server = detail.mediaServer ?? connected;
   const profileColor = useProfileColor(member.accent ?? null, member.avatar);
 
   return (
@@ -193,17 +202,25 @@ function MemberDetail({ detail, round, onDone }: MemberDetailProps) {
           title={member.name}
           details={member.discordName ? `@${member.discordName}` : null}
           labels={
-            <HeaderLabel
-              iconName={icons.FLAG}
-              title={translate('PortalStatus')}
-              kind={memberStatusKind(member.status)}
-            >
-              {memberStatusText(member.status)}
-            </HeaderLabel>
+            <>
+              <HeaderLabel
+                iconName={icons.FLAG}
+                title={translate('PortalStatus')}
+                kind={memberStatusKind(member.status)}
+              >
+                {memberStatusText(member.status)}
+              </HeaderLabel>
+
+              {member.mediaAccount && (
+                <HeaderLabel iconName={icons.TV}>
+                  {`${detail.mediaServer}: ${member.mediaAccount}`}
+                </HeaderLabel>
+              )}
+            </>
           }
         />
         <div className={detailsStyles.contentContainer}>
-          <Summary detail={detail} />
+          <Summary detail={detail} server={server} />
           <MemberSections detail={detail} round={round} />
         </div>
       </PageContentBody>

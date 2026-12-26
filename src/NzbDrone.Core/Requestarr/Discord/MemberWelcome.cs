@@ -40,6 +40,7 @@ namespace Requestarr.Core.Discord
                                  IHandleAsync<DiscordReadyEvent>,
                                  IHandleAsync<MemberOnboardedEvent>,
                                  IHandleAsync<MediaServerLinkedEvent>,
+                                 IHandleAsync<MediaServerUnlinkedEvent>,
                                  IHandleAsync<ModelEvent<UserMediaAccess>>,
                                  IHandleAsync<ProviderAddedEvent<IMediaServer>>,
                                  IHandleAsync<ProviderUpdatedEvent<IMediaServer>>,
@@ -112,6 +113,8 @@ namespace Requestarr.Core.Discord
         public void HandleAsync(MemberOnboardedEvent message) => Update(message.UserId);
 
         public void HandleAsync(MediaServerLinkedEvent message) => Update(message.UserId);
+
+        public void HandleAsync(MediaServerUnlinkedEvent message) => Update(message.UserId);
 
         public void HandleAsync(ModelEvent<UserMediaAccess> message) => Update(message.Model?.UserId);
 

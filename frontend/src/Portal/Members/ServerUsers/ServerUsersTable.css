@@ -4,3 +4,20 @@
 
   min-width: 200px;
 }
+
+.tag {
+  margin-top: 4px;
+}
+
+.actions {
+  composes: cell from '~Components/Table/Cells/TableRowCell.css';
+
+  text-align: right;
+  white-space: nowrap;
+}
+
+.unlink {
+  composes: button from '~Components/Link/Button.css';
+
+  margin-left: 10px;
+}

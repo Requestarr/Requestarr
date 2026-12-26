@@ -526,12 +526,23 @@ namespace Requestarr.Core.Users
                 return ServiceResult.Fail(DiscordText.NoChannel);
             }
 
-            Link(user, provider, username.Trim());
-            _audit.Record(actor, "mediaserver.link", "user", user.Id.ToString(), $"{provider} {username.Trim()}");
+            var before = _accounts.Find(user.Id, provider)?.Username;
+            var account = username.Trim();
+            Link(user, provider, account);
+
+            if (before == null || before == account)
+            {
+                _audit.Record(actor, "mediaserver.link", "user", user.Id.ToString(), $"{provider} {account}");
+            }
+            else
+            {
+                _audit.Record(actor, MediaServerLinks.RelinkAction, "user", user.Id.ToString(), $"{provider} {account}, was {before}");
+            }
+
             _panels.RefreshUserPanelAsync(user).GetAwaiter().GetResult();
             _events.PublishEvent(new MediaServerLinkedEvent(user.Id));
 
-            return ServiceResult.Ok(DiscordText.MediaServerLinked(user.DisplayName, provider, username.Trim()));
+            return ServiceResult.Ok(DiscordText.MediaServerLinked(user.DisplayName, account));
         }
 
         public async Task<ServiceResult> RequestMediaServerAccessAsync(RequestarrUser user, ulong discordUserId, MediaServerProvider provider, string username)

@@ -8,6 +8,7 @@ interface CssExports {
   'firstRequest': string;
   'following': string;
   'lastRequest': string;
+  'mediaAccount': string;
   'name': string;
   'pending': string;
   'requests': string;

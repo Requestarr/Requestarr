@@ -4,6 +4,7 @@ import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
 import VirtualTableRowCell from 'Components/Table/Cells/VirtualTableRowCell';
 import Column from 'Components/Table/Column';
 import { accessFor } from 'Store/Actions/memberActions';
+import translate from 'Utilities/String/translate';
 import IndexTable from '../Components/Index/IndexTable';
 import Person from '../Components/Person';
 import { VirtualSelectCell } from '../Components/Select/SelectCell';
@@ -56,6 +57,8 @@ function contentOf(name: string, member: PortalMember): ReactNode {
       return <MemberStatusLabel status={member.status} />;
     case 'byType':
       return byTypeText(member);
+    case 'mediaAccount':
+      return member.mediaAccount ?? translate('PortalNotLinked');
     default:
       return null;
   }

@@ -156,7 +156,8 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.SetConstant<IAuditRepository>(Mocker.Resolve<AuditRepository>());
             Mocker.SetConstant<IAuditService>(Mocker.Resolve<AuditService>());
             Mocker.SetConstant<IUserManagementService>(Mocker.Resolve<UserManagementService>());
-            Mocker.SetConstant<IPortalMemberActions>(Mocker.Resolve<PortalMemberActions>());
+            Mocker.SetConstant<IMediaServerConnections>(Mocker.Resolve<MediaServerConnections>());
+            Mocker.SetConstant<IMediaServerLinks>(Mocker.Resolve<MediaServerLinks>());
 
             // A link is shared as the app does it: the sharing hears of it at once.
             var sharing = Mocker.Resolve<MediaServerSharing>();

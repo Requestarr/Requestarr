@@ -23,6 +23,7 @@ namespace Requestarr.Core.Test.Portal
         [SetUp]
         public void Setup()
         {
+            Mocker.SetConstant<IMediaServerLinks>(Mocker.Resolve<MediaServerLinks>());
             _shares = new List<MediaServerShare>
             {
                 new("1", "oneradchad", "chad@example.com"),
@@ -37,9 +38,11 @@ namespace Requestarr.Core.Test.Portal
             var plex = new MediaServerDefinition { Id = 1, Name = "Plex", Implementation = "Plex", Enable = true };
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition> { plex });
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.GetInstance(plex)).Returns(_server.Object);
-            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.All()).Returns(() => _accounts);
-            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.Find(It.IsAny<int>(), MediaServerProvider.Plex))
-                .Returns<int, MediaServerProvider>((id, _) => _accounts.FirstOrDefault(a => a.UserId == id));
+            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.Linked()).Returns(() => _accounts);
+            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.Unlinked()).Returns(new List<MediaServerAccount>());
+            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.GetForUser(It.IsAny<int>()))
+                .Returns<int>(id => _accounts.Where(a => a.UserId == id).ToList());
+            Mocker.GetMock<IMediaServerConnections>().Setup(c => c.Connected()).Returns(new[] { MediaServerProvider.Plex });
 
             Mocker.GetMock<IRequestarrUserRepository>().Setup(r => r.All()).Returns(new List<RequestarrUser>
             {
@@ -49,6 +52,7 @@ namespace Requestarr.Core.Test.Portal
                 new() { Id = 40, DisplayName = "Imported only", Status = UserStatus.Active },
                 Member(50, "Paused", UserStatus.Suspended)
             });
+            Mocker.GetMock<IRequestarrUserRepository>().Setup(r => r.Find(20)).Returns(Member(20, "Linked", UserStatus.Active));
             Mocker.GetMock<IUserIdentityRepository>().Setup(r => r.All()).Returns(new List<UserIdentity>
             {
                 new() { UserId = 10, Provider = UserIdentity.DiscordProvider, ExternalId = "1", Username = "oneradchad" }
@@ -65,6 +69,7 @@ namespace Requestarr.Core.Test.Portal
                 new PortalServerUser("1", "oneradchad", "chad@example.com", 10, ServerUserMatch.Same),
                 new PortalServerUser("3", "stranger", "stranger@example.com", null, ServerUserMatch.None));
             list.Members.Select(m => m.Name).Should().Equal("Chad", "Paused");
+            list.Linked.Should().Equal(new MediaServerLink(20, "Linked", "LINKED@example.com", false));
         }
 
         [Test]
@@ -84,12 +89,14 @@ namespace Requestarr.Core.Test.Portal
 
             list.Error.Should().Be("plex.tv couldn't be reached.");
             list.Users.Should().BeEmpty();
+            list.Linked.Should().ContainSingle();
         }
 
         [Test]
         public void nothing_is_listed_while_no_media_server_is_connected()
         {
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition>());
+            Mocker.GetMock<IMediaServerConnections>().Setup(c => c.Connected()).Returns(Array.Empty<MediaServerProvider>());
 
             Subject.List().Should().BeNull();
             Subject.Link(10, "oneradchad", _admin).Success.Should().BeFalse();
@@ -98,11 +105,12 @@ namespace Requestarr.Core.Test.Portal
         [Test]
         public void linking_goes_through_the_members_own_link_and_never_replaces_one()
         {
-            Mocker.GetMock<IPortalMemberActions>().Setup(m => m.LinkMediaServer(10, MediaServerProvider.Plex, "oneradchad", _admin)).Returns(ServiceResult.Ok("Linked."));
+            Mocker.GetMock<IUserIdentityRepository>().Setup(r => r.GetForUser(10)).Returns(new List<UserIdentity> { new() { UserId = 10, Provider = UserIdentity.DiscordProvider, ExternalId = "1" } });
+            Mocker.GetMock<IUserManagementService>().Setup(m => m.LinkMediaServer(1, MediaServerProvider.Plex, "oneradchad", _admin)).Returns(ServiceResult.Ok("Linked."));
 
             Subject.Link(10, "oneradchad", _admin).Success.Should().BeTrue();
             Subject.Link(20, "linked-already", _admin).Message.Should().Be("That member is already linked.");
-            Mocker.GetMock<IPortalMemberActions>().Verify(m => m.LinkMediaServer(20, It.IsAny<MediaServerProvider>(), It.IsAny<string>(), It.IsAny<Actor>()), Times.Never());
+            Mocker.GetMock<IUserManagementService>().Verify(m => m.LinkMediaServer(It.IsNotIn(1UL), It.IsAny<MediaServerProvider>(), It.IsAny<string>(), It.IsAny<Actor>()), Times.Never());
         }
 
         private static RequestarrUser Member(int id, string name, UserStatus status) =>

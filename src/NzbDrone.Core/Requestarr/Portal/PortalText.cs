@@ -81,6 +81,8 @@ namespace Requestarr.Core.Portal
             ["user.departed"] = "Left the server",
             [MemberNameService.RenameAction] = "Renamed",
             ["mediaserver.link"] = "Media server linked",
+            ["mediaserver.relink"] = "Media server link changed",
+            ["mediaserver.unlink"] = "Media server unlinked",
             ["settings.change"] = "Setting changed",
             [TrimAuditLog.TrimAction] = "Audit log trimmed",
             ["instance.add"] = "Instance added",

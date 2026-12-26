@@ -30,7 +30,7 @@ namespace Requestarr.Core.Test.Discord
         {
             var run = await Harness.SendAsync(AdminCommand("user mediaserver", Alice).WithOption("service", "plex").WithOption("username", "alice_plex"));
 
-            run.LastReply.Content.Should().Be(DiscordText.MediaServerLinked("alice", MediaServerProvider.Plex, "alice_plex"));
+            run.LastReply.Content.Should().Be(DiscordText.MediaServerLinked("alice", "alice_plex"));
             Account(Alice).Username.Should().Be("alice_plex");
             Account(Alice).ShareStatus.Should().Be(ShareStatus.None);
         }

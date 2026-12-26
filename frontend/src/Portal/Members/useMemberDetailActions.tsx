@@ -7,7 +7,6 @@ import useHistoryPosting, {
   HistoryStatus,
 } from 'Settings/Requestarr/useHistoryPosting';
 import translate from 'Utilities/String/translate';
-import TextConfirmModal from '../Components/TextConfirmModal';
 import { isImported } from '../portalText';
 import { PortalMemberDetail } from '../PortalTypes';
 import { actionLabel } from '../Requests/ActionButton';
@@ -16,17 +15,13 @@ import usePortalAction from '../usePortalAction';
 import OnboardModal from './AddMembers/OnboardModal';
 import { Who } from './AddMembers/useStartRun';
 import EditAccessModal from './EditAccessModal';
+import MediaAccountModal from './MediaAccount/MediaAccountModal';
+import useMediaServer from './MediaAccount/useMediaServer';
 
-type Dialog = 'remove' | 'plex' | 'access' | 'cancelHistory' | 'onboard';
+type Dialog = 'remove' | 'account' | 'access' | 'cancelHistory' | 'onboard';
 
-function plexPrompt() {
-  return {
-    title: translate('PortalActionLinkPlex'),
-    label: translate('PortalPlexUsername'),
-    helpText: translate('PortalPlexUsernameHelpText'),
-    confirmLabel: translate('PortalActionLinkPlex'),
-  };
-}
+// Their account on the media server: named after the server, so its label isn't one of the actions' own.
+const MEDIA_ACCOUNT = 'media-account';
 
 // Posting an active member's imported requests in their channel; while anyone's history is being posted, also pausing,
 // resuming or cancelling that.
@@ -48,8 +43,12 @@ function historyActions(detail: PortalMemberDetail, posting?: HistoryStatus) {
 }
 
 // The actions a member's card in Discord has, by its name, for the member's status: onboarding someone known only from an
-// import, or removed; otherwise suspend or unsuspend, change access, link Plex, their imported history, and remove.
-function actionsFor(detail: PortalMemberDetail, posting?: HistoryStatus) {
+// import, or removed; otherwise suspend or unsuspend, change access, their media server account (with a server connected, or linked before), their imported history, and remove.
+function actionsFor(
+  detail: PortalMemberDetail,
+  server?: string,
+  posting?: HistoryStatus
+) {
   const { status } = detail.member;
 
   if (status === 'removed' || isImported(status)) {
@@ -59,10 +58,20 @@ function actionsFor(detail: PortalMemberDetail, posting?: HistoryStatus) {
   return [
     status === 'suspended' ? 'unsuspend' : 'suspend',
     'changeAccess',
-    'link-plex',
+    ...(server ? [MEDIA_ACCOUNT] : []),
     ...historyActions(detail, posting),
     'remove-member',
   ];
+}
+
+function labelOf(name: string, { member }: PortalMemberDetail, server = '') {
+  if (name === MEDIA_ACCOUNT) {
+    return member.mediaAccount
+      ? server
+      : translate('PortalLinkServer', { server });
+  }
+
+  return actionLabel(name);
 }
 
 const ICONS: Record<string, typeof icons.ADD> = {
@@ -70,7 +79,7 @@ const ICONS: Record<string, typeof icons.ADD> = {
   suspend: icons.PAUSED,
   unsuspend: icons.RESTORE,
   changeAccess: icons.EDIT,
-  'link-plex': icons.EXTERNAL_LINK,
+  [MEDIA_ACCOUNT]: icons.TV,
   'post-history': icons.ANNOUNCED,
   'pause-history': icons.PAUSED,
   'resume-history': icons.ARROW_RIGHT,
@@ -86,7 +95,7 @@ const POSTING_ACTIONS: Record<string, string> = {
 
 const DIALOGS: Record<string, Dialog> = {
   changeAccess: 'access',
-  'link-plex': 'plex',
+  [MEDIA_ACCOUNT]: 'account',
   'remove-member': 'remove',
   'cancel-history': 'cancelHistory',
   onboard: 'onboard',
@@ -117,7 +126,7 @@ interface MemberDialogsProps {
   onAccessSaved: () => void;
   onRemove: () => void;
   onCancelHistory: () => void;
-  onPlex: (username: string) => void;
+  onAccountSaved: () => void;
   onOnboarded: () => void;
   onClose: () => void;
 }
@@ -143,7 +152,7 @@ function MemberDialogs({
   onAccessSaved,
   onRemove,
   onCancelHistory,
-  onPlex,
+  onAccountSaved,
   onOnboarded,
   onClose,
 }: MemberDialogsProps) {
@@ -172,10 +181,11 @@ function MemberDialogs({
         onConfirm={onCancelHistory}
         onCancel={onClose}
       />
-      <TextConfirmModal
-        prompt={dialog === 'plex' ? plexPrompt() : undefined}
-        onConfirm={onPlex}
-        onClose={onClose}
+      <MediaAccountModal
+        memberId={member.id}
+        isOpen={dialog === 'account'}
+        onDone={onAccountSaved}
+        onModalClose={onClose}
       />
       <EditAccessModal
         member={member}
@@ -189,7 +199,7 @@ function MemberDialogs({
 }
 
 // A member's page actions as toolbar buttons, as Sonarr main's SeriesDetails has its own: suspend and unsuspend at
-// once; change access, link Plex, remove and onboard in their windows. Returns the buttons for the page's toolbar section
+// once; change access, their media server account, remove and onboard in their windows. Returns the buttons for the page's toolbar section
 // to hold directly, and the windows.
 function useMemberDetailActions(
   detail: PortalMemberDetail,
@@ -199,6 +209,8 @@ function useMemberDetailActions(
   const { status: postingStatus, act: actOnPosting } = useReportedPosting();
   const [dialog, setDialog] = useState<Dialog>();
   const { member } = detail;
+  const connected = useMediaServer();
+  const server = detail.mediaServer ?? connected;
   const path = `members/${member.id}`;
   const onClose = useCallback(() => setDialog(undefined), []);
 
@@ -231,22 +243,11 @@ function useMemberDetailActions(
     setDialog(undefined);
     action.act(`${path}/remove`);
   }, [action, path]);
-  const onPlex = useCallback(
-    (username: string) => {
-      setDialog(undefined);
 
-      // Enter on the window confirms too: an empty name isn't sent.
-      if (username.trim()) {
-        action.act(`${path}/plex`, { username });
-      }
-    },
-    [action, path]
-  );
-
-  const buttons = actionsFor(detail, postingStatus).map((name) => (
+  const buttons = actionsFor(detail, server, postingStatus).map((name) => (
     <PageToolbarButton
       key={name}
-      label={actionLabel(name)}
+      label={labelOf(name, detail, server)}
       iconName={ICONS[name]}
       isDisabled={action.isBusy}
       // eslint-disable-next-line react/jsx-no-bind -- a toolbar button per action, each pressing its own name
@@ -262,7 +263,7 @@ function useMemberDetailActions(
       onAccessSaved={onDone}
       onRemove={onRemove}
       onCancelHistory={onCancelHistory}
-      onPlex={onPlex}
+      onAccountSaved={onDone}
       onOnboarded={onOnboarded}
       onClose={onClose}
     />

@@ -15,6 +15,7 @@ import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageJumpBar from 'Components/Page/PageJumpBar';
+import Column from 'Components/Table/Column';
 import withScrollPosition from 'Components/withScrollPosition';
 import { kinds } from 'Helpers/Props';
 import { fetchMembers } from 'Store/Actions/memberActions';
@@ -33,6 +34,7 @@ import { toolbarActions, usePicked } from '../Components/Select/selectActions';
 import { PortalMember } from '../PortalTypes';
 import OnboardModal from './AddMembers/OnboardModal';
 import { Who } from './AddMembers/useStartRun';
+import useMediaServer from './MediaAccount/useMediaServer';
 import { GROUP_MEMBER_ACTIONS, memberActions } from './memberActionRules';
 import MembersFooter from './MembersFooter';
 import MembersTable from './MembersTable';
@@ -54,6 +56,30 @@ function useMembers(): MembersState {
   return useSelector(selector);
 }
 
+// The account column is called after the connected server. Without one the table leaves it out, and Table Options keeps
+// it, so what the admin chose for it stays.
+function useMemberColumns(columns: Column[]) {
+  const server = useMediaServer();
+
+  return useMemo(() => {
+    const isAccount = (column: Column) => column.name === 'mediaAccount';
+
+    if (!server) {
+      return {
+        options: columns,
+        shown: columns.filter((column) => !isAccount(column)),
+      };
+    }
+
+    const label = translate('PortalServerAccount', { server });
+    const named = columns.map((column) =>
+      isAccount(column) ? { ...column, label } : column
+    );
+
+    return { options: named, shown: named };
+  }, [columns, server]);
+}
+
 // What the toolbar changes in the store, as Prowlarr's IndexerIndex dispatches them.
 function useIndexDispatch() {
   const dispatch = useDispatch();
@@ -73,6 +99,7 @@ function useIndexDispatch() {
 
 interface MembersBodyProps {
   state: MembersState;
+  columns: Column[];
   scrollerRef: React.RefObject<HTMLDivElement>;
   jumpToCharacter?: string;
   isSelectMode: boolean;
@@ -81,7 +108,7 @@ interface MembersBodyProps {
 }
 
 function MembersBody(props: MembersBodyProps) {
-  const { state } = props;
+  const { state, columns } = props;
 
   if (!state.items.length) {
     return (
@@ -97,7 +124,7 @@ function MembersBody(props: MembersBodyProps) {
     <div className={styles.contentBodyContainer}>
       <MembersTable
         members={state.items}
-        columns={state.columns}
+        columns={columns}
         sortKey={state.sortKey}
         sortDirection={state.sortDirection}
         jumpToCharacter={props.jumpToCharacter}
@@ -212,6 +239,7 @@ function useOnboard(picked: PortalMember[], onDone: () => void) {
 function MembersIndex({ initialScrollTop }: { initialScrollTop?: number }) {
   const state = useMembers();
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const { options, shown } = useMemberColumns(state.columns);
   const jumpBar = useJumpBar(state);
   const { isSmallScreen } = useSelector(createDimensionsSelector());
   const handlers = useIndexDispatch();
@@ -239,6 +267,7 @@ function MembersIndex({ initialScrollTop }: { initialScrollTop?: number }) {
       <MembersToolbar
         {...state}
         {...handlers}
+        columns={options}
         selectActions={select.actions}
         isBusy={isBusy}
         isSelectMode={isSelectMode}
@@ -264,6 +293,7 @@ function MembersIndex({ initialScrollTop }: { initialScrollTop?: number }) {
           {state.isPopulated && !state.error && (
             <MembersBody
               state={state}
+              columns={shown}
               scrollerRef={scrollerRef}
               jumpToCharacter={jumpBar.jumpToCharacter}
               isSelectMode={isSelectMode}

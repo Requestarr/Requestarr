@@ -33,7 +33,8 @@
   flex: 0 0 80px;
 }
 
-.byType {
+.byType,
+.mediaAccount {
   composes: cell;
 
   flex: 1 0 140px;

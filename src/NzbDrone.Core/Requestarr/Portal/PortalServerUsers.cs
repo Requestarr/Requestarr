@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.Audit;
@@ -21,9 +20,10 @@ namespace Requestarr.Core.Portal
     // A member who can be linked: onboarded, not removed, with no account on the server yet.
     public record PortalLinkableMember(int Id, string Name);
 
-    // The connected server's name (as its provider is called) with its unlinked users and the members to pick from.
-    // Error: why the server's list couldn't be read (its users then empty).
-    public record PortalServerUsers(string Server, IReadOnlyList<PortalServerUser> Users, IReadOnlyList<PortalLinkableMember> Members, string Error = null);
+    // The connected server's name (as its provider is called), its unlinked users with the members to pick from, and
+    // everyone linked. Error: why the server's list couldn't be read (its users then empty).
+    public record PortalServerUsers(string Server, IReadOnlyList<PortalServerUser> Users, IReadOnlyList<PortalLinkableMember> Members,
+                                    IReadOnlyList<MediaServerLink> Linked, string Error = null);
 
     public interface IPortalServerUsers
     {
@@ -35,99 +35,59 @@ namespace Requestarr.Core.Portal
     }
 
     // The media server's users page: everyone shared on the server who isn't a member's account yet, each with the
-    // member whose name matches, to link in one go without inviting anyone again.
+    // member whose name matches, to link in one go without inviting anyone again; and below them, everyone linked.
     public class PortalServerUsersService : IPortalServerUsers
     {
-        private readonly IMediaServerFactory _servers;
-        private readonly IMediaServerAccountRepository _accounts;
+        private readonly IMediaServerLinks _links;
         private readonly IRequestarrUserRepository _users;
         private readonly IUserIdentityRepository _identities;
-        private readonly IPortalMemberActions _members;
 
-        public PortalServerUsersService(IMediaServerFactory servers,
-                                        IMediaServerAccountRepository accounts,
-                                        IRequestarrUserRepository users,
-                                        IUserIdentityRepository identities,
-                                        IPortalMemberActions members)
+        public PortalServerUsersService(IMediaServerLinks links, IRequestarrUserRepository users, IUserIdentityRepository identities)
         {
-            _servers = servers;
-            _accounts = accounts;
+            _links = links;
             _users = users;
             _identities = identities;
-            _members = members;
         }
 
         public PortalServerUsers List()
         {
-            if (Connected() is not { } server)
+            if (_links.All() is not { } all)
             {
                 return null;
             }
 
-            IReadOnlyList<MediaServerShare> shares;
+            var members = Linkable(all.Linked);
+            var suggested = ServerUserMatching.Suggest(all.Unlinked, members.Select(m => (m.Member.Id, m.Names)).ToList());
 
-            try
-            {
-                shares = server.Shares();
-            }
-            catch (MediaServerException ex)
-            {
-                return new PortalServerUsers(server.Provider.ToString(), Array.Empty<PortalServerUser>(), Array.Empty<PortalLinkableMember>(), ex.Message);
-            }
-
-            var linked = _accounts.All().Where(a => a.Provider == server.Provider).ToList();
-
-            // Linked by name or email, or by the share itself (its account renamed on the server since).
-            var unlinked = shares.Where(s => !linked.Any(a => s.IsFor(a.Username) || s.Id == a.RemoteShareId)).ToList();
-            var members = Linkable(linked);
-            var suggested = ServerUserMatching.Suggest(unlinked, members.Select(m => (m.Member.Id, m.Names)).ToList());
-
-            var users = unlinked
+            // In the server's order (by name) within each kind of match.
+            var users = all.Unlinked
                 .Select(s => suggested.TryGetValue(s.Id, out var pick)
                     ? new PortalServerUser(s.Id, s.Username, s.Email, pick.MemberId, pick.Match)
                     : new PortalServerUser(s.Id, s.Username, s.Email, null, ServerUserMatch.None))
                 .OrderByDescending(u => u.Match)
-                .ThenBy(u => Shown(u), StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             var linkable = members.Select(m => new PortalLinkableMember(m.Member.Id, m.Member.DisplayName)).ToList();
 
-            return new PortalServerUsers(server.Provider.ToString(), users, linkable);
+            return new PortalServerUsers(all.Server, users, linkable, all.Linked, all.Error);
         }
 
-        public ServiceResult Link(int memberId, string username, Actor admin)
+        // A link made here never replaces one: that's what changing it is for.
+        public ServiceResult Link(int memberId, string username, Actor admin) =>
+            _links.Of(memberId) == null ? _links.Link(memberId, username, admin) : ServiceResult.Fail("That member is already linked.");
+
+        // Members who can be linked and aren't, and the names they're known by.
+        private List<(RequestarrUser Member, IReadOnlyList<string> Names)> Linkable(IReadOnlyList<MediaServerLink> linked)
         {
-            if (Connected() is not { } server)
-            {
-                return ServiceResult.Fail("No media server is connected.");
-            }
-
-            // A link made here never replaces one: the member's page changes it.
-            return _accounts.Find(memberId, server.Provider) == null
-                ? _members.LinkMediaServer(memberId, server.Provider, username, admin)
-                : ServiceResult.Fail("That member is already linked.");
-        }
-
-        private static string Shown(PortalServerUser user) => string.IsNullOrEmpty(user.Username) ? user.Email : user.Username;
-
-        private IMediaServer Connected() =>
-            _servers.All()
-                .Where(d => d.Enable)
-                .Select(d => _servers.GetInstance(d))
-                .FirstOrDefault();
-
-        // Onboarded members, removed ones aside, with no account on this server, and the names they're known by.
-        private List<(RequestarrUser Member, IReadOnlyList<string> Names)> Linkable(List<MediaServerAccount> linked)
-        {
-            var taken = linked.Select(a => a.UserId).ToHashSet();
+            var taken = linked.Select(l => l.MemberId).ToHashSet();
             var discordNames = _identities.All()
                 .Where(i => i.Provider == UserIdentity.DiscordProvider)
                 .GroupBy(i => i.UserId)
                 .ToDictionary(g => g.Key, g => g.Select(i => i.Username).ToList());
 
             return _users.All()
-                .Where(u => u.Status != UserStatus.Removed && u.PrivateChannelId != null && !taken.Contains(u.Id))
-                .OrderBy(u => u.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .Where(u => MediaServerLinks.CanBeLinked(u) && !taken.Contains(u.Id))
+                .OrderBy(u => u.DisplayName, System.StringComparer.OrdinalIgnoreCase)
                 .Select(u => (u, (IReadOnlyList<string>)new[] { u.DisplayName }.Concat(discordNames.GetValueOrDefault(u.Id) ?? new List<string>()).ToList()))
                 .ToList();
         }

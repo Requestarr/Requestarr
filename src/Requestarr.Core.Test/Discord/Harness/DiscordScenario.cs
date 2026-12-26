@@ -129,6 +129,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<IPanelService>(Mocker.Resolve<PanelService>());
             Mocker.SetConstant<IMemberWelcome>(Mocker.Resolve<MemberWelcome>());
             Mocker.SetConstant<IUserManagementService>(Mocker.Resolve<UserManagementService>());
+            Mocker.SetConstant<IMediaServerLinks>(Mocker.Resolve<MediaServerLinks>());
             Mocker.SetConstant<Requestarr.Core.Access.IAccessRequestService>(Mocker.Resolve<Requestarr.Core.Access.AccessRequestService>());
             Mocker.SetConstant<IAnimeService>(Mocker.Resolve<AnimeService>());
             Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
@@ -319,7 +320,7 @@ namespace Requestarr.Core.Test.Discord.Harness
                 }
 
                 case "user mediaserver":
-                    await MemberButton(member, AdminRoutes.Plex);
+                    await MemberMenu(member, AdminRoutes.PlexPick, MediaAccountCards.Invite);
                     return await MemberForm($"{AdminRoutes.PlexForm}:{member}", (AdminRoutes.PlexField, old.Get<string>("username")));
 
                 // The queue is /admin requests (one item at a time); a member's requests are on

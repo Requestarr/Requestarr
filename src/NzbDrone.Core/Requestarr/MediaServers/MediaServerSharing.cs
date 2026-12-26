@@ -30,7 +30,18 @@ namespace Requestarr.Core.MediaServers
         public int UserId { get; }
     }
 
-    // The scheduled retry of the shares whose last update failed.
+    // A member's media server account was unlinked, or given to another member.
+    public class MediaServerUnlinkedEvent : IEvent
+    {
+        public MediaServerUnlinkedEvent(int userId)
+        {
+            UserId = userId;
+        }
+
+        public int UserId { get; }
+    }
+
+    // The scheduled retry of the shares whose last update failed, and of those of unlinked accounts still to let go.
     public class MediaServerShareCheckCommand : Command
     {
         public override bool SendUpdatesToClient => false;
@@ -38,7 +49,8 @@ namespace Requestarr.Core.MediaServers
 
     // Keeps each linked member's share on the media server in step with them: every library of a type their access allows
     // (needs approval or automatic) while they're active, nothing while they're suspended or removed. It follows every
-    // change to a member, their access, their link or the library mapping. A failed update never holds up the change that
+    // change to a member, their access, their link or the library mapping. An unlinked account's share is let go: it goes
+    // back to the libraries it had before Requestarr, or ends when Requestarr made it. A failed update never holds up the change that
     // caused it: it's logged, kept on the account and tried again by the scheduled check.
     public interface IMediaServerSharing
     {
@@ -49,6 +61,7 @@ namespace Requestarr.Core.MediaServers
                                       IHandleAsync<ModelEvent<UserMediaAccess>>,
                                       IHandleAsync<ModelEvent<RequestarrUser>>,
                                       IHandleAsync<MediaServerLinkedEvent>,
+                                      IHandleAsync<MediaServerUnlinkedEvent>,
                                       IHandleAsync<ProviderAddedEvent<IMediaServer>>,
                                       IHandleAsync<ProviderUpdatedEvent<IMediaServer>>,
                                       IExecute<MediaServerShareCheckCommand>
@@ -128,12 +141,18 @@ namespace Requestarr.Core.MediaServers
 
         public void HandleAsync(MediaServerLinkedEvent message) => Sync(message.UserId);
 
+        public void HandleAsync(MediaServerUnlinkedEvent message) => LetGoOfUnlinked();
+
         // A media server connected, or its library mapping changed: everyone linked to it.
-        public void HandleAsync(ProviderAddedEvent<IMediaServer> message) => SyncAll(_accounts.All());
+        public void HandleAsync(ProviderAddedEvent<IMediaServer> message) => SyncAll(_accounts.Linked());
 
-        public void HandleAsync(ProviderUpdatedEvent<IMediaServer> message) => SyncAll(_accounts.All());
+        public void HandleAsync(ProviderUpdatedEvent<IMediaServer> message) => SyncAll(_accounts.Linked());
 
-        public void Execute(MediaServerShareCheckCommand message) => SyncAll(_accounts.WithShareErrors());
+        public void Execute(MediaServerShareCheckCommand message)
+        {
+            LetGoOfUnlinked();
+            SyncAll(_accounts.WithShareErrors());
+        }
 
         private void Sync(int? userId)
         {
@@ -156,10 +175,56 @@ namespace Requestarr.Core.MediaServers
 
         private void SyncAll(IEnumerable<MediaServerAccount> accounts)
         {
-            foreach (var userId in accounts.Select(a => a.UserId).Distinct().ToList())
+            foreach (var userId in accounts.Select(a => a.UserId.Value).Distinct().ToList())
             {
                 SyncAsync(userId).GetAwaiter().GetResult();
             }
+        }
+
+        // The shares of accounts an admin unlinked. One the server can't be reached for stays for the scheduled check.
+        private void LetGoOfUnlinked()
+        {
+            _lock.Wait();
+
+            try
+            {
+                foreach (var account in _accounts.Unlinked())
+                {
+                    LetGoWhenReachable(account);
+                }
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
+
+        private void LetGoWhenReachable(MediaServerAccount account)
+        {
+            // Nothing connected for it: it stays until the server is connected again.
+            if (ServerFor(account.Provider) is not { } server)
+            {
+                return;
+            }
+
+            try
+            {
+                LetGo(server, account);
+            }
+            catch (MediaServerException ex)
+            {
+                _logger.Warn(ex, "Could not let go of the {0} share of unlinked account {1}; trying again later", account.Provider, account.Username);
+            }
+        }
+
+        private void LetGo(IMediaServer server, MediaServerAccount account)
+        {
+            if (account.RemoteShareId != null)
+            {
+                Release(server, account);
+            }
+
+            _accounts.Delete(account.Id);
         }
 
         private async Task SyncAccountAsync(RequestarrUser user, MediaServerAccount account)
@@ -296,13 +361,24 @@ namespace Requestarr.Core.MediaServers
         // An account the server is already shared with (a friend the admin shared before) keeps that share and every
         // library it holds, as its own: linking never sends an invite, and only adds what the member's access gives that
         // it lacks. The share's id, or null when the server has none for the account.
-        private static string TakeOver(IMediaServer server, MediaServerAccount account)
+        private string TakeOver(IMediaServer server, MediaServerAccount account)
         {
-            var existing = server.Shares().LastOrDefault(s => s.IsFor(account.Username));
+            var existing = ShareOf(server, account);
+
+            // Unlinked just before, and not let go yet: first it goes back to what it was.
+            if (existing != null && _accounts.Unlinked().FirstOrDefault(a => a.RemoteShareId == existing.Id) is { } unlinked)
+            {
+                LetGo(server, unlinked);
+                existing = ShareOf(server, account);
+            }
+
             account.KeptLibraries = (existing?.Libraries ?? Array.Empty<string>()).ToList();
 
             return existing?.Id;
         }
+
+        private static MediaServerShare ShareOf(IMediaServer server, MediaServerAccount account) =>
+            server.Shares().LastOrDefault(s => s.IsFor(account.Username));
 
         // A share just taken over that already holds every library the member gets is left exactly as the admin set it
         // (one shared with all libraries stays so, and gets libraries added to the server later); otherwise the share
@@ -311,15 +387,16 @@ namespace Requestarr.Core.MediaServers
             justTakenOver && target.All(kept.Contains) ? shareId : server.Adopt(shareId, target);
 
         // The account's share is let go: a taken-over one goes back to the friend's own libraries, one Requestarr made ends.
+        // One Requestarr never added to is as the admin set it already.
         private static void Release(IMediaServer server, MediaServerAccount account)
         {
-            if (account.KeptLibraries?.Count > 0)
-            {
-                server.Adopt(account.RemoteShareId, account.KeptLibraries);
-            }
-            else
+            if (account.LosesLibraries())
             {
                 server.Share(account.SharedWith, account.RemoteShareId, Array.Empty<string>());
+            }
+            else if (account.ShareError != null || !account.KeptLibraries.ToHashSet().SetEquals(account.SharedLibraries ?? new List<string>()))
+            {
+                server.Adopt(account.RemoteShareId, account.KeptLibraries);
             }
 
             account.RemoteShareId = null;
