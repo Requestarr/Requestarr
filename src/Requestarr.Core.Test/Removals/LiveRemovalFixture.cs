@@ -111,7 +111,7 @@ namespace Requestarr.Core.Test.Removals
             IGuildSetupService guildSetup = null;
             IUserManagementService users = null;
             IPanelService panels = null;
-            IRequestFeed feed = null;
+            Requestarr.Core.Admin.IAdminCards adminCards = null;
 
             // No media server is connected (as on a real server today); the outage record and the access
             // request stores are real.
@@ -124,7 +124,7 @@ namespace Requestarr.Core.Test.Removals
                 new Lazy<IGuildSetupService>(() => guildSetup),
                 new Lazy<IUserManagementService>(() => users),
                 new Lazy<IPanelService>(() => panels),
-                new Lazy<IRequestFeed>(() => feed),
+                new Lazy<Requestarr.Core.Admin.IAdminCards>(() => adminCards),
                 new Lazy<Requestarr.Core.Access.IAccessRequestService>(() => null),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
@@ -137,8 +137,9 @@ namespace Requestarr.Core.Test.Removals
             Mocker.SetConstant<IDiscordGuildGateway>(gateway);
             guildSetup = Mocker.Resolve<GuildSetupService>();
             Mocker.SetConstant(guildSetup);
-            feed = Mocker.Resolve<RequestFeed>();
-            Mocker.SetConstant(feed);
+            Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
+            adminCards = Mocker.Resolve<Requestarr.Core.Admin.AdminCards>();
+            Mocker.SetConstant(adminCards);
             Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
             Mocker.SetConstant<IAdminQueue>(new AdminQueue(new IAdminQueueSource[]
             {
@@ -172,10 +173,8 @@ namespace Requestarr.Core.Test.Removals
                 var guild = host.Client.GetGuild(settings.Current.GuildId);
                 var config = guildSetup.GetConfig();
                 var adminChannel = ulong.Parse(config.AdminChannelId);
-                var feedChannel = ulong.Parse(config.FeedChannelId);
-                var feedRest = (IMessageChannel)await host.Client.Rest.GetChannelAsync(feedChannel);
+                var adminRest = (IMessageChannel)await host.Client.Rest.GetChannelAsync(adminChannel);
                 FakeInteraction AsOwner(FakeInteraction i) => i.By(guild.OwnerId, "owner").InGuild(guild.Id).InChannel(adminChannel);
-                FakeInteraction InFeed(FakeInteraction i) => i.By(guild.OwnerId, "owner").InGuild(guild.Id).InChannel(feedChannel);
                 var requests = Mocker.Resolve<IRequestRepository>();
 
                 // The only test account: requests as it, and it votes. Everyone else in the server is left alone.
@@ -189,7 +188,7 @@ namespace Requestarr.Core.Test.Removals
                 Log($"[setup] {member.Username} added with Movies and TV auto-approve; vote window {Mocker.Resolve<IRemovalSettings>().VoteDays} days; deleting files {(Mocker.Resolve<IRemovalSettings>().DeleteFiles ? "on" : "off")}");
 
                 async Task<string> LatestIn(IMessageChannel c) => (await c.GetMessagesAsync(1).FlattenAsync()).Single().Content.Replace("\n", " | ");
-                async Task<IMessage> Feed(Request r) => await feedRest.GetMessageAsync(ulong.Parse(requests.Get(r.Id).FeedMessageId));
+                async Task<IMessage> Card(Request r) => await adminRest.GetMessageAsync(ulong.Parse(Mocker.Resolve<IRemovalProposalRepository>().ForRequest(r.Id).Last().AdminMessageId));
                 string RemovalLine(IMessage card) => card.Embeds.First().Description.Split('\n').SingleOrDefault(l => l.StartsWith("🗑️ Remov"));
 
                 // The vote window, passed without waiting a week: the removal service's clock moves forward.
@@ -219,7 +218,7 @@ namespace Requestarr.Core.Test.Removals
                 var started = await Send(dispatcher, AsMember(FakeInteraction.Button(userCard.LastReply.Buttons.Single().CustomId), channel));
                 Log($"[movie] started: {started.LastReply.Content}");
                 Log($"[movie] {member.Username}'s channel, read back: \"{await LatestIn(rest)}\"");
-                Log($"[movie] feed card, read back: \"{RemovalLine(await Feed(movie))}\" buttons=[{string.Join("] [", Buttons(await Feed(movie)))}]");
+                Log($"[movie] admin channel card, read back: \"{RemovalLine(await Card(movie))}\" buttons=[{string.Join("] [", Buttons(await Card(movie)))}]");
                 var during = (bool)(await Get(http, RadarrUrl, RadarrKey, $"movie/{movie.ExternalItemId}"))["monitored"];
                 Log($"[movie] during the vote Radarr still has it, monitored={during}, file there={Exists(LiveDev.RadarrContainer, movieFile)}");
 
@@ -230,7 +229,7 @@ namespace Requestarr.Core.Test.Removals
                 var excluded = ((JArray)await Get(http, RadarrUrl, RadarrKey, "exclusions")).Count(e => (int?)e["tmdbId"] == Matrix);
                 Log($"[movie] after the vote closed with no keeps: Radarr movies with tmdbId {Matrix}: {stillThere.Count}; file there={Exists(LiveDev.RadarrContainer, movieFile)}; folder there={Exists(LiveDev.RadarrContainer, moviePath)}; on Radarr's exclusion list: {excluded}");
                 Log($"[movie] request #{movie.Id} status={requests.Get(movie.Id).Status}; {member.Username}'s request message, read back: \"{await LatestIn(rest)}\"");
-                Log($"[movie] feed card, read back: \"{RemovalLine(await Feed(movie))}\"");
+                Log($"[movie] admin channel card, read back: \"{RemovalLine(await Card(movie))}\"");
                 stillThere.Should().BeEmpty();
                 Exists(LiveDev.RadarrContainer, movieFile).Should().BeFalse();
                 excluded.Should().Be(0);
@@ -253,12 +252,12 @@ namespace Requestarr.Core.Test.Removals
                 var before = (JArray)await Get(http, SonarrUrl, SonarrKey, $"episodefile?seriesId={seriesId}");
                 Log($"[tv] request #{show.Id} {show.Label} seasons 1-2 status={show.Status}; Sonarr episode files: season 1 {Files(before, 1)}, season 2 {Files(before, 2)}");
 
-                var adminCard = await Send(dispatcher, InFeed(FakeInteraction.Button($"{RemovalRoutes.Feed}:{show.Id}")).OnMessage(ulong.Parse(show.FeedMessageId)));
-                Log($"[tv] Delete on the feed card: \"{adminCard.LastReply.Content.Replace("\n", " | ")}\" menu=[{string.Join(", ", adminCard.LastReply.SelectMenu.Options.Select(o => o.Label))}]");
-                var scoped = await Send(dispatcher, InFeed(FakeInteraction.SelectMenu(adminCard.LastReply.SelectMenu.CustomId, "1")));
-                var confirm = await Send(dispatcher, InFeed(FakeInteraction.Button(scoped.LastReply.Buttons.Single(b => b.Label == DiscordText.ForceNowLabel).CustomId)));
+                var adminCard = await Send(dispatcher, AsOwner(FakeInteraction.Button($"{RemovalRoutes.Feed}:{show.Id}")));
+                Log($"[tv] Delete on the request card: \"{adminCard.LastReply.Content.Replace("\n", " | ")}\" menu=[{string.Join(", ", adminCard.LastReply.SelectMenu.Options.Select(o => o.Label))}]");
+                var scoped = await Send(dispatcher, AsOwner(FakeInteraction.SelectMenu(adminCard.LastReply.SelectMenu.CustomId, "1")));
+                var confirm = await Send(dispatcher, AsOwner(FakeInteraction.Button(scoped.LastReply.Buttons.Single(b => b.Label == DiscordText.ForceNowLabel).CustomId)));
                 Log($"[tv] Force: \"{confirm.LastReply.Content}\"");
-                var forced = await Send(dispatcher, InFeed(FakeInteraction.Button(confirm.LastReply.Buttons.Single(b => b.Label == DiscordText.ConfirmDeleteLabel).CustomId)));
+                var forced = await Send(dispatcher, AsOwner(FakeInteraction.Button(confirm.LastReply.Buttons.Single(b => b.Label == DiscordText.ConfirmDeleteLabel).CustomId)));
                 Log($"[tv] {forced.LastReply.Content}");
                 await Until(async () => Files((JArray)await Get(http, SonarrUrl, SonarrKey, $"episodefile?seriesId={seriesId}"), 1) == 0);
 
@@ -268,7 +267,7 @@ namespace Requestarr.Core.Test.Removals
                 var onDisk = Run("exec", LiveDev.SonarrContainer, "sh", "-c", $"ls '{seriesPath}/Season 01' 2>/dev/null | wc -l; ls '{seriesPath}/Season 02' | wc -l").Split('\n', StringSplitOptions.RemoveEmptyEntries);
                 Log($"[tv] after Force on season 1: series {seriesId} still in Sonarr: {(string)series["title"]}; {string.Join(", ", seasons)}; episode files: season 1 {Files(after, 1)}, season 2 {Files(after, 2)}; files on disk: Season 01 {onDisk[0].Trim()}, Season 02 {onDisk[1].Trim()}");
                 Log($"[tv] request #{show.Id} seasons now {string.Join(", ", requests.Get(show.Id).Seasons)}; {member.Username}'s request message, read back: \"{await LatestIn(rest)}\"");
-                Log($"[tv] feed card, read back: \"{RemovalLine(await Feed(show))}\"");
+                Log($"[tv] admin channel card, read back: \"{RemovalLine(await Card(show))}\"");
                 Files(after, 1).Should().Be(0);
                 Files(after, 2).Should().Be(Files(before, 2));
                 series["seasons"].Single(s => (int)s["seasonNumber"] == 1)["monitored"].Value<bool>().Should().BeFalse();
@@ -298,8 +297,8 @@ namespace Requestarr.Core.Test.Removals
                 var proposal = Mocker.Resolve<IRemovalProposalRepository>().All().Single(p => p.TmdbId == Heat);
                 var prompt = await rest.GetMessageAsync(ulong.Parse(Mocker.Resolve<IRemovalPromptRepository>().ForProposal(proposal.Id).Single().MessageId));
                 Log($"[ownerless] {member.Username}'s prompt, read back: \"{prompt.Content.Replace("\n", " | ")}\" buttons=[{string.Join("] [", Buttons(prompt))}] card=\"{prompt.Embeds.FirstOrDefault()?.Title}\"");
-                var ownerlessCard = await feedRest.GetMessageAsync(ulong.Parse(Mocker.Resolve<IRemovalProposalRepository>().Get(proposal.Id).FeedMessageId));
-                Log($"[ownerless] its own feed card, read back: \"{ownerlessCard.Embeds.First().Title}\" \"{ownerlessCard.Embeds.First().Description.Replace("\n", " | ")}\" buttons=[{string.Join("] [", Buttons(ownerlessCard))}]");
+                var ownerlessCard = await adminRest.GetMessageAsync(ulong.Parse(Mocker.Resolve<IRemovalProposalRepository>().Get(proposal.Id).AdminMessageId));
+                Log($"[ownerless] its card in the admin channel, read back: \"{ownerlessCard.Embeds.First().Title}\" \"{ownerlessCard.Embeds.First().Description.Replace("\n", " | ")}\" buttons=[{string.Join("] [", Buttons(ownerlessCard))}]");
 
                 var kept = await Send(dispatcher, AsMember(FakeInteraction.Button($"{RemovalRoutes.Keep}:{proposal.Id}").OnMessage(prompt.Id), channel));
                 Log($"[ownerless] {DiscordText.RemovalKeepLabel}: {kept.LastReply.Content}");
@@ -309,8 +308,8 @@ namespace Requestarr.Core.Test.Removals
                 var outcome = await rest.GetMessageAsync(ulong.Parse(Mocker.Resolve<IRemovalPromptRepository>().ForProposal(proposal.Id).Single().MessageId));
                 Log($"[ownerless] vote closed with 1 keep: removal {Mocker.Resolve<IRemovalProposalRepository>().Get(proposal.Id).Status}; Heat still in Radarr: {(string)heatAfter["title"]}, hasFile={(bool)heatAfter["hasFile"]}, monitored={(bool)heatAfter["monitored"]}");
                 Log($"[ownerless] {member.Username}'s prompt reposted, read back: \"{outcome.Content.Replace("\n", " | ")}\" buttons=[{string.Join("] [", Buttons(outcome))}]");
-                ownerlessCard = await feedRest.GetMessageAsync(ulong.Parse(Mocker.Resolve<IRemovalProposalRepository>().Get(proposal.Id).FeedMessageId));
-                Log($"[ownerless] feed card, read back: \"{ownerlessCard.Embeds.First().Description.Replace("\n", " | ")}\"");
+                ownerlessCard = await adminRest.GetMessageAsync(ulong.Parse(Mocker.Resolve<IRemovalProposalRepository>().Get(proposal.Id).AdminMessageId));
+                Log($"[ownerless] admin channel card, read back: \"{ownerlessCard.Embeds.First().Description.Replace("\n", " | ")}\"");
                 ((bool)heatAfter["hasFile"]).Should().BeTrue();
                 outcome.Content.Should().Contain("**Kept**");
 
@@ -323,7 +322,7 @@ namespace Requestarr.Core.Test.Removals
                 requests.All().Should().NotContain(r => r.TmdbId == Heat);
 
                 settingsStore.RemovalDeleteFiles = false;
-                await Send(dispatcher, InFeed(FakeInteraction.Button($"{RemovalRoutes.Drop}:{proposal.Id}")));
+                await Send(dispatcher, AsOwner(FakeInteraction.Button($"{RemovalRoutes.Drop}:{proposal.Id}")));
                 var offForm = await Send(dispatcher, AsOwner(FakeInteraction.Button(RemovalRoutes.Search)));
                 var offResults = await Send(dispatcher, AsOwner(FakeInteraction.ModalSubmit(offForm.Responder.LastModal.CustomId).WithField(RemovalRoutes.SearchField, "heat")));
                 var offPick = await Send(dispatcher, AsOwner(FakeInteraction.SelectMenu(RemovalRoutes.Pick, offResults.LastReply.SelectMenu.Options.First(o => o.Label.StartsWith("Heat (1995)")).Value)));
@@ -375,16 +374,16 @@ namespace Requestarr.Core.Test.Removals
                 historyRemoval.RecordOnly.Should().BeTrue();
                 historyRemoval.Status.Should().Be(RemovalStatus.AwaitingRequester);
 
-                var historyDropped = await Send(dispatcher, InFeed(FakeInteraction.Button($"{RemovalRoutes.Drop}:{historyRemoval.Id}")));
+                var historyDropped = await Send(dispatcher, AsOwner(FakeInteraction.Button($"{RemovalRoutes.Drop}:{historyRemoval.Id}")));
                 var historyKept = Mocker.Resolve<IRemovalProposalRepository>().Get(historyRemoval.Id);
                 Log($"[history] {DiscordText.DropRemovalLabel}: \"{historyDropped.LastReply.Content}\"; removal now {historyKept.Status}; the request is {requests.Find(history.Id)?.Status.ToString() ?? "gone"}");
                 historyKept.Status.Should().Be(RemovalStatus.Cancelled, "dropped before any vote");
                 requests.Find(history.Id).Status.Should().Be(RequestStatus.NotInLibrary);
 
-                // Images travel with the message: the feed card's spacer was uploaded with it, so Discord serves
+                // Images travel with the message: the card's spacer was uploaded with it, so Discord serves
                 // it from the message's own attachments (no GitHub link anywhere).
-                var image = new Uri((await Feed(show)).Embeds.First().Image.Value.Url);
-                Log($"[assets] feed card embed image, read back: {image.Host}{image.AbsolutePath}");
+                var image = new Uri((await Card(show)).Embeds.First().Image.Value.Url);
+                Log($"[assets] card embed image, read back: {image.Host}{image.AbsolutePath}");
                 (image.Host is "cdn.discordapp.com" or "media.discordapp.net").Should().BeTrue();
                 image.AbsolutePath.Should().StartWith("/attachments/").And.EndWith("/" + DiscordAssets.FeedCardWidth);
             }

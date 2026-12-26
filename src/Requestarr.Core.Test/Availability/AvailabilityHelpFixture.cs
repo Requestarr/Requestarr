@@ -29,13 +29,13 @@ namespace Requestarr.Core.Test.Availability
         [Test]
         public async Task admins_get_the_feed_and_downloads_topics()
         {
-            var feed = await Harness.SendAsync(AsAdmin(FakeInteraction.SelectMenu("help:admin", "feed")));
-            feed.LastReply.Content.Should().StartWith("**The admin feed**").And.Contain(ChannelLayout.FeedChannelName).And.Contain("never deleted");
+            var feed = await Harness.SendAsync(AsAdmin(FakeInteraction.SelectMenu("help:admin", "cards")));
+            feed.LastReply.Content.Should().StartWith("**Request cards and the feed**").And.Contain(ChannelLayout.FeedChannelName).And.Contain("never deleted");
 
             var downloads = await Harness.SendAsync(AsAdmin(FakeInteraction.SelectMenu("help:admin", "downloads")));
             downloads.LastReply.Content.Should().Contain("availability.webhookUrl").And.Contain(Requestarr.Core.Backends.ArrApiBase.WebhookName).And.Contain("pollingOnly");
 
-            HelpCatalog.AdminTopics.Select(t => t.Key).Should().Contain(new[] { "feed", "downloads" });
+            HelpCatalog.AdminTopics.Select(t => t.Key).Should().Contain(new[] { "cards", "downloads" });
             HelpCatalog.UserTopics.Concat(HelpCatalog.AdminTopics).Should().OnlyContain(t => t.Intro(HelpViewer.Everything).Length < DiscordLimits.MessageLength - 200);
         }
 
@@ -52,7 +52,7 @@ namespace Requestarr.Core.Test.Availability
                 .And.Contain("When it can't reach Requestarr")
                 .And.Contain("`#requestarr-feed`")
                 .And.Contain("`pollingOnly`");
-            commands.Should().Contain("⬇️ **Downloading**").And.Contain("**Add seasons**").And.Contain("### Approval cards and the admin feed").And.Contain("never deleted");
+            commands.Should().Contain("⬇️ **Downloading**").And.Contain("**Add seasons**").And.Contain("### Cards in the admin channel, and the feed").And.Contain("never deleted");
         }
     }
 }

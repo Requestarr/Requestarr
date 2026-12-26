@@ -10,7 +10,7 @@ using Requestarr.Core.Users;
 namespace Requestarr.Core.Discord.Handlers
 {
     // Removals in Discord: the requester's Yes / No and every voter's Keep it (in their own channels),
-    // the requester's Remove… on their request message, and the admin's Delete (feed card), Remove a
+    // the requester's Remove… on their request message, and the admin's Delete (request card), Remove a
     // title (admin panel, searching every library), Force and Drop.
     public class RemovalHandler : IInteractionHandler
     {
@@ -82,11 +82,9 @@ namespace Requestarr.Core.Discord.Handlers
 
                 default:
                 {
-                    var denial = interaction.Route is RemovalRoutes.Search or RemovalRoutes.SearchForm or RemovalRoutes.Pick ? caller.AdminDenial : caller.AdminButtonDenial;
-
-                    if (denial != null)
+                    if (caller.AdminDenial != null)
                     {
-                        await responder.Ephemeral(denial);
+                        await responder.Ephemeral(caller.AdminDenial);
                         return;
                     }
 
@@ -289,7 +287,7 @@ namespace Requestarr.Core.Discord.Handlers
             });
         }
 
-        // The admin's removal card for a title: a new private one from a feed card's Delete; anywhere
+        // The admin's removal card for a title: a new private one from a request card's Delete; anywhere
         // else (the search menu, the card's season menu, Back) the message is updated in place.
         private async Task ShowAdminCard(DiscordInteraction interaction, IInteractionResponder responder, IReadOnlyList<string> args)
         {
@@ -362,7 +360,7 @@ namespace Requestarr.Core.Discord.Handlers
             }
         }
 
-        // A Not in library request picked in Remove a title, or the Delete on its feed card; null for a library title.
+        // A Not in library request picked in Remove a title, or the Delete on its card; null for a library title.
         private Request HistoryRequest(DiscordInteraction interaction, IReadOnlyList<string> args)
         {
             var id = interaction.Route switch

@@ -11,7 +11,6 @@ using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
-using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
 
@@ -64,17 +63,14 @@ namespace Requestarr.Core.Imports
     {
         HistoryPostingStatus Status();
 
-        // An import's new requests (IDs above afterRequestId): queued for the feed.
-        void QueueImport(int afterRequestId);
-
         // One member's imported requests in their own channel, once: asked for by them (/history) or an admin.
         ServiceResult PostMember(int userId, Actor actor);
 
         // How many of an active member's imported requests have no card in their channel yet, posted or on its way.
         int NotInChannel(int userId);
 
-        // The whole server's: every imported request not posted where it belongs yet, in the feed and in its requester's
-        // channel, and whatever was left waiting.
+        // The whole server's: every imported request not posted in its requester's channel yet, and whatever was left
+        // waiting.
         ServiceResult PostServer(Actor actor);
 
         void Pause();
@@ -82,13 +78,13 @@ namespace Requestarr.Core.Imports
         void Cancel(Actor actor);
     }
 
-    // Posts imported history in Discord: each member's in their own channel and every request in the admin feed, each as
-    // a card marked Imported, oldest first, the feed's between a header and a closing post.
+    // Posts imported history in Discord: each member's in their own channel, each request as a card marked Imported, oldest
+    // first.
     // Everything is silent and pings nobody. One background worker posts slowly, a pause between posts, so live notices
     // never queue behind it; it keeps going while anything waits, so rows queued mid-run are posted too. (Servarr's
     // command queue drops a second push of a command already running, so the import's own command pattern can't be
     // used here; PostImportedHistoryCommand only shows the worker under System, then Tasks.) Each post is recorded per
-    // request, destination and channel before the next: nothing is posted twice.
+    // request and channel before the next: nothing is posted twice.
     public class HistoryPosting : IHistoryPosting, IHandle<MemberOnboardedEvent>, IHandle<ApplicationStartedEvent>
     {
         public const string PostedAction = "import.history";
@@ -99,9 +95,7 @@ namespace Requestarr.Core.Imports
         private readonly IHistoryPostRepository _posts;
         private readonly IRequestRepository _requests;
         private readonly IRequestarrUserRepository _users;
-        private readonly IRequestFeed _feed;
         private readonly IDiscordGuildGateway _gateway;
-        private readonly IDiscordGuildConfigRepository _configs;
         private readonly IHistorySettings _settings;
         private readonly IAuditService _audit;
         private readonly IManageCommandQueue _commands;
@@ -113,19 +107,13 @@ namespace Requestarr.Core.Imports
         private bool _running;
         private bool _again;
         private bool _cancelled;
-
-        // This batch's feed: its header went out (a resume or restart doesn't post it again), and how many cards since.
-        private bool _feedStarted;
-        private int _feedPosted;
         private int _total;
         private int _posted;
 
         public HistoryPosting(IHistoryPostRepository posts,
                               IRequestRepository requests,
                               IRequestarrUserRepository users,
-                              IRequestFeed feed,
                               IDiscordGuildGateway gateway,
-                              IDiscordGuildConfigRepository configs,
                               IHistorySettings settings,
                               IAuditService audit,
                               IManageCommandQueue commands,
@@ -135,9 +123,7 @@ namespace Requestarr.Core.Imports
             _posts = posts;
             _requests = requests;
             _users = users;
-            _feed = feed;
             _gateway = gateway;
-            _configs = configs;
             _settings = settings;
             _audit = audit;
             _commands = commands;
@@ -155,14 +141,6 @@ namespace Requestarr.Core.Imports
             {
                 return new HistoryPostingStatus(_state, _total, _posted);
             }
-        }
-
-        public void QueueImport(int afterRequestId)
-        {
-            Queue(now => FeedRows(_requests.All().Where(r => r.Imported && r.Id > afterRequestId), now));
-
-            // The import's new requests are anyone's to bring over.
-            _events.PublishEvent(new ImportedHistoryChangedEvent(null));
         }
 
         public ServiceResult PostMember(int userId, Actor actor)
@@ -186,7 +164,7 @@ namespace Requestarr.Core.Imports
                 return ServiceResult.Fail(DiscordText.HistoryNone);
             }
 
-            var queued = Queue(now => ChannelRows(imported, now));
+            var queued = Queue(imported);
 
             if (queued.Count > 0)
             {
@@ -204,7 +182,7 @@ namespace Requestarr.Core.Imports
                 return 0;
             }
 
-            var known = _posts.Known(HistoryDestination.Channel, channel);
+            var known = _posts.Known(channel);
 
             return ImportedFor(userId).Count(r => !known.Contains(r.Id));
         }
@@ -218,14 +196,12 @@ namespace Requestarr.Core.Imports
                 return ServiceResult.Fail(DiscordText.HistoryNone);
             }
 
-            var queued = Queue(now => FeedRows(imported, now).Concat(ChannelRows(imported, now)));
+            var queued = Queue(imported);
 
             if (queued.Count > 0)
             {
-                // A request in the feed and in its requester's channel is one request to whoever asked.
-                var requests = queued.Select(p => p.RequestId).Distinct().Count();
-                _audit.Record(actor, PostedAction, "import", null, DiscordText.HistoryAudit(requests));
-                return Queued(requests);
+                _audit.Record(actor, PostedAction, "import", null, DiscordText.HistoryAudit(queued.Count));
+                return Queued(queued.Count);
             }
 
             if (_posts.Waiting().Any())
@@ -286,12 +262,12 @@ namespace Requestarr.Core.Imports
         {
             if (message.History == OnboardHistory.Post || (message.History == OnboardHistory.AsSet && _settings.WhenOnboarding))
             {
-                Queue(now => ChannelRows(ImportedFor(message.UserId), now));
+                Queue(ImportedFor(message.UserId));
             }
         }
 
-        // What waited when Requestarr stopped carries on, its feed header not posted again. Last, after Servarr's command
-        // queue has requeued what it kept, so System, then Tasks never gets the run twice.
+        // What waited when Requestarr stopped carries on. Last, after Servarr's command queue has requeued what it kept, so
+        // System, then Tasks never gets the run twice.
         [EventHandleOrder(EventHandleOrder.Last)]
         public void Handle(ApplicationStartedEvent message)
         {
@@ -302,14 +278,9 @@ namespace Requestarr.Core.Imports
                 return;
             }
 
-            var batches = waiting.Select(p => p.Queued).ToHashSet();
-            var feedDone = _posts.All().Count(p => p.Destination == HistoryDestination.Feed && p.Posted != null && batches.Contains(p.Queued));
-
             lock (_lock)
             {
                 _total = waiting.Count;
-                _feedStarted = feedDone > 0;
-                _feedPosted = feedDone;
             }
 
             Start();
@@ -326,13 +297,13 @@ namespace Requestarr.Core.Imports
 
         // Queues the posts not queued before, one caller at a time: each is queued once, whoever asks at the same moment.
         // The rows queued (one time for all of them, so a restart knows them as one batch); posting starts either way.
-        private List<HistoryPost> Queue(Func<DateTime, IEnumerable<HistoryPost>> posts)
+        private List<HistoryPost> Queue(List<Request> imported)
         {
             List<HistoryPost> rows;
 
             lock (_queueing)
             {
-                rows = posts(DateTime.UtcNow).ToList();
+                rows = ChannelRows(imported, DateTime.UtcNow).ToList();
                 var waiting = _posts.Waiting();
                 _posts.InsertMany(rows);
                 Grow(rows.Count, waiting);
@@ -344,19 +315,6 @@ namespace Requestarr.Core.Imports
             return rows;
         }
 
-        // Each request's post in the admin feed, when that's switched on.
-        private IEnumerable<HistoryPost> FeedRows(IEnumerable<Request> imported, DateTime now)
-        {
-            if (!_settings.InFeed || FeedChannel() is not { } feedChannel)
-            {
-                return Enumerable.Empty<HistoryPost>();
-            }
-
-            var known = _posts.Known(HistoryDestination.Feed, feedChannel);
-
-            return imported.Where(r => !known.Contains(r.Id)).Select(r => Row(r, HistoryDestination.Feed, feedChannel, now));
-        }
-
         // Each request's post in its requester's channel, for those who are onboarded.
         private IEnumerable<HistoryPost> ChannelRows(IEnumerable<Request> imported, DateTime now)
         {
@@ -364,21 +322,19 @@ namespace Requestarr.Core.Imports
 
             foreach (var owner in imported.Where(r => channels.ContainsKey(r.OwnerUserId)).GroupBy(r => r.OwnerUserId))
             {
-                var known = _posts.Known(HistoryDestination.Channel, channels[owner.Key]);
+                var known = _posts.Known(channels[owner.Key]);
 
                 foreach (var request in owner.Where(r => !known.Contains(r.Id)))
                 {
-                    yield return Row(request, HistoryDestination.Channel, channels[owner.Key], now);
+                    yield return Row(request, channels[owner.Key], now);
                 }
             }
         }
 
-        private static HistoryPost Row(Request request, HistoryDestination destination, string channel, DateTime now) =>
-            new() { RequestId = request.Id, Destination = destination, ChannelId = channel, Queued = now };
+        private static HistoryPost Row(Request request, string channel, DateTime now) => new() { RequestId = request.Id, ChannelId = channel, Queued = now };
 
         // A new batch once the last one is done: the page keeps the last one's count until then, and rows queued before it
-        // join the one under way. What a stopped batch left waiting is part of the new one, and its feed header isn't posted
-        // again while cards of it wait.
+        // join the one under way. What a stopped batch left waiting is part of the new one.
         private void Grow(int rows, List<HistoryPost> waiting)
         {
             lock (_lock)
@@ -387,12 +343,6 @@ namespace Requestarr.Core.Imports
                 {
                     _total = waiting.Count;
                     _posted = 0;
-
-                    if (waiting.All(p => p.Destination != HistoryDestination.Feed))
-                    {
-                        _feedStarted = false;
-                        _feedPosted = 0;
-                    }
                 }
 
                 _total += rows;
@@ -475,8 +425,8 @@ namespace Requestarr.Core.Imports
             }
         }
 
-        // Posts what waits, read afresh each pass so rows queued meanwhile go too; members' channels first, then the feed. A
-        // member's channel that can't be posted in doesn't hold up anyone else: it's tried again on the next run.
+        // Posts what waits, read afresh each pass so rows queued meanwhile go too. A member's channel that can't be posted in
+        // doesn't hold up anyone else: it's tried again on the next run.
         private async Task DrainAsync()
         {
             var failed = new HashSet<string>();
@@ -485,20 +435,14 @@ namespace Requestarr.Core.Imports
             {
                 var ids = waiting.Select(p => p.RequestId).ToHashSet();
                 var requests = _requests.All().Where(r => ids.Contains(r.Id)).ToDictionary(r => r.Id);
-                var members = waiting.Where(p => p.Destination == HistoryDestination.Channel)
-                    .GroupBy(p => p.ChannelId).ToList();
 
-                foreach (var member in members)
+                foreach (var member in waiting.GroupBy(p => p.ChannelId))
                 {
                     if (!await TryPostChannelAsync(member.Key, member.ToList(), requests))
                     {
                         failed.Add(member.Key);
                     }
                 }
-
-                var feed = waiting.Where(p => p.Destination == HistoryDestination.Feed)
-                    .OrderBy(p => requests.GetValueOrDefault(p.RequestId)?.Requested).ThenBy(p => p.RequestId).ToList();
-                await PostFeedAsync(feed, requests);
             }
 
             Wrap();
@@ -527,13 +471,12 @@ namespace Requestarr.Core.Imports
             }
 
             var ordered = posts.OrderBy(p => requests[p.RequestId].Requested).ThenBy(p => p.RequestId).ToList();
-
             var hasStarted = IsUnderWay(ordered);
 
             foreach (var post in ordered.TakeWhile(_ => Continuing()))
             {
                 var heading = hasStarted ? null : DiscordText.HistoryChannelHeader;
-                hasStarted |= await PostAsync(post, request => _gateway.SendMessageAsync(channel, RequestCards.HistoryCard(request, heading)));
+                hasStarted |= await PostAsync(channel, post, heading);
             }
         }
 
@@ -545,34 +488,10 @@ namespace Requestarr.Core.Imports
             return posts.All(p => begun.Contains(p.Queued));
         }
 
-        // The feed: its header once a batch, then every request's own card marked Imported, oldest first.
-        private async Task PostFeedAsync(List<HistoryPost> posts, IReadOnlyDictionary<int, Request> requests)
-        {
-            if (!Continuing() || posts.Count == 0 || Unsendable(posts, requests) || FeedChannel() is not { } channelId)
-            {
-                return;
-            }
-
-            if (!_feedStarted)
-            {
-                var members = posts.Select(p => requests[p.RequestId].OwnerUserId).Distinct().Count();
-                await Note(channelId, DiscordText.HistoryFeedHeader(posts.Count, members));
-                _feedStarted = true;
-            }
-
-            foreach (var post in posts.TakeWhile(_ => Continuing()))
-            {
-                if (await PostAsync(post, request => _feed.PostImportedAsync(request)))
-                {
-                    _feedPosted++;
-                }
-            }
-        }
-
-        // Rows that can't go out (their request was deleted, or no feed channel is set) are dropped, not left waiting.
+        // Rows that can't go out (their request was deleted) are dropped, not left waiting.
         private bool Unsendable(List<HistoryPost> posts, IReadOnlyDictionary<int, Request> requests)
         {
-            var gone = posts.Where(p => !requests.ContainsKey(p.RequestId) || (p.Destination == HistoryDestination.Feed && FeedChannel() == null)).ToList();
+            var gone = posts.Where(p => !requests.ContainsKey(p.RequestId)).ToList();
 
             if (gone.Count > 0)
             {
@@ -596,7 +515,7 @@ namespace Requestarr.Core.Imports
 
         // One post after the pace's wait, its request as it is by then, recorded on its row before the next; false when
         // paused or cancelled first, or the request is gone.
-        private async Task<bool> PostAsync(HistoryPost row, Func<Request, Task<ulong>> send)
+        private async Task<bool> PostAsync(ulong channel, HistoryPost row, string heading)
         {
             await Wait(Pace);
 
@@ -611,10 +530,10 @@ namespace Requestarr.Core.Imports
                 return false;
             }
 
-            var id = await send(request);
+            var id = await _gateway.SendMessageAsync(channel, RequestCards.HistoryCard(request, heading));
 
             row.Posted = DateTime.UtcNow;
-            row.MessageId = id == 0 ? null : id.ToString();
+            row.MessageId = id.ToString();
             _posts.Update(row);
 
             lock (_lock)
@@ -633,7 +552,7 @@ namespace Requestarr.Core.Imports
             }
         }
 
-        // After a pass: a cancel drops what waits; a finished feed gets its closing post. A pause leaves everything.
+        // After a pass: a cancel drops what waits; a pause leaves everything.
         private void Wrap()
         {
             bool cancelled;
@@ -648,25 +567,14 @@ namespace Requestarr.Core.Imports
             {
                 DropWaiting();
             }
-            else if (Continuing() && _feedStarted && !_posts.Waiting().Any(p => p.Destination == HistoryDestination.Feed))
-            {
-                PostClosing(DiscordText.HistoryFeedDone(_feedPosted));
-                _audit.Record(Actor.System, PostedAction, "import", null, $"{_posted} history posts sent");
-            }
         }
 
-        // Cancel: what waits goes, the feed says where it stopped, and the count ends at what was posted.
+        // Cancel: what waits goes, and the count ends at what was posted.
         private void DropWaiting()
         {
             var waiting = _posts.Waiting();
             _posts.DeleteMany(waiting);
             Changed(waiting);
-
-            if (_feedStarted)
-            {
-                var left = waiting.Count(p => p.Destination == HistoryDestination.Feed);
-                PostClosing(DiscordText.HistoryFeedStopped(_feedPosted, _feedPosted + left));
-            }
 
             lock (_lock)
             {
@@ -678,29 +586,12 @@ namespace Requestarr.Core.Imports
         // Members' channels that gained or lost queued cards: their welcome's count of old requests changes.
         private void Changed(IEnumerable<HistoryPost> rows)
         {
-            var channels = rows.Where(r => r.Destination == HistoryDestination.Channel).Select(r => r.ChannelId).Distinct().ToList();
+            var channels = rows.Select(r => r.ChannelId).Distinct().ToList();
 
             if (channels.Count > 0)
             {
                 _events.PublishEvent(new ImportedHistoryChangedEvent(channels));
             }
         }
-
-        private void PostClosing(string text)
-        {
-            if (FeedChannel() is { } channel)
-            {
-                Note(channel, text).GetAwaiter().GetResult();
-            }
-
-            _feedStarted = false;
-        }
-
-        private Task<ulong> Note(string channel, string text) =>
-            _gateway.SendMessageAsync(ulong.Parse(channel), new InteractionReply { Content = text, Quiet = true });
-
-        // The admin feed channel of the server the bot is in now; null when it has none.
-        private string FeedChannel() =>
-            _configs.FindByGuild(_gateway.GuildId.ToString())?.FeedChannelId is { } id && ulong.TryParse(id, out _) ? id : null;
     }
 }

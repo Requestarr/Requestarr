@@ -552,7 +552,7 @@ namespace Requestarr.Core.Discord
         // A choice in a Sonarr's Default language list: "Dub (English audio)".
         public static string LanguageChoice(AnimeLanguage language) => $"{Label(language)} ({LanguageHint(language)})";
 
-        // An admin's own switch, on the admin feed card.
+        // An admin's own switch, on a request's card.
         public static string SwitchLabel(AnimeLanguage language) => $"Switch to {Label(language)}";
 
         // A member's ask, on the title's card.
@@ -632,15 +632,14 @@ namespace Requestarr.Core.Discord
 
         public static string FollowingOf(string owner) => $"You're following {owner}'s request.";
 
-        // Imported history (Imports.HistoryPosting): the feed's header and closing posts, the line an imported feed card
-        // carries, and what a member's own history starts with.
+        // Imported history (Imports.HistoryPosting): what a member's own history starts with, and the line its cards carry.
         public const string HistoryChannelHeader = "📜 **Your requests from before**, imported, oldest first:";
 
         public const string HistoryNone = "There are no imported requests to post.";
         public const string HistoryAlreadyPosted = "The imported requests are already posted: that happens once.";
         public const string HistoryNoChannel = "They have no channel to post imported requests in yet. Onboard them first.";
         public const string HistorySuspended = "They're suspended. Unsuspend them first, then post their imported requests.";
-        public const string HistoryNowhere = "There's nowhere to post them yet: nobody with imported requests has a channel, and the admin feed is off for them.";
+        public const string HistoryNowhere = "There's nowhere to post them yet: nobody with imported requests has a channel.";
         public const string HistoryUnderWay = "The imported requests are still being posted.";
         public const string HistoryPaused = "The imported requests are waiting: posting is paused until an admin resumes it.";
 
@@ -653,7 +652,7 @@ namespace Requestarr.Core.Discord
 
         public static string ImportedLine(DateTime requested) => $"Imported{Dot}requested {HistoryDate(requested)}";
 
-        // What an import found already in trouble, in the admin feed (RequestCards.ImportSummary).
+        // What an import found already in trouble, in the admin channel (RequestCards.ImportSummary).
         public const string ImportSummaryTitle = "📜 From the import";
 
         // Titles named in one line of it; the rest are counted.
@@ -676,13 +675,6 @@ namespace Requestarr.Core.Discord
         }
 
         public static string TitleLink(string label, string url) => url == null ? label : $"[{label}]({url})";
-
-        public static string HistoryFeedHeader(int requests, int members) =>
-            $"📜 Posting {requests} imported request{(requests == 1 ? string.Empty : "s")} from {members} member{(members == 1 ? string.Empty : "s")}, oldest first.";
-
-        public static string HistoryFeedDone(int posted) => $"📜 Done: {posted} imported request{(posted == 1 ? string.Empty : "s")} posted.";
-
-        public static string HistoryFeedStopped(int posted, int total) => $"📜 Stopped: {posted} of {total} imported requests posted.";
 
         public static string DiscordTimestamp(DateTime utc) => $"<t:{new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeSeconds()}:R>";
 
@@ -854,7 +846,7 @@ namespace Requestarr.Core.Discord
 
         public static string RequestDownloadingStatus(Request request) => $"{request.Label} is downloading.";
 
-        // A member never sees an app's own words for what went wrong: admins do, on the feed card and in the queue.
+        // A member never sees an app's own words for what went wrong: admins do, on its card and in the queue.
         public static string RequestStalledStatus(Request request) =>
             $"{request.Label} stopped downloading. An admin has been told.";
 
@@ -899,7 +891,7 @@ namespace Requestarr.Core.Discord
             return string.IsNullOrWhiteSpace(reason) ? string.Empty : $": {reason}";
         }
 
-        // Cancelling a request that was already sent (admin, from its feed or request card).
+        // Cancelling a request that was already sent (admin, from its card).
         public static string CannotCancelDownloading(int id) =>
             $"Request #{id} is already downloading or partly there, so it can't be cancelled any more. Removing titles comes with removal votes.";
 
@@ -942,17 +934,62 @@ namespace Requestarr.Core.Discord
 
         public static string SeasonsAddedNote(string added) => $"➕ {Capitalize(added)} added.";
 
-        // The admin feed: one compact card per request.
-        // A transparent 800x1 image: Discord sizes embeds to their content, so every feed card uses it
-        // to be drawn the same width.
+        // A transparent 800x1 image: Discord sizes embeds to their content, so every small card uses it to be drawn the same
+        // width.
         public const string FeedCardWidthUrl = DiscordAssets.Scheme + DiscordAssets.FeedCardWidth;
 
-        public const string FeedChannelTopic = "Requestarr activity: one card per request, newest at the bottom. Admins only.";
+        public const string FeedChannelTopic = "What's being added. Press Follow to hear about a title. Only Requestarr posts here.";
         public const string WelcomeChannelTopic = "What Requestarr is, and how to ask for access. Only Requestarr posts here.";
         public const string BlockedChannelTopic = "Why Requestarr has paused your access requests, and how to have the pause lifted.";
         public const string AnnouncementsChannelTopic = "News from Requestarr for everyone: new things you can do, and outages that affect requests. Only admins post here.";
 
-        public static string FeedState(Request request) => request.Status switch
+        // The members' feed: "Severance (2022) · Season 2", then "TV · Downloading, 4 of 10 episodes".
+        public const string FeedFollowLabel = "Follow";
+
+        public static string FeedTitle(Request request) => request switch
+        {
+            { ContentType: ContentType.Movie } => request.Label,
+            { ContentType: ContentType.Music, AllSeasons: true } => $"{request.Label}{Dot}All albums",
+            { ContentType: ContentType.Music } => $"{request.Label}{Dot}{MusicText.Albums(request)}",
+            { AllSeasons: true } => $"{request.Label}{Dot}All seasons",
+            { Seasons.Count: > 0 } => $"{request.Label}{Dot}{Capitalize(SeasonNames(request.Seasons))}",
+            _ => $"{request.Label}{Dot}New seasons"
+        };
+
+        public static string FeedLine(Request request) => $"{FeedType(request.ContentType)}{Dot}{FeedProgress(request)}";
+
+        private static string FeedType(ContentType type) => type == ContentType.Movie ? "Movie" : Label(type);
+
+        private static string FeedProgress(Request request)
+        {
+            if (request.Status == RequestStatus.Available)
+            {
+                return request.ContentType == ContentType.Music ? "Ready to listen" : "Ready to watch";
+            }
+
+            var state = request.Progress switch
+            {
+                DownloadProgress.Downloading => "Downloading",
+                DownloadProgress.Stalled => "Download stuck",
+                DownloadProgress.Failed => "Download failed",
+                _ => "Searching"
+            };
+            var parts = request.ContentType == ContentType.Music ? "albums" : "episodes";
+
+            return request.PartsTotal > 1 ? $"{state}, {request.PartsHave} of {request.PartsTotal} {parts}" : state;
+        }
+
+        public static string FeedFollowing(string title) => $"You're following {title}. Updates come to your channel. Press again to stop.";
+
+        public static string FeedNotFollowing(string title) => $"You stopped following {title}.";
+
+        public static string FeedOwnRequest(string title) => $"You already asked for {title}. Updates come to your channel.";
+
+        public static string NewEpisodes(int count) => count == 1 ? "A new episode is ready to watch." : $"{count} new episodes are ready to watch.";
+
+        public static string FeedNothingToCome(string title) => $"{title} is already here, so there's nothing more to follow.";
+
+        public static string CardState(Request request) => request.Status switch
         {
             RequestStatus.Pending => FinalPending,
             RequestStatus.Approved => request.Progress switch
@@ -976,10 +1013,10 @@ namespace Requestarr.Core.Discord
             { Status: RequestStatus.Approved, Progress: DownloadProgress.Stalled } => FinalStalled,
             { Status: RequestStatus.Approved, Progress: DownloadProgress.Failed } => FinalDownloadFailed,
             { Status: RequestStatus.Failed } => FinalFailed,
-            _ => FeedState(request)
+            _ => CardState(request)
         };
 
-        public static string FeedMeta(Request request, string owner, string instance) =>
+        public static string CardMeta(Request request, string owner, string instance) =>
             $"{TypeMark(request)}{Dot}{owner}{(instance != null ? Dot + instance : string.Empty)}";
 
         public static string TypeMark(Request request) => TypeMark(request.ContentType);
@@ -991,11 +1028,11 @@ namespace Requestarr.Core.Discord
             _ => "🎬 Movie"
         };
 
-        public static string FeedFollowers(IReadOnlyCollection<string> names) => $"Following: {string.Join(", ", names)}";
+        public static string CardFollowers(IReadOnlyCollection<string> names) => $"Following: {string.Join(", ", names)}";
 
-        public static string FeedFooter(Request request) => $"Request #{request.Id}";
+        public static string RequestNumber(Request request) => $"Request #{request.Id}";
 
-        // Account events go to the admin channel (never the feed).
+        // Account events go to the admin channel.
         public static string MemberLeftAdminNotice(string name) =>
             $"**{name}** left the server: their access is suspended and their channel is locked. **Unsuspend** on their card (`/admin user`) restores them if they come back.";
 
@@ -1195,11 +1232,11 @@ namespace Requestarr.Core.Discord
             _ => "cancelled"
         };
 
-        // The feed card's removal line, at every step.
-        public static string FeedRemovalLine(Removals.RemovalProposal proposal, int keeps, string requester) =>
-            FeedRemovalState(proposal, keeps, requester) + (proposal.WholeTitle ? string.Empty : $" · {RemovalParts(proposal.ContentType, proposal.Seasons, proposal.Albums)}");
+        // A card's removal line, at every step.
+        public static string RemovalLine(Removals.RemovalProposal proposal, int keeps, string requester) =>
+            RemovalState(proposal, keeps, requester) + (proposal.WholeTitle ? string.Empty : $" · {RemovalParts(proposal.ContentType, proposal.Seasons, proposal.Albums)}");
 
-        private static string FeedRemovalState(Removals.RemovalProposal proposal, int keeps, string requester) => proposal.Status switch
+        private static string RemovalState(Removals.RemovalProposal proposal, int keeps, string requester) => proposal.Status switch
         {
             Removals.RemovalStatus.AwaitingRequester => $"🗑️ Removal: asked {requester ?? "the requester"}, answer by {Closing(proposal.AnswerBy ?? DateTime.UtcNow)}",
             Removals.RemovalStatus.Voting => $"🗑️ Removal vote until {Closing(proposal.WindowClosesAt ?? DateTime.UtcNow)} · {keeps} keep",
@@ -1213,12 +1250,12 @@ namespace Requestarr.Core.Discord
             _ => $"🗑️ Removal cancelled{(proposal.ClosedByName != null ? $" by {proposal.ClosedByName}" : string.Empty)}"
         };
 
-        public static string RemovalFeedMeta(Removals.RemovalProposal proposal, string instance) =>
-            $"{TypeMark(proposal.ContentType)}{Dot}{NotRequested}{(instance != null ? Dot + instance : string.Empty)}";
+        public static string RemovalCardMeta(Removals.RemovalProposal proposal, string requester, string instance) =>
+            $"{TypeMark(proposal.ContentType)}{Dot}{requester ?? NotRequested}{(instance != null ? Dot + instance : string.Empty)}";
 
-        public static string RemovalFeedFooter(Removals.RemovalProposal proposal) => $"Removal #{proposal.Id}";
+        public static string RemovalNumber(Removals.RemovalProposal proposal) => $"Removal #{proposal.Id}";
 
-        // The admin's removal card (from the feed's Delete or the panel's Remove a title).
+        // The admin's removal card (from a request's Delete or the panel's Remove a title).
         public static string RemovalStartCard(Removals.RemovalTarget target, IReadOnlyCollection<int> seasons) =>
             $"**Remove {RemovalScope(target, seasons)}** · {target.Instance.Name}\n" +
             (target.Requester != null
@@ -1757,11 +1794,11 @@ namespace Requestarr.Core.Discord
             _ => "Blocking the release it came from didn't work, so it may be picked again."
         };
 
-        // The admin feed's card names the blocked release.
-        public static string FlagFeedBlockLine(BadEpisodes.BlockOutcome block, string release, string instance) =>
+        // The admins' card names the blocked release.
+        public static string FlagAdminBlockLine(BadEpisodes.BlockOutcome block, string release, string instance) =>
             block == BadEpisodes.BlockOutcome.Blocked ? $"**Blocked:** {release}" : FlagBlockLine(block, instance);
 
-        public static string FlagFeedHeader(string member) => $"🚩 **Bad copy replaced** by {member}";
+        public static string FlagAdminHeader(string member) => $"🚩 **Bad copy replaced** by {member}";
 
         // part: what of the title (an episode, an album or track), or nothing for a movie.
         public static string FlagShowLine(string show, string part) => string.IsNullOrEmpty(part) ? $"**{show}**" : $"**{show}** {part}";
@@ -1780,7 +1817,7 @@ namespace Requestarr.Core.Discord
             public const string RequestOne = "Request a movie or TV show";
             public const string History = "Post your imported requests from before in your channel, once";
             public const string Help = "How to use Requestarr";
-            public const string AdminHistory = "Post imported requests in a member's channel, or everyone's and the feed's";
+            public const string AdminHistory = "Post imported requests in a member's channel, or everyone's";
             public const string OptionHistoryMember = "One member; leave it out for the whole server";
             public const string AdminHelp = "Help for admins";
             public const string OptionRequestType = "What to request (only types you have access to)";

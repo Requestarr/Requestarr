@@ -93,14 +93,6 @@ namespace NzbDrone.Core.Configuration
             set { SetValue("RemovalRequesterTimeoutDays", value); }
         }
 
-        // Imported history posted by itself, in the admin feed and when someone is onboarded; read through
-        // Requestarr.Core.Imports.HistorySettings
-        public bool ImportPostFeed
-        {
-            get { return GetValueBoolean("ImportPostFeed", true); }
-            set { SetValue("ImportPostFeed", value); }
-        }
-
         // Requestarr: series fixes that ship with it are used for every title that has one, unless an admin set the title.
         public bool AutoApplySeriesFixes
         {
@@ -108,6 +100,7 @@ namespace NzbDrone.Core.Configuration
             set { SetValue("AutoApplySeriesFixes", value); }
         }
 
+        // Imported history posted by itself when someone is onboarded; read through Requestarr.Core.Imports.HistorySettings
         public bool OnboardPostHistory
         {
             get { return GetValueBoolean("OnboardPostHistory", false); }

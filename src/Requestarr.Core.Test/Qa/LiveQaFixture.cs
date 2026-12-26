@@ -104,7 +104,7 @@ namespace Requestarr.Core.Test.Qa
                 new Lazy<IGuildSetupService>(() => guildSetup),
                 new Lazy<IUserManagementService>(() => null),
                 new Lazy<IPanelService>(() => panels),
-                new Lazy<IRequestFeed>(() => Mocker.GetMock<IRequestFeed>().Object),
+                new Lazy<Requestarr.Core.Admin.IAdminCards>(() => Mocker.GetMock<Requestarr.Core.Admin.IAdminCards>().Object),
                 new Lazy<IAccessRequestService>(() => null),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),

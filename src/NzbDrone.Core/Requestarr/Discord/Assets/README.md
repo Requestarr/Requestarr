@@ -21,4 +21,4 @@ The bot's own Discord picture (the plain R, the same in every environment) and b
 
 ## feed-card-width.png
 
-A fully transparent 800×1 image. Every card in the admin feed (`#requestarr-feed`) uses it as its embed image, because Discord sizes an embed to its content: with it, all cards are drawn the same width, whatever their text. It shows nothing.
+A fully transparent 800×1 image. Every request and removal card uses it as its embed image, because Discord sizes an embed to its content: with it, all cards are drawn the same width, whatever their text. It shows nothing.

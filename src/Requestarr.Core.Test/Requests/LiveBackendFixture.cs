@@ -255,16 +255,16 @@ namespace Requestarr.Core.Test.Requests
             LastMessage(Bob).Should().Contain("stays as it is");
         }
 
-        // An admin switches the show from its card in the admin feed, with no ask, read back from Sonarr.
+        // An admin switches the show from its card, with no ask, read back from Sonarr.
         [Test]
         public async Task an_admins_own_switch_read_back_from_sonarr()
         {
             var tags = await AnimeTagsAsync();
             await RequestOnePieceAsync(AnimeDefaults.DubKey);
             var request = OnePieceRequest();
-            var feed = ulong.Parse(Config.FeedChannelId);
+            var admins = ulong.Parse(Config.AdminChannelId);
 
-            var switched = await Harness.SendAsync(FakeInteraction.Button($"{RequestRoutes.SwitchLanguage}:{request.Id}:s").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(feed));
+            var switched = await Harness.SendAsync(FakeInteraction.Button($"{RequestRoutes.SwitchLanguage}:{request.Id}:s").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(admins));
             var series = await SeriesTagsAsync(tags);
             Log($"[switch] admin: {switched.LastReply.Content}");
             Log($"[switch] sonarr tags: [{string.Join(", ", series)}]; request language {OnePieceRequest().Language}; alice: {LastMessage(Alice)?.Replace("\n", " | ")}");

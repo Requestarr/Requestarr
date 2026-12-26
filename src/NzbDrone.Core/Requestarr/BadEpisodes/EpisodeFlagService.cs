@@ -68,7 +68,7 @@ namespace Requestarr.Core.BadEpisodes
         private readonly ILidarrApi _lidarr;
         private readonly Dictionary<ContentType, IReplaceTarget> _targets;
         private readonly IRequestService _requests;
-        private readonly IRequestFeed _feed;
+        private readonly Admin.IAdminCards _adminCards;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IRequestarrUserRepository _users;
         private readonly IUserIdentityRepository _identities;
@@ -81,7 +81,7 @@ namespace Requestarr.Core.BadEpisodes
                                   ILidarrApi lidarr,
                                   IEnumerable<IReplaceTarget> targets,
                                   IRequestService requests,
-                                  IRequestFeed feed,
+                                  Admin.IAdminCards adminCards,
                                   IDiscordGuildGateway gateway,
                                   IRequestarrUserRepository users,
                                   IUserIdentityRepository identities,
@@ -94,7 +94,7 @@ namespace Requestarr.Core.BadEpisodes
             _lidarr = lidarr;
             _targets = targets.ToDictionary(t => t.Type);
             _requests = requests;
-            _feed = feed;
+            _adminCards = adminCards;
             _gateway = gateway;
             _users = users;
             _identities = identities;
@@ -188,13 +188,13 @@ namespace Requestarr.Core.BadEpisodes
             var detail = $"{ReplaceLabels.Spoken(flag)} on {instance.Name}: {DiscordText.FlagReasonLabel(reason)}; {flag.Block}; {flag.State}";
             _audit.Record(actor, FlagAction, "episode", flag.Id.ToString(), detail);
 
-            if (await _requests.FollowTitleAsync(user, actor, reading.Follow) is { } followed)
+            if (_requests.FollowTitle(user, actor, reading.Follow) is { } followed)
             {
                 flag.FollowedRequestId = followed.Id;
                 _flags.SetFields(flag, f => f.FollowedRequestId);
             }
 
-            await PostFeedCardAsync(flag, instance);
+            await PostAdminCardAsync(flag, instance);
 
             return new FlagResult(true, null, MemberMessage(flag, instance, null), flag);
         }
@@ -224,7 +224,7 @@ namespace Requestarr.Core.BadEpisodes
 
             if (flag.FollowedRequestId is { } requestId)
             {
-                await _requests.UnfollowAsync(requestId, user, actor);
+                _requests.Unfollow(requestId, user, actor);
                 flag.FollowedRequestId = null;
                 _flags.SetFields(flag, f => f.FollowedRequestId);
             }
@@ -394,7 +394,7 @@ namespace Requestarr.Core.BadEpisodes
 
             _audit.Record(Actor.System, ResultAction, "episode", flag.Id.ToString(), $"{ReplaceLabels.Spoken(flag)}: {state}");
             await RepostMemberMessageAsync(flag, instance);
-            await PostFeedCardAsync(flag, instance);
+            await PostAdminCardAsync(flag, instance);
         }
 
         // Each change is news for the member: the newest message in their channel, mentioning them, as a request's is.
@@ -422,24 +422,24 @@ namespace Requestarr.Core.BadEpisodes
             }
         }
 
-        private async Task PostFeedCardAsync(EpisodeFlag flag, BackendInstance instance)
+        private async Task PostAdminCardAsync(EpisodeFlag flag, BackendInstance instance)
         {
             var member = _users.Find(flag.UserId)?.DisplayName ?? $"user {flag.UserId}";
             var card = new InteractionReply
             {
                 Content = string.Join("\n",
-                    DiscordText.FlagFeedHeader(member),
+                    DiscordText.FlagAdminHeader(member),
                     DiscordText.FlagShowLineAt(flag.Show, ReplaceLabels.Part(flag), instance.Name),
                     DiscordText.FlagReasonLine(flag.Reason, flag.Note),
-                    DiscordText.FlagFeedBlockLine(flag.Block, flag.BlockedRelease, instance.Name),
+                    DiscordText.FlagAdminBlockLine(flag.Block, flag.BlockedRelease, instance.Name),
                     DiscordText.FlagHeader(flag.State),
                     Status(flag, instance))
             };
 
-            if (await _feed.PostCardAsync(flag.FeedMessageId, card) is { } posted)
+            if (await _adminCards.PostAsync(flag.AdminMessageId, card) is { } posted)
             {
-                flag.FeedMessageId = posted;
-                _flags.SetFields(flag, f => f.FeedMessageId);
+                flag.AdminMessageId = posted;
+                _flags.SetFields(flag, f => f.AdminMessageId);
             }
         }
 

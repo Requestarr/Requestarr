@@ -116,7 +116,7 @@ namespace Requestarr.Core.Requests
         // already so before the import, and is recorded without telling anyone.
         public bool FirstCheckDue { get; set; }
 
-        // Until the import's post in the admin feed has covered it (Imports.ImportSummary).
+        // Until the import's post in the admin channel has covered it (Imports.ImportSummary).
         public bool SummaryDue { get; set; }
 
         // Download progress, from Sonarr's / Radarr's webhook and the backup poll. TV: the requested
@@ -128,10 +128,17 @@ namespace Requestarr.Core.Requests
         public DateTime? ProgressSince { get; set; }
         public List<int> AvailableSeasons { get; set; } = new();
 
-        // The request's card in the admin feed channel, reposted on every change.
+        // The title's card in the members' feed, and its card in the admin channel while it's in trouble.
         public string FeedMessageId { get; set; }
+        public string TroubleMessageId { get; set; }
 
-        // The poster as the backend gave it when the request was made, for the feed card thumbnail.
+        // How many of the episodes or albums asked for are there, of those out by now; and whether a show that's ready has
+        // more to come.
+        public int PartsHave { get; set; }
+        public int PartsTotal { get; set; }
+        public bool MoreToCome { get; set; }
+
+        // The poster as the backend gave it when the request was made, for the cards' thumbnail.
         public string PosterUrl { get; set; }
 
         // What the title is (overview, dates, its slug in Sonarr or Radarr); null until it has been looked up.
@@ -149,6 +156,9 @@ namespace Requestarr.Core.Requests
         // Sent and not finished: Sonarr / Radarr are searching, downloading, or partly there.
         public bool IsTracked => Status == RequestStatus.Approved && ExternalItemId.HasValue;
 
+        // Ready, with episodes still to come that whoever follows it from the feed wants to hear about.
+        public bool IsWatchedForEpisodes => Status == RequestStatus.Available && ContentType == ContentType.Tv && MoreToCome && FeedMessageId != null && ExternalItemId.HasValue;
+
         public bool HasRequester => OwnerUserId != NoRequester;
 
         public string Label => Titles.WithYear(Title, Year);
@@ -163,6 +173,9 @@ namespace Requestarr.Core.Requests
         // The follower's own message about this request, reposted when the request changes.
         public string MessageChannelId { get; set; }
         public string MessageId { get; set; }
+
+        // Followed from the members' feed, which never says whose request it is: nothing they get about it does either.
+        public bool FromFeed { get; set; }
     }
 
     public interface IRequestRepository : IBasicRepository<Request>
@@ -177,6 +190,9 @@ namespace Requestarr.Core.Requests
         // Each change tells the web app's open pages to read again (Requestarr.Http PortalBroadcaster), as Servarr's
         // resources do.
         protected override bool PublishModelEvents => true;
+
+        // A check of the title can save the row it read before its card was posted.
+        protected override IReadOnlyCollection<string> SavedApart => new[] { nameof(Request.FeedMessageId), nameof(Request.TroubleMessageId) };
 
         public RequestRepository(IMainDatabase database, IEventAggregator eventAggregator)
             : base(database, eventAggregator)

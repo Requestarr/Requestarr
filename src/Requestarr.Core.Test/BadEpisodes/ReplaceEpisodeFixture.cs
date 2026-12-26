@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
+using Requestarr.Core.Admin;
 using Requestarr.Core.Backends;
 using Requestarr.Core.BadEpisodes;
 using Requestarr.Core.Discord;
@@ -15,7 +16,7 @@ using Requestarr.Test.Common;
 namespace Requestarr.Core.Test.BadEpisodes
 {
     // /replace on an episode, over the fake server and the fake Sonarr: the file goes, the grab it came from is marked
-    // failed, an episode search starts, and the member and the admin feed hear how it ends.
+    // failed, an episode search starts, and the member and the admins hear how it ends.
     [TestFixture]
     public class ReplaceEpisodeFixture : RequestMessageScenario
     {
@@ -31,8 +32,6 @@ namespace Requestarr.Core.Test.BadEpisodes
         private IEpisodeFlagRepository FlagStore => Mocker.Resolve<IEpisodeFlagRepository>();
 
         private EpisodeInfo EpisodeTwo => Sonarr.Episodes[_series].Single(e => e.SeasonNumber == 1 && e.EpisodeNumber == 2);
-
-        private FakeDiscordGuild.FakeChannel Feed => Discord.Channels[ulong.Parse(Config.FeedChannelId)];
 
         [SetUp]
         public void SeveranceInTheLibrary()
@@ -81,7 +80,7 @@ namespace Requestarr.Core.Test.BadEpisodes
                 .And.Contain("Replacing Severance (2022) S1E2 (Picture problem). The bad copy is removed and blocked, and a new one is on its way.")
                 .And.NotContain(DiscordText.FlagBlockLine(BlockOutcome.Blocked, "Sonarr"));
 
-            Feed.Messages[^1].Content.Should().StartWith(DiscordText.FlagFeedHeader("alice")).And.Contain($"**Blocked:** {Release}").And.Contain("on Sonarr");
+            Admins.Messages[^1].Content.Should().StartWith(DiscordText.FlagAdminHeader("alice")).And.Contain($"**Blocked:** {Release}").And.Contain("on Sonarr");
             AuditTrail.Should().Contain(a => a.Action == "episode.flag" && a.Detail.Contains("Picture problem"));
             FlagStore.All().Single().MessageId.Should().Be(PostedId(Alice).ToString());
         }
@@ -99,7 +98,7 @@ namespace Requestarr.Core.Test.BadEpisodes
             FlagStore.All().Single().Block.Should().Be(BlockOutcome.NoRecord);
             Posted(Alice).Content.Should().Contain("The bad copy is removed, and a new one is on its way.")
                 .And.Contain("Sonarr had no record of which release the file came from, so nothing was blocked.");
-            Feed.Messages[^1].Content.Should().Contain("Sonarr had no record of which release the file came from, so nothing was blocked.");
+            Admins.Messages[^1].Content.Should().Contain("Sonarr had no record of which release the file came from, so nothing was blocked.");
         }
 
         [Test]
@@ -140,7 +139,7 @@ namespace Requestarr.Core.Test.BadEpisodes
             FlagStore.All().Single().State.Should().Be(FlagState.NotFound);
             Latest(Alice).Content.Should().StartWith($"<@{Alice}>\n{DiscordText.FlagHeader(FlagState.NotFound)}")
                 .And.Contain("Sonarr found no other version. It stays missing, and the admins have been told.");
-            Feed.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.NotFound));
+            Admins.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.NotFound));
             ChannelFor(Alice).Messages.Count(m => m.Content?.Contains("Severance (2022)") == true).Should().Be(1, "the flag's message is reposted, not added to");
             AuditTrail.Should().Contain(a => a.Action == "episode.flag.result" && a.Detail.EndsWith("NotFound"));
         }
@@ -193,7 +192,7 @@ namespace Requestarr.Core.Test.BadEpisodes
 
             FlagStore.All().Single().State.Should().Be(FlagState.SearchFailed);
             Latest(Alice).Content.Should().Contain("Sonarr couldn't search for another version. It stays missing, and the admins have been told.");
-            Feed.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.SearchFailed));
+            Admins.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.SearchFailed));
         }
 
         [Test]
@@ -206,7 +205,7 @@ namespace Requestarr.Core.Test.BadEpisodes
             Sonarr.DeletedFiles.Should().HaveCount(1, "the bad file still goes");
             FlagStore.All().Single().State.Should().Be(FlagState.SearchFailed);
             Posted(Alice).Content.Should().StartWith(DiscordText.FlagHeader(FlagState.SearchFailed));
-            Feed.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.SearchFailed));
+            Admins.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.SearchFailed));
             ExceptionVerification.ExpectedWarns(1);
         }
 
@@ -224,7 +223,7 @@ namespace Requestarr.Core.Test.BadEpisodes
 
             FlagStore.All().Single().State.Should().Be(FlagState.Replaced);
             Latest(Alice).Content.Should().Contain(DiscordText.FlagHeader(FlagState.Replaced)).And.Contain("The new version is ready.");
-            Feed.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.Replaced));
+            Admins.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.Replaced));
         }
 
         // Another indexer's post of the release that was just blocked, its name written with spaces.
@@ -352,7 +351,8 @@ namespace Requestarr.Core.Test.BadEpisodes
 
             Posted(Alice).Content.Should().EndWith(DiscordText.NowFollowing("Severance (2022)"));
             Posted(Alice).Buttons.Single().Label.Should().Be(DiscordText.UnfollowLabel);
-            Feed.Messages.Should().Contain(m => m.Embeds.Any(e => e.Description.Contains(DiscordText.NotRequested) && e.Description.Contains("Season 1 in the library")));
+            Mocker.Resolve<IAdminCards>().CardFor(record).Embeds.Single().Description.Should().Contain(DiscordText.NotRequested).And.Contain("Season 1 in the library");
+            Feed.Messages.Should().BeEmpty("nobody asked for it");
         }
 
         [Test]

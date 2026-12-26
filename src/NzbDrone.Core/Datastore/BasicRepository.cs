@@ -88,8 +88,11 @@ namespace NzbDrone.Core.Datastore
             _properties = type.GetProperties().Where(x => x.IsMappableProperty() && !excluded.Contains(x.Name)).ToList();
 
             _insertSql = GetInsertSql();
-            _updateSql = GetUpdateSql(_properties);
+            _updateSql = GetUpdateSql(_properties.Where(x => !SavedApart.Contains(x.Name)).ToList());
         }
+
+        // Requestarr: fields a save of the whole row leaves as they are, since only SetFields writes them.
+        protected virtual IReadOnlyCollection<string> SavedApart => Array.Empty<string>();
 
         protected virtual SqlBuilder Builder() => new SqlBuilder(_database.DatabaseType);
 

@@ -56,18 +56,18 @@ namespace Requestarr.Core.Test.Removals
             PromptOf(Alice).Content.Should().Contain("**Arrival (2016)**");
             PromptOf(Bob).Should().NotBeNull("everyone with Movies access is asked, nobody first");
 
-            var feedCard = Feed.Messages.Last(IsFirstRemovalCard);
-            feedCard.Embeds[0].Title.Should().Be("Arrival (2016)");
-            feedCard.Embeds[0].Description.Should().StartWith("🗑️ Removal vote until").And.Contain("not requested through Requestarr");
-            feedCard.Embeds[0].ImageUrl.Should().Be(DiscordText.FeedCardWidthUrl);
-            feedCard.Buttons.Select(b => b.CustomId).Should().Equal("rm-force:1", "rm-drop:1");
+            var adminCard = Admins.Messages.Last(IsFirstRemovalCard);
+            adminCard.Embeds[0].Title.Should().Be("Arrival (2016)");
+            adminCard.Embeds[0].Description.Should().StartWith("🗑️ Removal vote until").And.Contain("not requested through Requestarr");
+            adminCard.Embeds[0].ImageUrl.Should().Be(DiscordText.FeedCardWidthUrl);
+            adminCard.Buttons.Select(b => b.CustomId).Should().Equal("rm-force:1", "rm-drop:1");
 
             await Tick(TimeSpan.FromDays(7));
 
             Radarr.Deletes.Select(d => d.Id).Should().Equal(7);
             PromptOf(Alice).Content.Should().Contain("🗑️ **Removed**");
-            Feed.Messages.Last(IsFirstRemovalCard).Embeds[0].Description.Should().StartWith("🗑️ Removed by vote");
-            Feed.Messages.Count(IsFirstRemovalCard).Should().Be(1, "reposted at every step, never piling up");
+            Admins.Messages.Last(IsFirstRemovalCard).Embeds[0].Description.Should().StartWith("🗑️ Removed by vote");
+            Admins.Messages.Count(IsFirstRemovalCard).Should().Be(1, "changed at every step, never piling up");
         }
 
         [Test]
@@ -76,7 +76,7 @@ namespace Requestarr.Core.Test.Removals
             var request = await DownloadedMovie();
             await Harness.SendAsync(AdminCommand("user remove", Alice));
 
-            var card = (await FeedClick(request.Id, $"{RemovalRoutes.Feed}:{request.Id}")).LastReply;
+            var card = (await CardClick(request.Id, $"{RemovalRoutes.Feed}:{request.Id}")).LastReply;
             card.Content.Should().Contain("Not requested through Requestarr (or its requester was removed)");
             await Press(card, DiscordText.StartRemovalLabel);
 

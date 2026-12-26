@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
 using NzbDrone.Core.Configuration;
+using Requestarr.Core.Admin;
 using Requestarr.Core.Availability;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
@@ -12,7 +13,7 @@ using Requestarr.Core.Requests;
 
 namespace Requestarr.Core.Test.Discord.Harness
 {
-    // Availability (webhook and poll), the admin feed, adding seasons. Real services over
+    // Availability (webhook and poll), the members' feed, requests' cards for admins, adding seasons. Real services over
     // the fake server and backends; one clock for the request service and the availability checks.
     public abstract class FeedScenario : RequestMessageScenario
     {
@@ -21,12 +22,6 @@ namespace Requestarr.Core.Test.Discord.Harness
         protected AvailabilityService Availability { get; private set; }
 
         protected RequestService Service => (RequestService)Mocker.Resolve<IRequestService>();
-
-        protected ulong FeedChannel => ulong.Parse(Config.FeedChannelId);
-
-        protected FakeDiscordGuild.FakeChannel Feed => Discord.Channels[FeedChannel];
-
-        protected InteractionReply LatestCard => Feed.Messages[^1];
 
         [SetUp]
         public void AvailabilityAndClock()
@@ -45,6 +40,11 @@ namespace Requestarr.Core.Test.Discord.Harness
             Availability.Clock = () => Now;
             Service.Clock = () => Now;
 
+            // Setup ran on today's date: the members' feed began when the test does.
+            var guild = Config;
+            guild.MemberFeedStarted = Now;
+            Mocker.Resolve<IDiscordGuildConfigRepository>().Update(guild);
+
             // A live check brings real backends of its own, with no stand-in Sonarr to share the clock.
             if (Sonarr != null)
             {
@@ -53,11 +53,17 @@ namespace Requestarr.Core.Test.Discord.Harness
         }
 
         protected static bool IsCardOf(InteractionReply message, int requestId) =>
-            message.Embeds.Any() && message.Embeds[0].Footer == DiscordText.FeedFooter(new Request { Id = requestId });
+            message.Embeds.Any() && message.Embeds[0].Footer == DiscordText.RequestNumber(new Request { Id = requestId });
 
-        protected InteractionReply CardOf(int requestId) => Feed.Messages.Single(m => IsCardOf(m, requestId));
+        // A request's card as an admin opens it (/admin request).
+        protected InteractionReply CardOf(int requestId) => Mocker.Resolve<IAdminCards>().CardFor(Reload(requestId));
 
-        protected int CardsFor(int requestId) => Feed.Messages.Count(m => IsCardOf(m, requestId));
+        // Its cards in the admin channel, posted when it got into trouble.
+        protected int CardsFor(int requestId) => Admins.Messages.Count(m => IsCardOf(m, requestId));
+
+        // Its card in the members' feed; null when there's none.
+        protected InteractionReply FeedCardOf(int requestId) =>
+            ulong.TryParse(Reload(requestId).FeedMessageId, out var id) && Feed.MessageIds.IndexOf(id) is >= 0 and var place ? Feed.Messages[place] : null;
 
         protected static string State(InteractionReply card) => card.Embeds[0].Description.Split('\n')[0];
 
@@ -65,15 +71,18 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         protected Request Reload(int id) => RequestStore.Get(id);
 
-        // A click on a request's card in the feed channel, by the server owner (or someone else).
-        protected Task<InteractionRun> FeedClick(int requestId, string customId, ulong? by = null) =>
-            Harness.SendAsync(FakeInteraction.Button(customId).By(by ?? FakeDiscordGuild.Owner, by.HasValue ? "someone" : "owner").InGuild(FakeDiscordGuild.Guild).InChannel(FeedChannel)
-                .OnMessage(ulong.TryParse(Reload(requestId).FeedMessageId, out var card) ? card : 1));
+        // A click on a request's card in the admin channel, by the server owner (or someone else).
+        protected Task<InteractionRun> CardClick(int requestId, string customId, ulong? by = null) =>
+            Harness.SendAsync(FakeInteraction.Button(customId).By(by ?? FakeDiscordGuild.Owner, by.HasValue ? "someone" : "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel)
+                .OnMessage(CardMessage(requestId)));
 
-        // Cancel on a feed card: it asks for an optional reason first (unless it's too late).
-        protected async Task<InteractionRun> FeedCancel(int requestId, string reason = null)
+        // The card posted for it, or one an admin opened.
+        private ulong CardMessage(int requestId) => ulong.TryParse(Reload(requestId).TroubleMessageId, out var card) ? card : 1;
+
+        // Cancel on a request's card: it asks for an optional reason first (unless it's too late).
+        protected async Task<InteractionRun> CardCancel(int requestId, string reason = null)
         {
-            var click = await FeedClick(requestId, $"req-admin-cancel:{requestId}");
+            var click = await CardClick(requestId, $"req-admin-cancel:{requestId}");
 
             if (click.Responder.LastModal == null)
             {
@@ -82,12 +91,12 @@ namespace Requestarr.Core.Test.Discord.Harness
 
             click.Responder.LastModal.CustomId.Should().Be($"req-cancel-reason:{requestId}");
             return await Harness.SendAsync(FakeInteraction.ModalSubmit($"req-cancel-reason:{requestId}").WithField(RequestRoutes.ReasonField, reason ?? string.Empty)
-                .By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(FeedChannel));
+                .By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
         }
 
-        protected Task<InteractionRun> FeedChoose(int requestId, string customId, params string[] values) =>
-            Harness.SendAsync(FakeInteraction.SelectMenu(customId, values).By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(FeedChannel)
-                .OnMessage(ulong.Parse(Reload(requestId).FeedMessageId)));
+        protected Task<InteractionRun> CardChoose(int requestId, string customId, params string[] values) =>
+            Harness.SendAsync(FakeInteraction.SelectMenu(customId, values).By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel)
+                .OnMessage(CardMessage(requestId)));
 
         // A movie request sent to Radarr (pending, then approved by the admin).
         protected async Task<Request> SentMovie(ulong user = Alice, int tmdbId = Dune)

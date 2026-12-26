@@ -22,6 +22,7 @@ using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Metadata;
 using Requestarr.Core.Provisioning;
+using Requestarr.Core.Qa;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Test.Framework;
@@ -98,14 +99,14 @@ namespace Requestarr.Core.Test.Welcome
             IGuildSetupService guildSetup = null;
             IUserManagementService users = null;
             IPanelService panels = null;
-            IRequestFeed feed = null;
+            Requestarr.Core.Admin.IAdminCards adminCards = null;
             AccessRequestService access = null;
             var host = new DiscordClientHost(settings,
                 new Lazy<IInteractionDispatcher>(() => null),
                 new Lazy<IGuildSetupService>(() => guildSetup),
                 new Lazy<IUserManagementService>(() => users),
                 new Lazy<IPanelService>(() => panels),
-                new Lazy<IRequestFeed>(() => feed),
+                new Lazy<Requestarr.Core.Admin.IAdminCards>(() => adminCards),
                 new Lazy<IAccessRequestService>(() => access),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
@@ -118,8 +119,9 @@ namespace Requestarr.Core.Test.Welcome
             Mocker.SetConstant<IDiscordGuildGateway>(gateway);
             guildSetup = Mocker.Resolve<GuildSetupService>();
             Mocker.SetConstant(guildSetup);
-            feed = Mocker.Resolve<RequestFeed>();
-            Mocker.SetConstant(feed);
+            Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
+            adminCards = Mocker.Resolve<Requestarr.Core.Admin.AdminCards>();
+            Mocker.SetConstant(adminCards);
             Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
             Mocker.SetConstant<Requestarr.Core.Admin.IAdminQueue>(new Requestarr.Core.Admin.AdminQueue(new Requestarr.Core.Admin.IAdminQueueSource[]
             {
@@ -161,9 +163,10 @@ namespace Requestarr.Core.Test.Welcome
                 var rest = await host.Client.Rest.GetGuildAsync(guild.Id);
                 FakeInteraction AsOwner(FakeInteraction i) => i.By(guild.OwnerId, "owner").InGuild(guild.Id).InChannel(adminChannel);
 
-                // 1. Both groups, read back from Discord.
+                // 1. The three groups, read back from Discord.
                 var channels = await rest.GetChannelsAsync();
                 var adminGroup = channels.OfType<ICategoryChannel>().Single(c => c.Name == ChannelLayout.AdminCategoryName);
+                var infoGroup = channels.OfType<ICategoryChannel>().Single(c => c.Name == ChannelLayout.InfoCategoryName);
                 var usersGroup = channels.OfType<ICategoryChannel>().Single(c => c.Name == ChannelLayout.UsersCategoryName);
                 string Overwrites(IGuildChannel c) => string.Join("; ", c.PermissionOverwrites.Select(o => $"{Name(o.TargetId)} allow[{string.Join(",", o.Permissions.ToAllowList())}] deny[{string.Join(",", o.Permissions.ToDenyList())}]"));
                 string Name(ulong id) => id switch
@@ -174,7 +177,7 @@ namespace Requestarr.Core.Test.Welcome
                 INestedChannel Text(string name) => channels.OfType<INestedChannel>().Single(c => c.Name == name);
 
                 Log($"[groups] {adminGroup.Name}: {Overwrites(adminGroup)}");
-                foreach (var name in new[] { ChannelLayout.AdminChannelName, ChannelLayout.FeedChannelName })
+                foreach (var name in new[] { ChannelLayout.AdminChannelName })
                 {
                     var channel = Text(name);
                     var synced = channel.PermissionOverwrites.Count == adminGroup.PermissionOverwrites.Count && channel.PermissionOverwrites.All(o => adminGroup.PermissionOverwrites.Contains(o));
@@ -185,11 +188,11 @@ namespace Requestarr.Core.Test.Welcome
 
                 adminGroup.PermissionOverwrites.Single(o => o.TargetId == guild.Id).Permissions.ViewChannel.Should().Be(PermValue.Deny);
                 Log($"[groups] {usersGroup.Name}: {Overwrites(usersGroup)}");
-                foreach (var name in new[] { ChannelLayout.WelcomeChannelName, ChannelLayout.AnnouncementsChannelName, ChannelLayout.BlockedChannelName })
-                {
-                    Log($"[groups]   #{name}: in {(Text(name).CategoryId == usersGroup.Id ? usersGroup.Name : "another group")}; {Overwrites(Text(name))}");
-                    Text(name).CategoryId.Should().Be(usersGroup.Id);
-                }
+                Log($"[groups] {infoGroup.Name}: {Overwrites(infoGroup)}");
+                var info = channels.OfType<ITextChannel>().Where(c => c.CategoryId == infoGroup.Id).OrderBy(c => c.Position).ToList();
+                info.ForEach(c => Log($"[groups]   #{c.Name}: {Overwrites(c)}"));
+                info.Select(c => c.Name).Should().Equal(ChannelLayout.WelcomeChannelName, ChannelLayout.AnnouncementsChannelName, ChannelLayout.FeedChannelName, QaText.BugReportsChannelName, ChannelLayout.BlockedChannelName);
+                new[] { adminGroup, infoGroup, usersGroup }.Select(g => g.Position).Should().BeInAscendingOrder("the groups are in that order");
 
                 channels.OfType<ICategoryChannel>().Should().NotContain(c => c.Name.StartsWith(ChannelLayout.OldRequestCategoryName));
 

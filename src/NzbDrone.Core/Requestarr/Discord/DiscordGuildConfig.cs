@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NzbDrone.Core.Datastore;
@@ -14,10 +15,11 @@ namespace Requestarr.Core.Discord
         public string AdminQueueChannelId { get; set; }
         public string AdminPanelMessageId { get; set; }
 
-        // The Requestarr Admin group (admin channel and feed) and the Requestarr Users groups (welcome,
-        // announcements and blocked channels in the first, then every member's private channel, spilling
-        // into "Requestarr Users 2", "3" and on). The users groups were the request groups before task 4e.
+        // The Requestarr Admin group (the admin channel), the Requestarr Info group (welcome, announcements, feed, bug
+        // reports and access blocked) and the Requestarr Users groups (every member's private channel, spilling into
+        // "Requestarr Users 2", "3" and on). InfoCategoryId is empty until setup has put the groups in their order.
         public string AdminCategoryId { get; set; }
+        public string InfoCategoryId { get; set; }
         public List<string> RequestCategoryIds { get; set; } = new();
 
         // The welcome channel everyone can read, and its one message with the access request buttons.
@@ -30,9 +32,12 @@ namespace Requestarr.Core.Discord
         public string BlockedChannelId { get; set; }
         public string BlockedMessageId { get; set; }
 
-        // The admin-only feed: one card per request. Seeded with open requests once per channel.
+        // The feed every member reads: a card for each title approved since it started.
+        public string MemberFeedChannelId { get; set; }
+        public DateTime? MemberFeedStarted { get; set; }
+
+        // The admin-only feed of earlier versions, with requesters' names on its cards; empty once setup has deleted it.
         public string FeedChannelId { get; set; }
-        public bool FeedSeeded { get; set; }
 
         // Every onboarded member holds the shared members role, which can read (not post in) the
         // announcements channel. AnnouncedVersion: production's and staging's versions whose cards were posted (Announced).

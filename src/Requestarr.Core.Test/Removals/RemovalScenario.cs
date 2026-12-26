@@ -81,10 +81,10 @@ namespace Requestarr.Core.Test.Removals
 
         protected Task<InteractionRun> UserStartVote(ulong user, int requestId, string scope = "all") => Click(user, $"{RemovalRoutes.UserGo}:{requestId}:{scope}");
 
-        // The admin starts one from the request's feed card (Delete), then presses Start or Force.
+        // The admin starts one from the request's card for admins (Delete), then presses Start or Force.
         protected async Task<InteractionRun> AdminStart(Request request, string scope = "all", bool force = false)
         {
-            var card = (await FeedClick(request.Id, $"{RemovalRoutes.Feed}:{request.Id}")).LastReply;
+            var card = (await CardClick(request.Id, $"{RemovalRoutes.Feed}:{request.Id}")).LastReply;
             var go = card.Buttons.Single(b => b.Label == (force ? DiscordText.ForceNowLabel : DiscordText.StartRemovalLabel)).CustomId;
             go = go.Substring(0, go.LastIndexOf(':')) + ":" + scope;
 
@@ -108,7 +108,7 @@ namespace Requestarr.Core.Test.Removals
         protected Task<InteractionRun> Press(InteractionReply card, string label) =>
             Harness.SendAsync(AsAdmin(FakeInteraction.Button(card.Buttons.Single(b => b.Label == label).CustomId)));
 
-        // The removal line on the request's feed card (null when it has none).
+        // The removal line on the request's card for admins (null when it has none).
         protected string RemovalLineOf(Request request) => CardOf(request.Id).Embeds[0].Description.Split('\n').SingleOrDefault(l => l.StartsWith("🗑️ Remov"));
     }
 }

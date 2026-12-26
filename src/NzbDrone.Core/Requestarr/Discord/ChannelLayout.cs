@@ -31,10 +31,11 @@ namespace Requestarr.Core.Discord
         public static string MembersRoleName => CheckLane + "Requestarr Members";
         public static string BlockedRoleName => CheckLane + "Requestarr Blocked";
 
-        // Admin channel and feed; then the welcome, announcements and blocked channels and every member's private
-        // channel, spilling into "Requestarr Users 2", "3" and on. Before task 4e the users groups were the request
-        // groups, holding only the private channels; they are renamed in place, so nothing moves or loses messages.
+        // The admin channel; then the channels that aren't one member's (welcome, announcements, feed, bug reports, access
+        // blocked); then every member's private channel, spilling into "Requestarr Users 2", "3" and on. The users groups
+        // were once the request groups: they are renamed in place, so nothing moves or loses messages.
         public static string AdminCategoryName => CheckLane + "Requestarr Admin";
+        public static string InfoCategoryName => CheckLane + "Requestarr Info";
         public static string UsersCategoryName => CheckLane + "Requestarr Users";
         public static string OldRequestCategoryName => CheckLane + "Requestarr Requests";
 
@@ -48,8 +49,8 @@ namespace Requestarr.Core.Discord
         private const ChannelPermissions NoPosting = ChannelPermissions.SendMessages | ChannelPermissions.Threads;
         private const ChannelPermissions Bot = ReadWrite | ChannelPermissions.EmbedLinks;
 
-        // Both groups: only the admin role and the bot see them. The admin channel and the feed are exactly this
-        // (they follow the group); the users groups' channels add their own permissions on top.
+        // Every group: only the admin role and the bot see it. The admin channel follows its group and is exactly this, and
+        // the other groups' channels add their own permissions on top.
         public static IReadOnlyList<PermissionOverwrite> Group(ulong guildId, ulong botUserId, ulong? adminRoleId) => AdminOnly(guildId, botUserId, adminRoleId);
 
         public static IReadOnlyList<PermissionOverwrite> AdminOnly(ulong guildId, ulong botUserId, ulong? adminRoleId)
@@ -69,7 +70,7 @@ namespace Requestarr.Core.Discord
         }
 
         // Every onboarded member (the shared members role) can read it but not post or start threads.
-        // Admins and the bot post. Hidden from everyone else.
+        // Admins and the bot post. Hidden from everyone else. The feed and the bug reports are the same.
         public static IReadOnlyList<PermissionOverwrite> Announcements(ulong guildId, ulong botUserId, ulong? adminRoleId, ulong membersRoleId)
         {
             var overwrites = AdminOnly(guildId, botUserId, adminRoleId).ToList();

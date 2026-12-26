@@ -7,6 +7,7 @@ using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.Lifecycle;
 using NzbDrone.Core.Messaging.Commands;
+using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
@@ -19,13 +20,11 @@ using Requestarr.Test.Common;
 
 namespace Requestarr.Core.Test.Imports
 {
-    // Imported history in Discord: each member's in their channel, a card for each request, when they're onboarded or
-    // it's asked for, and every request in the admin feed oldest first between a header and a closing post. All silent,
-    // never twice, paused and cancelled cleanly.
+    // Imported history in Discord: each member's in their channel, a card for each request, oldest first, when they're
+    // onboarded or it's asked for. All silent, never twice, paused and cancelled cleanly.
     [TestFixture]
     public class HistoryPostingFixture : DbTest<HistoryPosting, HistoryPost>
     {
-        private const ulong Feed = 500;
         private const ulong AliceChannel = 600;
         private static readonly Actor Admin = Actor.Web("admin");
         private readonly List<(ulong Channel, InteractionReply Message)> _sent = new();
@@ -43,20 +42,12 @@ namespace Requestarr.Core.Test.Imports
             _alice = users.Insert(new RequestarrUser { DisplayName = "Alice", Status = UserStatus.Active, PrivateChannelId = AliceChannel.ToString(), Added = DateTime.UtcNow });
             _bob = users.Insert(new RequestarrUser { DisplayName = "Bob", Status = UserStatus.Imported, Added = DateTime.UtcNow });
 
-            Mocker.GetMock<IHistorySettings>().SetupGet(s => s.InFeed).Returns(true);
-            Mocker.GetMock<IDiscordGuildGateway>().SetupGet(g => g.GuildId).Returns(1UL);
-            Mocker.GetMock<IDiscordGuildConfigRepository>().Setup(c => c.FindByGuild("1")).Returns(new DiscordGuildConfig { FeedChannelId = Feed.ToString() });
             Mocker.GetMock<IDiscordGuildGateway>().Setup(g => g.SendMessageAsync(It.IsAny<ulong>(), It.IsAny<InteractionReply>()))
                 .ReturnsAsync((ulong channel, InteractionReply message) =>
                 {
                     _sent.Add((channel, message));
                     return (ulong)_sent.Count;
                 });
-            Mocker.GetMock<IRequestFeed>().Setup(f => f.PostImportedAsync(It.IsAny<Request>())).ReturnsAsync((Request r) =>
-            {
-                _sent.Add((Feed, new InteractionReply { Content = $"card {r.Title}", Quiet = true }));
-                return (ulong)_sent.Count;
-            });
 
             // The worker runs at once instead of in the background, with no pause between posts.
             Subject.Background = work => work();
@@ -82,26 +73,25 @@ namespace Requestarr.Core.Test.Imports
         }
 
         [Test]
-        public void members_channels_and_the_feed_get_every_imported_request_once_oldest_first_and_silent()
+        public void members_channels_get_every_imported_request_once_oldest_first_and_silent()
         {
             Imported(_alice, "Newer", 1);
             Imported(_alice, "Older", 30, RequestStatus.NotInLibrary);
             Imported(_bob, "Bob's", 10);
             Mocker.Resolve<IRequestRepository>().Insert(new Request { OwnerUserId = _alice.Id, Title = "Made here", Requested = DateTime.UtcNow });
 
-            Subject.PostServer(Admin).Message.Should().Be(DiscordText.HistoryQueued(3, false), "three requests: all in the feed, and Alice's two in her channel too (Bob isn't onboarded)");
+            Subject.PostServer(Admin).Message.Should().Be(DiscordText.HistoryQueued(2, false), "Alice's two in her channel (Bob isn't onboarded)");
             Subject.PostServer(Admin).Should().BeEquivalentTo(ServiceResult.Fail(DiscordText.HistoryAlreadyPosted), "nothing is ever queued twice");
 
             _sent.Should().OnlyContain(s => s.Message.Quiet);
-            var channel = _sent.Where(s => s.Channel == AliceChannel).Select(s => s.Message).ToList();
+            _sent.Should().OnlyContain(s => s.Channel == AliceChannel);
+            var channel = _sent.Select(s => s.Message).ToList();
             channel.Select(m => m.Content).Should().Equal(new[] { DiscordText.HistoryChannelHeader, null }, "the first card says what they are");
             channel.Select(m => m.Embeds.Single().Title).Should().Equal("Older", "Newer");
             channel[0].Embeds.Single().Description.Should().StartWith("Imported").And.Contain(DiscordText.FinalNotInLibrary);
             channel.Should().OnlyContain(m => m.Buttons.Count == 0);
 
-            _sent.Where(s => s.Channel == Feed).Select(s => s.Message.Content).Should().Equal(
-                DiscordText.HistoryFeedHeader(3, 2), "card Older", "card Bob's", "card Newer", DiscordText.HistoryFeedDone(3));
-            Subject.Status().Should().Be(new HistoryPostingStatus(HistoryPostingState.Idle, 5, 5));
+            Subject.Status().Should().Be(new HistoryPostingStatus(HistoryPostingState.Idle, 2, 2));
             Mocker.GetMock<IManageCommandQueue>().Verify(q => q.Push(It.IsAny<PostImportedHistoryCommand>(), It.IsAny<CommandPriority>(), It.IsAny<CommandTrigger>()), Times.Once());
         }
 
@@ -142,27 +132,6 @@ namespace Requestarr.Core.Test.Imports
             (waits, statuses.Count).Should().Be((2, 0), "it follows the run while it posts, and stops once it's paused");
             PostImportedHistoryProgress.Progress(new HistoryPostingStatus(HistoryPostingState.Posting, 467, 312)).Should().Be("Imported history: 312 of 467 posted");
             PostImportedHistoryProgress.Progress(new HistoryPostingStatus(HistoryPostingState.Paused, 467, 312)).Should().EndWith("312 of 467 posted, paused");
-        }
-
-        [Test]
-        public void the_feed_switched_off_is_left_out()
-        {
-            Mocker.GetMock<IHistorySettings>().SetupGet(s => s.InFeed).Returns(false);
-            Imported(_alice, "Heat", 3);
-
-            Subject.PostServer(Admin).Success.Should().BeTrue();
-
-            _sent.Should().ContainSingle().Which.Channel.Should().Be(AliceChannel);
-        }
-
-        [Test]
-        public void an_import_posts_in_the_feed_and_in_nobodys_channel()
-        {
-            Imported(_alice, "Heat", 3);
-
-            Subject.QueueImport(0);
-
-            _sent.Select(s => s.Channel).Should().OnlyContain(c => c == Feed);
         }
 
         [Test]
@@ -217,9 +186,8 @@ namespace Requestarr.Core.Test.Imports
         [Test]
         public void a_member_onboarded_later_gets_their_history_in_their_new_channel()
         {
-            Mocker.GetMock<IHistorySettings>().SetupGet(s => s.InFeed).Returns(false);
             Imported(_bob, "Bob's", 10);
-            Subject.PostServer(Admin).Should().BeEquivalentTo(ServiceResult.Fail(DiscordText.HistoryNowhere), "Bob has no channel yet, and the feed is off");
+            Subject.PostServer(Admin).Should().BeEquivalentTo(ServiceResult.Fail(DiscordText.HistoryNowhere), "Bob has no channel yet");
 
             _bob.Status = UserStatus.Active;
             _bob.PrivateChannelId = "700";
@@ -232,14 +200,15 @@ namespace Requestarr.Core.Test.Imports
         [Test]
         public void a_request_queued_while_posting_goes_out_in_the_same_run()
         {
-            Imported(_bob, "First", 3);
+            Imported(_alice, "First", 3);
+            Imported(_alice, "Second", 2);
             var queuedLate = false;
             Subject.Wait = _ =>
             {
                 if (!queuedLate && _sent.Count == 1)
                 {
                     queuedLate = true;
-                    Imported(_bob, "Late", 1);
+                    Imported(_alice, "Late", 1);
                     Subject.PostServer(Admin);
                 }
 
@@ -248,7 +217,7 @@ namespace Requestarr.Core.Test.Imports
 
             Subject.PostServer(Admin);
 
-            _sent.Select(s => s.Message.Content).Should().Contain("card Late").And.EndWith(DiscordText.HistoryFeedDone(2));
+            _sent.Select(s => s.Message.Embeds.Single().Title).Should().Equal("First", "Second", "Late");
             Mocker.Resolve<IHistoryPostRepository>().Waiting().Should().BeEmpty();
             Subject.Status().State.Should().Be(HistoryPostingState.Idle);
         }
@@ -256,8 +225,8 @@ namespace Requestarr.Core.Test.Imports
         [Test]
         public void a_failed_send_leaves_the_rest_waiting_and_posting_can_start_again()
         {
-            Imported(_bob, "One", 3);
-            Mocker.GetMock<IRequestFeed>().Setup(f => f.PostImportedAsync(It.IsAny<Request>())).ThrowsAsync(new System.InvalidOperationException("Discord is down"));
+            Imported(_alice, "One", 3);
+            Mocker.GetMock<IDiscordGuildGateway>().Setup(g => g.SendMessageAsync(It.IsAny<ulong>(), It.IsAny<InteractionReply>())).ThrowsAsync(new InvalidOperationException("Discord is down"));
 
             Subject.PostServer(Admin);
 
@@ -278,16 +247,15 @@ namespace Requestarr.Core.Test.Imports
 
             Subject.PostServer(Admin);
 
-            _sent.Select(s => s.Channel).Should().Contain(new[] { 700UL, Feed });
+            _sent.Should().ContainSingle().Which.Channel.Should().Be(700UL);
             Mocker.Resolve<IHistoryPostRepository>().Waiting().Should().ContainSingle().Which.ChannelId.Should().Be(AliceChannel.ToString());
             Subject.Status().State.Should().Be(HistoryPostingState.Idle);
 
-            // A later run's feed has its own header and count, though Alice's still waits.
+            // A later run has its own count, though Alice's still waits.
             Imported(carol, "Collateral", 1);
             Subject.PostServer(Admin);
 
-            _sent.Where(s => s.Channel == Feed).Select(s => s.Message.Content).Should().EndWith(DiscordText.HistoryFeedDone(1));
-            Subject.Status().Should().Be(new HistoryPostingStatus(HistoryPostingState.Idle, 3, 2), "Alice's one is still part of it");
+            Subject.Status().Should().Be(new HistoryPostingStatus(HistoryPostingState.Idle, 2, 1), "Alice's one is still part of it");
             ExceptionVerification.ExpectedWarns(2);
         }
 
@@ -303,33 +271,7 @@ namespace Requestarr.Core.Test.Imports
         }
 
         [Test]
-        public void a_restart_part_way_carries_on_without_a_second_feed_header()
-        {
-            Imported(_bob, "One", 3);
-            Imported(_bob, "Two", 2);
-            var isDown = true;
-            Mocker.GetMock<IRequestFeed>().Setup(f => f.PostImportedAsync(It.Is<Request>(r => r.Title == "Two"))).ReturnsAsync((Request r) =>
-            {
-                if (isDown)
-                {
-                    throw new InvalidOperationException("Requestarr stopped");
-                }
-
-                _sent.Add((Feed, new InteractionReply { Content = $"card {r.Title}", Quiet = true }));
-                return (ulong)_sent.Count;
-            });
-            Subject.PostServer(Admin);
-            _sent.Should().HaveCount(2, "the header and one card went out before it stopped");
-            ExceptionVerification.ExpectedWarns(1);
-
-            isDown = false;
-            Subject.Handle(new ApplicationStartedEvent());
-
-            _sent.Select(s => s.Message.Content).Should().Equal(DiscordText.HistoryFeedHeader(2, 1), "card One", "card Two", DiscordText.HistoryFeedDone(2));
-        }
-
-        [Test]
-        public void a_members_history_paused_part_way_carries_on_without_saying_again_what_it_is()
+        public void a_members_history_stopped_part_way_carries_on_without_saying_again_what_it_is()
         {
             Imported(_alice, "One", 3);
             Imported(_alice, "Two", 2);
@@ -409,7 +351,25 @@ namespace Requestarr.Core.Test.Imports
         }
 
         [Test]
-        public void a_pause_in_a_members_channel_starts_nothing_in_the_feed()
+        public void a_restart_part_way_carries_on_with_what_waits()
+        {
+            Imported(_alice, "One", 3);
+            Subject.Background = _ => Task.CompletedTask;
+            Subject.PostMember(_alice.Id, Admin);
+            _sent.Should().BeEmpty("Requestarr stopped before it was posted");
+
+            var restarted = new HistoryPosting(Mocker.Resolve<IHistoryPostRepository>(), Mocker.Resolve<IRequestRepository>(), Mocker.Resolve<IRequestarrUserRepository>(), Mocker.Resolve<IDiscordGuildGateway>(), Mocker.Resolve<IHistorySettings>(), Mocker.Resolve<IAuditService>(), Mocker.Resolve<IManageCommandQueue>(), Mocker.Resolve<IEventAggregator>(), NLog.LogManager.GetLogger("test"))
+            {
+                Background = work => work(),
+                Wait = _ => Task.CompletedTask
+            };
+            restarted.Handle(new ApplicationStartedEvent());
+
+            _sent.Should().ContainSingle();
+        }
+
+        [Test]
+        public void a_pause_before_the_first_post_posts_nothing()
         {
             Imported(_alice, "One", 3);
             Subject.Wait = _ =>
@@ -424,11 +384,11 @@ namespace Requestarr.Core.Test.Imports
         }
 
         [Test]
-        public void cancel_stops_part_way_with_a_closing_post_and_drops_what_waited()
+        public void cancel_stops_part_way_and_drops_what_waited()
         {
-            Imported(_bob, "One", 3);
-            Imported(_bob, "Two", 2);
-            Imported(_bob, "Three", 1);
+            Imported(_alice, "One", 3);
+            Imported(_alice, "Two", 2);
+            Imported(_alice, "Three", 1);
             Subject.Wait = _ =>
             {
                 if (_sent.Count == 2)
@@ -441,7 +401,7 @@ namespace Requestarr.Core.Test.Imports
 
             Subject.PostServer(Admin);
 
-            _sent.Select(s => s.Message.Content).Should().Equal(DiscordText.HistoryFeedHeader(3, 1), "card One", DiscordText.HistoryFeedStopped(1, 3));
+            _sent.Select(s => s.Message.Embeds.Single().Title).Should().Equal("One", "Two");
             Mocker.Resolve<IHistoryPostRepository>().Waiting().Should().BeEmpty();
         }
     }

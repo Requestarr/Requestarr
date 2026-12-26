@@ -9,7 +9,7 @@ namespace Requestarr.Core.Imports
 {
     public interface IImportSummary
     {
-        // One post in the admin feed for what imports' first checks found in trouble, once for each request.
+        // One post in the admin channel for what imports' first checks found in trouble, once for each request.
         Task PostAsync();
     }
 
@@ -18,13 +18,13 @@ namespace Requestarr.Core.Imports
     public class ImportSummary : IImportSummary
     {
         private readonly IRequestRepository _requests;
-        private readonly IRequestFeed _feed;
+        private readonly IAdminCards _adminCards;
         private readonly Logger _logger;
 
-        public ImportSummary(IRequestRepository requests, IRequestFeed feed, Logger logger)
+        public ImportSummary(IRequestRepository requests, IAdminCards adminCards, Logger logger)
         {
             _requests = requests;
-            _feed = feed;
+            _adminCards = adminCards;
             _logger = logger;
         }
 
@@ -39,7 +39,7 @@ namespace Requestarr.Core.Imports
 
             try
             {
-                await _feed.PostImportSummaryAsync(waiting.Where(r => r.IsTracked && TroubleSource.InTrouble(r)).ToList());
+                await _adminCards.PostImportSummaryAsync(waiting.Where(r => r.IsTracked && TroubleSource.InTrouble(r)).ToList());
 
                 waiting.ForEach(r => r.SummaryDue = false);
                 _requests.SetFields(waiting, r => r.SummaryDue);

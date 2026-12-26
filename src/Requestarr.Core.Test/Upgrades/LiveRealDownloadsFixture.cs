@@ -570,7 +570,7 @@ namespace Requestarr.Core.Test.Upgrades
             _guild = guildId;
             _owner = _host.Client.GetGuild(guildId).OwnerId;
             _adminChannel = ulong.Parse(config.AdminChannelId);
-            _feedChannel = ulong.Parse(config.FeedChannelId);
+            _feedChannel = ulong.Parse(config.MemberFeedChannelId);
             _member = LiveTestMembers.Pick(await (await _host.Client.Rest.GetGuildAsync(guildId)).GetUsersAsync().FlattenAsync())[0];
             await SendAsync(AsOwner(FakeInteraction.Button($"{AdminRoutes.Add}:{_member.Id}")));
 
@@ -634,13 +634,13 @@ namespace Requestarr.Core.Test.Upgrades
             IGuildSetupService guildSetup = null;
             IUserManagementService users = null;
             IPanelService panels = null;
-            IRequestFeed feed = null;
+            Requestarr.Core.Admin.IAdminCards adminCards = null;
             _host = new DiscordClientHost(settings,
                 new Lazy<IInteractionDispatcher>(() => null),
                 new Lazy<IGuildSetupService>(() => guildSetup),
                 new Lazy<IUserManagementService>(() => users),
                 new Lazy<IPanelService>(() => panels),
-                new Lazy<IRequestFeed>(() => feed),
+                new Lazy<Requestarr.Core.Admin.IAdminCards>(() => adminCards),
                 new Lazy<Requestarr.Core.Access.IAccessRequestService>(() => null),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
@@ -651,7 +651,8 @@ namespace Requestarr.Core.Test.Upgrades
             Mocker.SetConstant<IDiscordClientHost>(_host);
             Mocker.SetConstant(_gateway);
             Mocker.SetConstant(guildSetup = Mocker.Resolve<GuildSetupService>());
-            Mocker.SetConstant(feed = Mocker.Resolve<RequestFeed>());
+            Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
+            Mocker.SetConstant(adminCards = Mocker.Resolve<Requestarr.Core.Admin.AdminCards>());
             Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
             Mocker.SetConstant<Requestarr.Core.Admin.IAdminQueue>(new Requestarr.Core.Admin.AdminQueue(new Requestarr.Core.Admin.IAdminQueueSource[] { Mocker.Resolve<Requestarr.Core.Admin.PendingRequestsSource>() }));
             Mocker.SetConstant<IConnectionMonitor>(Mocker.Resolve<ConnectionMonitor>());

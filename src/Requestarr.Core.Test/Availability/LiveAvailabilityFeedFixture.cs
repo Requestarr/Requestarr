@@ -95,7 +95,7 @@ namespace Requestarr.Core.Test.Availability
             IGuildSetupService guildSetup = null;
             IUserManagementService users = null;
             IPanelService panels = null;
-            IRequestFeed feed = null;
+            Requestarr.Core.Admin.IAdminCards adminCards = null;
 
             // No media server is connected (as on a real server today); the outage record and the access
             // request stores are real.
@@ -108,7 +108,7 @@ namespace Requestarr.Core.Test.Availability
                 new Lazy<IGuildSetupService>(() => guildSetup),
                 new Lazy<IUserManagementService>(() => users),
                 new Lazy<IPanelService>(() => panels),
-                new Lazy<IRequestFeed>(() => feed),
+                new Lazy<Requestarr.Core.Admin.IAdminCards>(() => adminCards),
                 new Lazy<Requestarr.Core.Access.IAccessRequestService>(() => null),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
@@ -121,8 +121,9 @@ namespace Requestarr.Core.Test.Availability
             Mocker.SetConstant<IDiscordGuildGateway>(gateway);
             guildSetup = Mocker.Resolve<GuildSetupService>();
             Mocker.SetConstant(guildSetup);
-            feed = Mocker.Resolve<RequestFeed>();
-            Mocker.SetConstant(feed);
+            Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
+            adminCards = Mocker.Resolve<Requestarr.Core.Admin.AdminCards>();
+            Mocker.SetConstant(adminCards);
             Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
             Mocker.SetConstant<Requestarr.Core.Admin.IAdminQueue>(new Requestarr.Core.Admin.AdminQueue(new Requestarr.Core.Admin.IAdminQueueSource[]
             {
@@ -154,7 +155,7 @@ namespace Requestarr.Core.Test.Availability
                 var guild = host.Client.GetGuild(settings.Current.GuildId);
                 var config = guildSetup.GetConfig();
                 var adminChannel = ulong.Parse(config.AdminChannelId);
-                var feedChannel = ulong.Parse(config.FeedChannelId);
+                var feedChannel = ulong.Parse(config.MemberFeedChannelId);
 
                 // The feed channel as Discord has it.
                 var feedRest = (global::Discord.Rest.RestTextChannel)await host.Client.Rest.GetChannelAsync(feedChannel);
@@ -164,6 +165,7 @@ namespace Requestarr.Core.Test.Availability
                 {
                     _ when id == guild.Id => "@everyone",
                     _ when id == guildSetup.AdminRoleId => "admin role",
+                    _ when id.ToString() == config.MembersRoleId => "members role",
                     _ when id == host.Client.CurrentUser.Id => "bot",
                     _ => id.ToString()
                 };
@@ -180,6 +182,7 @@ namespace Requestarr.Core.Test.Availability
 
                 feedRest.Name.Should().Be(ChannelLayout.FeedChannelName);
                 feedRest.PermissionOverwrites.Single(o => o.TargetId == guild.Id).Permissions.ViewChannel.Should().Be(global::Discord.PermValue.Deny);
+                feedRest.PermissionOverwrites.Single(o => o.TargetId.ToString() == config.MembersRoleId).Permissions.ViewChannel.Should().Be(global::Discord.PermValue.Allow);
 
                 var members = await (await host.Client.Rest.GetGuildAsync(guild.Id)).GetUsersAsync().FlattenAsync();
                 var target = LiveTestMembers.Pick(members)[0];
@@ -191,16 +194,16 @@ namespace Requestarr.Core.Test.Availability
                 var tvMessage = await RequestInRealMessage(dispatcher, gateway, guild.Id, channel, target.Id, $"req-tv-ok:{Severance}:1", $"📺 **TV request** · details (tvdb:{Severance})");
                 var requests = Mocker.Resolve<IRequestRepository>();
 
-                await LogFeed(host, feedChannel, "after the two requests");
+                (await LogFeed(host, feedChannel, "after the two requests")).Should().NotContain(c => c.Timestamp >= startedAt, "neither is approved yet");
 
-                // Approve both from their feed cards.
+                // Approve both from their approval cards.
                 foreach (var request in requests.All())
                 {
-                    var run = await Send(dispatcher, FakeInteraction.Button($"req-approve:{request.Id}").By(guild.OwnerId, "owner").InGuild(guild.Id).InChannel(feedChannel).OnMessage(ulong.Parse(request.FeedMessageId)));
-                    Log($"[approve] request #{request.Id} from the feed; private reply: {run.LastReply.Content}");
+                    var run = await Send(dispatcher, FakeInteraction.Button($"req-approve:{request.Id}").By(guild.OwnerId, "owner").InGuild(guild.Id).InChannel(adminChannel).OnMessage(ulong.Parse(request.AdminMessageId)));
+                    Log($"[approve] request #{request.Id} from its approval card; reply: {run.LastReply.Content}");
                 }
 
-                await LogFeed(host, feedChannel, "after approving from the feed");
+                await LogFeed(host, feedChannel, "after approving");
 
                 // Files for the movie and every aired episode of season 1, placed in the test containers; then a rescan.
                 var movie = requests.All().Single(r => r.TmdbId == Matrix);
@@ -250,7 +253,8 @@ namespace Requestarr.Core.Test.Availability
 
                 var cards = (await LogFeed(host, feedChannel, "after the poll found them")).Where(c => c.Timestamp >= startedAt).ToList();
                 cards.Should().HaveCount(2, "one card per request");
-                cards.Should().OnlyContain(c => c.Embeds.First().Description.StartsWith(DiscordText.FinalReady));
+                cards.Should().OnlyContain(c => c.Embeds.First().Description.EndsWith("Ready to watch"));
+                cards.Should().NotContain(c => c.Embeds.First().Description.Contains(target.Username) || c.Embeds.First().Footer != null, "a card never says who asked");
                 Log($"[audit] {string.Join("; ", Mocker.Resolve<IAuditRepository>().All().Where(a => a.Action.StartsWith("request.")).Select(a => $"{a.Action} #{a.TargetId}"))}");
             }
             finally

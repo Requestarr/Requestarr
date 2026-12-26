@@ -30,10 +30,10 @@ namespace Requestarr.Core.Discord
         Task RemoveQaChecklistAsync();
     }
 
-    // Makes sure the two channel groups exist with what belongs in them: Requestarr Admin (the admin channel and the
-    // feed) and Requestarr Users (the welcome, announcements and blocked channels, then every member's private
-    // channel), plus the members and blocked roles. Existing ones are reused (by stored ID, provisioned ID, then
-    // name), moved into their group if they're elsewhere (messages kept), and only missing ones are created.
+    // Makes sure the three channel groups exist with what belongs in them: Requestarr Admin (the admin channel),
+    // Requestarr Info (the welcome, announcements, feed, bug reports and blocked channels) and Requestarr Users (every
+    // member's private channel), plus the members and blocked roles. Existing ones are reused (by stored ID, provisioned
+    // ID, then name), moved into their group if they're elsewhere (messages kept), and only missing ones are created.
     public class GuildSetupService : IGuildSetupService
     {
         private readonly IDiscordGuildGateway _gateway;
@@ -65,6 +65,8 @@ namespace Requestarr.Core.Discord
         public ulong? AnnouncementsChannelId => Parse(GetConfig()?.AnnouncementsChannelId);
 
         public ulong? BlockedRoleId => Parse(GetConfig()?.BlockedRoleId);
+
+        public Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
 
         public DiscordGuildConfig GetConfig()
         {
@@ -104,21 +106,10 @@ namespace Requestarr.Core.Discord
             // The Requestarr Users groups: the request groups from before, renamed in place.
             config.RequestCategoryIds = await EnsureUsersGroupsAsync(config, settings, adminRoleId);
             _repository.Upsert(config);
-            var usersGroup = ulong.Parse(config.RequestCategoryIds[0]);
 
-            var welcome = ChannelLayout.Welcome(_gateway.GuildId, _gateway.BotUserId, adminRoleId, blockedRole);
-            var announcements = ChannelLayout.Announcements(_gateway.GuildId, _gateway.BotUserId, adminRoleId, membersRole);
-            var blocked = ChannelLayout.Blocked(_gateway.GuildId, _gateway.BotUserId, adminRoleId, blockedRole);
-
-            config.WelcomeChannelId = (await EnsureUsersChannelAsync(usersGroup, config.WelcomeChannelId, ChannelLayout.WelcomeChannelName, DiscordText.WelcomeChannelTopic, welcome, "discord.welcome-channel.create")).ToString();
-            config.AnnouncementsChannelId = (await EnsureUsersChannelAsync(usersGroup, config.AnnouncementsChannelId, ChannelLayout.AnnouncementsChannelName, DiscordText.AnnouncementsChannelTopic, announcements, "discord.announcements-channel.create")).ToString();
-            config.BlockedChannelId = (await EnsureUsersChannelAsync(usersGroup, config.BlockedChannelId, ChannelLayout.BlockedChannelName, DiscordText.BlockedChannelTopic, blocked, "discord.blocked-channel.create")).ToString();
-
-            // Bug reports: members and admins read it and press Report a problem; nobody types in it.
-            config.BugReportsChannelId = (await EnsureUsersChannelAsync(usersGroup, config.BugReportsChannelId, Qa.QaText.BugReportsChannelName, Qa.QaText.BugReportsChannelTopic, announcements, "discord.bug-reports-channel.create")).ToString();
-
-            config.RequestCategoryIds = GetConfig()?.RequestCategoryIds ?? config.RequestCategoryIds;
+            await EnsureInfoGroupAsync(config, group, adminRoleId, membersRole, blockedRole);
             _repository.Upsert(config);
+            await RetireAdminFeedAsync(config);
 
             config = await ReturnMemberChannelsAsync(config);
             await RemoveOldRequestGroupAsync(config);
@@ -126,7 +117,112 @@ namespace Requestarr.Core.Discord
             return config;
         }
 
-        // The Requestarr Admin group: its permissions are set once, and the admin channel and the feed follow them.
+        // The Requestarr Info group: what isn't one member's. Each channel has permissions of its own, so moving one here
+        // from the group it was in before never shows it to anyone else.
+        private async Task EnsureInfoGroupAsync(DiscordGuildConfig config, IReadOnlyList<PermissionOverwrite> group, ulong adminRoleId, ulong membersRole, ulong blockedRole)
+        {
+            var infoGroup = await EnsureGroupAsync(config.InfoCategoryId, ChannelLayout.InfoCategoryName, group);
+            var welcome = ChannelLayout.Welcome(_gateway.GuildId, _gateway.BotUserId, adminRoleId, blockedRole);
+            var members = ChannelLayout.Announcements(_gateway.GuildId, _gateway.BotUserId, adminRoleId, membersRole);
+            var blocked = ChannelLayout.Blocked(_gateway.GuildId, _gateway.BotUserId, adminRoleId, blockedRole);
+            var before = InfoChannels(config);
+
+            config.WelcomeChannelId = (await EnsureInfoChannelAsync(infoGroup, config.WelcomeChannelId, new NewChannel(ChannelLayout.WelcomeChannelName, DiscordText.WelcomeChannelTopic, "discord.welcome-channel.create"), welcome)).ToString();
+            config.AnnouncementsChannelId = (await EnsureInfoChannelAsync(infoGroup, config.AnnouncementsChannelId, new NewChannel(ChannelLayout.AnnouncementsChannelName, DiscordText.AnnouncementsChannelTopic, "discord.announcements-channel.create"), members)).ToString();
+            await EnsureMemberFeedAsync(config, infoGroup, members, membersRole);
+
+            // Bug reports: members and admins read it and press Report a problem; nobody types in it.
+            config.BugReportsChannelId = (await EnsureInfoChannelAsync(infoGroup, config.BugReportsChannelId, new NewChannel(Qa.QaText.BugReportsChannelName, Qa.QaText.BugReportsChannelTopic, "discord.bug-reports-channel.create"), members)).ToString();
+            config.BlockedChannelId = (await EnsureInfoChannelAsync(infoGroup, config.BlockedChannelId, new NewChannel(ChannelLayout.BlockedChannelName, DiscordText.BlockedChannelTopic, "discord.blocked-channel.create"), blocked)).ToString();
+
+            var hasNew = config.InfoCategoryId != infoGroup.ToString() || !before.SequenceEqual(InfoChannels(config));
+
+            // Put in order only when something new came, so an order the admin chose later stays.
+            if (hasNew && await TryOrderAsync(config, infoGroup))
+            {
+                config.InfoCategoryId = infoGroup.ToString();
+            }
+        }
+
+        // In the order they're listed in.
+        private static IReadOnlyList<string> InfoChannels(DiscordGuildConfig config) =>
+            new[] { config.WelcomeChannelId, config.AnnouncementsChannelId, config.MemberFeedChannelId, config.BugReportsChannelId, config.BlockedChannelId };
+
+        // False when Discord refused: everything works out of order too.
+        private async Task<bool> TryOrderAsync(DiscordGuildConfig config, ulong infoGroup)
+        {
+            try
+            {
+                await _gateway.OrderChannelsAsync(new[] { ulong.Parse(config.AdminCategoryId), infoGroup }.Concat(config.RequestCategoryIds.Select(ulong.Parse)).ToList());
+                await _gateway.OrderChannelsAsync(InfoChannels(config).Select(ulong.Parse).ToList());
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "Requestarr's channel groups could not be put in order");
+                return false;
+            }
+        }
+
+        // The feed members read. The admin feed of earlier versions had the same name and has requesters' names in it, so
+        // only a feed members can read already is ever taken over; otherwise a new one is made.
+        private async Task EnsureMemberFeedAsync(DiscordGuildConfig config, ulong infoGroup, IReadOnlyList<PermissionOverwrite> layout, ulong membersRole)
+        {
+            var feed = await ExistingOrNull(Parse(config.MemberFeedChannelId)) ?? await FindMemberFeedAsync(config, membersRole);
+            feed = await EnsureInfoChannelAsync(infoGroup, feed, new NewChannel(ChannelLayout.FeedChannelName, DiscordText.FeedChannelTopic, "discord.feed-channel.create"), layout);
+
+            if (config.MemberFeedChannelId != feed.ToString())
+            {
+                config.MemberFeedChannelId = feed.ToString();
+                config.MemberFeedStarted = Clock();
+            }
+        }
+
+        private async Task<ulong?> FindMemberFeedAsync(DiscordGuildConfig config, ulong membersRole)
+        {
+            foreach (var channel in await FeedsAsync())
+            {
+                if (channel.Id.ToString() != config.FeedChannelId && await _gateway.ChannelExistsAsync(channel.Id) && await CanReadAsync(membersRole, channel.Id))
+                {
+                    return channel.Id;
+                }
+            }
+
+            return null;
+        }
+
+        private async Task<IEnumerable<GuildTextChannel>> FeedsAsync() =>
+            (await _gateway.GetTextChannelsAsync()).Where(c => string.Equals(c.Name, ChannelLayout.FeedChannelName, StringComparison.OrdinalIgnoreCase));
+
+        private async Task<bool> CanReadAsync(ulong role, ulong channelId) =>
+            (await _gateway.GetChannelOverwritesAsync(channelId)).Any(o => o.TargetId == role && o.Allow.HasFlag(ChannelPermissions.ViewChannel));
+
+        // The admin feed of earlier versions goes, now that the members' feed is there: by its stored ID, or by name in the
+        // admin group when Requestarr was set up again. One Discord won't delete stays the admins' and is tried again.
+        private async Task RetireAdminFeedAsync(DiscordGuildConfig config)
+        {
+            var old = await ExistingOrNull(Parse(config.FeedChannelId)) ??
+                      (await FeedsAsync()).FirstOrDefault(c => c.CategoryId?.ToString() == config.AdminCategoryId && c.Id.ToString() != config.MemberFeedChannelId)?.Id;
+
+            try
+            {
+                if (old != null && await _gateway.ChannelExistsAsync(old.Value))
+                {
+                    await _gateway.DeleteChannelAsync(old.Value);
+                    _logger.Info("Removed the admin feed: what needs an admin is in the admin channel");
+                    _audit.Record(Actor.System, "discord.admin-feed.delete", "channel", old.ToString());
+                }
+
+                config.FeedChannelId = null;
+                _repository.Upsert(config);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "The old admin feed could not be removed; the next start tries again");
+            }
+        }
+
+        // The Requestarr Admin group: its permissions are set once, and the admin channel follows them.
         private async Task EnsureAdminGroupAsync(DiscordGuildConfig config, DiscordSettings settings, IReadOnlyList<PermissionOverwrite> group)
         {
             var adminGroup = await EnsureGroupAsync(config.AdminCategoryId, ChannelLayout.AdminCategoryName, group);
@@ -146,24 +242,6 @@ namespace Requestarr.Core.Discord
             await PlaceAsync(adminChannel.Value, adminGroup, group);
             config.AdminChannelId = adminChannel.ToString();
             config.AdminQueueChannelId = adminChannel.ToString();
-
-            // The admin feed sits next to the admin channel; a new (or different) one is seeded again.
-            var feedChannel = await ExistingOrNull(Parse(config.FeedChannelId)) ?? await _gateway.FindTextChannelAsync(ChannelLayout.FeedChannelName);
-
-            if (feedChannel == null)
-            {
-                feedChannel = await _gateway.CreateTextChannelAsync(ChannelLayout.FeedChannelName, adminGroup, DiscordText.FeedChannelTopic, group);
-                _logger.Info("Created Discord admin feed channel {0}", feedChannel);
-                _audit.Record(Actor.System, "discord.feed-channel.create", "channel", feedChannel.ToString());
-            }
-
-            await PlaceAsync(feedChannel.Value, adminGroup, group);
-
-            if (config.FeedChannelId != feedChannel.ToString())
-            {
-                config.FeedChannelId = feedChannel.ToString();
-                config.FeedSeeded = false;
-            }
         }
 
         // The Requestarr QA group and its checklist channel. An existing checklist channel moves there with its cards,
@@ -328,55 +406,35 @@ namespace Requestarr.Core.Discord
             return groups;
         }
 
-        // A channel of the first users group: found again (stored ID, then name) or created, moved into the group if
-        // it isn't there (making room if the group is full), with its own permissions.
-        private async Task<ulong> EnsureUsersChannelAsync(ulong usersGroup, string storedId, string name, string topic, IReadOnlyList<PermissionOverwrite> layout, string auditAction)
+        private record NewChannel(string Name, string Topic, string AuditAction);
+
+        // A channel of the info group, found again by its stored ID, then by name.
+        private async Task<ulong> EnsureInfoChannelAsync(ulong infoGroup, string storedId, NewChannel wanted, IReadOnlyList<PermissionOverwrite> layout) =>
+            await EnsureInfoChannelAsync(infoGroup, await ExistingOrNull(Parse(storedId)) ?? await _gateway.FindTextChannelAsync(wanted.Name), wanted, layout);
+
+        // Created when there's none, moved into the group if it isn't there, with its own permissions.
+        private async Task<ulong> EnsureInfoChannelAsync(ulong infoGroup, ulong? channel, NewChannel wanted, IReadOnlyList<PermissionOverwrite> layout)
         {
-            var channel = await ExistingOrNull(Parse(storedId)) ?? await _gateway.FindTextChannelAsync(name);
+            var (name, topic, auditAction) = wanted;
 
             if (channel == null)
             {
-                await MakeRoomAsync(usersGroup);
-                channel = await _gateway.CreateTextChannelAsync(name, usersGroup, topic, layout);
+                channel = await _gateway.CreateTextChannelAsync(name, infoGroup, topic, layout);
                 _logger.Info("Created Discord channel {0} ({1})", name, channel);
                 _audit.Record(Actor.System, auditAction, "channel", channel.ToString());
                 return channel.Value;
             }
 
-            if (await _gateway.GetChannelCategoryAsync(channel.Value) != usersGroup)
+            if (await _gateway.GetChannelCategoryAsync(channel.Value) != infoGroup)
             {
-                await MakeRoomAsync(usersGroup);
-                await _gateway.MoveChannelAsync(channel.Value, usersGroup);
-                _logger.Info("Moved {0} into the {1} group", name, ChannelLayout.UsersCategoryName);
+                await _gateway.MoveChannelAsync(channel.Value, infoGroup);
+                _logger.Info("Moved {0} into the {1} group", name, ChannelLayout.InfoCategoryName);
             }
 
             // A topic Requestarr has reworded since the channel was made.
             await _gateway.SetChannelTopicAsync(channel.Value, topic);
             await SyncOverwrites(channel.Value, layout);
             return channel.Value;
-        }
-
-        // A full first users group makes room: its newest member channel moves to a group with room.
-        private async Task MakeRoomAsync(ulong usersGroup)
-        {
-            if (await _gateway.GetChannelCountInCategoryAsync(usersGroup) < DiscordLimits.ChannelsPerCategory)
-            {
-                return;
-            }
-
-            var channels = _users.All()
-                .Select(u => ulong.TryParse(u.PrivateChannelId, out var id) ? id : 0)
-                .Where(id => id != 0)
-                .OrderByDescending(id => id);
-
-            foreach (var channel in channels)
-            {
-                if (await _gateway.GetChannelCategoryAsync(channel) == usersGroup)
-                {
-                    await _gateway.MoveChannelAsync(channel, await GetCategoryWithRoomAsync(usersGroup));
-                    return;
-                }
-            }
         }
 
         // Puts a channel in its group with exactly the group's permissions.
@@ -391,9 +449,7 @@ namespace Requestarr.Core.Discord
         }
 
         // Request channels spill into a new category once one holds Discord's 50-channel maximum.
-        public Task<ulong> GetCategoryWithRoomAsync() => GetCategoryWithRoomAsync(null);
-
-        private async Task<ulong> GetCategoryWithRoomAsync(ulong? except)
+        public async Task<ulong> GetCategoryWithRoomAsync()
         {
             var config = GetConfig() ?? await EnsureAsync();
 
@@ -401,8 +457,7 @@ namespace Requestarr.Core.Discord
             {
                 var categoryId = ulong.Parse(id);
 
-                if (categoryId != except && await _gateway.ChannelExistsAsync(categoryId) &&
-                    await _gateway.GetChannelCountInCategoryAsync(categoryId) < DiscordLimits.ChannelsPerCategory)
+                if (await _gateway.ChannelExistsAsync(categoryId) && await _gateway.GetChannelCountInCategoryAsync(categoryId) < DiscordLimits.ChannelsPerCategory)
                 {
                     return categoryId;
                 }

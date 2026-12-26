@@ -438,7 +438,7 @@ namespace Requestarr.Core.Discord.Handlers
             var requester = proposal.RequesterUserId.HasValue ? _userStore.Find(proposal.RequesterUserId.Value)?.DisplayName : null;
 
             lines.Add(DiscordText.RemovalWaiting(proposal, requester ?? "the requester", flaggers, _backends.Find(proposal.BackendId ?? 0)?.Name));
-            reply.Embeds.Add(new InteractionEmbed { Title = proposal.Label, ThumbnailUrl = proposal.PosterUrl, Color = RequestCards.PendingColor, Footer = DiscordText.RemovalFeedFooter(proposal) });
+            reply.Embeds.Add(new InteractionEmbed { Title = proposal.Label, ThumbnailUrl = proposal.PosterUrl, Color = RequestCards.PendingColor, Footer = DiscordText.RemovalNumber(proposal) });
             reply.Buttons.Add(proposal.Status == RemovalStatus.DeleteByHand
                 ? ActionButton("rm-hand", at, DiscordText.DeletedByHandLabel, ButtonStyle.Primary)
                 : ActionButton("rm-force", at, DiscordText.ForceRemovalLabel, ButtonStyle.Danger));

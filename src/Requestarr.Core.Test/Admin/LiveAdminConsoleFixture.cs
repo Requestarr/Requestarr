@@ -7,6 +7,7 @@ using FluentAssertions;
 using NLog;
 using NUnit.Framework;
 using NzbDrone.Core.Messaging.Events;
+using Requestarr.Core.Admin;
 using Requestarr.Core.Anime;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Availability;
@@ -89,7 +90,7 @@ namespace Requestarr.Core.Test.Admin
             IGuildSetupService guildSetup = null;
             IUserManagementService users = null;
             IPanelService panels = null;
-            IRequestFeed feed = null;
+            Requestarr.Core.Admin.IAdminCards adminCards = null;
 
             // No media server is connected (as on a real server today); the outage record and the access
             // request stores are real.
@@ -102,7 +103,7 @@ namespace Requestarr.Core.Test.Admin
                 new Lazy<IGuildSetupService>(() => guildSetup),
                 new Lazy<IUserManagementService>(() => users),
                 new Lazy<IPanelService>(() => panels),
-                new Lazy<IRequestFeed>(() => feed),
+                new Lazy<Requestarr.Core.Admin.IAdminCards>(() => adminCards),
                 new Lazy<Requestarr.Core.Access.IAccessRequestService>(() => null),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
@@ -115,8 +116,9 @@ namespace Requestarr.Core.Test.Admin
             Mocker.SetConstant<IDiscordGuildGateway>(gateway);
             guildSetup = Mocker.Resolve<GuildSetupService>();
             Mocker.SetConstant(guildSetup);
-            feed = Mocker.Resolve<RequestFeed>();
-            Mocker.SetConstant(feed);
+            Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
+            adminCards = Mocker.Resolve<Requestarr.Core.Admin.AdminCards>();
+            Mocker.SetConstant(adminCards);
             Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
             Mocker.SetConstant<Requestarr.Core.Admin.IAdminQueue>(new Requestarr.Core.Admin.AdminQueue(new Requestarr.Core.Admin.IAdminQueueSource[]
             {
@@ -208,8 +210,6 @@ namespace Requestarr.Core.Test.Admin
                 reposted.Content.Should().StartWith($"<@{target.Id}>\n{DiscordText.FinalApproved}");
 
                 var requests = Mocker.Resolve<IRequestRepository>();
-                var feedChannel = ulong.Parse(guildSetup.GetConfig().FeedChannelId);
-                var feedRest = (IMessageChannel)await host.Client.Rest.GetChannelAsync(feedChannel);
                 var approvalCard = await adminRest.GetMessageAsync(ulong.Parse(request.AdminMessageId));
                 Log($"[approval card] #1 read back: \"{approvalCard.Content.Replace("\n", " | ")}\" buttons={Buttons(approvalCard).Count}");
                 approvalCard.Content.Should().StartWith("**Request #1: approved**");
@@ -229,30 +229,29 @@ namespace Requestarr.Core.Test.Admin
                 Buttons(heatCardNow).Should().BeEmpty();
                 _ = heat;
 
-                // 7. Cancel (old /admin cancel, with a reason) and Already available (old /admin available) from feed cards.
+                // 7. Cancel (old /admin cancel, with a reason) and Already available (old /admin available) from request cards.
                 await RequestInRealMessage(dispatcher, gateway, guild.Id, channel.Id, target.Id, 27205);
                 await RequestInRealMessage(dispatcher, gateway, guild.Id, channel.Id, target.Id, 157336);
                 var inception = requests.All().Single(r => r.TmdbId == 27205);
                 var interstellar = requests.All().Single(r => r.TmdbId == 157336);
 
-                FakeInteraction InFeed(FakeInteraction i, Request r) => i.By(guild.OwnerId, "owner").InGuild(guild.Id).InChannel(feedChannel).OnMessage(ulong.Parse(requests.Get(r.Id).FeedMessageId));
-                var cancelForm = await Send(dispatcher, InFeed(FakeInteraction.Button($"req-admin-cancel:{inception.Id}"), inception));
-                Log($"[feed] Cancel on #{inception.Id}'s card opened the form {cancelForm.Responder.LastModal?.CustomId}");
-                var cancelled = await Send(dispatcher, InFeed(FakeInteraction.ModalSubmit($"req-cancel-reason:{inception.Id}").WithField(RequestRoutes.ReasonField, "duplicate"), inception));
-                Log($"[feed] private reply: {cancelled.LastReply.Content}");
-                var available = await Send(dispatcher, InFeed(FakeInteraction.Button($"req-available:{interstellar.Id}"), interstellar));
-                Log($"[feed] private reply: {available.LastReply.Content}");
+                var cancelForm = await Send(dispatcher, AsOwner(FakeInteraction.Button($"req-admin-cancel:{inception.Id}")));
+                Log($"[card] Cancel on #{inception.Id}'s card opened the form {cancelForm.Responder.LastModal?.CustomId}");
+                var cancelled = await Send(dispatcher, AsOwner(FakeInteraction.ModalSubmit($"req-cancel-reason:{inception.Id}").WithField(RequestRoutes.ReasonField, "duplicate")));
+                Log($"[card] private reply: {cancelled.LastReply.Content}");
+                var available = await Send(dispatcher, AsOwner(FakeInteraction.Button($"req-available:{interstellar.Id}")));
+                Log($"[card] private reply: {available.LastReply.Content}");
 
                 foreach (var r in new[] { requests.Get(1), requests.Get(heatRequest.Id), requests.Get(inception.Id), requests.Get(interstellar.Id) })
                 {
-                    var feedCard = await feedRest.GetMessageAsync(ulong.Parse(r.FeedMessageId));
-                    Log($"[feed card] #{r.Id} {r.Label} status={r.Status}: \"{feedCard.Embeds.First().Description.Replace("\n", " | ")}\" buttons=[{string.Join("] [", Buttons(feedCard))}]");
+                    var requestNow = Mocker.Resolve<IAdminCards>().CardFor(r);
+                    Log($"[card] #{r.Id} {r.Label} status={r.Status}: \"{requestNow.Embeds.First().Description.Replace("\n", " | ")}\" buttons=[{string.Join("] [", requestNow.Buttons.Select(b => b.Label))}]");
                 }
 
                 requests.Get(inception.Id).Status.Should().Be(RequestStatus.Cancelled);
                 requests.Get(inception.Id).DecisionReason.Should().Be("duplicate");
                 requests.Get(interstellar.Id).Status.Should().Be(RequestStatus.Available);
-                (await feedRest.GetMessageAsync(ulong.Parse(requests.Get(inception.Id).FeedMessageId))).Embeds.First().Description.Should().StartWith(DiscordText.FinalCancelled);
+                Mocker.Resolve<IAdminCards>().CardFor(requests.Get(inception.Id)).Embeds.First().Description.Should().StartWith(DiscordText.FinalCancelled);
 
                 // 8. A Plex link the member asked for (old /admin mediaserver approve): the access-request card's Approve.
                 var userPanel2 = await channel.GetMessageAsync(ulong.Parse(Mocker.Resolve<IRequestarrUserRepository>().Get(user.Id).PanelMessageId));

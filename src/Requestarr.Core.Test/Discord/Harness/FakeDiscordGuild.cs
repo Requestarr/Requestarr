@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
 
@@ -23,6 +24,9 @@ namespace Requestarr.Core.Test.Discord.Harness
             public string Name { get; set; }
             public bool IsCategory { get; init; }
             public ulong? CategoryId { get; set; }
+
+            // Its place in the channel list: a new one goes to the bottom.
+            public int Position { get; set; }
             public string Topic { get; set; }
             public List<PermissionOverwrite> Overwrites { get; set; } = new();
             public List<InteractionReply> Messages { get; } = new();
@@ -81,7 +85,9 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         public FakeChannel ChannelNamed(string name) => Channels.Values.SingleOrDefault(c => c.Name == name);
 
-        public IEnumerable<FakeChannel> ChannelsIn(ulong categoryId) => Channels.Values.Where(c => c.CategoryId == categoryId);
+        public IEnumerable<FakeChannel> ChannelsIn(ulong categoryId) => Channels.Values.Where(c => c.CategoryId == categoryId).OrderBy(c => c.Position);
+
+        public IEnumerable<FakeChannel> Groups => Channels.Values.Where(c => c.IsCategory).OrderBy(c => c.Position);
 
         public Task<GuildMember> GetMemberAsync(ulong userId) => Task.FromResult(Members.TryGetValue(userId, out var m) ? m : null);
 
@@ -134,10 +140,32 @@ namespace Requestarr.Core.Test.Discord.Harness
             return Task.CompletedTask;
         }
 
+        // Discord refuses to change the order of the channels.
+        public bool CannotOrder { get; set; }
+
+        public Task OrderChannelsAsync(IReadOnlyList<ulong> inOrder)
+        {
+            if (CannotOrder)
+            {
+                throw new InvalidOperationException("Missing Permissions");
+            }
+
+            var siblings = (Channels[inOrder[0]].IsCategory ? Groups : ChannelsIn(Channels[inOrder[0]].CategoryId.Value)).ToList();
+            var arranged = ChannelOrder.Arrange(siblings.Select(c => c.Id).ToList(), inOrder);
+            var positions = siblings.Select(c => c.Position).ToList();
+
+            for (var i = 0; i < arranged.Count; i++)
+            {
+                Channels[arranged[i]].Position = positions[i];
+            }
+
+            return Task.CompletedTask;
+        }
+
         public Task<ulong> CreateCategoryAsync(string name, IReadOnlyList<PermissionOverwrite> overwrites)
         {
             var id = NextId();
-            Channels[id] = new FakeChannel { Id = id, Name = name, IsCategory = true, Overwrites = overwrites.ToList() };
+            Channels[id] = new FakeChannel { Id = id, Name = name, IsCategory = true, Position = Bottom(), Overwrites = overwrites.ToList() };
             return Task.FromResult(id);
         }
 
@@ -155,7 +183,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             }
 
             var id = NextId();
-            Channels[id] = new FakeChannel { Id = id, Name = name, CategoryId = categoryId, Topic = topic, Overwrites = overwrites.ToList() };
+            Channels[id] = new FakeChannel { Id = id, Name = name, CategoryId = categoryId, Position = Bottom(), Topic = topic, Overwrites = overwrites.ToList() };
             return Task.FromResult(id);
         }
 
@@ -180,8 +208,16 @@ namespace Requestarr.Core.Test.Discord.Harness
             return Task.CompletedTask;
         }
 
+        // A channel Discord won't let the bot delete.
+        public ulong? UndeletableChannel { get; set; }
+
         public Task DeleteChannelAsync(ulong channelId)
         {
+            if (channelId == UndeletableChannel)
+            {
+                throw new InvalidOperationException("Missing Permissions");
+            }
+
             Channels.Remove(channelId);
             return Task.CompletedTask;
         }
@@ -341,6 +377,8 @@ namespace Requestarr.Core.Test.Discord.Harness
             channel.MessageIds.RemoveAt(index);
             channel.Pinned.Remove(messageId);
         }
+
+        private int Bottom() => Channels.Values.Select(c => c.Position).DefaultIfEmpty().Max() + 1;
 
         private ulong NextId() => ++_nextId;
     }

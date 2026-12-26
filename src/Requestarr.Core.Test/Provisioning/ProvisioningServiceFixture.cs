@@ -62,11 +62,10 @@ namespace Requestarr.Core.Test.Provisioning
         [Test]
         public void should_apply_where_imported_history_goes_by_itself()
         {
-            Mocker.GetMock<IHistorySettings>().SetupGet(s => s.InFeed).Returns(true);
-            var history = new ImportedHistoryProvisioning { WhenOnboarding = false, InFeed = true };
+            var history = new ImportedHistoryProvisioning { WhenOnboarding = false };
             GivenDocument(new ProvisioningDocument { ImportedHistory = history });
 
-            Subject.Apply().Applied.Should().Contain("imported history (not posted when onboarding, posted in the feed)");
+            Subject.Apply().Applied.Should().Contain("imported history (not posted when onboarding)");
             Mocker.GetMock<IHistorySettings>().Verify(s => s.Apply(history), Times.Once());
         }
 

@@ -2,34 +2,21 @@ using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
+using Requestarr.Core.Admin;
 using Requestarr.Core.Discord;
+using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
 
-namespace Requestarr.Core.Test.Availability
+namespace Requestarr.Core.Test.Admin
 {
-    // The admin-only feed channel: one compact card per request, reposted at the bottom on every change with only the
-    // buttons valid now; approval cards and the feed stay in step.
+    // A request's card for admins (from /admin request, and in the admin channel while it's in trouble): compact, with only
+    // the buttons valid now, in step with the approval card.
     [TestFixture]
-    public class AdminFeedFixture : FeedScenario
+    public class AdminCardsFixture : FeedScenario
     {
         [Test]
-        public async Task the_feed_channel_survives_restarts_and_comes_back_if_deleted()
-        {
-            var first = FeedChannel;
-
-            await Mocker.Resolve<IGuildSetupService>().EnsureAsync();
-            FeedChannel.Should().Be(first);
-
-            Discord.Channels.Remove(first);
-            await Mocker.Resolve<IGuildSetupService>().EnsureAsync();
-
-            FeedChannel.Should().NotBe(first);
-            Config.FeedSeeded.Should().BeFalse("a new feed channel is seeded again");
-        }
-
-        [Test]
-        public async Task a_new_request_gets_a_compact_card_with_the_pending_buttons()
+        public async Task a_new_request_has_a_compact_card_with_the_pending_buttons()
         {
             await PendingMovie(Alice, Dune);
 
@@ -54,47 +41,31 @@ namespace Requestarr.Core.Test.Availability
         }
 
         [Test]
-        public async Task approving_from_the_feed_reposts_everything_once_and_keeps_the_approval_card_in_step()
+        public async Task approving_from_a_card_changes_it_in_place_and_keeps_the_approval_card_in_step()
         {
             await PendingMovie(Alice, Dune);
-            var oldCard = ulong.Parse(Reload(1).FeedMessageId);
             var approvalCard = ulong.Parse(Reload(1).AdminMessageId);
 
-            var run = await FeedClick(1, "req-approve:1");
+            var run = await CardClick(1, "req-approve:1");
 
             run.LastReply.Ephemeral.Should().BeTrue();
             run.LastReply.Content.Should().StartWith("Approved request #1");
             Reload(1).Status.Should().Be(RequestStatus.Approved);
-            Feed.MessageIds.Should().NotContain(oldCard);
-            Feed.MessageIds.Last().ToString().Should().Be(Reload(1).FeedMessageId, "the new card is at the bottom");
-            CardsFor(1).Should().Be(1);
             State(CardOf(1)).Should().Be("✅ **Sent**, searching");
             ButtonIds(CardOf(1)).Should().Equal("req-admin-cancel:1");
-            Discord.Channels[AdminChannel].Messages[Discord.Channels[AdminChannel].MessageIds.IndexOf(approvalCard)].Content.Should().StartWith("**Request #1: approved**");
+            Posted(approvalCard).Content.Should().StartWith("**Request #1: approved**");
             Latest(Alice).Content.Should().StartWith($"<@{Alice}>\n{DiscordText.FinalApproved}");
         }
 
         [Test]
-        public async Task approving_from_the_approval_card_reposts_the_feed_card()
-        {
-            await PendingMovie(Alice, Dune);
-            var oldCard = ulong.Parse(Reload(1).FeedMessageId);
-
-            await AdminButton("req-approve:1");
-
-            Feed.MessageIds.Should().NotContain(oldCard);
-            State(CardOf(1)).Should().Be("✅ **Sent**, searching");
-        }
-
-        [Test]
-        public async Task denying_from_the_feed_asks_for_a_reason_and_leaves_a_card_without_buttons()
+        public async Task denying_from_a_card_asks_for_a_reason_and_leaves_it_without_buttons()
         {
             await PendingMovie(Alice, Dune);
 
-            var modal = await FeedClick(1, "req-deny:1");
+            var modal = await CardClick(1, "req-deny:1");
             modal.Responder.LastModal.CustomId.Should().Be("req-deny-reason:1");
 
-            await Harness.SendAsync(FakeInteraction.ModalSubmit("req-deny-reason:1").WithField(RequestRoutes.ReasonField, "not this one").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(FeedChannel));
+            await Harness.SendAsync(FakeInteraction.ModalSubmit("req-deny-reason:1").WithField(RequestRoutes.ReasonField, "not this one").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
 
             State(CardOf(1)).Should().Be($"{DiscordText.FinalDenied}: not this one");
             CardOf(1).Buttons.Should().BeEmpty();
@@ -102,22 +73,22 @@ namespace Requestarr.Core.Test.Availability
         }
 
         [Test]
-        public async Task already_available_from_the_feed_closes_it_as_good_news()
+        public async Task already_available_closes_it_as_good_news()
         {
             await PendingMovie(Alice, Dune);
 
-            await FeedClick(1, "req-available:1");
+            await CardClick(1, "req-available:1");
 
             State(CardOf(1)).Should().Be(DiscordText.FinalAvailable);
             Latest(Alice).Content.Should().Contain(DiscordText.FinalAvailable);
         }
 
         [Test]
-        public async Task cancelling_a_pending_request_from_the_feed()
+        public async Task cancelling_a_pending_request_from_its_card()
         {
             await PendingMovie(Alice, Dune);
 
-            var run = await FeedCancel(1);
+            var run = await CardCancel(1);
 
             Reload(1).Status.Should().Be(RequestStatus.Cancelled);
             run.LastReply.Content.Should().Be(DiscordText.AdminCancelled(Reload(1)));
@@ -130,7 +101,7 @@ namespace Requestarr.Core.Test.Availability
         {
             var request = await SentMovie();
 
-            var run = await FeedCancel(request.Id, "changed my mind");
+            var run = await CardCancel(request.Id, "changed my mind");
 
             Reload(request.Id).Status.Should().Be(RequestStatus.Cancelled);
             Reload(request.Id).DecisionReason.Should().Be("changed my mind");
@@ -145,7 +116,7 @@ namespace Requestarr.Core.Test.Availability
             var request = await SentMovie();
             Radarr.FailMonitor = true;
 
-            var run = await FeedCancel(request.Id);
+            var run = await CardCancel(request.Id);
 
             Reload(request.Id).Status.Should().Be(RequestStatus.Approved);
             run.LastReply.Content.Should().Be(DiscordText.CancelNotStopped(Reload(request.Id)));
@@ -161,118 +132,95 @@ namespace Requestarr.Core.Test.Availability
 
             ButtonIds(CardOf(request.Id)).Should().NotContain($"req-admin-cancel:{request.Id}");
 
-            var run = await FeedClick(request.Id, $"req-admin-cancel:{request.Id}");
+            var run = await CardClick(request.Id, $"req-admin-cancel:{request.Id}");
 
             run.LastReply.Content.Should().Be(DiscordText.CannotCancelDownloading(request.Id));
             Reload(request.Id).Status.Should().Be(RequestStatus.Approved);
-            CardsFor(request.Id).Should().Be(1);
         }
 
         [Test]
-        public async Task a_late_approve_in_the_feed_is_refused_and_the_card_refreshed()
+        public async Task a_late_approve_is_refused_and_the_card_refreshed()
         {
             await PendingMovie(Alice, Dune);
-            await FeedClick(1, "req-approve:1");
+            await CardClick(1, "req-approve:1");
 
-            var late = await Harness.SendAsync(FakeInteraction.Button("req-approve:1").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(FeedChannel));
+            var late = await Harness.SendAsync(FakeInteraction.Button("req-approve:1").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
 
             late.LastReply.Content.Should().Be(DiscordText.NotPending(1, RequestStatus.Approved));
             Radarr.Adds.Should().ContainSingle();
-            CardsFor(1).Should().Be(1);
             ButtonIds(CardOf(1)).Should().NotContain("req-approve:1");
         }
 
         [Test]
-        public async Task people_who_are_not_admins_cannot_use_feed_buttons()
+        public async Task people_who_are_not_admins_cannot_use_its_buttons()
         {
             await PendingMovie(Alice, Dune);
 
-            var run = await FeedClick(1, "req-approve:1", by: Bob);
+            var run = await CardClick(1, "req-approve:1", by: Bob);
 
             run.LastReply.Content.Should().Be(DiscordText.AdminOnly);
             Reload(1).Status.Should().Be(RequestStatus.Pending);
         }
 
         [Test]
-        public async Task the_moderator_role_can_act_from_the_feed()
+        public async Task the_moderator_role_can_use_them()
         {
             await PendingMovie(Alice, Dune);
 
-            await Harness.SendAsync(FakeInteraction.Button("req-approve:1").By(Moderator, "mod").WithRoles(AdminRole).InGuild(FakeDiscordGuild.Guild).InChannel(FeedChannel));
+            await Harness.SendAsync(FakeInteraction.Button("req-approve:1").By(Moderator, "mod").WithRoles(AdminRole).InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
 
             Reload(1).Status.Should().Be(RequestStatus.Approved);
         }
 
         [Test]
-        public async Task a_follower_joining_reposts_the_card_with_who_follows()
+        public async Task the_card_says_who_follows()
         {
             await PendingMovie(Alice, Dune);
-            var before = ulong.Parse(Reload(1).FeedMessageId);
 
             var card = await Ask(Bob, "movie", $"tmdb:{Dune}");
             await ClickOn(Bob, card, $"req-follow:movie:{Dune}");
 
-            Feed.MessageIds.Should().NotContain(before);
             CardOf(1).Embeds.Single().Description.Should().Contain("Following: bob");
-            CardsFor(1).Should().Be(1);
         }
 
         [Test]
-        public async Task every_change_keeps_exactly_one_card_per_request_newest_last()
+        public async Task a_request_that_runs_into_trouble_gets_one_card_that_keeps_up_until_its_over()
         {
-            await PendingMovie(Alice, Dune);
-            await PendingMovie(Bob, DuneTwo);
-            await FeedClick(1, "req-approve:1");
-            Radarr.Downloading(101);
+            var request = await SentMovie();
+            CardsFor(request.Id).Should().Be(0, "nothing about it needs an admin");
+
+            Radarr.QueueIssue(request.ExternalItemId.Value, "downloading", "warning", "downloading", "stalled with no connections");
             await Availability.CheckAllAsync();
-            Radarr.Imported(101);
             await Availability.CheckAllAsync();
 
-            CardsFor(1).Should().Be(1);
-            CardsFor(2).Should().Be(1);
-            IsCardOf(LatestCard, 1).Should().BeTrue("request 1 changed last");
-            State(CardOf(1)).Should().Be(DiscordText.FinalReady);
-            State(CardOf(2)).Should().Be(DiscordText.FinalPending);
+            CardsFor(request.Id).Should().Be(1);
+            var card = ulong.Parse(Reload(request.Id).TroubleMessageId);
+            State(Posted(card)).Should().StartWith(DiscordText.FinalStalled);
+            Posted(card).Buttons.Should().NotBeEmpty();
+
+            Radarr.Imported(request.ExternalItemId.Value);
+            await Availability.CheckAllAsync();
+
+            CardsFor(request.Id).Should().Be(1, "the same card, changed where it is");
+            State(Posted(card)).Should().Be(DiscordText.FinalReady);
+            Posted(card).Buttons.Should().BeEmpty();
+            Reload(request.Id).TroubleMessageId.Should().BeNull("trouble later gets a card of its own");
         }
 
         [Test]
-        public async Task a_card_that_cannot_be_deleted_loses_its_buttons_and_a_new_one_is_posted()
+        public async Task trouble_from_while_discord_was_away_gets_its_card_on_the_next_start()
         {
-            await PendingMovie(Alice, Dune);
-            var old = ulong.Parse(Reload(1).FeedMessageId);
-            Discord.CannotDelete = true;
+            var request = await SentMovie();
+            request.Progress = DownloadProgress.Failed;
+            RequestStore.Update(request);
 
-            await AdminButton("req-approve:1");
+            await Mocker.Resolve<IAdminCards>().CatchUpAsync();
+            await Mocker.Resolve<IAdminCards>().CatchUpAsync();
 
-            Feed.Messages[Feed.MessageIds.IndexOf(old)].Buttons.Should().BeEmpty();
-            Feed.MessageIds.Last().ToString().Should().Be(Reload(1).FeedMessageId);
+            CardsFor(request.Id).Should().Be(1);
         }
 
-        [Test]
-        public async Task first_start_seeds_cards_for_open_requests_only_once()
-        {
-            await PendingMovie(Alice, Dune);
-            await PendingMovie(Bob, DuneTwo);
-            await AdminModal("req-deny-reason:2", RequestRoutes.ReasonField, "no");
-            var done = await SentShow(Alice, Severance, 1);
-            Sonarr.Season(done.ExternalItemId.Value, 1, aired: 9, withFiles: 9);
-            await Availability.CheckAllAsync();
-            var downloading = await SentShow(Bob, DarkMatter2015, 1);
-
-            // Requests from before the feed existed: a fresh feed channel, nothing in it.
-            Discord.Channels.Remove(FeedChannel);
-            await Mocker.Resolve<IGuildSetupService>().EnsureAsync();
-            Feed.Messages.Should().BeEmpty();
-
-            await Mocker.Resolve<IRequestFeed>().SeedAsync();
-            await Mocker.Resolve<IRequestFeed>().SeedAsync();
-
-            Reload(done.Id).Status.Should().Be(RequestStatus.Available);
-            Feed.Messages.Should().HaveCount(2, "only pending or in-progress requests: not the denied or the finished one");
-            IsCardOf(Feed.Messages[0], 1).Should().BeTrue();
-            IsCardOf(Feed.Messages[1], downloading.Id).Should().BeTrue();
-            Config.FeedSeeded.Should().BeTrue();
-        }
+        private InteractionReply Posted(ulong message) => Admins.Messages[Admins.MessageIds.IndexOf(message)];
 
         [Test]
         public async Task account_events_go_to_the_admin_channel_and_never_the_feed()

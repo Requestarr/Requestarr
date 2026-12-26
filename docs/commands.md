@@ -48,7 +48,7 @@ Pick one to see its card.
 The card also says if the title is:
 
 - **Already in the library:** nothing to request.
-- **Already requested by someone:** press **Follow request**. You'll be notified with them, and it doesn't use your quota.
+- **Already requested by someone:** press **Follow request**. You'll be notified with them, and it doesn't use your quota. **Follow** on a title's card in `#requestarr-feed` does the same.
 - **Previously denied:** shows the reason. You can request it again.
 - **Your own pending request:** has a **Cancel request** button.
 
@@ -138,7 +138,7 @@ Start typing the title: the list has every downloaded title of the kinds you can
 
 A movie asks only what's wrong. **Replace** starts it; **Cancel** closes the card. There's no admin step. The app that has it drops the file (every file of the album for a whole album) and marks the download it came from as failed, which blocks that release so it isn't picked again; then it searches for another version (music searches the album). The app blocks one post of a release, so when it picks the same release from another indexer, Requestarr blocks that one too and the search goes on. When it has no record of which release the file came from, the file still goes and the search still runs, and the message says nothing was blocked.
 
-The answer is a message in your channel. It's replaced at the bottom of your channel, mentioning you, when the new version is downloading and when it's in, or when no other version was found, the search failed, or nothing came in within 7 days (the title then stays missing). The admin feed gets a card with who replaced it, the title, the reason and the outcome, and the audit log records it.
+The answer is a message in your channel. It's replaced at the bottom of your channel, mentioning you, when the new version is downloading and when it's in, or when no other version was found, the search failed, or nothing came in within 7 days (the title then stays missing). `#requestarr-admin` gets a card with who replaced it, the title, the reason and the outcome, and the audit log records it.
 
 If someone else requested the title and you don't follow it yet, replacing makes you a follower, as **Follow** does; the message says so and has **Unfollow**. A title nobody requested is recorded with no requester, and you follow it.
 
@@ -149,7 +149,7 @@ Asks for a better-quality copy of a title in the library, for the kinds you can 
 - **Resolution** (TV and movies): **Keep** yours, or a higher one the server allows, such as 4K.
 - **Quality:** **Keep** yours, or a better version at the picked resolution, each with what it means, such as "Remux (untouched disc copy, best)". Music has this menu only, with no Keep.
 
-The best one allowed is picked to start with. A choice that needs an admin says "(an admin will need to OK it)". **Upgrade** asks for it; **Cancel** closes the card. Each connection's **Upgrades** setting says what happens at once, what waits for an admin and what's turned off (section 4.10 of the setup guide). At once, a search for the better copy starts, and it swaps in when it's found. When nothing better turns up in the days the connection sets (7 to start with), you hear so in your channel and the title stays as it was. Waiting for an admin, the ask goes to the admin queue and you hear back in your channel. At the best quality the server keeps, it says so.
+The best one allowed is picked to start with. A choice that needs an admin says "(an admin will need to OK it)". **Upgrade** asks for it; **Cancel** closes the card. Each connection's **Upgrades** setting says what happens at once, what waits for an admin and what's turned off (section 4.10 of the setup guide). At once, a search for the better copy starts, and it swaps in when it's found; your channel then says so ("The upgrade is in: **Severance S1E2** is now 1080p Blu-ray."). When nothing better turns up in the days the connection sets (7 to start with), you hear so in your channel and the title stays as it was. Waiting for an admin, the ask goes to the admin queue and you hear back in your channel. At the best quality the server keeps, it says so.
 
 ### `/subtitles {title}`
 
@@ -171,6 +171,7 @@ Opens help that only you can see. It starts with a short overview, then you pick
 - TV seasons
 - anime: sub or dub
 - following an existing request
+- the feed
 - downloads and availability
 - replacing a bad copy (when you can request something)
 - getting a better copy (when you can request something)
@@ -186,7 +187,7 @@ You only see topics you can use: no seasons or anime topic without TV access, no
 
 ## For admins
 
-There are four admin commands, all under `/admin`, visible only to members with Manage Server, and working only in `#requestarr-admin`. Everything else is a button, menu or short form on the admin panel, on the cards these commands open, on approval cards and on the admin feed. Every click is checked again on the server; what you see is only a hint.
+There are four admin commands, all under `/admin`, visible only to members with Manage Server, and working only in `#requestarr-admin`. Everything else is a button, menu or short form on the admin panel, on the cards these commands open, and on the cards in that channel. Every click is checked again on the server; what you see is only a hint.
 
 ### `/admin user member:@someone`
 
@@ -214,7 +215,7 @@ Goes through everything waiting on you, one private card at a time, oldest first
 
 Every card has **Skip**, and **Back** after the first. Request cards show the full card, and for the requester and each follower their access for that type, their limit used and how many requests they have waiting. Problem items say in plain words what went wrong and what you can do. Acting moves straight to the next item. Items handled elsewhere meanwhile are skipped. It ends with "Nothing left waiting on you", or with **Start over** if you skipped some. **Cancel** on a request that was already sent unmonitors the title in Sonarr or Radarr, so nothing more is searched for; it's never deleted.
 
-A member's own requests open as request cards from **Their requests** on their card, with the same buttons as the feed card; the card changes in place when you act on it. A request whose title is already in the library by the time you act always ends as **already available**: approving doesn't add it again, and denying or cancelling it says "already available" instead. A late click changes nothing: you're told why, and the card shows the request as it is.
+A member's own requests open as request cards from **Their requests** on their card, with the buttons that apply now (below); the card changes in place when you act on it. A request whose title is already in the library by the time you act always ends as **already available**: approving doesn't add it again, and denying or cancelling it says "already available" instead. A late click changes nothing: you're told why, and the card shows the request as it is.
 
 The admin channel is for admin actions, not your own requests: `/request …` there only points you to your own request channel. To get one, press **Request access** in `#requestarr-welcome` like everyone else; as an admin you're added straight away, with the types you pick on automatic approval and the rest off, and your requests are made from your channel like any member's. Request messages already posted in the admin channel keep their buttons.
 
@@ -223,7 +224,7 @@ The admin channel is for admin actions, not your own requests: `/request …` th
 Posts imported requests, oldest first and silently, each once:
 
 - **With a member:** theirs, in their own channel.
-- **Without one:** the whole server's, in everyone's channel, and in the admin feed when that's switched on (the server's window under Connections in the web app).
+- **Without one:** the whole server's, each member's in their own channel.
 
 Running it again only posts what's new. The web app's member page, the Members page and the server's window have the same as **Post History**.
 
@@ -235,7 +236,7 @@ Admin help, only you can see it, in `#requestarr-admin` only. Topics:
 - imported requests
 - access requests and the welcome channel: the form, approving and denying, the cooldown, spam protection and blocks
 - approvals and the queue
-- the admin feed
+- request cards and the feed
 - removing titles
 - announcements and outages
 - downloads, webhooks and polling
@@ -260,11 +261,21 @@ The newest message in `#requestarr-admin`. What it opens is visible only to you.
 | **Remove a title** | Searches every Sonarr and Radarr library (titles nobody requested too); pick one to start its removal. |
 | **Help** | Opens admin help, the same as `/admin help`. |
 
-### Approval cards and the admin feed
+### Cards in the admin channel, and the feed
 
 Requests that need approval post a card in `#requestarr-admin` with **Approve**, **Deny** and **Already available**. When a request is approved, denied or cancelled, the card changes to show it and loses its buttons, and the user's request message is reposted at the bottom of their channel with a mention (see the user section).
 
-`#requestarr-feed` has one small card per request, moved to the bottom on every change: new requests, someone following, approved, denied, cancelled, already available, downloading, stuck or failed, available. Its buttons are the same as the request card's. Your reply comes privately. Account events stay in `#requestarr-admin`.
+Also posted there by themselves:
+
+- a request that gets stuck or fails: one card, changed where it is until that's over
+- every removal, at each step
+- bad copies people replaced, and upgrades nothing better turned up for
+- what an import found stuck or failed, as one silent card
+- account events: new members, access changes, suspensions, Plex links
+
+**A request card's buttons** are only those that apply now: **Approve**, **Deny** and **Already available** while it waits; **Cancel request** until something downloads; **Add seasons** and **Switch to Dub** (or Sub) on TV; **Delete** once it's downloaded; **Force removal** and **Drop removal** while a removal is open; and a link to the title in its app. Open any request's card from `/admin requests`, or from **Their requests** on a member's card.
+
+`#requestarr-feed` is for every member: one card for each title being added, changed where it is, with how far along it is ("TV · Downloading, 4 of 10 episodes") and **Follow**, which stays on a show that still gets episodes and brings news of each new one. It starts with requests approved after it was made. It never says who asked or who follows, and a title removed later leaves it.
 
 Media server access requests post a card here with **Approve** and **Deny**; the member's card offers the same.
 
@@ -272,8 +283,8 @@ Media server access requests post a card here with **Approve** and **Deny**; the
 
 | Where | Button | What it does |
 |---|---|---|
-| Feed card of a downloaded title | **Delete** | Opens its removal card: TV can pick the whole show or seasons; **Start removal** asks the requester first (or goes to the vote if nobody requested it); **Force: delete now** asks, then deletes. |
-| Feed card while a removal is open | **Force removal**, **Drop removal** | Force asks, then deletes now; Drop leaves the title (and tells everyone asked that it was called off). |
+| Request card of a downloaded title | **Delete** | Opens its removal card: TV can pick the whole show or seasons; **Start removal** asks the requester first (or goes to the vote if nobody requested it); **Force: delete now** asks, then deletes. |
+| Its card in `#requestarr-admin`, or the request's, while a removal is open | **Force removal**, **Drop removal** | Force asks, then deletes now; Drop leaves the title (and tells everyone asked that it was called off). |
 | `/admin requests` | **Force removal**, **Drop removal** | On a requester's No, a vote kept by keeps (shows who pressed Keep it), a deletion Sonarr or Radarr refused, and a removal still waiting on its requester (shows the deadline). |
 
 Deleting removes the files and the title from Sonarr or Radarr without excluding it; season removals delete those seasons' files and unmonitor them. Settings: `removal.voteDays` (7), `removal.requesterTimeoutDays` (7) and `removal.reminderDay` (5).
@@ -309,7 +320,7 @@ Clicks that can't do anything are answered privately; repeated ones make the per
 | `/admin user remove` | Member card: **Remove** (asks first) |
 | `/admin user mediaserver` | Member card: **Link Plex…** |
 | `/admin queue [user] [type]` | `/admin requests`, or **Pending queue** on the panel; **Their requests** on a member card for one person |
-| `/admin approve` / `deny` / `available` / `cancel` | The buttons in `/admin requests`, on the approval card, or on the feed card |
+| `/admin approve` / `deny` / `available` / `cancel` | The buttons in `/admin requests`, on the approval card, or on the request's card |
 | `/admin mediaserver approve` / `deny` | The access-request card's buttons, or the member card's **Approve Plex link** / **Deny Plex link** |
 | `/admin help` | unchanged |
 

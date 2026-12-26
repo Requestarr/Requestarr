@@ -116,6 +116,7 @@ CHECKS = {
     "live history removal": Check("live", "LiveRemovalFixture", "admin", ("[history]",)),
     "live update cards": Check("live", "LiveAnnouncementsFixture", "admin", ("[qa]",)),
     "live Read changes": Check("live", "LiveWelcomeFixture", "admin", ("[cards]",)),
+    "live member feed": Check("live", "LiveMemberFeedFixture", "admin", ("[new install]", "[updated]", "[visibility]", "[feed]", "[follow]", "[admin card]")),
     "live access requests": Check("live", "LiveWelcomeFixture", "access", ("[spam]", "[block]", "[unblock]")),
     "live checklist channel": Check("live", "LiveQaFixture", "other", ("[channels]", "[checklist]")),
     "live passing": Check("live", "LiveQaFixture", "other", ("[pass]", "[complete]")),
@@ -131,7 +132,7 @@ CHECKS = {
     "web app server cards": Check("web", "server_cards", "web-app"),
     "web app post history": Check("web", "post_history", "web-app"),
     "live request messages": Check("live", "LiveRequestMessageFixture", "requests", ("[all seasons]",)),
-    "live imported history": Check("live", "LiveImportHistoryFixture", "requests", ("[import]", "[feed]", "[member]", "[history]", "[admin history]", "[others]")),
+    "live imported history": Check("live", "LiveImportHistoryFixture", "requests", ("[import]", "[member]", "[history]", "[admin history]", "[others]")),
     "live import by role": Check("live", "LiveImportRoleFixture", "requests", ("[role]", "[both]", "[import]", "[again]", "[discord]")),
     "live replace episode": Check("live", "LiveReplaceEpisodeFixture", "requests", ("[grab]", "[flag]", "[outcome]", "[follow]", "[record]", "[gone]")),
     "live replace movie and music": Check("live", "LiveReplaceAndUpgradeFixture", "requests", ("[movie replace]", "[track replace]")),
@@ -180,7 +181,8 @@ LIVE_LANES = [
     ["LiveQaFixture", "LiveVersionWordsFixture", "LiveMemberRenamesFixture", "LivePlexSharingFixture", "LivePlexUsersFixture",
      "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture"],
     # 260, 10, 35, 55, 20, 20, 35, 120 (after the web checks)
-    ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture", "LiveMemberWelcomeFixture"],  # 265, 115, 20, 20
+    ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture", "LiveMemberWelcomeFixture",
+     "LiveMemberFeedFixture"],  # 265, 115, 20, 20, 30
     ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture", "LiveImportRoleFixture",
      "LiveReplaceAndUpgradeFixture"],  # about 100, 135, 145, 35, 80
     ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture",
@@ -195,7 +197,8 @@ LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # The checks that use no test Sonarr or Radarr (a lane of only these gets none), and those that add titles to them, so
 # they start with them empty (some checks leave their titles there on purpose).
 NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFixture", "LiveImportRoleFixture", "LivePlexSharingFixture",
-               "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture", "LiveMemberWelcomeFixture"}
+               "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture", "LiveMemberWelcomeFixture",
+               "LiveMemberFeedFixture"}
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
                "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",

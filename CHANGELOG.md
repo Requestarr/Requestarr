@@ -23,6 +23,8 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### New
 - **Subtitles in any language:** type /subtitles and a title to get subtitles for a movie, an episode or a whole season. Pick a language and a type, or just press Get subtitles for the server's defaults. Your channel says when they're in.
 - **Pick a version:** when a movie or show comes in more than one version, such as Extended or a Director's Cut, its card has a Version menu. Leave it on Server default if you don't mind which.
+- **The feed:** a new channel shows each title being added and how far along it is, without saying who asked. Press Follow on a card to get its updates in your own channel, new episodes included, and press it again to stop.
+- **The upgrade is in:** when an upgrade you asked for finishes, your channel tells you, with the quality you have now.
 
 #### Fixed
 - **Upgrades that never arrived:** upgrading a show could look only for TV recordings, which are rare, and give up after a week. It now takes streaming and Blu-ray copies too.
@@ -41,6 +43,9 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### Changed
 - **Older beta builds:** Docker Hub now has only the newest beta. To go back to an older one, download it from GitHub's registry, as the setup guide shows. No login is needed.
 - **Updating the beta with Portainer:** the setup guide and the Updates page now lead with Portainer. Recreate the container with Re-pull image on, and it keeps its name, port, folder and variables. The Container Manager steps are still there.
+- **A feed for members:** the feed channel is now for everyone, and never says who asked. The old admin-only feed is deleted. Stuck downloads, removals and replaced copies now come to the admin channel; every other request opens from /admin requests or the web app.
+- **Three channel groups:** the welcome, announcements, feed and bug reports channels move to a new group, Requestarr Info. Requestarr Users now has only members' own channels. Messages, names and who sees each channel stay as they are.
+- **Imported history, members only:** old requests are posted only in members' own channels. The setting for posting them in the admin feed is gone with that feed; the web app lists them all.
 
 ## 0.7.0053 (2026-12-21), with 0.7.0051 to 0.7.0053
 

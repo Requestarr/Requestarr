@@ -188,7 +188,7 @@ def movie(title, quality=None):
     print(f"Imported a placeholder file for {label} into the test Radarr ({item['path']}), the way a real download is imported.")
     print("Radarr sends its import webhook to Requestarr now; Requestarr's backup poll would also find it.")
     print("In Discord: the request message is reposted as Available (ready to watch), mentioning the requester and anyone following,")
-    print("and its feed card in #requestarr-feed moves to the bottom showing Available, with Delete.")
+    print("and its card in #requestarr-feed says it's ready.")
 
 
 def tv(title, season):
@@ -239,7 +239,7 @@ def tv(title, season):
     print(f"Imported placeholder files for {len(missing)} aired episode(s) of {label} season {season} into the test Sonarr, the way a real download is imported.")
     print("Sonarr sends its import webhook to Requestarr now; Requestarr's backup poll would also find it.")
     print("In Discord: if the request asked for more seasons, its message is reposted as Partly available (this season); once every")
-    print("requested season is there, as Available. The feed card in #requestarr-feed follows, and shows Delete.")
+    print("requested season is there, as Available. The card in #requestarr-feed follows.")
 
 
 def silence(path):

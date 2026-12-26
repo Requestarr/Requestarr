@@ -25,7 +25,15 @@ namespace Requestarr.Core.Availability
     // What Sonarr / Radarr say about a sent request right now. Complete: everything requested is
     // there (TV: every requested season whose aired episodes all have files). SizeLeft is the
     // bytes still to download, to spot a download that stopped moving.
-    public record ProgressSnapshot(bool Complete, IReadOnlyList<int> AvailableSeasons, DownloadProgress Progress, string Detail, long? SizeLeft);
+    public record ProgressSnapshot(bool Complete, IReadOnlyList<int> AvailableSeasons, DownloadProgress Progress, string Detail, long? SizeLeft)
+    {
+        // How many of the episodes (aired, in the seasons asked for) or albums asked for are there.
+        public int Have { get; init; }
+        public int Total { get; init; }
+
+        // A complete show's: episodes it still waits for, in the seasons asked for or in new ones.
+        public bool MoreToCome { get; init; }
+    }
 
     public enum WebhookOutcome
     {
@@ -236,7 +244,7 @@ namespace Requestarr.Core.Availability
                 BackendImplementations.Lidarr => (ContentType.Music, ArtistKeyOf(musicBrainzId)),
                 _ => (ContentType.Movie, tmdbId)
             };
-            var tracked = id.HasValue ? _requests.ForTitle(type, id.Value).Where(r => r.BackendId == backendId && r.IsTracked).ToList() : new List<Request>();
+            var tracked = id.HasValue ? _requests.ForTitle(type, id.Value).Where(r => r.BackendId == backendId && IsChecked(r)).ToList() : new List<Request>();
 
             if (!tracked.Any())
             {
@@ -252,6 +260,8 @@ namespace Requestarr.Core.Availability
 
             return WebhookOutcome.Accepted;
         }
+
+        private static bool IsChecked(Request request) => request.IsTracked || request.IsWatchedForEpisodes;
 
         // Requestarr's number for the artist a Lidarr webhook names; null when it names none.
         private int? ArtistKeyOf(string musicBrainzId) => string.IsNullOrWhiteSpace(musicBrainzId) ? null : _musicKeys.KeyFor(musicBrainzId);
@@ -276,7 +286,7 @@ namespace Requestarr.Core.Availability
 
             try
             {
-                foreach (var request in _requests.WithStatus(RequestStatus.Approved).Where(r => r.IsTracked))
+                foreach (var request in _requests.WithStatus(RequestStatus.Approved).Concat(_requests.WithStatus(RequestStatus.Available)).Where(IsChecked))
                 {
                     await CheckAsync(request.Id);
                 }
@@ -397,7 +407,7 @@ namespace Requestarr.Core.Availability
                 var request = _requests.Find(requestId);
                 var instance = request == null ? null : _backends.Find(request.BackendId ?? 0);
 
-                if (request?.IsTracked != true || instance == null || !instance.Enable || !_gateway.IsConnected)
+                if (request == null || !IsChecked(request) || instance == null || !instance.Enable || !_gateway.IsConnected)
                 {
                     return;
                 }
@@ -443,6 +453,11 @@ namespace Requestarr.Core.Availability
                 return await EvaluateMusicAsync(request, instance, itemId, queue);
             }
 
+            return await EvaluateShowAsync(request, instance, itemId, queue);
+        }
+
+        private async Task<ProgressSnapshot> EvaluateShowAsync(Request request, BackendInstance instance, int itemId, List<QueueEntry> queue)
+        {
             var episodes = await _sonarr.GetEpisodesAsync(instance.Config, itemId);
 
             if (episodes == null)
@@ -457,19 +472,34 @@ namespace Requestarr.Core.Availability
                 .ToList();
             var available = aired.Where(s => s.Episodes.All(e => e.HasFile)).Select(s => s.Season).OrderBy(s => s).ToList();
 
+            var asked = episodes.Where(e => IsAskedFor(request, e)).ToList();
+            var have = asked.Count(e => e.AirDateUtc <= now && e.HasFile);
+            var total = asked.Count(e => e.AirDateUtc <= now);
+
             // A version that takes the place of what the show has: a season's files from before it don't count, nor while
-            // more of the season is on its way.
+            // more of the season is on its way. Which of its episodes are the new version isn't known, so there's no count.
             if (EditionReplacement.IsAsked(instance, request.ContentType, request.Edition))
             {
                 var files = await _backends.ApiFor(instance).GetFilesAsync(instance.Config, itemId);
                 available = available.Where(s => !queue.Any(q => q.SeasonNumber == null || q.SeasonNumber == s) && EditionReplacement.HasArrived(request, s, files)).ToList();
+                (have, total) = (0, 0);
             }
 
             // Seasons that haven't aired yet don't hold a request back; it needs something aired.
-            return aired.Any() && available.Count == aired.Count
-                ? new ProgressSnapshot(true, available, DownloadProgress.Imported, null, null)
-                : Summarize(request, queue, available);
+            var isComplete = aired.Any() && available.Count == aired.Count;
+            var snapshot = isComplete ? new ProgressSnapshot(true, available, DownloadProgress.Imported, null, null) : Summarize(request, queue, available);
+            var isMoreExpected = have < total || asked.Any(e => e.AirDateUtc > now);
+
+            return snapshot with { Have = have, Total = total, MoreToCome = isMoreExpected || (isComplete && await GetsNewSeasonsAsync(request, instance, itemId)) };
         }
+
+        // In a season asked for, or in one that came after the request was ready, for a show asked for with its future ones.
+        private static bool IsAskedFor(Request request, EpisodeInfo episode) =>
+            request.Seasons.Contains(episode.SeasonNumber) ||
+            (request.MonitorFutureSeasons && episode.SeasonNumber > request.Seasons.DefaultIfEmpty().Max() && episode.AirDateUtc > request.Fulfilled);
+
+        private async Task<bool> GetsNewSeasonsAsync(Request request, BackendInstance instance, int itemId) =>
+            request.MonitorFutureSeasons && (await _backends.ApiFor(instance).GetItemAsync(instance.Config, itemId))?.Continuing == true;
 
         // An artist's request is there when every album it asked for (every monitored album, for all albums) has all its
         // tracks; the albums complete so far are its available part, by their numbers.
@@ -482,9 +512,11 @@ namespace Requestarr.Core.Availability
             var wanted = request.AllSeasons ? albums.Where(a => a.Monitored).Select(a => a.ForeignId).ToList() : request.Albums.Select(a => a.ForeignId).ToList();
             var available = wanted.Where(complete.Contains).Select(_musicKeys.KeyFor).OrderBy(k => k).ToList();
 
-            return wanted.Any() && available.Count == wanted.Count
+            var snapshot = wanted.Any() && available.Count == wanted.Count
                 ? new ProgressSnapshot(true, available, DownloadProgress.Imported, null, null)
                 : Summarize(request, queue, available);
+
+            return snapshot with { Have = available.Count, Total = wanted.Count };
         }
 
         // Failed: the instance marks the download failed. Stuck: the instance or the download

@@ -9,23 +9,23 @@ using Requestarr.Core.Users;
 namespace Requestarr.Core.Discord.Handlers
 {
     // Admins deciding a member's ask to switch an anime show's language (Approve and Deny on its card in the admin
-    // channel), and switching a request's show themselves (its card in the admin feed, or from /admin request). Admin
-    // only, in the admin channel or the feed, as ApprovalHandler's buttons are.
+    // channel), and switching a request's show themselves (on its card). Admin only, in the admin channel, as
+    // ApprovalHandler's buttons are.
     public class LanguageSwitchHandler : IInteractionHandler
     {
         private readonly ICallerResolver _callers;
         private readonly ILanguageSwitchService _switches;
         private readonly IRequestService _requests;
         private readonly IUserManagementService _users;
-        private readonly IRequestFeed _feed;
+        private readonly Admin.IAdminCards _adminCards;
 
-        public LanguageSwitchHandler(ICallerResolver callers, ILanguageSwitchService switches, IRequestService requests, IUserManagementService users, IRequestFeed feed)
+        public LanguageSwitchHandler(ICallerResolver callers, ILanguageSwitchService switches, IRequestService requests, IUserManagementService users, Admin.IAdminCards adminCards)
         {
             _callers = callers;
             _switches = switches;
             _requests = requests;
             _users = users;
-            _feed = feed;
+            _adminCards = adminCards;
         }
 
         public IEnumerable<(InteractionKind Kind, string Route)> Routes => new[]
@@ -39,9 +39,9 @@ namespace Requestarr.Core.Discord.Handlers
         {
             var caller = _callers.Resolve(interaction);
 
-            if (caller.AdminButtonDenial != null)
+            if (caller.AdminDenial != null)
             {
-                await responder.Ephemeral(caller.AdminButtonDenial);
+                await responder.Ephemeral(caller.AdminDenial);
                 return;
             }
 
@@ -68,7 +68,7 @@ namespace Requestarr.Core.Discord.Handlers
                     break;
 
                 case RequestRoutes.SwitchLanguage when args.Count > 1 && AnimeDefaults.ParseKey(args[1]) is { } language:
-                    await SwitchOnCard(responder, caller.InFeedChannel, id, () => _switches.SwitchAsync(id, language, actor, adminName));
+                    await SwitchOnCard(responder, id, () => _switches.SwitchAsync(id, language, actor, adminName));
                     break;
 
                 default:
@@ -78,36 +78,21 @@ namespace Requestarr.Core.Discord.Handlers
         }
 
         // The ask's card shows the decision once it's made (the service edits it); the admin gets the outcome privately.
-        private static async Task<ServiceResult> Privately(IInteractionResponder responder, Func<Task<ServiceResult>> action)
+        private static async Task Privately(IInteractionResponder responder, Func<Task<ServiceResult>> action)
         {
             await responder.DeferAsync(ephemeral: true);
-            var result = await action();
-            await Tell(responder, result);
-
-            return result;
+            await Tell(responder, await action());
         }
 
-        // As ApprovalHandler's buttons: on the feed, a switch reposts the card at the bottom (the service does that) and a
-        // late click reposts it as it stands; on a request card from /admin request, the card changes in place. The
-        // outcome comes privately.
-        private async Task SwitchOnCard(IInteractionResponder responder, bool inFeed, int requestId, Func<Task<ServiceResult>> action)
+        // As ApprovalHandler's buttons: the card changes in place, and the outcome comes privately.
+        private async Task SwitchOnCard(IInteractionResponder responder, int requestId, Func<Task<ServiceResult>> action)
         {
-            if (inFeed)
-            {
-                if (!(await Privately(responder, action)).Success && _requests.Find(requestId) is { } stale)
-                {
-                    await _feed.PostAsync(stale);
-                }
-
-                return;
-            }
-
             await responder.DeferAsync();
             var result = await action();
 
             if (_requests.Find(requestId) is { } now)
             {
-                await responder.EditAsync(_feed.CardFor(now));
+                await responder.EditAsync(_adminCards.CardFor(now));
             }
 
             await Tell(responder, result);

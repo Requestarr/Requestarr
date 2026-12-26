@@ -65,7 +65,7 @@ Every change is recorded on **Settings → Changes**. Keys and tokens are kept i
 
 ## B.4 Delete files, and why it starts off
 
-**Settings → Requests → Delete files in Sonarr and Radarr** decides whether Requestarr may delete anything in your Sonarr and Radarr: a removal vote that passes, **Force removal**, **Delete** on a feed card, and **Remove a title**. It starts **off**, because beta runs new code against your real library, and a beta bug must never delete production's files.
+**Settings → Requests → Delete files in Sonarr and Radarr** decides whether Requestarr may delete anything in your Sonarr and Radarr: a removal vote that passes, **Force removal**, **Delete** on a request's card, and **Remove a title**. It starts **off**, because beta runs new code against your real library, and a beta bug must never delete production's files.
 
 While it's off, a removal still runs as usual: the requester is asked, the vote is held and closed, the outcome is recorded and everyone who was asked is told. Then, instead of deleting, it puts **Delete it yourself** in the admin queue (`/admin requests`, and the web app's **Queue**), with the title and the Sonarr or Radarr it's in. Delete it there yourself, then press **I deleted it**: its requests close and everyone is told. **Drop removal** keeps it after all. Every card that starts a removal says deleting is turned off on this server.
 
@@ -77,7 +77,7 @@ Turn it on once you trust removals on beta. The change is recorded on **Settings
 
 **Check:**
 
-- In the Requestarr Beta server: the bot is online, `#requestarr-admin` (in the Requestarr Admin group) has the admin panel at the bottom, and `#requestarr-welcome` (in the Requestarr Users group) shows the welcome message with **Request access**.
+- In the Requestarr Beta server: the bot is online, `#requestarr-admin` (in the Requestarr Admin group) has the admin panel at the bottom, and `#requestarr-welcome` (in the Requestarr Info group, with `#requestarr-announcements` and `#requestarr-feed`) shows the welcome message with **Request access**.
 - `#requestarr-admin` shows "what's new" for every build, and `#requestarr-announcements` the members' part. On beta these posts stay for good.
 
 Then add yourself and the testers from the admin panel's member picker ([5.5 of the setup guide](setup-guide.md#55-add-your-first-user)), once they've joined the Requestarr Beta server.

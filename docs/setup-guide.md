@@ -237,7 +237,7 @@ A new anime request gets its Sonarr's **Default language**: **Dub** (English aud
 **Switching a show:**
 
 - A member presses **Ask to switch to Dub** (or Sub) on the show's card, and an admin approves or denies it.
-- An admin switches directly on the request's feed card, or with **Edit** on the show's page in the web app.
+- An admin switches directly on the request's card, or with **Edit** on the show's page in the web app.
 - Files already downloaded stay. To replace them, search for the show in Sonarr.
 
 **In Sonarr,** Requestarr adds two tags, `requestarr-dub` and `requestarr-sub`, and a release profile for each. It never touches your own.
@@ -313,7 +313,7 @@ If Requestarr has a URL base, add it to the end, for example `http://requestarr:
 **What an upgrade does:**
 
 1. Requestarr puts the title on a temporary quality profile of its own ("Requestarr upgrade: 1080p Remux") and searches.
-2. When the better copy is in, the title goes back to its own profile, if that includes the new quality. If not, it goes to one that does; Requestarr makes one when there is none.
+2. When the better copy is in, the member who asked is told, and the title goes back to its own profile, if that includes the new quality. If not, it goes to one that does; Requestarr makes one when there is none.
 3. If nothing better comes in time, the title goes back to its own profile and the member is told.
 
 Requestarr never changes your profiles, and only deletes ones it made. If you give a title another profile meanwhile, the upgrade ends and the title stays where you put it.
@@ -379,18 +379,21 @@ Everything else is a button or a menu. Requestarr checks who may do what on ever
 
 ### 5.4 The admin channel and request channels
 
-Requestarr creates these on its first start, in two channel groups:
+Requestarr creates these on its first start, in three channel groups:
 
 | Channel | Group | What it's for |
 |---|---|---|
-| `#requestarr-admin` | Requestarr Admin | The admin panel, approvals, and news about members. Only admins see it. |
-| `#requestarr-feed` | Requestarr Admin | One card per request, the newest activity last. Only admins see it. |
-| `#requestarr-welcome` | Requestarr Users | Where people ask to join (5.12). |
-| `#requestarr-announcements` | Requestarr Users | News for members (5.8). |
-| `#requestarr-bug-reports` | Requestarr Users | Problems people report (5.14). |
+| `#requestarr-admin` | Requestarr Admin | The admin panel, approvals, anything stuck or being removed, and news about members. Only admins see it. |
+| `#requestarr-welcome` | Requestarr Info | Where people ask to join (5.12). Everyone sees it. |
+| `#requestarr-announcements` | Requestarr Info | News for members (5.8). |
+| `#requestarr-feed` | Requestarr Info | What's being added, for members: one card a title, with **Follow**. It never says who asked. |
+| `#requestarr-bug-reports` | Requestarr Info | Problems people report (5.14). |
+| `#requestarr-access-blocked` | Requestarr Info | Only people blocked from asking to join see it (5.12). |
 | Each member's own channel | Requestarr Users | Only that member and the admins see it. |
 
-You can rename the channels. Deleted ones come back on the next start. When a group reaches Discord's 50 channels, Requestarr starts another.
+You can rename the channels and reorder them. Deleted ones come back on the next start. When the members' group reaches Discord's 50 channels, Requestarr starts another.
+
+**Updating from two groups:** the channels move over on the first start with their messages. The old admin-only feed is deleted, because it names who asked; the requests themselves are in the web app.
 
 **The admin panel,** always the last message in `#requestarr-admin`:
 
@@ -400,7 +403,7 @@ You can rename the channels. Deleted ones come back on the next start. When a gr
 - **Remove a title:** any title in a connected app, requested or not (5.9).
 - **Help:** admin help.
 
-**The buttons on a feed card** are only those that apply now:
+**The buttons on a request's card** are only those that apply now. Open one from `/admin requests`, or from **Their requests** on a member's card:
 
 | Button | Shown | What it does |
 |---|---|---|
@@ -469,7 +472,7 @@ Nothing leaves the library without asking the people who can watch it. A removal
 | Started by | Where | Then |
 |---|---|---|
 | The requester | **Remove…** on their request | The vote starts. |
-| An admin | **Delete** on its feed card, or **Remove a title** on the panel | The requester is asked first. No answer in 7 days counts as yes. |
+| An admin | **Delete** on its request card, or **Remove a title** on the panel | The requester is asked first. No answer in 7 days counts as yes. |
 | An admin, for a title nobody requested | **Remove a title** | The vote starts. |
 
 **The vote.** Everyone with access to that type gets **Still watching?** in their channel, with **Keep it**. One keep is enough to keep the title. With none in 7 days, it's removed. Nothing changes while the vote is open.
@@ -557,7 +560,7 @@ Requestarr can read Requestrr's old channels and fill in who asked for what. Ope
 - Each request keeps its original date.
 - A title not in your library is kept as history. Nothing is sent to any app.
 - Everyone who asked appears under **Members** as **Imported, not onboarded**. They get no channel or access until you press **Onboard**.
-- Members aren't pinged. If a download needs attention, one silent card in the admin feed lists it.
+- Members aren't pinged. If a download needs attention, one silent card in `#requestarr-admin` lists it.
 
 Importing again is safe: it adds only what's new.
 
@@ -565,7 +568,6 @@ Importing again is safe: it adds only what's new.
 
 - **One member's channel:** they type `/history`, or you press **Post History** on their page.
 - **By itself when someone is onboarded:** turn on **Post when onboarding** in the Discord server's window, under **Imported History**.
-- **The admin feed:** posted after an import, while **Post in the admin feed** is on there.
 - **Everyone:** `/admin history` without a member, or **Post History** in that window. **Pause** and **Cancel Posting** are there too.
 
 **Afterwards,** if you added the bot to another server only for this, press that server's card and **Remove the bot from this server**. Requestarr keeps what it imported.
@@ -823,7 +825,6 @@ auditLog:
 
 importedHistory:
   whenOnboarding: false
-  inFeed: true
 
 botProfile:
   keepUpToDate: true

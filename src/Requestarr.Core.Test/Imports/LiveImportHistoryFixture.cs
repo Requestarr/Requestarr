@@ -9,6 +9,7 @@ using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Messaging.Commands;
+using Requestarr.Core.Admin;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Availability;
 using Requestarr.Core.Backends;
@@ -29,13 +30,13 @@ using UserStatus = Requestarr.Core.Users.UserStatus;
 
 namespace Requestarr.Core.Test.Imports
 {
-    // Live: a real import from the original server, read through the dev bot's import-only connection to it, with Post in
-    // the admin feed on, then the test member's history in their channel. The smallest of its channels Requestrr answered
+    // Live: a real import from the original server, read through the dev bot's import-only connection to it, then
+    // the test member's history in their channel; the admins get none of it. The smallest of its channels Requestrr answered
     // in is imported (all of them would post hundreds of cards). The test member is onboarded with their history left out
     // (Active with their own channel, as onboarding leaves them); when they made no request there, a few of the imported
     // requests are given to them. They type /history twice, and an admin /admin history, as interactions through the test
     // harness (a user account is never automated). Read back from Discord: one silent card per old request in their
-    // channel, oldest first, once; the feed's header, Imported cards and closing post. Nobody else is onboarded or
+    // channel, oldest first, once. Nobody else is onboarded or
     // messaged. Its two channels are hidden and removed afterwards, pass or fail; the original server is only read, and
     // the running dev stack isn't touched.
     //   set -a; . docker/secrets.env; set +a
@@ -54,7 +55,7 @@ namespace Requestarr.Core.Test.Imports
         private IDiscordGuildGateway _gateway;
         private HistoryPosting _posting;
         private InteractionDispatcher _dispatcher;
-        private ulong _feedChannel;
+        private ulong _adminChannel;
         private ulong _memberChannel;
 
         [Test]
@@ -72,7 +73,7 @@ namespace Requestarr.Core.Test.Imports
                 await ConnectAsync();
                 UseServices();
                 var imported = await ImportSmallestChannelAsync();
-                await FeedAsync(imported);
+                (await OwnAsync(_adminChannel)).Should().BeEmpty("an import's history goes to the members it belongs to, no longer to the admins");
                 var (member, discordId) = await TestMemberAsync(imported);
                 await HistoryAsync(member, discordId);
                 await AdminHistoryAsync();
@@ -80,7 +81,7 @@ namespace Requestarr.Core.Test.Imports
             }
             finally
             {
-                foreach (var channel in new[] { _feedChannel, _memberChannel }.Where(c => c != 0))
+                foreach (var channel in new[] { _adminChannel, _memberChannel }.Where(c => c != 0))
                 {
                     await _gateway.DeleteChannelAsync(channel);
                 }
@@ -122,7 +123,7 @@ namespace Requestarr.Core.Test.Imports
                 new PermissionOverwrite(LiveDev.GuildId, OverwriteTarget.Role, ChannelPermissions.None, ChannelPermissions.ViewChannel),
                 new PermissionOverwrite(_client.CurrentUser.Id, OverwriteTarget.Member, use, ChannelPermissions.None)
             };
-            _feedChannel = await _gateway.CreateTextChannelAsync("history-check-feed", null, null, hidden);
+            _adminChannel = await _gateway.CreateTextChannelAsync("history-check-admin", null, null, hidden);
             _memberChannel = await _gateway.CreateTextChannelAsync("history-check-member", null, null, hidden);
         }
 
@@ -137,7 +138,7 @@ namespace Requestarr.Core.Test.Imports
             Mocker.SetConstant<IRequestarrUserRepository>(Mocker.Resolve<RequestarrUserRepository>());
             Mocker.SetConstant<IUserIdentityRepository>(Mocker.Resolve<UserIdentityRepository>());
             Mocker.SetConstant<IDiscordGuildConfigRepository>(Mocker.Resolve<DiscordGuildConfigRepository>());
-            var config = Mocker.Resolve<IDiscordGuildConfigRepository>().Insert(new DiscordGuildConfig { GuildId = LiveDev.GuildId.ToString(), FeedChannelId = _feedChannel.ToString(), AdminChannelId = _feedChannel.ToString() });
+            var config = Mocker.Resolve<IDiscordGuildConfigRepository>().Insert(new DiscordGuildConfig { GuildId = LiveDev.GuildId.ToString(), AdminChannelId = _adminChannel.ToString() });
             Mocker.GetMock<IGuildSetupService>().Setup(g => g.GetConfig()).Returns(config);
             Mocker.SetConstant<IAuditRepository>(Mocker.Resolve<AuditRepository>());
             Mocker.SetConstant<IAuditService>(Mocker.Resolve<AuditService>());
@@ -155,11 +156,11 @@ namespace Requestarr.Core.Test.Imports
                 Sonarr = new List<BackendInstanceProvisioning> { new() { Name = "Sonarr (test)", Url = LiveDev.SonarrUrl, ApiKey = LiveDev.SonarrKey, DefaultAccess = "approval", QualityProfile = "HD-1080p", RootFolder = "/data/tv", SeriesType = "standard", Purpose = "everything" } }
             });
             Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
+            Mocker.SetConstant<IAdminCards>(Mocker.Resolve<AdminCards>());
             Mocker.SetConstant<IImportSummary>(Mocker.Resolve<ImportSummary>());
             Mocker.SetConstant<IChannelHistory>(Mocker.Resolve<ChannelHistory>());
 
-            // Post in the admin feed on, as the owner's import has it; posting when onboarding off (history left out).
-            Mocker.GetMock<IHistorySettings>().SetupGet(s => s.InFeed).Returns(true);
+            // Posting when onboarding off (history left out).
             Mocker.GetMock<IHistorySettings>().SetupGet(s => s.WhenOnboarding).Returns(false);
             _posting = Mocker.Resolve<HistoryPosting>();
             _posting.Wait = _ => Task.Delay(Pace);
@@ -202,26 +203,6 @@ namespace Requestarr.Core.Test.Imports
 
             return Mocker.Resolve<IRequestRepository>().All().Where(r => r.Imported).OrderBy(r => r.Requested).ToList();
         }
-
-        // The import's history in the admin feed: a header, an Imported card for each request, and a closing post, all
-        // silent, with no mentions.
-        private async Task FeedAsync(IReadOnlyList<Request> imported)
-        {
-            await PostedAllAsync("the feed's history is posted");
-            var feed = await OwnAsync(_feedChannel);
-            var cards = feed.Where(IsImportedCard).ToList();
-            Log($"[feed] {feed.Count} posts: header \"{Words(feed[0])}\"; {cards.Count} Imported cards, the first \"{Words(cards[0])}\"; closing \"{Words(feed[^1])}\"");
-            cards.Should().HaveCountGreaterThanOrEqualTo(imported.Count, "a card for each imported request");
-            IsImportedCard(feed[0]).Should().BeFalse("a header comes first");
-            IsImportedCard(feed[^1]).Should().BeFalse("a closing post comes last");
-            feed.Should().OnlyContain(m => m.Flags.GetValueOrDefault().HasFlag(MessageFlags.SuppressNotification) && !m.MentionedUserIds.Any() && !m.MentionedRoleIds.Any() && !m.MentionedEveryone, "nobody gets a ping or a notification");
-        }
-
-        private static bool IsImportedCard(IMessage message) => message.Embeds.FirstOrDefault()?.Description?.Contains("Imported") == true;
-
-        // A post's words as its reader sees them first: its text, or its card's title and first line.
-        private static string Words(IMessage message) =>
-            $"{message.Content}{(message.Embeds.FirstOrDefault() is { } card ? $" {card.Title} {card.Description?.Split('\n')[0]}" : string.Empty)}".Trim();
 
         // The test member, onboarded with their history left out: Active, with their own channel. Their requests from the
         // original server, or, when they made none there, a few of the imported ones given to them.
@@ -275,7 +256,7 @@ namespace Requestarr.Core.Test.Imports
                 var embed = card.Embeds.Single();
                 Log($"[history] \"{card.Content}\" | {embed.Title} | {embed.Description?.Replace("\n", " · ")} | {embed.Footer?.Text} | poster {(embed.Thumbnail.HasValue ? "shown" : "none")} | silent {card.Flags.GetValueOrDefault().HasFlag(MessageFlags.SuppressNotification)}");
                 embed.Title.Should().Contain(request.Title, "oldest first, each its own request");
-                embed.Description.Should().Contain("Imported").And.Contain(DiscordText.FeedState(request), "the card says how it stands");
+                embed.Description.Should().Contain("Imported").And.Contain(DiscordText.CardState(request), "the card says how it stands");
                 embed.Footer?.Text.Should().Contain($"#{request.Id}", "the card's footer has the request's number");
 
                 if (request.PosterUrl != null)
@@ -298,12 +279,12 @@ namespace Requestarr.Core.Test.Imports
             (await OwnAsync(_memberChannel)).Should().HaveCount(theirs.Count, "the second /history posts nothing");
         }
 
-        // /admin history from the server's owner, in the admin channel (the check's hidden feed channel stands in for it):
+        // /admin history from the server's owner, in the admin channel (the check's hidden one stands in for it):
         // what it posts, or that it's all posted.
         private async Task AdminHistoryAsync()
         {
             var owner = (await _client.Rest.GetGuildAsync(LiveDev.GuildId)).OwnerId;
-            var said = await SendAsync(FakeInteraction.SlashCommand("admin history").By(owner, "owner").InGuild(LiveDev.GuildId).InChannel(_feedChannel));
+            var said = await SendAsync(FakeInteraction.SlashCommand("admin history").By(owner, "owner").InGuild(LiveDev.GuildId).InChannel(_adminChannel));
             Log($"[admin history] \"{said}\"");
             said.Should().NotBeNullOrEmpty().And.NotContain("only work", "it's answered in the admin channel");
             await PostedAllAsync("anything /admin history queued is posted");

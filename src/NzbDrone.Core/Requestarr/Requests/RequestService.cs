@@ -156,7 +156,7 @@ namespace Requestarr.Core.Requests
         void DeleteRecord(int requestId, Actor actor);
 
         // What Sonarr / Radarr now say about a sent request. A change (downloading, stuck, failed,
-        // seasons available, all there) reposts its messages and feed card; no change does nothing. An imported request's
+        // seasons available, all there) reposts its messages and updates its cards; no change does nothing. An imported request's
         // first check only records it.
         Task<bool> ApplyProgressAsync(Request request, ProgressSnapshot snapshot);
 
@@ -184,10 +184,13 @@ namespace Requestarr.Core.Requests
         // A member who replaces a bad copy follows the title's open request on that instance, as Follow does. A title nobody
         // requested gets a record first: Available, with no requester. The request they now follow, or null when it's
         // theirs, they follow it already, or the title has no ID to match requests by.
-        Task<Request> FollowTitleAsync(RequestarrUser user, Actor actor, LibraryRecord title);
+        Request FollowTitle(RequestarrUser user, Actor actor, LibraryRecord title);
+
+        // Follow on a card in the members' feed; pressed again, it stops. What to tell them: never whose request it is.
+        string FollowFromFeed(int requestId, RequestarrUser user, Actor actor);
 
         // They stop following it (its notices stop). False when they weren't following it.
-        Task<bool> UnfollowAsync(int requestId, RequestarrUser user, Actor actor);
+        bool Unfollow(int requestId, RequestarrUser user, Actor actor);
 
         // The request's real state as a request message: status line, card, and a Cancel button
         // only while it can still be cancelled.
@@ -268,6 +271,7 @@ namespace Requestarr.Core.Requests
         private readonly ITitleSettingRepository _titleSettings;
         private readonly IUserIdentityRepository _identities;
         private readonly IRequestFeed _feed;
+        private readonly Admin.IAdminCards _adminCards;
         private readonly Removals.IRemovalProposalRepository _removals;
         private readonly NzbDrone.Core.Messaging.Events.IEventAggregator _events;
         private readonly Logger _logger;
@@ -296,6 +300,7 @@ namespace Requestarr.Core.Requests
                               ITitleSettingRepository titleSettings,
                               IUserIdentityRepository identities,
                               IRequestFeed feed,
+                              Admin.IAdminCards adminCards,
                               Removals.IRemovalProposalRepository removals,
                               NzbDrone.Core.Messaging.Events.IEventAggregator events,
                               Logger logger)
@@ -325,6 +330,7 @@ namespace Requestarr.Core.Requests
             _titleSettings = titleSettings;
             _identities = identities;
             _feed = feed;
+            _adminCards = adminCards;
             _events = events;
             _logger = logger;
         }
@@ -618,7 +624,7 @@ namespace Requestarr.Core.Requests
 
             if (state.Active != null)
             {
-                return await JoinActiveAsync(caller, state);
+                return JoinActive(caller, state);
             }
 
             // Anime: the language an admin chose for the show, else the instance's default, whoever asks (a show already
@@ -667,7 +673,7 @@ namespace Requestarr.Core.Requests
         }
 
         // Duplicate: attach as subscriber instead of a second request. No quota cost.
-        private async Task<RequestResult> JoinActiveAsync(RequestCaller caller, TitleState state)
+        private RequestResult JoinActive(RequestCaller caller, TitleState state)
         {
             if (state.CallerOwnsActive)
             {
@@ -679,7 +685,7 @@ namespace Requestarr.Core.Requests
                 return new RequestResult(false, DiscordText.AlreadyFollowing, state.Active, RequestOutcome.Following);
             }
 
-            await Subscribe(state.Active, caller.User.Id, state.Item);
+            Subscribe(state.Active, caller.User.Id);
             _audit.Record(caller.Actor, "request.subscribe", "request", state.Active.Id.ToString());
 
             var joined = state.Active.HasRequester
@@ -749,7 +755,6 @@ namespace Requestarr.Core.Requests
             }
 
             await PostApprovalCard(request, state.Instance, item, caller.Name);
-            await _feed.PostAsync(request, item);
             _events.PublishEvent(new AdminQueueChangedEvent());
 
             return new RequestResult(true, DiscordText.RequestPendingStatus(request), request, RequestOutcome.Pending);
@@ -857,7 +862,7 @@ namespace Requestarr.Core.Requests
             request.DecidedByUserId = caller.AsAdmin ? caller.User.Id : null;
             var (sent, _) = await SendAsync(request, state.Instance, state.Item, caller.AsAdmin ? caller.Actor : Actor.System);
 
-            await _feed.PostAsync(request, state.Item);
+            await UpdateCardsAsync(request, state.Item);
 
             if (request.Status == RequestStatus.Available)
             {
@@ -1093,6 +1098,12 @@ namespace Requestarr.Core.Requests
 
         public async Task<bool> ApplyProgressAsync(Request request, ProgressSnapshot snapshot)
         {
+            if (snapshot != null && request.IsWatchedForEpisodes)
+            {
+                await TellOfNewEpisodesAsync(request, snapshot);
+                return false;
+            }
+
             if (snapshot == null || !request.IsTracked)
             {
                 return false;
@@ -1101,8 +1112,15 @@ namespace Requestarr.Core.Requests
             var wasSoBeforeImport = request.FirstCheckDue;
             request.FirstCheckDue = false;
 
+            var isCountNew = RecordParts(request, snapshot);
+
             if (!RecordProgress(request, snapshot))
             {
+                if (isCountNew)
+                {
+                    await _feed.UpdateAsync(request);
+                }
+
                 return false;
             }
 
@@ -1114,11 +1132,44 @@ namespace Requestarr.Core.Requests
             }
             else
             {
-                await _feed.RefreshImportedAsync(request);
                 _events.PublishEvent(new AdminQueueChangedEvent());
             }
 
             return true;
+        }
+
+        // A show that's ready got more episodes: only news for whoever follows it from the feed, which promised it.
+        private async Task TellOfNewEpisodesAsync(Request request, ProgressSnapshot snapshot)
+        {
+            var added = snapshot.Have - request.PartsHave;
+
+            // Never counted down: an episode replaced by a better copy isn't a new one.
+            request.PartsHave = Math.Max(request.PartsHave, snapshot.Have);
+            request.PartsTotal = snapshot.Total;
+            request.MoreToCome = snapshot.MoreToCome;
+            _requests.SetFields(request, r => r.PartsHave, r => r.PartsTotal, r => r.MoreToCome);
+
+            if (!request.MoreToCome)
+            {
+                await _feed.UpdateAsync(request);
+            }
+
+            if (added > 0)
+            {
+                var item = await ItemForAsync(request);
+                await RefreshFollowers(request, item, DiscordText.NewEpisodes(added), _subscribers.ForRequest(request.Id).Where(f => f.FromFeed), null);
+            }
+        }
+
+        // The count of what's there so far, which only the feed shows; true when it moved. RecordProgress saves it.
+        private static bool RecordParts(Request request, ProgressSnapshot snapshot)
+        {
+            var before = (request.PartsHave, request.PartsTotal);
+            request.PartsHave = snapshot.Have;
+            request.PartsTotal = snapshot.Total;
+            request.MoreToCome = snapshot.MoreToCome;
+
+            return before != (snapshot.Have, snapshot.Total);
         }
 
         // The request saved as the snapshot says, with what changed in its history; false when nothing did.
@@ -1204,6 +1255,7 @@ namespace Requestarr.Core.Requests
                 request.Status = RequestStatus.Approved;
                 request.Progress = DownloadProgress.None;
                 request.FirstCheckDue = false;
+                (request.PartsHave, request.PartsTotal) = (0, 0);
             }
 
             _requests.Update(request);
@@ -1382,14 +1434,57 @@ namespace Requestarr.Core.Requests
             return lines;
         }
 
-        // A follower joins: no quota cost; the admin feed shows who follows.
-        private async Task Subscribe(Request request, int userId, MediaLookupResult item)
-        {
+        // A follower joins: no quota cost.
+        private void Subscribe(Request request, int userId) =>
             _subscribers.Insert(new RequestSubscriber { RequestId = request.Id, UserId = userId, Added = Clock() });
-            await _feed.PostAsync(request, item);
+
+        public string FollowFromFeed(int requestId, RequestarrUser user, Actor actor)
+        {
+            var request = _requests.Find(requestId);
+
+            // A card's number belongs to another request when Requestarr was set up afresh on the same server.
+            if (request?.IsActive != true || request.FeedMessageId == null)
+            {
+                return DiscordText.RequestNotFound;
+            }
+
+            if (user.PrivateChannelId == null)
+            {
+                return DiscordText.NotAUser;
+            }
+
+            if (request.OwnerUserId == user.Id)
+            {
+                return DiscordText.FeedOwnRequest(request.Label);
+            }
+
+            var follower = _subscribers.ForRequest(requestId).FirstOrDefault(s => s.UserId == user.Id);
+
+            if (follower is { FromFeed: true } && Unfollow(requestId, user, actor))
+            {
+                return DiscordText.FeedNotFollowing(request.Label);
+            }
+
+            if (AccessFor(user, request.ContentType).State == AccessState.Off)
+            {
+                return DiscordText.AccessOff(request.ContentType);
+            }
+
+            if (!RequestCards.HasNewsToCome(request))
+            {
+                return DiscordText.FeedNothingToCome(request.Label);
+            }
+
+            // Someone who followed it another way keeps their message, and stops with the next press.
+            follower ??= new RequestSubscriber { RequestId = request.Id, UserId = user.Id, Added = Clock() };
+            follower.FromFeed = true;
+            _subscribers.Upsert(follower);
+            _audit.Record(actor, "request.subscribe", "request", request.Id.ToString(), "from the feed");
+
+            return DiscordText.FeedFollowing(request.Label);
         }
 
-        public async Task<Request> FollowTitleAsync(RequestarrUser user, Actor actor, LibraryRecord title)
+        public Request FollowTitle(RequestarrUser user, Actor actor, LibraryRecord title)
         {
             if (title.ExternalId is not { } externalId)
             {
@@ -1404,7 +1499,7 @@ namespace Requestarr.Core.Requests
                 return null;
             }
 
-            await Subscribe(request, user.Id, null);
+            Subscribe(request, user.Id);
             _audit.Record(actor, "request.subscribe", "request", request.Id.ToString(), "replaced a bad copy");
 
             return request;
@@ -1443,7 +1538,7 @@ namespace Requestarr.Core.Requests
             return request;
         }
 
-        public async Task<bool> UnfollowAsync(int requestId, RequestarrUser user, Actor actor)
+        public bool Unfollow(int requestId, RequestarrUser user, Actor actor)
         {
             var follow = _subscribers.ForRequest(requestId).FirstOrDefault(s => s.UserId == user.Id);
 
@@ -1454,11 +1549,6 @@ namespace Requestarr.Core.Requests
 
             _subscribers.Delete(follow);
             _audit.Record(actor, "request.unsubscribe", "request", requestId.ToString());
-
-            if (_requests.Find(requestId) is { } request)
-            {
-                await _feed.PostAsync(request);
-            }
 
             return true;
         }
@@ -1491,10 +1581,23 @@ namespace Requestarr.Core.Requests
             _requests.Update(request);
         }
 
-        public Task<InteractionReply> StatusReplyAsync(Request request, MediaLookupResult item = null) => StatusReplyAsync(request, item, null, null, null);
+        public Task<InteractionReply> StatusReplyAsync(Request request, MediaLookupResult item = null) => StatusReplyAsync(request, item, null);
 
-        public Task<InteractionReply> StatusReplyForAsync(Request request, RequestarrUser viewer, string note = null) =>
-            StatusReplyAsync(request, null, null, note, viewer != null && viewer.Id != request.OwnerUserId && request.HasRequester ? OwnerName(request) : null);
+        public async Task<InteractionReply> StatusReplyForAsync(Request request, RequestarrUser viewer, string note = null)
+        {
+            if (viewer == null || viewer.Id == request.OwnerUserId)
+            {
+                return await StatusReplyAsync(request, null, note);
+            }
+
+            var follower = _subscribers.ForRequest(request.Id).FirstOrDefault(s => s.UserId == viewer.Id);
+
+            return RequestCards.Status(request, await ItemForAsync(request), null, note, OwnerNameFor(request, follower));
+        }
+
+        // Whose request it is, on a follower's message: null for a recorded library show, which has nobody to name, and for
+        // someone who followed it from the feed.
+        private string OwnerNameFor(Request request, RequestSubscriber follower) => request.HasRequester && follower?.FromFeed != true ? OwnerName(request) : null;
 
         public Task<MediaLookupResult> ItemForAsync(Request request) => TryLookup(_backends.Find(request.BackendId ?? 0), request);
 
@@ -1620,7 +1723,7 @@ namespace Requestarr.Core.Requests
             {
                 return new InteractionReply
                 {
-                    Content = DiscordLimits.Truncate($"{reply.Content}\n{DiscordText.FeedRemovalLine(open, 0, OwnerName(request)).Split(" · ")[0]}", DiscordLimits.MessageLength),
+                    Content = DiscordLimits.Truncate($"{reply.Content}\n{DiscordText.RemovalLine(open, 0, OwnerName(request)).Split(" · ")[0]}", DiscordLimits.MessageLength),
                     Embeds = reply.Embeds,
                     KeepEmbeds = reply.KeepEmbeds,
                     Buttons = reply.Buttons
@@ -1635,13 +1738,12 @@ namespace Requestarr.Core.Requests
             return reply;
         }
 
-        private async Task<InteractionReply> StatusReplyAsync(Request request, MediaLookupResult item, string mention, string note, string followerOf)
+        private async Task<InteractionReply> StatusReplyAsync(Request request, MediaLookupResult item, string note)
         {
-            var instance = _backends.Find(request.BackendId ?? 0);
-            item ??= await TryLookup(instance, request);
-            var reply = RequestCards.Status(request, item, mention, note, followerOf);
+            item ??= await ItemForAsync(request);
+            var reply = RequestCards.Status(request, item, null, note, null);
 
-            return followerOf == null ? WithRemoval(reply, request) : reply;
+            return WithRemoval(reply, request);
         }
 
         public async Task<ServiceResult> CancelAsync(RequestCaller caller, int requestId)
@@ -1945,8 +2047,8 @@ namespace Requestarr.Core.Requests
                 handled = true;
             }
 
-            await RefreshFollowers(request, item, note, skipUserId, notice);
-            await _feed.PostAsync(request, item);
+            await RefreshFollowers(request, item, note, _subscribers.ForRequest(request.Id).Where(f => f.UserId != skipUserId), notice);
+            await UpdateCardsAsync(request, item);
             _events.PublishEvent(new AdminQueueChangedEvent());
 
             if (ulong.TryParse(request.AdminMessageId, out var card) && ulong.TryParse(_guildSetup.GetConfig()?.AdminChannelId, out var adminChannel))
@@ -1965,18 +2067,20 @@ namespace Requestarr.Core.Requests
             return handled;
         }
 
-        private async Task RefreshFollowers(Request request, MediaLookupResult item, string note, int? skipUserId, string notice)
+        private async Task RefreshFollowers(Request request, MediaLookupResult item, string note, IEnumerable<RequestSubscriber> followers, string notice)
         {
-            // A recorded library show has nobody to name: its followers' messages say whose request it is only when it's someone's.
-            var owner = request.HasRequester ? OwnerName(request) : null;
-
-            foreach (var follower in _subscribers.ForRequest(request.Id).Where(f => f.UserId != skipUserId))
+            foreach (var follower in followers)
             {
+                if (await TryStartMessageAsync(request, item, follower, note))
+                {
+                    continue;
+                }
+
                 if (ulong.TryParse(follower.MessageChannelId, out var channel) && ulong.TryParse(follower.MessageId, out var message))
                 {
                     try
                     {
-                        var reply = RequestCards.Status(request, item, Mention(follower.UserId), note, owner);
+                        var reply = RequestCards.Status(request, item, Mention(follower.UserId), note, OwnerNameFor(request, follower));
                         follower.MessageId = (await Repost(channel, message, reply)).ToString();
                         _subscribers.Update(follower);
                         continue;
@@ -1992,6 +2096,35 @@ namespace Requestarr.Core.Requests
                     await NotifyAsync(follower.UserId, notice);
                 }
             }
+        }
+
+        // Someone who followed from the feed has no message about the title yet: the first news starts it.
+        private async Task<bool> TryStartMessageAsync(Request request, MediaLookupResult item, RequestSubscriber follower, string note)
+        {
+            if (!follower.FromFeed || follower.MessageId != null || _users.Find(follower.UserId) is not { Status: UserStatus.Active } user || !ulong.TryParse(user.PrivateChannelId, out var channel))
+            {
+                return false;
+            }
+
+            try
+            {
+                follower.MessageId = (await _gateway.SendMessageAsync(channel, RequestCards.Status(request, item, Mention(follower.UserId), note, null))).ToString();
+                follower.MessageChannelId = channel.ToString();
+                _subscribers.Update(follower);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug(ex, "Request {0}: follower {1}'s message could not be posted", request.Id, follower.UserId);
+                return false;
+            }
+        }
+
+        // The title's card in the members' feed, and the admins' while the request is in trouble.
+        private async Task UpdateCardsAsync(Request request, MediaLookupResult item)
+        {
+            await _feed.UpdateAsync(request, item);
+            await _adminCards.UpdateTroubleAsync(request);
         }
 
         private Task<ulong> Repost(ulong channel, ulong old, InteractionReply reply) => _gateway.RepostAsync(channel, old, reply, _logger);

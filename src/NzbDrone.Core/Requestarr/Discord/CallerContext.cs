@@ -12,7 +12,6 @@ namespace Requestarr.Core.Discord
         public bool RightServer { get; init; }
         public bool IsAdmin { get; init; }
         public bool InAdminChannel { get; init; }
-        public bool InFeedChannel { get; init; }
         public RequestarrUser User { get; init; }
         public bool InOwnChannel { get; init; }
 
@@ -25,12 +24,12 @@ namespace Requestarr.Core.Discord
             _ => null
         };
 
-        // Buttons on admin cards: the admin channel or the admin feed.
-        public string AdminButtonDenial => this switch
+        // Same for what a member does outside their own channel (Follow on a feed card).
+        public string MemberDenial => this switch
         {
             { RightServer: false } => DiscordText.WrongServer,
-            { IsAdmin: false } => DiscordText.AdminOnly,
-            { InAdminChannel: false, InFeedChannel: false } => DiscordText.AdminChannelOnly,
+            { User: null } or { User.Status: UserStatus.Removed } or { User.IsImported: true } => DiscordText.NotAUser,
+            { User.Status: UserStatus.Suspended } => DiscordText.Suspended,
             _ => null
         };
 
@@ -39,8 +38,7 @@ namespace Requestarr.Core.Discord
         {
             { RightServer: false } => DiscordText.WrongServer,
             { IsAdmin: true, InAdminChannel: true } => DiscordText.AdminUseUserCommand,
-            { User: null } or { User.Status: UserStatus.Removed } or { User.IsImported: true } => DiscordText.NotAUser,
-            { User.Status: UserStatus.Suspended } => DiscordText.Suspended,
+            { MemberDenial: { } denial } => denial,
             { InOwnChannel: false } => DiscordText.OwnChannelOnly,
             _ => null
         };
@@ -85,7 +83,6 @@ namespace Requestarr.Core.Discord
                 RightServer = true,
                 IsAdmin = isAdmin,
                 InAdminChannel = config?.AdminChannelId != null && config.AdminChannelId == interaction.ChannelId.ToString(),
-                InFeedChannel = config?.FeedChannelId != null && config.FeedChannelId == interaction.ChannelId.ToString(),
                 User = user,
                 InOwnChannel = user?.PrivateChannelId != null && user.PrivateChannelId == interaction.ChannelId.ToString()
             };

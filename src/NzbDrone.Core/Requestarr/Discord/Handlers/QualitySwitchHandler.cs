@@ -32,9 +32,9 @@ namespace Requestarr.Core.Discord.Handlers
         {
             var caller = _callers.Resolve(interaction);
 
-            if (caller.AdminButtonDenial != null)
+            if (caller.AdminDenial != null)
             {
-                await responder.Ephemeral(caller.AdminButtonDenial);
+                await responder.Ephemeral(caller.AdminDenial);
                 return;
             }
 

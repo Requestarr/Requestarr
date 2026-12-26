@@ -612,7 +612,7 @@ namespace Requestarr.Core.Test.Qa.Web
                 found.Should().BePositive();
             }
 
-            await ConfirmImportAsync(browser, check, found);
+            await ConfirmImportAsync(browser, check);
         });
 
         // Both recorded channels, listed as ones Requestrr answered in, ticked, which reads them and lists what would be
@@ -634,7 +634,7 @@ namespace Requestarr.Core.Test.Qa.Web
 
         // Confirms the last preview, then the Requests and Members pages show the imported statuses in both themes, and
         // previewing again finds nothing new.
-        private async Task ConfirmImportAsync(HeadlessBrowser browser, WebCheck check, int found)
+        private async Task ConfirmImportAsync(HeadlessBrowser browser, WebCheck check)
         {
             await browser.RunAsync("[...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Import').click()");
             await browser.WaitForAsync("document.body.innerText.includes('Imported ')");
@@ -645,18 +645,6 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.WaitForAsync("[...document.querySelectorAll('tr')].some(r => r.innerText.includes('Import Requestrr'))");
             var task = await browser.EvalAsync<string>("[...document.querySelectorAll('tr')].find(r => r.innerText.includes('Import Requestrr')).innerText.replace(/\\s+/g, ' ').trim()");
             check.Saw($"System, then Tasks: {task}");
-
-            // Posting its history in the admin feed (on to start) is listed there too, while it runs and after.
-            await browser.WaitForAsync("[...document.querySelectorAll('tr')].some(r => r.innerText.includes('Post Imported History'))");
-            var posting = await browser.EvalAsync<string>("[...document.querySelectorAll('tr')].find(r => r.innerText.includes('Post Imported History')).innerText.replace(/\\s+/g, ' ').trim()");
-            check.Saw($"System, then Tasks: {posting}");
-
-            // How many of this import's requests are posted so far: in the sidebar's messages while it posts, as Servarr shows
-            // a running task's progress, and on its row's status once it has finished. Post History's own runs can still be
-            // listed, so only this import's total counts.
-            var progress = $"([...[...document.querySelectorAll('tr')].filter(r => r.innerText.includes('Post Imported History')).map(r => r.querySelector('[title*=\"posted\"]')?.title ?? ''), ...[...document.querySelectorAll('[class*=\"Message-message\"]')].map(m => m.innerText.trim())].find(t => t.includes(' of {found} posted')) ?? '')";
-            await browser.WaitForAsync($"{progress} !== ''");
-            check.Saw($"System, then Tasks, how many are posted: {await browser.EvalAsync<string>(progress)}");
             await check.ShotAsync(browser, "import-task");
 
             foreach (var theme in Themes)

@@ -75,20 +75,17 @@ namespace Requestarr.Core.Test.Availability
         }
 
         [Test]
-        public async Task an_admin_adds_seasons_from_the_feed_card()
+        public async Task an_admin_adds_seasons_from_its_card()
         {
             var request = await SentShow(Alice, DarkMatter2015, 1);
-            var card = ulong.Parse(Reload(request.Id).FeedMessageId);
-
-            var picker = (await FeedClick(request.Id, $"req-add:{request.Id}")).LastReply;
+            var picker = (await CardClick(request.Id, $"req-add:{request.Id}")).LastReply;
             picker.SelectMenu.Options.Select(o => o.Value).Should().Equal("s2", "s3");
-            await FeedChoose(request.Id, picker.SelectMenu.CustomId, "s2", "s3");
-            var done = await FeedClick(request.Id, $"req-add-ok:{request.Id}:2-3");
+            await CardChoose(request.Id, picker.SelectMenu.CustomId, "s2", "s3");
+            var done = await CardClick(request.Id, $"req-add-ok:{request.Id}:2-3");
 
-            done.LastReply.Ephemeral.Should().BeTrue();
-            done.LastReply.Content.Should().Be(DiscordText.SeasonsAdded(Reload(request.Id), "seasons 2–3", false));
+            done.LastReply.Should().BeEquivalentTo(CardOf(request.Id), "the card shows them, where it is");
             Reload(request.Id).Seasons.Should().Equal(1, 2, 3);
-            Feed.MessageIds.Should().NotContain(card);
+            FeedCardOf(request.Id).Embeds[0].Title.Should().EndWith("Seasons 1–3");
             CardOf(request.Id).Embeds[0].Description.Should().Contain("Seasons 1–3");
             Latest(Alice).Content.Should().StartWith($"<@{Alice}>").And.Contain("Seasons 1–3");
         }

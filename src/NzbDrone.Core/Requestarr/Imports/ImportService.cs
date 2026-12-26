@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using NLog;
 using NzbDrone.Common.Instrumentation.Extensions;
 using NzbDrone.Core.Messaging.Commands;
+using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Availability;
 using Requestarr.Core.Backends;
@@ -101,7 +102,7 @@ namespace Requestarr.Core.Imports
         private readonly IRequestMediaService _media;
         private readonly IMemberNameService _names;
         private readonly IManageCommandQueue _commands;
-        private readonly IHistoryPosting _posting;
+        private readonly IEventAggregator _events;
         private readonly IAvailabilityService _availability;
         private readonly IMusicKeyService _musicKeys;
         private readonly Logger _logger;
@@ -121,7 +122,7 @@ namespace Requestarr.Core.Imports
                              IRequestMediaService media,
                              IMemberNameService names,
                              IManageCommandQueue commands,
-                             IHistoryPosting posting,
+                             IEventAggregator events,
                              IAvailabilityService availability,
                              IMusicKeyService musicKeys,
                              Logger logger)
@@ -142,7 +143,7 @@ namespace Requestarr.Core.Imports
             _media = media;
             _names = names;
             _commands = commands;
-            _posting = posting;
+            _events = events;
             _availability = availability;
             _musicKeys = musicKeys;
             _logger = logger;
@@ -257,8 +258,8 @@ namespace Requestarr.Core.Imports
                     // Before anything is posted, so the cards say how each request stands.
                     await FirstCheckAsync();
 
-                    // This import's new requests in the admin feed, slowly, when that's switched on.
-                    _posting.QueueImport(lastBefore);
+                    // This import's new requests are anyone's to bring over.
+                    _events.PublishEvent(new ImportedHistoryChangedEvent(null));
 
                     // A later import reads these channels afresh, for anything said in them since.
                     foreach (var read in job.Reads)
@@ -573,7 +574,6 @@ namespace Requestarr.Core.Imports
 
             var request = NewRequest(planned, owner);
             request.Id = record.Id;
-            request.FeedMessageId = record.FeedMessageId;
             request.PosterUrl = record.PosterUrl;
             request.Media = record.Media;
             _requests.Update(request);

@@ -35,14 +35,14 @@ Every entry is covered. Discord stays the place members act; the portal never re
 | The admin panel's **Help** and `/admin help` | How Requestarr works | Each page's own wording; the setup guide | stays in Discord |
 | Account events (member added, access changed, suspended, Plex linked) | A post per change | The member's page, History; Activity, History | 5a, 5c |
 
-## The admin feed
+## Request cards
 
 | In Discord | What it is | In the portal | Task |
 |---|---|---|---|
-| One card per request, moved to the bottom on every change: who asked, which instance, the state, the seasons | Every request's current state | Requests (a row per request) and the request's page | 5a |
-| Feed card buttons (**Approve**, **Deny**, **Already available**, **Cancel**, **Add seasons**, **Switch to Dub** or **Switch to Sub**, **Delete**) | The actions valid for the request's state | The request's page, and its row in every Requests view (a menu and a trash button): the same actions, for the same states (Delete is Start removal). A show's Dub or Sub is in its page's **Edit** window, beside its series fix, like Sonarr's Edit Series | 5c |
+| A request's card (from `/admin requests` or a member's card; posted by itself when it gets stuck or fails): who asked, which instance, the state, the seasons | Every request's current state | Requests (a row per request) and the request's page | 5a |
+| Its buttons (**Approve**, **Deny**, **Already available**, **Cancel**, **Add seasons**, **Switch to Dub** or **Switch to Sub**, **Delete**) | The actions valid for the request's state | The request's page, and its row in every Requests view (a menu and a trash button): the same actions, for the same states (Delete is Start removal). A show's Dub or Sub is in its page's **Edit** window, beside its series fix, like Sonarr's Edit Series | 5c |
 | Download progress (grabbed, downloading, stalled, imported, available, failed) | Where the download is | Requests (status) and the request's page, Timeline | 5a |
-| Removal cards (asked, voting, kept, forced, deleted) | A removal's state | The request's page, Removal (with who pressed Keep it) and Timeline | 5a, 5c |
+| Removal cards in `#requestarr-admin` (asked, voting, kept, forced, deleted) | A removal's state | The request's page, Removal (with who pressed Keep it) and Timeline | 5a, 5c |
 
 ## Everywhere else an admin looks
 
@@ -87,7 +87,7 @@ Every other way of linking (the member's page, the member's own **Link Plex** on
 
 As in Sonarr and Radarr, every row in the Requests page's Overview, Posters and Table views has its actions beside its title and status: the most likely one as its own button (**Approve** while it waits, **Start removal** once it's there or for history), and a menu with exactly what the request's own page offers for its state (the same rules, so they never disagree). A list has no links to Sonarr or Radarr: **Open in Sonarr** (named from the request's media manager) is in the toolbar of the request's own page, where it's disabled with the reason when there's nothing to open (not added yet, removed, no address a browser can open). Links there has only the outside sites.
 
-The **Filter** menu has the states a request moves through: waiting for approval, denied, approved, not available yet (approved and not all there, or it couldn't be added), downloading, stuck (stalled or failed, what the feed calls stuck), available, removed and not in library; then movies and TV. Custom filters can use them too (**State**). A member's page filters their requests and what they follow the same way; the server filters those, so there are no custom filters there. As in Sonarr and Radarr, the menu shows no counts.
+The **Filter** menu has the states a request moves through: waiting for approval, denied, approved, not available yet (approved and not all there, or it couldn't be added), downloading, stuck (stalled or failed, what its card calls stuck), available, removed and not in library; then movies and TV. Custom filters can use them too (**State**). A member's page filters their requests and what they follow the same way; the server filters those, so there are no custom filters there. As in Sonarr and Radarr, the menu shows no counts.
 
 Picking works as in an email list: every row has a box, always. A row at the top of the list, stuck there while it scrolls, says how many are shown; as soon as one is ticked, the same row (so nothing below it moves) shows the count, the actions every picked request allows now (**Approve**, **Deny**, **Start removal**: one not every pick allows isn't shown) and **Clear selection**. The header's box (in Overview and Posters, the box at the start of that row) picks the page shown, and **Select all N matching** then picks every match across the pages. Each action confirms with the list of titles; one refused doesn't stop the rest, and the outcome names each one refused and why.
 
