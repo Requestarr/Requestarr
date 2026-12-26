@@ -59,6 +59,8 @@ namespace NzbDrone.Core.Datastore
             Mapper.Entity<UserMediaAccess>("UserMediaAccess").RegisterModel();
             Mapper.Entity<MediaServerAccount>("MediaServerAccounts").RegisterModel();
             Mapper.Entity<MediaServerAccessRequest>("MediaServerAccessRequests").RegisterModel();
+            Mapper.Entity<PendingMatch>("MatchChecks").RegisterModel();
+            Mapper.Entity<Requestarr.Core.Lookalikes.TitleWatch>("TitleWatches").RegisterModel();
             Mapper.Entity<MediaServerDefinition>("MediaServers").RegisterModel()
                   .Ignore(x => x.ImplementationName)
                   .Ignore(x => x.Message);

@@ -29,6 +29,10 @@ namespace Requestarr.Core.Backends
     // One entry in Sonarr's / Radarr's download queue for a title. SeasonNumber is TV only.
     public record QueueEntry(int? SeasonNumber, string Title, string Status, string TrackedStatus, string TrackedState, long Size, long SizeLeft, string Message);
 
+    // A download in the app's queue, for whichever title the app took it for (none when it knows none). IsStuck: it finished,
+    // and the app won't bring it in without a person.
+    public record QueuedDownload(int QueueId, int? ItemId, int? SeasonNumber, string DownloadId, bool IsStuck);
+
     // One episode as Sonarr keeps it. Id, Title and EpisodeFileId name it for replacing a bad copy (BadEpisodes).
     public record EpisodeInfo(int SeasonNumber, int EpisodeNumber, DateTime? AirDateUtc, bool HasFile, bool Monitored)
     {
@@ -78,6 +82,9 @@ namespace Requestarr.Core.Backends
         public string Release { get; init; }
         public DateTime? Added { get; init; }
         public int? SeasonNumber { get; init; }
+
+        // Where the app has it.
+        public string Path { get; init; }
     }
 
     // What EnsureWebhookAsync did to Requestarr's webhook connection on an instance.
@@ -116,6 +123,12 @@ namespace Requestarr.Core.Backends
         // A library title read from its app: whether the app looks for it (a movie the app unmonitors when its file is
         // deleted would never be downloaded again).
         public bool Monitored { get; set; }
+
+        // A library title read from its app: its folder there.
+        public string Path { get; set; }
+
+        // The other names the app knows it by.
+        public List<string> OtherTitles { get; set; } = new();
 
         // Set when the title is already in the instance's library.
         public int? LibraryId { get; set; }
@@ -179,6 +192,9 @@ namespace Requestarr.Core.Backends
 
     public interface IBackendApi
     {
+        // Titles by name, or by ID ("tvdb:.."), whether or not they're in the library.
+        Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term);
+
         Task<BackendStatus> GetStatusAsync(BackendSettings settings);
         Task<List<NamedItem>> GetQualityProfilesAsync(BackendSettings settings);
         Task<List<string>> GetRootFoldersAsync(BackendSettings settings);
@@ -235,6 +251,13 @@ namespace Requestarr.Core.Backends
         // too; the app searches again for all it covered, as after Mark as failed. False when the queue doesn't have it.
         Task<bool> BlockDownloadAsync(BackendSettings settings, int itemId, string downloadId);
 
+        // Every download in the app's queue, whatever title it's for.
+        Task<List<QueuedDownload>> GetDownloadsAsync(BackendSettings settings);
+
+        // The app's own Remove and blocklist on one of them. Its release is blocked for the title the app grabbed it for, and
+        // that one is searched for again.
+        Task BlockQueuedAsync(BackendSettings settings, int queueId);
+
         // Where a command (a search) is; null when the app no longer has it.
         Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId);
     }
@@ -244,6 +267,9 @@ namespace Requestarr.Core.Backends
     {
         Task<List<NamedItem>> GetTagsAsync(BackendSettings settings);
         Task<NamedItem> CreateTagAsync(BackendSettings settings, string label);
+
+        // The tag's ID, made when the app doesn't have it.
+        Task<int> EnsureTagAsync(BackendSettings settings, string label);
         Task<List<ReleaseProfile>> GetReleaseProfilesAsync(BackendSettings settings);
         Task<ReleaseProfile> SaveReleaseProfileAsync(BackendSettings settings, ReleaseProfile profile);
 
@@ -256,9 +282,8 @@ namespace Requestarr.Core.Backends
 
     public interface IRadarrApi : IBackendApi, IEditionApi
     {
-        Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term);
         Task<MediaLookupResult> LookupTmdbAsync(BackendSettings settings, int tmdbId);
-        Task<int> AddMovieAsync(BackendSettings settings, MediaLookupResult movie, int qualityProfileId, string rootFolder, IReadOnlyCollection<int> tags = null);
+        Task<int> AddMovieAsync(BackendSettings settings, MediaLookupResult movie, int qualityProfileId, string rootFolder, IReadOnlyCollection<int> tags = null, string folderEnding = null);
 
         // Whether the library movie has a file; null when it is no longer in the library.
         Task<bool?> MovieHasFileAsync(BackendSettings settings, int movieId);
@@ -281,7 +306,6 @@ namespace Requestarr.Core.Backends
 
     public interface ISonarrApi : IBackendApi, IEditionApi
     {
-        Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term);
         Task<MediaLookupResult> LookupTvdbAsync(BackendSettings settings, int tvdbId);
         Task<int> AddSeriesAsync(BackendSettings settings, MediaLookupResult series, int qualityProfileId, string rootFolder, string seriesType, IReadOnlyCollection<int> seasons, bool monitorFuture, IReadOnlyCollection<int> tags = null, string folderEnding = null);
 
@@ -305,8 +329,8 @@ namespace Requestarr.Core.Backends
         // has nothing to put back.
         Task RestoreMonitoringAsync(BackendSettings settings, int seriesId, ShowMonitoring before, IReadOnlyCollection<int> seasons);
 
-        // A season's history, newest first: what Sonarr grabbed, imported and marked failed.
-        Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int seasonNumber);
+        // A season's history, or the whole show's without one, newest first: what Sonarr grabbed, imported and marked failed.
+        Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int? seasonNumber);
 
         // Deletes one episode file; the episode stays.
         Task DeleteEpisodeFileAsync(BackendSettings settings, int episodeFileId);
@@ -326,6 +350,8 @@ namespace Requestarr.Core.Backends
         {
             _httpClient = httpClient;
         }
+
+        public abstract Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term);
 
         public async Task<BackendStatus> GetStatusAsync(BackendSettings settings)
         {
@@ -377,7 +403,7 @@ namespace Requestarr.Core.Backends
             var records = await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "queue/details", (QueueItemParameter, itemId), QueueDetail);
 
             return (records ?? new List<Newtonsoft.Json.Linq.JObject>()).Select(r => new QueueEntry(
-                (int?)r["seasonNumber"] ?? (int?)r["episode"]?["seasonNumber"],
+                SeasonOf(r),
                 (string)r["title"],
                 Text(r["status"]),
                 Text(r["trackedDownloadStatus"]),
@@ -517,6 +543,7 @@ namespace Requestarr.Core.Backends
                 var title = ItemOf(item);
                 title.QualityProfileId ??= (int?)item["qualityProfileId"];
                 title.Monitored = (bool?)item["monitored"] ?? false;
+                title.Path = Text(item["path"]);
 
                 return title;
             }
@@ -549,7 +576,8 @@ namespace Requestarr.Core.Backends
             {
                 Release = Text(f["sceneName"]) ?? Text(f["relativePath"]),
                 Added = Date(f["dateAdded"]),
-                SeasonNumber = (int?)f["seasonNumber"]
+                SeasonNumber = (int?)f["seasonNumber"],
+                Path = Text(f["path"])
             })
             .Where(f => f.Quality != null)
             .ToList();
@@ -568,9 +596,24 @@ namespace Requestarr.Core.Backends
                 return false;
             }
 
-            await SendAsync(settings, $"queue/{(int)entry["id"]}", null, System.Net.Http.HttpMethod.Delete, ("removeFromClient", true), ("blocklist", true), ("skipRedownload", false));
+            await BlockQueuedAsync(settings, (int)entry["id"]);
             return true;
         }
+
+        public async Task<List<QueuedDownload>> GetDownloadsAsync(BackendSettings settings) =>
+            (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "queue/details", QueueDetail) ?? new List<Newtonsoft.Json.Linq.JObject>())
+            .Select(r => new QueuedDownload((int)r["id"], (int?)r[QueueItemParameter], SeasonOf(r), Text(r["downloadId"]), IsStuck(r)))
+            .ToList();
+
+        public Task BlockQueuedAsync(BackendSettings settings, int queueId) =>
+            SendAsync(settings, $"queue/{queueId}", null, System.Net.Http.HttpMethod.Delete, ("removeFromClient", true), ("blocklist", true), ("skipRedownload", false));
+
+        private static int? SeasonOf(Newtonsoft.Json.Linq.JObject queued) => (int?)queued["seasonNumber"] ?? (int?)queued["episode"]?["seasonNumber"];
+
+        // Sonarr and Radarr call it blocked, or leave it pending with a warning.
+        private static bool IsStuck(Newtonsoft.Json.Linq.JObject queued) =>
+            Text(queued["trackedDownloadState"]) == "importBlocked" ||
+            (Text(queued["trackedDownloadState"]) == "importPending" && Text(queued["trackedDownloadStatus"]) is "warning" or "error");
 
         public async Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId)
         {
@@ -765,6 +808,9 @@ namespace Requestarr.Core.Backends
             return DateTime.TryParse(Text(token), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var parsed) ? parsed : null;
         }
 
+        protected static List<string> OtherTitles(Newtonsoft.Json.Linq.JObject json) =>
+            (json["alternateTitles"] ?? new Newtonsoft.Json.Linq.JArray()).Select(t => Text(t["title"])).Append(Text(json["originalTitle"])).Where(t => t != null).ToList();
+
         protected static List<string> Genres(Newtonsoft.Json.Linq.JObject json) =>
             json["genres"]?.Select(g => (string)g).Where(g => !string.IsNullOrWhiteSpace(g)).ToList() ?? new List<string>();
 
@@ -819,6 +865,9 @@ namespace Requestarr.Core.Backends
             var created = Newtonsoft.Json.Linq.JObject.Parse(await PostAsync(settings, "tag", new { label }));
             return new NamedItem((int)created["id"], (string)created["label"]);
         }
+
+        public async Task<int> EnsureTagAsync(BackendSettings settings, string label) =>
+            ((await GetTagsAsync(settings)).FirstOrDefault(t => string.Equals(t.Name, label, StringComparison.OrdinalIgnoreCase)) ?? await CreateTagAsync(settings, label)).Id;
 
         public async Task<List<ReleaseProfile>> GetReleaseProfilesAsync(BackendSettings settings) =>
             ((await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "releaseprofile")) ?? new List<Newtonsoft.Json.Linq.JObject>())
@@ -888,6 +937,14 @@ namespace Requestarr.Core.Backends
             }
 
             throw new BackendException("still adding the title; try again in a minute");
+        }
+
+        // A title's folder with this at the end of its name, unless the app's own naming has it there already.
+        protected static string FolderPath(string rootFolder, string folder, string ending)
+        {
+            var name = folder.Contains(ending, StringComparison.OrdinalIgnoreCase) ? folder : $"{folder} {ending}";
+
+            return $"{rootFolder.TrimEnd('/', '\\')}/{name}";
         }
 
         // Sonarr 4 and Radarr return terms as a list; older payloads used one comma-separated string.
@@ -983,7 +1040,7 @@ namespace Requestarr.Core.Backends
             return true;
         }
 
-        public async Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term)
+        public override async Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term)
         {
             var results = await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "movie/lookup", ("term", term));
             return (results ?? new List<Newtonsoft.Json.Linq.JObject>()).Select(r => Seen(settings, Map(r))).ToList();
@@ -1012,7 +1069,7 @@ namespace Requestarr.Core.Backends
             return movie;
         }
 
-        public async Task<int> AddMovieAsync(BackendSettings settings, MediaLookupResult movie, int qualityProfileId, string rootFolder, IReadOnlyCollection<int> tags = null)
+        public async Task<int> AddMovieAsync(BackendSettings settings, MediaLookupResult movie, int qualityProfileId, string rootFolder, IReadOnlyCollection<int> tags = null, string folderEnding = null)
         {
             var body = Newtonsoft.Json.Linq.JObject.Parse(movie.Raw);
             body["tags"] = new Newtonsoft.Json.Linq.JArray(tags ?? Array.Empty<int>());
@@ -1022,8 +1079,22 @@ namespace Requestarr.Core.Backends
             body["minimumAvailability"] = "released";
             body["addOptions"] = Newtonsoft.Json.Linq.JObject.FromObject(new { searchForMovie = true, monitor = "movieOnly" });
 
+            if (folderEnding != null)
+            {
+                var folder = Text(body["folder"]) ?? await SearchedFolderAsync(settings, movie) ?? movie.TitleSlug;
+                body["path"] = FolderPath(rootFolder, folder, folderEnding);
+            }
+
             var response = Newtonsoft.Json.Linq.JObject.Parse(await PostAsync(settings, "movie", body));
             return (int)response["id"];
+        }
+
+        // Only a search says what Radarr would call the movie's folder; a lookup by ID doesn't.
+        private async Task<string> SearchedFolderAsync(BackendSettings settings, MediaLookupResult movie)
+        {
+            var found = await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "movie/lookup", ("term", $"tmdb:{movie.TmdbId}"));
+
+            return found?.Select(m => Text(m["folder"])).FirstOrDefault();
         }
 
         private static MediaLookupResult Map(Newtonsoft.Json.Linq.JObject json)
@@ -1035,6 +1106,7 @@ namespace Requestarr.Core.Backends
             {
                 Title = (string)json["title"],
                 Year = (int?)json["year"] is > 0 ? (int?)json["year"] : null,
+                OtherTitles = OtherTitles(json),
                 Overview = (string)json["overview"],
                 TitleSlug = Text(json["titleSlug"]),
                 PosterUrl = Poster(images, (string)json["remotePoster"]),
@@ -1182,9 +1254,16 @@ namespace Requestarr.Core.Backends
             }
         }
 
-        public async Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int seasonNumber)
+        public async Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int? seasonNumber)
         {
-            var events = await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "history/series", ("seriesId", seriesId), ("seasonNumber", seasonNumber));
+            var query = new List<(string, object)> { ("seriesId", seriesId) };
+
+            if (seasonNumber is { } season)
+            {
+                query.Add(("seasonNumber", season));
+            }
+
+            var events = await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "history/series", query.ToArray());
 
             return (events ?? new List<Newtonsoft.Json.Linq.JObject>()).Select(e => HistoryEventOf(e, "episodeId")).ToList();
         }
@@ -1241,7 +1320,7 @@ namespace Requestarr.Core.Backends
             return added;
         }
 
-        public async Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term)
+        public override async Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term)
         {
             var results = await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "series/lookup", ("term", term));
             return (results ?? new List<Newtonsoft.Json.Linq.JObject>()).Select(r => Seen(settings, Map(r))).ToList();
@@ -1291,7 +1370,7 @@ namespace Requestarr.Core.Backends
             // Sonarr's lookup says what it would call the show's folder.
             if (folderEnding != null)
             {
-                body["path"] = $"{rootFolder.TrimEnd('/', '\\')}/{Text(body["folder"]) ?? series.TitleSlug} {folderEnding}";
+                body["path"] = FolderPath(rootFolder, Text(body["folder"]) ?? series.TitleSlug, folderEnding);
             }
 
             // No "monitor" preset: Sonarr then keeps the per-season flags above.
@@ -1313,6 +1392,7 @@ namespace Requestarr.Core.Backends
             {
                 Title = (string)json["title"],
                 Year = (int?)json["year"] is > 0 ? (int?)json["year"] : null,
+                OtherTitles = OtherTitles(json),
                 Overview = (string)json["overview"],
                 TitleSlug = Text(json["titleSlug"]),
                 PosterUrl = Poster(images, (string)json["remotePoster"]),

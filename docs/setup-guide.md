@@ -339,6 +339,25 @@ A cut picked on a card goes there and only releases of that cut are taken. Reque
 - **Replace standard:** the show stays where it is and extended releases take the place of its standard episodes. A season counts as there once its own extended episodes are. Cancel the request and the show goes on as it was.
 - **Separate show:** the show goes to a second Sonarr, set up as the second Radarr is, with **Special editions** as what it's for. Its folder ends in `{edition-Extended}`. Add its root folder to your Plex TV library and Plex lists it as an entry of its own. This needs Plex Media Server 1.43.3 or newer.
 
+### 4.12 Titles with nearly the same name
+
+"Runner" and "The Runner" came out in the same year. Radarr, Sonarr and Plex match by name, so one can end up in the other's place. When a title goes to Radarr or Sonarr, Requestarr looks for others whose name differs only by a word like The, A or And, or not at all. A movie from another time (more than a year apart) only counts when it's in your library too. If there is one:
+
+- its folder ends in its own ID, such as `Runner (2026) {tmdb-1377237}`, which Plex reads
+- it gets a tag, `requestarr-only-` and its ID, and a release profile with that tag that refuses the other title's releases. Two titles with the same name and year get neither, since no release name tells them apart. Nor does a title that is itself known by the other's name, unless the other is in your library
+
+One added to the library by hand later gets the tag and the profile too. Leave both in place. Nothing already in your library is renamed or moved, and your naming settings stay as they are. A title without a lookalike goes in as always.
+
+**What arrives is checked.** The admin channel gets one line when it isn't right:
+
+| Message | What to do |
+| --- | --- |
+| Runner arrived as **The Runner** (2026). Removed, and searching again. | Nothing. The release is blocked too. |
+| Runner arrived as **The Runner** (2026). Removed, but the search failed. | Search for Runner in the app that downloads it. |
+| Check **Runner** (2026): the file may be another title. | Look in the app's queue and the title's folder. A download waiting there needs a manual import, or removing. |
+
+**Plex.** After a requested title's file is replaced, or one with a lookalike arrives, Requestarr looks at what Plex shows for it for up to 2 days. Another title's information is corrected by ID. One you matched by hand to the right title is left alone. If Plex had put both titles' files under one entry, that entry is split first, and so are other versions you merged into it.
+
 ## 5. Admin setup in Discord
 
 ### 5.1 Connect the bot

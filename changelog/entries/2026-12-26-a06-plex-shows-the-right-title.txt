@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **Plex showing the wrong title:** after a requested title's file is replaced, or one with a lookalike arrives, Requestarr checks which title Plex shows. Another title's information is corrected by the right title's ID.

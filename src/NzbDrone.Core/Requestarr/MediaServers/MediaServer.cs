@@ -60,6 +60,10 @@ namespace Requestarr.Core.MediaServers
         // Has the server look at a title's files again. False when it isn't in any of its libraries.
         bool Refresh(MediaServerTitle title);
 
+        // Whether the server shows this title for one of its files, named from the title's own folder down. One with another
+        // title's IDs is matched to this one's; anything else is left as it is.
+        MatchState CheckMatch(MediaServerTitle title, string file);
+
         // Whether it lists a title's editions (cuts) apart, and the admin turned that on.
         bool ShowsEditions { get; }
 
@@ -109,6 +113,8 @@ namespace Requestarr.Core.MediaServers
         public abstract IReadOnlyList<MediaServerShare> Shares();
 
         public abstract bool Refresh(MediaServerTitle title);
+
+        public abstract MatchState CheckMatch(MediaServerTitle title, string file);
 
         // A test that failed, under the field it's about.
         protected static ValidationResult Failed(string field, string problem) =>

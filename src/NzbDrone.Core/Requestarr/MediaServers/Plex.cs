@@ -185,6 +185,53 @@ namespace Requestarr.Core.MediaServers
                 libraries.SelectMany(l => _server.Find(url, Settings.AuthToken, l.Key, name)).Where(i => i.Is(title)).ToList();
         }
 
+        // The same file can be in several of the server's libraries, each with a match of its own.
+        public override MatchState CheckMatch(MediaServerTitle title, string file)
+        {
+            var url = AddressOf(Settings);
+            var states = _server.Sections(url, Settings.AuthToken).Where(l => Guess(l.Kind) == title.Type).Select(l => CheckMatch(url, l, title, file)).ToList();
+
+            return new[] { MatchState.Corrected, MatchState.Wrong, MatchState.Right }.FirstOrDefault(states.Contains, MatchState.NotThere);
+        }
+
+        // Plex can put two titles' files under one of them: the files are split first, so only this title's is matched anew.
+        // Until Plex has split them nothing is matched, or the other title's file would get this one's information.
+        private MatchState CheckMatch(string url, PlexSection library, MediaServerTitle title, string file)
+        {
+            var token = Settings.AuthToken;
+            var idHere = title.Ids.FirstOrDefault(id => id.StartsWith(SiteFor(title.Type), StringComparison.Ordinal));
+
+            if (_server.FindFile(url, token, library, file) is not { } entry)
+            {
+                return MatchState.NotThere;
+            }
+
+            if (idHere == null || !entry.IsAnother(title.Ids, SiteFor(title.Type)))
+            {
+                return MatchState.Right;
+            }
+
+            if (HoldsOthers(entry))
+            {
+                _server.Split(url, token, entry.Key);
+                entry = _server.FindFile(url, token, library, file);
+            }
+
+            return entry != null && !HoldsOthers(entry) && _server.MatchTo(url, token, entry.Key, idHere.Replace("://", "-")) ? MatchState.Corrected : MatchState.Wrong;
+
+            bool HoldsOthers(PlexItem shown) => _server.Files(url, token, shown).Any(f => !IsUnder(f, file.Split('/')[0]));
+        }
+
+        private static bool IsUnder(string path, string folder) => path.Split('/').Contains(folder);
+
+        // Whose IDs Plex names each kind of title by.
+        private static string SiteFor(ContentType type) => type switch
+        {
+            ContentType.Movie => "tmdb://",
+            ContentType.Music => "mbid://",
+            _ => "tvdb://"
+        };
+
         private List<int> SectionsFor(IReadOnlyCollection<string> libraries)
         {
             if (libraries.Count == 0)

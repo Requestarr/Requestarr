@@ -13,9 +13,8 @@ namespace Requestarr.Core.Backends
         // Every metadata profile, with the release kinds each allows.
         Task<List<MetadataProfileInfo>> GetMetadataProfilesAsync(BackendSettings settings);
 
-        // Artists matching the words, and one artist by its MusicBrainz ID (with its library ID and profiles when Lidarr
-        // has it; null when MusicBrainz doesn't know it).
-        Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term);
+        // One artist by its MusicBrainz ID, with its library ID and profiles when Lidarr has it; null when MusicBrainz
+        // doesn't know it.
         Task<MediaLookupResult> LookupArtistAsync(BackendSettings settings, string musicBrainzId);
 
         // Every release of the artist MusicBrainz knows, whatever its kind, from the metadata server Lidarr uses: an
@@ -137,7 +136,7 @@ namespace Requestarr.Core.Backends
                 Allowed(p["releaseStatuses"], "releaseStatus"))).ToList();
         }
 
-        public async Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term)
+        public override async Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term)
         {
             var results = await GetAsync<List<JObject>>(settings, "artist/lookup", ("term", term));
             return (results ?? new List<JObject>()).Select(ItemOf).ToList();

@@ -68,6 +68,7 @@ namespace Requestarr.Core.BadEpisodes
         private readonly ILidarrApi _lidarr;
         private readonly Dictionary<ContentType, IReplaceTarget> _targets;
         private readonly IRequestService _requests;
+        private readonly MediaServers.IMatchCheck _matches;
         private readonly Admin.IAdminCards _adminCards;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IRequestarrUserRepository _users;
@@ -81,6 +82,7 @@ namespace Requestarr.Core.BadEpisodes
                                   ILidarrApi lidarr,
                                   IEnumerable<IReplaceTarget> targets,
                                   IRequestService requests,
+                                  MediaServers.IMatchCheck matches,
                                   Admin.IAdminCards adminCards,
                                   IDiscordGuildGateway gateway,
                                   IRequestarrUserRepository users,
@@ -94,6 +96,7 @@ namespace Requestarr.Core.BadEpisodes
             _lidarr = lidarr;
             _targets = targets.ToDictionary(t => t.Type);
             _requests = requests;
+            _matches = matches;
             _adminCards = adminCards;
             _gateway = gateway;
             _users = users;
@@ -393,6 +396,12 @@ namespace Requestarr.Core.BadEpisodes
             _flags.SetFields(flag, f => f.State, f => f.Finished);
 
             _audit.Record(Actor.System, ResultAction, "episode", flag.Id.ToString(), $"{ReplaceLabels.Spoken(flag)}: {state}");
+
+            if (state == FlagState.Replaced)
+            {
+                _matches.Queue(flag.ContentType, flag.BackendId, flag.SeriesId);
+            }
+
             await RepostMemberMessageAsync(flag, instance);
             await PostAdminCardAsync(flag, instance);
         }

@@ -68,6 +68,7 @@ namespace Requestarr.Core.Upgrades
         private readonly IBackendService _backends;
         private readonly ISonarrApi _sonarr;
         private readonly IRequestService _requests;
+        private readonly MediaServers.IMatchCheck _matches;
         private readonly Admin.IAdminCards _adminCards;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IAuditService _audit;
@@ -78,6 +79,7 @@ namespace Requestarr.Core.Upgrades
                                    IBackendService backends,
                                    ISonarrApi sonarr,
                                    IRequestService requests,
+                                   MediaServers.IMatchCheck matches,
                                    Admin.IAdminCards adminCards,
                                    IDiscordGuildGateway gateway,
                                    IAuditService audit,
@@ -88,6 +90,7 @@ namespace Requestarr.Core.Upgrades
             _backends = backends;
             _sonarr = sonarr;
             _requests = requests;
+            _matches = matches;
             _adminCards = adminCards;
             _gateway = gateway;
             _audit = audit;
@@ -293,6 +296,7 @@ namespace Requestarr.Core.Upgrades
                 await api.SetQualityProfileAsync(instance.Config, upgrade.ItemId, await HomeAsync(upgrade, instance, profiles, files));
                 End(upgrade, TitleUpgradeStatus.Finished);
                 Record(FinishedAction, upgrade, instance);
+                _matches.Queue(upgrade.ContentType, instance.Id, upgrade.ItemId);
                 await _requests.NotifyAsync(upgrade.UserId, arrived);
             }
             else if (expired)

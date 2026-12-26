@@ -63,11 +63,18 @@ namespace Requestarr.Core.BadEpisodes
         {
             var import = history.FirstOrDefault(e => items.Contains(e.EpisodeId) && Is(e, importType) && (e.FileId == null || files.Contains(e.FileId.Value)));
 
-            if (import == null)
-            {
-                return null;
-            }
+            return import == null ? null : GrabFor(history, import);
+        }
 
+        // The import that brought a file in.
+        public static EpisodeHistoryEvent ImportOf(IReadOnlyList<EpisodeHistoryEvent> history, int file, string importType) =>
+            history.FirstOrDefault(e => Is(e, importType) && e.FileId == file);
+
+        public static bool IsGrabOf(EpisodeHistoryEvent historyEvent, string downloadId) =>
+            Is(historyEvent, EpisodeHistoryEvents.Grabbed) && historyEvent.DownloadId == downloadId;
+
+        public static EpisodeHistoryEvent GrabFor(IReadOnlyList<EpisodeHistoryEvent> history, EpisodeHistoryEvent import)
+        {
             var grabs = history.Where(e => Is(e, EpisodeHistoryEvents.Grabbed));
 
             return import.DownloadId != null
