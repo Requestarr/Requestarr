@@ -63,7 +63,7 @@ namespace Requestarr.Core.Test.Requests
             try
             {
                 await ConnectAsync();
-                await RemoveChannelsAsync();
+                await RemoveLayoutAsync();
                 UseServices();
                 await _setup.EnsureAsync();
                 await LayoutAsync("[new install]");
@@ -318,29 +318,14 @@ namespace Requestarr.Core.Test.Requests
         private async Task<IReadOnlyList<IMessage>> MessagesAsync(ulong channel) =>
             (await ((IMessageChannel)await _client.Rest.GetChannelAsync(channel)).GetMessagesAsync(50).FlattenAsync()).OrderBy(m => m.Id).ToList();
 
-        // Every channel and group with this lane's names, at the start too: a new install finds none, and the lane's
-        // earlier checks leave theirs.
-        private async Task RemoveChannelsAsync()
+        // Every channel, group and role with this lane's names, at the start too: a new install finds none, and the lane's
+        // earlier checks leave theirs. The roles leave the test member with them.
+        private async Task RemoveLayoutAsync()
         {
             foreach (var channel in (await ChannelsAsync()).OrderBy(c => c is ICategoryChannel))
             {
                 await channel.DeleteAsync();
             }
-
-            await LiveLeftovers.GoneAsync(() => Task.FromResult(!_client.GetGuild(LiveDev.GuildId).Channels.Any(c => IsThisLanes(c.Name))));
-        }
-
-        private static bool IsThisLanes(string name) => name.StartsWith(ChannelLayout.CheckLane, StringComparison.OrdinalIgnoreCase);
-
-        // What this check made, the roles with it; they leave the test member with them.
-        private async Task CleanAsync()
-        {
-            if (_client == null)
-            {
-                return;
-            }
-
-            await RemoveChannelsAsync();
 
             foreach (var role in new[] { ChannelLayout.MembersRoleName, ChannelLayout.BlockedRoleName })
             {
@@ -350,6 +335,20 @@ namespace Requestarr.Core.Test.Requests
                 }
             }
 
+            var guild = _client.GetGuild(LiveDev.GuildId);
+            await LiveLeftovers.GoneAsync(() => Task.FromResult(!guild.Channels.Any(c => IsThisLanes(c.Name)) && !guild.Roles.Any(r => IsThisLanes(r.Name))));
+        }
+
+        private static bool IsThisLanes(string name) => name.StartsWith(ChannelLayout.CheckLane, StringComparison.OrdinalIgnoreCase);
+
+        private async Task CleanAsync()
+        {
+            if (_client == null)
+            {
+                return;
+            }
+
+            await RemoveLayoutAsync();
             Log($"[cleanup] this check's channels left on the server: {(await ChannelsAsync()).Count}");
             Log($"[cleanup] every channel on the server now: {string.Join(", ", (await ServerChannelsAsync()).Where(c => c is not ICategoryChannel).Select(c => c.Name).Order())}");
             await _client.StopAsync();
