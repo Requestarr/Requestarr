@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts an image the way the setup guide installs the beta (docs/setup-guide.md, B.2): as the beta (what
+# Starts an image the way the beta is installed (docs/beta.md, B.2): as the beta (what
 # docker/beta.Dockerfile adds), port 9797, an empty folder at /config, TZ and the bug-report key's variable, nothing else. Then reads what an admin would
 # see: the log, the version, and where updates come from. Dev and QA run with their own settings, so a problem only the
 # published image's settings cause shows up here first (docs/development.md#published-images).

@@ -325,4 +325,4 @@ Requestarr keeps within Discord's limits:
 
 ## The Movie Database
 
-Cast and TV episode counts come from The Movie Database when the admin configures a key (setup guide 4.6). Wherever cast appears, Requestarr shows a short "Cast from TMDB" credit with TMDB's small logo in the card footer. While a key is set, `/help` and `/admin help` have a **Credits** topic with TMDB's logo and its notice: Requestarr uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
+Cast and TV episode counts come from The Movie Database (setup guide 4.6). Wherever cast appears, Requestarr shows a short "Cast from TMDB" credit with TMDB's small logo in the card footer. While a key is set, `/help` and `/admin help` have a **Credits** topic with TMDB's logo and its notice: Requestarr uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.

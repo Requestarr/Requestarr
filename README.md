@@ -1,51 +1,54 @@
 # Requestarr
 
-Discord-native media request management for Sonarr, Radarr, and Lidarr.
+Media requests in Discord for Sonarr, Radarr and Lidarr.
 
-Requestarr gives every user an isolated, private request channel in Discord. Administrators onboard users directly from Discord, control what each user may request, approve or auto-approve requests, and provision matching media server library access. Content removal is governed by a vote among users with access to that content, so titles still in use are not deleted.
-
-> **Status:** early access, before version 1.0. Requesting movies and TV in Discord works end to end (private channels, approvals, per-user access, removal votes), and a beta server with early testers is being set up. Version 1.0, the first public release, adds music and the admin web portal. Container images are published only for the beta so far; see the [setup guide](docs/setup-guide.md) to build from source.
+Each member gets a private request channel in Discord. Admins decide what each member can ask for, approve requests, and share Plex libraries to match. Titles are removed only after the people who can watch them have had a say.
 
 ## Features
 
-### For users
-- A private request channel visible only to the user and administrators.
-- Search and request movies and TV from that channel.
-- Duplicate requests are merged: users requesting an existing title are attached to it and notified on availability.
-- Additional seasons can be added to an existing TV request at any time.
-- Removal requests for owned titles, subject to a vote.
+### For members
+- A private request channel in Discord that only the member and the admins can see.
+- `/request` for movies, TV and music. Pick seasons, albums and, where there's more than one, the version.
+- One request per title. Anyone else who asks for it is told when it's ready too.
+- `/replace` for a bad copy, `/upgrade` for better quality, and `/subtitles` in any language.
+- Ask for Plex access from the same channel.
 
-### For administrators
-- User onboarding, suspension, and removal from Discord. Users who leave the server are suspended automatically.
-- Per-user, per-content-type access: off, approval required, or auto-approve, with optional request quotas.
-- Approval queue in a dedicated admin channel.
-- Media server account linking, with library sharing that follows each user's request access.
-- Administrator-initiated removals (original requester consulted first), with override.
-- Full management through Discord or an admin-only web portal.
+### For admins
+- Add, suspend and remove members from Discord or the web app.
+- Access for each member and content type: off, needs approval, or automatic, with optional limits.
+- Approve requests from Discord or the web app.
+- Share Plex libraries by each member's access. Libraries you already shared are never taken away.
+- Fixes for shows that need special release settings, applied for you.
+- Bring over your requests from Requestrr.
 
-### Removal voting
-When a removal is proposed, every user with access to that content type is asked whether they are still watching it. A single "keep" vote cancels the removal. If no one objects within the voting window, the title is removed. Administrators may override.
+### Removing titles
+Before a title is removed, everyone who can watch it is asked if they still want it. One "keep" stops the removal. Admins can override.
 
-## Supported services
+## Works with
 
-| Content | Service | Status |
+| For | App | Version |
 |---|---|---|
-| Movies | Radarr | Working, in beta testing |
-| TV | Sonarr | Working, in beta testing |
-| Music | Lidarr | Planned for version 1.0 |
-| Comics, books | — | Planned, pending a delivery method |
+| TV | Sonarr | 4 or later |
+| Movies | Radarr | 5 or later |
+| Music | Lidarr | 2 or later |
+| Subtitles | Bazarr | 1.5.3 or later |
+| Sharing | Plex | |
 
-Multiple instances of each service are supported (for example, a separate 4K Radarr).
+You can connect more than one of each media manager. Jellyfin, comics and books are planned.
+
+## Install
+
+You need Docker, a Discord server you manage, and Sonarr, Radarr or Lidarr.
+
+The image is `requestarr/requestarr` on [Docker Hub](https://hub.docker.com/r/requestarr/requestarr), for x86-64 and ARM. The [setup guide](docs/setup-guide.md) covers the Discord bot, the install and the first run.
+
+Every Discord command is in the [command reference](docs/commands.md).
 
 ## Architecture
 
 - Built on the Servarr foundation, derived from [Prowlarr](https://github.com/Prowlarr/Prowlarr)
 - .NET 10 backend, React web portal, SQLite storage
 - Discord integration via [Discord.Net](https://github.com/discord-net/Discord.Net)
-
-## Getting started
-
-Follow the [setup guide](docs/setup-guide.md) to create your Discord bot and install Requestarr with Docker Compose. Every Discord command is listed in the [command reference](docs/commands.md).
 
 ## Development
 
