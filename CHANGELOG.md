@@ -16,6 +16,13 @@ written then; the versions after it, 0.4.0 to 0.6.0, never reached the testers a
 0.7.0004 on, every finished goal's build takes the next number, the beta and the release carry the number of the build
 promoted to them, and a beta heading names the goals' builds it includes.
 
+## Unreleased
+
+### For admins
+
+#### Fixed
+- **Forgot your password:** the link on the sign-in page now opens steps for choosing a new sign-in. Requests, members and settings are kept. Before, it only opened the project's front page.
+
 ## 0.7.0060 (2026-12-26), with 0.7.0054 to 0.7.0060
 
 ### For users

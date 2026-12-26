@@ -138,6 +138,45 @@ Requestarr backs up its data by itself before a newer version first starts. Goin
 
 Anything done since that update is lost.
 
+### 3.6 Can't sign in
+
+If you forgot the web app's username or password, choose new ones. Requests, members and settings are kept.
+
+1. Stop Requestarr.
+   - **Docker Compose:** in the folder with `compose.yaml`, run `docker compose stop`.
+   - **Portainer:** **Containers**, open `requestarr`, then **Stop**.
+2. Open its data folder: `config`, beside `compose.yaml`. In Portainer, the container's page shows it under **Volumes**, beside `/config`.
+3. Make a copy of `config.xml`. Then open `config.xml` in a text editor and change this line to say `None`:
+
+   ```xml
+   <AuthenticationMethod>None</AuthenticationMethod>
+   ```
+
+4. Start Requestarr: `docker compose start`, or **Start** in Portainer.
+5. Open the web app right away. Set **Authentication Method** to **Forms (Login Page)**, enter a username, type a new password over the old one, confirm it, and press **Save**.
+
+**Until you press Save, the web app is open to anyone on your network.**
+
+**Can't open or save the file?** Leave Requestarr running and do this instead of steps 1 to 4. It makes the copy too.
+
+- **Docker Compose:**
+
+  ```bash
+  docker compose exec requestarr sed -i.copy 's/AuthenticationMethod>.*</AuthenticationMethod>None</' /config/config.xml
+  docker compose restart
+  ```
+
+- **Portainer:** on the container's page, open **Console** and press **Connect**. Run the line below, then go back and press **Restart**.
+
+  ```bash
+  sed -i.copy 's/AuthenticationMethod>.*</AuthenticationMethod>None</' /config/config.xml
+  ```
+
+**If your sign-in is set outside the web app,** the steps above don't change it:
+
+- **A provisioning file:** change `REQUESTARR_ADMIN_PASSWORD` in `secrets.env`, then run `docker compose up -d --force-recreate` ([10.2](#102-how-the-file-works)).
+- **Environment variables:** remove `REQUESTARR__AUTH__METHOD` and `REQUESTARR__AUTH__ENABLED` from `compose.yaml` and run `docker compose up -d`. In Portainer, remove them under **Duplicate/Edit**, **Env**, then deploy the container. Then do the steps above.
+
 ## 4. Connect Sonarr and Radarr
 
 Movies go to Radarr and TV to Sonarr. Lidarr has its own section (7).
@@ -656,6 +695,7 @@ If Bazarr can't do it, the member is told and the admin channel gets the reason.
 
 - **The container restarts or stays unhealthy:** run `docker compose logs requestarr`. If it says access to `/config` is denied, do 3.1, step 3, then `docker compose restart`.
 - **The web app doesn't open:** check that nothing else uses port 9797. To use another, change the first number in `"9797:9797"` and run `docker compose up -d`.
+- **You forgot the username or password:** see [3.6](#36-cant-sign-in).
 
 **The bot**
 
