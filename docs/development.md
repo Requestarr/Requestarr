@@ -548,6 +548,8 @@ The test Sonarr, Radarr and Lidarr have no indexer or download client, so nothin
 
 **Test apps for movie and show versions.** `docker/test-editions.py` gives the dev stack (or a lane) a second Radarr and Sonarr for Special editions, and gives all four test apps `docker/stand-in-indexer.py`, an indexer with invented releases, for the live versions check: `up`, `deliver` (what the apps have asked for arrives and is imported), `releases`, `down`. The apps do all the searching, choosing and importing themselves; nothing is downloaded and no real indexer is asked. Another check can use the indexer on its own: `TITLES` in it says which titles it has and in which versions.
 
+**Titles that differ only by "The".** `docker/test-similar-titles.py` lets the test Sonarr and Radarr of the dev stack (or a lane) find and download from `docker/stand-in-downloads.py`, and starts a Plex with no account that matches the test media itself, for the live similar titles check: `up`, `down`. The check tells the stand-in what can be found: each release with the ID an indexer lists it under, which can be another title's.
+
 Fast votes can't be on anywhere but a local test stack: they need a marker file in Requestarr's data folder (what `fast-votes on` creates) *and* the `REQUESTARR_DEV_STACK` variable that only `docker/compose.yaml` sets; any other install ignores the file. They stay on across `up`/`down` until you turn them off, and `reset-qa` and `reset-dev` always start with them off.
 
 Host ports can be changed in `docker/secrets.env`: `REQUESTARR_PORT`, `SONARR_TEST_PORT` and `RADARR_TEST_PORT` for the QA stack, the same names starting `DEV_` for the dev stack (and `DEV_SABNZBD_TEST_PORT`). Neither stack touches another deployment.

@@ -16,6 +16,8 @@ using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Editions;
+using Requestarr.Core.Lookalikes;
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Music;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
@@ -113,6 +115,9 @@ namespace Requestarr.Core.Availability
         private readonly Provisioning.IProvisioningService _provisioning;
         private readonly Imports.IImportSummary _importSummary;
         private readonly Removals.IRemovalProposalRepository _removals;
+        private readonly ILookalikeService _lookalikes;
+        private readonly IArrivalCheck _arrivals;
+        private readonly IMatchCheck _matches;
         private readonly Logger _logger;
 
         // One check at a time, so a webhook and the poll arriving together report a change once.
@@ -139,6 +144,9 @@ namespace Requestarr.Core.Availability
                                    Provisioning.IProvisioningService provisioning,
                                    Imports.IImportSummary importSummary,
                                    Removals.IRemovalProposalRepository removals,
+                                   ILookalikeService lookalikes,
+                                   IArrivalCheck arrivals,
+                                   IMatchCheck matches,
                                    Logger logger)
         {
             _requests = requests;
@@ -157,6 +165,9 @@ namespace Requestarr.Core.Availability
             _provisioning = provisioning;
             _importSummary = importSummary;
             _removals = removals;
+            _lookalikes = lookalikes;
+            _arrivals = arrivals;
+            _matches = matches;
             _logger = logger;
         }
 
@@ -261,7 +272,10 @@ namespace Requestarr.Core.Availability
             return WebhookOutcome.Accepted;
         }
 
-        private static bool IsChecked(Request request) => request.IsTracked || request.IsWatchedForEpisodes;
+        private bool IsChecked(Request request) => IsFollowed(request) || (request.Status == RequestStatus.Available && _arrivals.IsWatched(request));
+
+        // Its progress is news for somebody.
+        private static bool IsFollowed(Request request) => request.IsTracked || request.IsWatchedForEpisodes;
 
         // Requestarr's number for the artist a Lidarr webhook names; null when it names none.
         private int? ArtistKeyOf(string musicBrainzId) => string.IsNullOrWhiteSpace(musicBrainzId) ? null : _musicKeys.KeyFor(musicBrainzId);
@@ -291,7 +305,8 @@ namespace Requestarr.Core.Availability
                     await CheckAsync(request.Id);
                 }
 
-                await CloseDeletedTitlesAsync();
+                await CheckLibrariesAsync();
+                await _matches.CheckAsync();
             }
             finally
             {
@@ -305,23 +320,24 @@ namespace Requestarr.Core.Availability
         // reached, or answers with no titles at all (an app set up again, or a proxy's empty answer), closes nothing, and
         // the next poll looks again. A title with a removal under way is left to that removal, which may be waiting for an
         // admin to delete it by hand. An app type is checked once its connection is there (IBackendService.ApiFor), since
-        // every connection lists its library.
-        private async Task CloseDeletedTitlesAsync()
+        // every connection lists its library. The same list tells which titles there can be mistaken for each other, for the
+        // ones still on their way too (KeepApartAsync).
+        private async Task CheckLibrariesAsync()
         {
-            var available = _requests.WithStatus(RequestStatus.Available).Where(r => r.BackendId.HasValue);
+            var sent = _requests.WithStatus(RequestStatus.Available).Concat(_requests.WithStatus(RequestStatus.Approved)).Where(r => r.BackendId.HasValue);
 
-            foreach (var onInstance in available.GroupBy(r => r.BackendId.Value).ToList())
+            foreach (var onInstance in sent.GroupBy(r => r.BackendId.Value).ToList())
             {
                 var instance = _backends.Find(onInstance.Key);
 
                 if (instance is { IsDeleted: false, Enable: true } && _backends.ApiFor(instance) is { } api)
                 {
-                    await CloseDeletedTitlesAsync(instance, api, onInstance.Select(r => r.Id).ToList());
+                    await CheckLibraryAsync(instance, api, onInstance.Select(r => r.Id).ToList());
                 }
             }
         }
 
-        private async Task CloseDeletedTitlesAsync(BackendInstance instance, IBackendApi api, IReadOnlyList<int> requestIds)
+        private async Task CheckLibraryAsync(BackendInstance instance, IBackendApi api, IReadOnlyList<int> requestIds)
         {
             await _lock.WaitAsync();
 
@@ -341,6 +357,8 @@ namespace Requestarr.Core.Availability
                     _logger.Info("{0} is no longer in {1}: request {2} ends as removed", request.Label, instance.Name, request.Id);
                     await _requestService.CloseGoneFromLibraryAsync(request, instance.Name);
                 }
+
+                await _lookalikes.KeepApartAsync(instance, library);
             }
             catch (BackendException ex)
             {
@@ -412,11 +430,30 @@ namespace Requestarr.Core.Availability
                     return;
                 }
 
-                var snapshot = await EvaluateAsync(request, instance);
+                var isTakenOut = await _arrivals.CheckAsync(request, instance);
 
-                if (snapshot != null)
+                if (!isTakenOut && !IsFollowed(request))
+                {
+                    return;
+                }
+
+                if (await EvaluateAsync(request, instance) is not { } snapshot)
+                {
+                    return;
+                }
+
+                if (isTakenOut && !snapshot.Complete)
+                {
+                    await _requestService.ReopenAsync(request, snapshot);
+                }
+                else
                 {
                     await _requestService.ApplyProgressAsync(request, snapshot);
+                }
+
+                if (isTakenOut)
+                {
+                    _arrivals.Settled(request);
                 }
             }
             catch (BackendException ex)

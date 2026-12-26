@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Requestarr.Core.Backends;
@@ -98,12 +99,14 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         // Replacing: grabs marked failed, and how each search command stands.
         public List<int> MarkedFailed { get; } = new();
+        public bool FailsToBlock { get; set; }
+        public bool FailsToDelete { get; set; }
         public Dictionary<int, CommandState> Commands { get; } = new();
 
         public Task MarkFailedAsync(BackendSettings settings, int historyId) => Run(() =>
         {
             MarkedFailed.Add(historyId);
-            return true;
+            return FailsToBlock ? throw new BackendException("The release could not be blocked") : true;
         });
 
         // Downloads still in the queue, by download ID, and the ones removed and blocked there.
@@ -120,6 +123,23 @@ namespace Requestarr.Core.Test.Discord.Harness
             BlockedDownloads.Add(downloadId);
             return true;
         });
+
+        // Every download in the queue, whichever title it's listed under, and the ones removed and blocked by their queue ID.
+        public List<QueuedDownload> Downloads { get; } = new();
+        public List<int> BlockedQueued { get; } = new();
+
+        public Task<List<QueuedDownload>> GetDownloadsAsync(BackendSettings settings) => Run(() => Downloads.ToList());
+
+        public Task BlockQueuedAsync(BackendSettings settings, int queueId) => Run(() =>
+        {
+            Downloads.RemoveAll(d => d.QueueId == queueId);
+            BlockedQueued.Add(queueId);
+            return true;
+        });
+
+        // As the apps' own lookups find titles: by the words, with a year after them or not.
+        public Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term) =>
+            Run(() => Catalog.Where(c => c.Title.Contains(Regex.Replace(term, @"\s+\d{4}$", string.Empty), StringComparison.OrdinalIgnoreCase)).Select(c => CopyFor(settings, c)).ToList());
 
         public Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId) => Run(() => Commands.GetValueOrDefault(commandId));
 
@@ -313,6 +333,7 @@ namespace Requestarr.Core.Test.Discord.Harness
         protected static MediaLookupResult Copy(MediaLookupResult item) => item == null ? null : new MediaLookupResult
         {
             Title = item.Title,
+            OtherTitles = item.OtherTitles,
             Year = item.Year,
             Overview = item.Overview,
             PosterUrl = item.PosterUrl,
@@ -430,6 +451,9 @@ namespace Requestarr.Core.Test.Discord.Harness
             return tag;
         });
 
+        public async Task<int> EnsureTagAsync(BackendSettings settings, string label) =>
+            ((await GetTagsAsync(settings)).FirstOrDefault(t => t.Name == label) ?? await CreateTagAsync(settings, label)).Id;
+
         public Task<List<ReleaseProfile>> GetReleaseProfilesAsync(BackendSettings settings) => Run(() => ReleaseProfiles.Select(Clone).ToList());
 
         public Task<ReleaseProfile> SaveReleaseProfileAsync(BackendSettings settings, ReleaseProfile profile) => Run(() =>
@@ -507,11 +531,21 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         public Task DeleteMovieFileAsync(BackendSettings settings, int movieFileId) => Run(() =>
         {
+            if (FailsToDelete)
+            {
+                throw new BackendException("The file could not be deleted in time");
+            }
+
             DeletedMovieFiles.Add(movieFileId);
 
             foreach (var movie in MovieFiles.Where(m => m.Value == movieFileId).Select(m => m.Key).ToList())
             {
                 MovieFiles.Remove(movie);
+            }
+
+            foreach (var (movie, _) in FilesOf.Where(m => m.Value.RemoveAll(f => f.Id == movieFileId) > 0 && m.Value.Count == 0).ToList())
+            {
+                Files.Remove(movie);
             }
 
             return true;
@@ -540,13 +574,15 @@ namespace Requestarr.Core.Test.Discord.Harness
             Catalog.Add(new MediaLookupResult { Title = "Arrival", Year = 2016, Overview = "Linguist.", TmdbId = 329865, LibraryId = 7, HasFile = true });
         }
 
-        public Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term) =>
-            Run(() => Catalog.Where(c => c.Title.Contains(term, StringComparison.OrdinalIgnoreCase)).Select(c => CopyFor(settings, c)).ToList());
-
         public Task<MediaLookupResult> LookupTmdbAsync(BackendSettings settings, int tmdbId) => Run(() => WithTags(CopyFor(settings, Catalog.FirstOrDefault(c => c.TmdbId == tmdbId))));
 
-        public Task<int> AddMovieAsync(BackendSettings settings, MediaLookupResult movie, int qualityProfileId, string rootFolder, IReadOnlyCollection<int> tags = null) =>
-            Run(() => Add(settings, movie, qualityProfileId, rootFolder, null, null, false, tags));
+        public Task<int> AddMovieAsync(BackendSettings settings, MediaLookupResult movie, int qualityProfileId, string rootFolder, IReadOnlyCollection<int> tags = null, string folderEnding = null) =>
+            Run(() =>
+            {
+                var id = Add(settings, movie, qualityProfileId, rootFolder, null, null, false, tags);
+                Adds[^1] = Adds[^1] with { FolderEnding = folderEnding };
+                return id;
+            });
 
         protected override int? ExternalIdOf(MediaLookupResult item) => item?.TmdbId;
 
@@ -658,9 +694,6 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         // Each removal of some albums: the artist and the albums' MusicBrainz IDs.
         public List<(int ArtistId, IReadOnlyCollection<string> Albums)> AlbumsDeleted { get; } = new();
-
-        public Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term) =>
-            Run(() => Catalog.Where(c => c.Title.Contains(term, StringComparison.OrdinalIgnoreCase)).Select(c => CopyFor(settings, c)).ToList());
 
         public Task<MediaLookupResult> LookupArtistAsync(BackendSettings settings, string musicBrainzId) => Run(() =>
         {
@@ -860,9 +893,6 @@ namespace Requestarr.Core.Test.Discord.Harness
             });
         }
 
-        public Task<List<MediaLookupResult>> LookupAsync(BackendSettings settings, string term) =>
-            Run(() => Catalog.Where(c => c.Title.Contains(term, StringComparison.OrdinalIgnoreCase)).Select(c => CopyFor(settings, c)).ToList());
-
         // Lookups that don't yet show a series added moments ago as in the library, as a switch right after the request
         // that added it once met.
         public bool LookupMissesLibrary { get; set; }
@@ -1015,8 +1045,8 @@ namespace Requestarr.Core.Test.Discord.Harness
         public List<int> DeletedFiles { get; } = new();
         public List<List<int>> EpisodeSearches { get; } = new();
 
-        public Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int seasonNumber) =>
-            Run(() => History.GetValueOrDefault((seriesId, seasonNumber))?.ToList() ?? new List<EpisodeHistoryEvent>());
+        public Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int? seasonNumber) =>
+            Run(() => History.Where(h => h.Key.SeriesId == seriesId && (seasonNumber == null || h.Key.Season == seasonNumber)).SelectMany(h => h.Value).ToList());
 
         public Task DeleteEpisodeFileAsync(BackendSettings settings, int episodeFileId) => Run(() =>
         {

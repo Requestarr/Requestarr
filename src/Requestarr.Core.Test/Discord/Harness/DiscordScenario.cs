@@ -11,6 +11,7 @@ using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Handlers;
 using Requestarr.Core.Editions;
+using Requestarr.Core.Lookalikes;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Metadata;
 using Requestarr.Core.Provisioning;
@@ -135,6 +136,11 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<Requestarr.Core.Admin.IAdminCards>(Mocker.Resolve<Requestarr.Core.Admin.AdminCards>());
             Mocker.SetConstant<IEditionService>(Mocker.Resolve<EditionService>());
             Mocker.SetConstant<IEditionSearch>(Mocker.Resolve<EditionSearch>());
+            Mocker.SetConstant<ITitleWatchRepository>(Mocker.Resolve<TitleWatchRepository>());
+            Mocker.SetConstant<ILookalikeService>(Mocker.Resolve<LookalikeService>());
+            Mocker.SetConstant<IPendingMatchRepository>(Mocker.Resolve<PendingMatchRepository>());
+            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition>());
+            Mocker.SetConstant<IMatchCheck>(Mocker.Resolve<MatchCheck>());
             Mocker.SetConstant<IRequestService>(Mocker.Resolve<RequestService>());
             Mocker.SetConstant<ILanguageSwitchService>(Mocker.Resolve<LanguageSwitchService>());
             Mocker.SetConstant<Requestarr.Core.Music.IQualitySwitchService>(Mocker.Resolve<Requestarr.Core.Music.QualitySwitchService>());
@@ -147,6 +153,7 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<Requestarr.Core.BadEpisodes.MovieReplaceTarget>(),
                 Mocker.Resolve<Requestarr.Core.BadEpisodes.MusicReplaceTarget>()
             });
+            Mocker.SetConstant<IArrivalCheck>(Mocker.Resolve<ArrivalCheck>());
             Mocker.SetConstant<Requestarr.Core.BadEpisodes.IEpisodeFlagService>(Mocker.Resolve<Requestarr.Core.BadEpisodes.EpisodeFlagService>());
             Mocker.SetConstant<Requestarr.Core.Library.ILibraryPicker>(Mocker.Resolve<Requestarr.Core.Library.LibraryPicker>());
             Mocker.SetConstant<Requestarr.Core.Upgrades.ITitleUpgradeService>(Mocker.Resolve<Requestarr.Core.Upgrades.TitleUpgradeService>());

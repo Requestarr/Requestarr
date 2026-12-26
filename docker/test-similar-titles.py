@@ -1,0 +1,107 @@
+"""Titles that differ only by "The" on one local stack: releases found by a title's ID, downloads that can arrive under
+another name, and a Plex of its own that matches files itself.
+
+    test-similar-titles.py up     lets the stack's test Radarr and Sonarr find and download from stand-in-downloads.py, and
+                                  starts a Plex with the test media; prints the stand-in's and Plex's addresses as JSON
+    test-similar-titles.py down   removes what up made, from the test apps too
+
+The Plex has no account (nobody signs in to it) and answers this computer alone. Only ever touches one local dev stack or
+lane (compose project from REQUESTARR_COMPOSE_PROJECT): the containers it makes itself, the stack's test Sonarr and Radarr
+and the test media. Needs Python 3 and Docker.
+"""
+import importlib.util
+import json
+import os
+import sys
+import urllib.parse
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load(name):
+    """The helpers for a stack's test apps are test-editions.py's."""
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), os.path.join(HERE, f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+stack = load("test-editions")
+STAND_IN = f"{stack.PROJECT}-test-downloads"
+PLEX = f"{stack.PROJECT}-test-similar-plex"
+PLEX_IMAGE = os.environ.get("PLEX_TEST_IMAGE", "plexinc/pms-docker:latest")
+PLEX_PORT = 32400
+PORT = 8080
+DOWNLOADS = "/data/similar-downloads"
+LOCAL_NETWORKS = "172.16.0.0/255.240.0.0,192.168.0.0/255.255.0.0,10.0.0.0/255.0.0.0"
+CATEGORIES = {"radarr": ("movieCategory", "movies"), "sonarr": ("tvCategory", "tv")}
+# In a library of its own, since Plex matches a title it has had in a library by what it knew there.
+PLAIN = "/data/similar-plain"
+LIBRARIES = [("Movies", "movie", "tv.plex.agents.movie", "Plex Movie", "/data/movies"), ("TV", "show", "tv.plex.agents.series", "Plex TV Series", "/data/tv"),
+             ("Plain folders", "movie", "tv.plex.agents.movie", "Plex Movie", PLAIN)]
+
+
+def published(container, port):
+    return "http://127.0.0.1:" + stack.docker("port", container, f"{port}/tcp").splitlines()[0].rsplit(":", 1)[1]
+
+
+def plex(method, path, **query):
+    url = f"{published(PLEX, PLEX_PORT)}{path}?{urllib.parse.urlencode(query)}"
+    request = urllib.request.Request(url, method=method, headers={"Accept": "application/json", "X-Plex-Client-Identifier": "requestarr-check"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.loads(response.read().decode() or "{}")
+
+
+def up():
+    down()
+    network = f"{stack.PROJECT}_default"
+    media = f"{stack.PROJECT}_test-media:/data"
+    stack.media(f"mkdir -p {DOWNLOADS}/movies {DOWNLOADS}/tv {PLAIN} /data/movies /data/tv && chown -R 1000:1000 {DOWNLOADS} {PLAIN}", user="0")
+    stack.media(f"ffmpeg -v error -y -f lavfi -i color=c=black:s=1920x1080:r=1:d={stack.VIDEO_SECONDS} -f lavfi -i anullsrc=r=22050:cl=mono "
+                f"-t {stack.VIDEO_SECONDS} -c:v libx264 -preset ultrafast -c:a aac -b:a 16k -metadata:s:a:0 language=eng {DOWNLOADS}/video.mkv")
+
+    stack.docker("create", "--name", STAND_IN, "--network", network, "-p", f"127.0.0.1::{PORT}", "-v", media, "-e", f"DOWNLOADS={DOWNLOADS}",
+                 stack.PYTHON_IMAGE, "python", "-I", "-u", "/stand-in-downloads.py")
+    stack.docker("cp", os.path.join(HERE, "stand-in-downloads.py"), f"{STAND_IN}:/stand-in-downloads.py")
+    stack.docker("start", STAND_IN)
+    stack.docker("run", "-d", "--name", PLEX, "--network", network, "-p", f"127.0.0.1::{PLEX_PORT}", "-v", f"{media}:ro",
+                 "-e", "TZ=Etc/UTC", "-e", f"ALLOWED_NETWORKS={LOCAL_NETWORKS}", PLEX_IMAGE)
+    for app in CATEGORIES:
+        connect(app)
+
+    stack.wait_until(lambda: "Directory" in plex("GET", "/library/sections")["MediaContainer"] or add_libraries(), "Plex starting")
+    print(json.dumps({"standIn": published(STAND_IN, PORT), "plex": published(PLEX, PLEX_PORT)}))
+
+
+def add_libraries():
+    for name, kind, agent, scanner, folder in LIBRARIES:
+        plex("POST", "/library/sections", name=name, type=kind, agent=agent, scanner=scanner, language="en-US", location=folder)
+
+
+def connect(app):
+    field, category = CATEGORIES[app]
+    indexer = {"baseUrl": f"http://{STAND_IN}:{PORT}", "apiPath": "/api", "apiKey": "", "categories": [stack.APPS[app]["category"]]}
+    client = {"host": STAND_IN, "port": PORT, "urlBase": "/client", "apiKey": "none", field: category}
+    stack.wait_until(lambda: stack.docker("exec", STAND_IN, "wget", "-qO", "/dev/null", f"http://localhost:{PORT}/api?t=caps", check=False) == "", "the stand-in starting")
+    stack.add(app, "indexer", "Newznab", indexer, enableRss=False, enableAutomaticSearch=True, enableInteractiveSearch=True, priority=1)
+    stack.add(app, "downloadclient", "Sabnzbd", client, enable=True, priority=1)
+
+
+def down():
+    for app in CATEGORIES:
+        for resource in ("indexer", "downloadclient"):
+            for ours in [r for r in stack.call(app, "GET", resource) if r["name"] == stack.NAME]:
+                stack.call(app, "DELETE", f"{resource}/{ours['id']}")
+    stack.docker("rm", "-f", "-v", STAND_IN, PLEX, check=False)
+    stack.media(f"rm -rf {DOWNLOADS} {PLAIN}", user="0")
+
+
+COMMANDS = {"up": up, "down": down}
+
+if __name__ == "__main__":
+    if not stack.ALLOWED.fullmatch(stack.PROJECT):
+        stack.fail(f"{stack.PROJECT} isn't the local dev stack or one of its lanes.")
+    if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
+        stack.fail(f"use one of: {', '.join(COMMANDS)}")
+    COMMANDS[sys.argv[1]]()

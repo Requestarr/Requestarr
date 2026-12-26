@@ -11,6 +11,7 @@ using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Editions;
+using Requestarr.Core.Lookalikes;
 using Requestarr.Core.Metadata;
 using Requestarr.Core.Music;
 using Requestarr.Core.SeriesFixes;
@@ -213,6 +214,10 @@ namespace Requestarr.Core.Requests
         // as a removal through Requestarr ends one, so a later request for it is a new one. Its people are told once.
         Task CloseGoneFromLibraryAsync(Request request, string instanceName);
 
+        // A title's file or download turned out to be another title's, and it's searched for again: the request goes back to
+        // downloading, as far as the snapshot says. Its people hear nothing of it.
+        Task ReopenAsync(Request request, ProgressSnapshot snapshot);
+
         // The owner's message edited in place (a removal opened or closed: its Remove button follows).
         Task RefreshOwnerMessageAsync(Request request);
 
@@ -268,6 +273,7 @@ namespace Requestarr.Core.Requests
         private readonly ISeriesFixService _fixes;
         private readonly IEditionService _editions;
         private readonly IEditionSearch _editionSearch;
+        private readonly ILookalikeService _lookalikes;
         private readonly ITitleSettingRepository _titleSettings;
         private readonly IUserIdentityRepository _identities;
         private readonly IRequestFeed _feed;
@@ -297,6 +303,7 @@ namespace Requestarr.Core.Requests
                               ISeriesFixService fixes,
                               IEditionService editions,
                               IEditionSearch editionSearch,
+                              ILookalikeService lookalikes,
                               ITitleSettingRepository titleSettings,
                               IUserIdentityRepository identities,
                               IRequestFeed feed,
@@ -327,6 +334,7 @@ namespace Requestarr.Core.Requests
             _fixes = fixes;
             _editions = editions;
             _editionSearch = editionSearch;
+            _lookalikes = lookalikes;
             _titleSettings = titleSettings;
             _identities = identities;
             _feed = feed;
@@ -1661,6 +1669,17 @@ namespace Requestarr.Core.Requests
             await RefreshOrNotify(request, null, DiscordText.GoneFromLibrary(request));
         }
 
+        public async Task ReopenAsync(Request request, ProgressSnapshot snapshot)
+        {
+            request.Status = RequestStatus.Approved;
+            request.Fulfilled = null;
+            RecordParts(request, snapshot);
+            RecordProgress(request, snapshot);
+            await RefreshOwnerMessageAsync(request);
+            await UpdateCardsAsync(request, null);
+            _events.PublishEvent(new AdminQueueChangedEvent());
+        }
+
         public async Task RefreshOwnerMessageAsync(Request request)
         {
             if (!ulong.TryParse(request.MessageChannelId, out var channel) || !ulong.TryParse(request.MessageId, out var message))
@@ -1850,19 +1869,19 @@ namespace Requestarr.Core.Requests
                 var edition = await _editions.PrepareAsync(instance, request, profile.Id, actor);
                 var profileId = edition.QualityProfileId ?? profile.Id;
 
-                if (edition.TagId is { } editionTag)
-                {
-                    tags.Add(editionTag);
-                }
+                // A show whose episodes are replaced is in the library already, told apart there (KeepApartAsync).
+                var alike = replaces ? LookalikeSetup.None : await _lookalikes.PrepareAsync(instance, request.ContentType, item);
+                var folderEnding = Joined(alike.FolderEnding, edition.FolderEnding);
+                tags.AddRange(new[] { edition.TagId, alike.TagId }.OfType<int>());
 
                 await _editionSearch.MakeWayAsync(request.ContentType, request.ExternalId.Value);
 
                 request.ExternalItemId = request.ContentType switch
                 {
-                    ContentType.Movie => await _radarr.AddMovieAsync(instance.Config, item, profileId, root, tags),
+                    ContentType.Movie => await _radarr.AddMovieAsync(instance.Config, item, profileId, root, tags, folderEnding),
                     ContentType.Music => await _music.SendAsync(request, instance, item, profileId, root),
                     _ when replaces => await ReplaceShowAsync(request, instance, item.LibraryId.Value, profileId),
-                    _ => await _sonarr.AddSeriesAsync(instance.Config, item, profileId, root, seriesType, request.Seasons, request.MonitorFutureSeasons, tags, edition.FolderEnding)
+                    _ => await _sonarr.AddSeriesAsync(instance.Config, item, profileId, root, seriesType, request.Seasons, request.MonitorFutureSeasons, tags, folderEnding)
                 };
 
                 request.QualityProfileId = profileId;
@@ -1872,6 +1891,7 @@ namespace Requestarr.Core.Requests
                 request.SummaryDue = false;
                 request.Decided = Clock();
                 _requests.Update(request);
+                _lookalikes.Watch(request, alike);
                 _audit.Record(actor, "request.send", "request", request.Id.ToString(), $"{instance.Name} item {request.ExternalItemId}, profile {profile.Name}, root {root}{ShowDetail(request, seriesType, tags)}");
 
                 if (fix != null)
@@ -1899,6 +1919,8 @@ namespace Requestarr.Core.Requests
                 return (false, item);
             }
         }
+
+        private static string Joined(string first, string second) => first == null || second == null ? first ?? second : $"{first} {second}";
 
         // All seasons is every season the series has now, with one that aired while the request waited.
         private static void NameAllSeasons(Request request, MediaLookupResult item)

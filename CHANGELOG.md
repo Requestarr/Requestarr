@@ -29,6 +29,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### Fixed
 - **Upgrades that never arrived:** upgrading a show could look only for TV recordings, which are rare, and give up after a week. It now takes streaming and Blu-ray copies too.
 - **The same bad copy again:** replacing a bad copy could bring back the same one when it was posted in more than one place. That copy is now thrown out too, until a different one turns up.
+- **Titles with nearly the same name:** a movie or show you request is no longer replaced by one whose name differs only by The or A. If the wrong one still arrives, it's removed and the right one is searched for again.
 
 ### For admins
 
@@ -39,6 +40,8 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 #### Fixed
 - **Upgrades on Sonarr's standard profiles:** a profile with Upgrades Allowed off now counts as the best copy it allows at its resolution, short of a remux. Before, Sonarr's own 1080p profile counted as HDTV, so better 1080p copies were passed over.
+- **Titles that differ only by The or A:** each now goes in a folder that ends in its own ID, and a release profile keeps the other's releases away. When a wrong file still arrives, the admin channel says it was removed, or asks you to check it.
+- **Plex showing the wrong title:** after a requested title's file is replaced, or one with a lookalike arrives, Requestarr checks which title Plex shows. Another title's information is corrected by the right title's ID.
 
 #### Changed
 - **Older beta builds:** Docker Hub now has only the newest beta. To go back to an older one, download it from GitHub's registry, as the setup guide shows. No login is needed.

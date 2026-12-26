@@ -77,7 +77,7 @@ namespace Requestarr.Core.Editions
         private async Task<EditionSetup> OnlyAsync(BackendInstance instance, Edition edition, Actor actor)
         {
             var api = ApiFor(instance);
-            var tagId = await TagAsync(instance, edition);
+            var tagId = await api.EnsureTagAsync(instance.Config, TagPrefix + edition.Key);
             var name = NameFor(edition);
             var required = $"/{edition.Pattern}/i";
             var profile = (await api.GetReleaseProfilesAsync(instance.Config)).FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) ?? new ReleaseProfile { Name = name };
@@ -101,15 +101,6 @@ namespace Requestarr.Core.Editions
             }
 
             return new EditionSetup(TagId: tagId);
-        }
-
-        private async Task<int> TagAsync(BackendInstance instance, Edition edition)
-        {
-            var api = ApiFor(instance);
-            var label = TagPrefix + edition.Key;
-            var tag = (await api.GetTagsAsync(instance.Config)).FirstOrDefault(t => string.Equals(t.Name, label, StringComparison.OrdinalIgnoreCase));
-
-            return (tag ?? await api.CreateTagAsync(instance.Config, label)).Id;
         }
 
         // The profile that prefers the version over the basis, made or brought back in line with it.

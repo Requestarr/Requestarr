@@ -51,6 +51,24 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - The first show's episodes are replaced by extended ones.
     - The second is a show of its own, on the other Sonarr.
   - Checked automatically: the live versions check.
+- **Two titles with nearly the same name**
+  - Steps:
+    1. Request a movie, then one whose name differs only by The.
+    2. Wait until both are ready.
+    3. Look at both in Radarr and in Plex.
+  - Expect:
+    - Each has its own folder, ending in its own ID.
+    - Each has its own file.
+    - Plex shows both, each with its own information.
+  - Checked automatically: the live similar titles check.
+- **The other title's file is caught**
+  - Steps:
+    1. In Radarr, pick the other title's release for one of them.
+    2. Import it by hand when it waits.
+  - Expect:
+    - The admin channel says it was removed and is searched for again.
+    - The right file takes its place.
+  - Checked automatically: the live similar titles check.
 - **Version settings on a connection**
   - Steps:
     1. In the web app, open Settings, then Connections.
