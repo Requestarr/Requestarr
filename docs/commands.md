@@ -196,7 +196,7 @@ Opens that member's card, visible only to you, with only what applies to them no
 | Member | The card offers |
 |---|---|
 | Not a Requestarr user (or removed) | **Add to Requestarr**: creates their private channel, which names them directly (members have no role of their own), and their panel. Movies and TV start at their media manager's default access for new members, Music off. |
-| Active | One access menu per type (**Movies access**, **TV access**, **Music access**: auto-approve, needs approval, off, set to the current level); **Limits, their requests…** (a type's limit: requests per window and days, 0 removes it; **Their requests**); **Link Plex…**, **Suspend**, **Remove** (asks first). Granting a type with nothing connected yet says privately that they won't see it until an instance connects. |
+| Active | One access menu per type (**Movies access**, **TV access**, **Music access**: auto-approve, needs approval, off, set to the current level); **Limits, their requests…** (a type's limit: requests per window and days, 0 removes it; **Their requests**); **Link Plex…** (pick one of the accounts already on the server, or **Invite someone new…**), which is **Plex…** once linked, to change it or **Unlink** (asks first); **Suspend**, **Remove** (asks first). Granting a type with nothing connected yet says privately that they won't see it until an instance connects. |
 | Suspended | The same, with **Unsuspend** instead of Suspend. Unsuspend opens their channel again, even after they left and rejoined. |
 | Waiting for a Plex link they asked for | Also **Approve Plex link** and **Deny Plex link**. |
 
@@ -318,7 +318,7 @@ Clicks that can't do anything are answered privately; repeated ones make the per
 | `/admin user info` | `/admin user` (the card itself), or **Users** on the panel |
 | `/admin user suspend` / `unsuspend` | Member card: **Suspend** / **Unsuspend** |
 | `/admin user remove` | Member card: **Remove** (asks first) |
-| `/admin user mediaserver` | Member card: **Link Plex…** |
+| `/admin user mediaserver` | Member card: **Link Plex…**, or **Plex…** once linked |
 | `/admin queue [user] [type]` | `/admin requests`, or **Pending queue** on the panel; **Their requests** on a member card for one person |
 | `/admin approve` / `deny` / `available` / `cancel` | The buttons in `/admin requests`, on the approval card, or on the request's card |
 | `/admin mediaserver approve` / `deny` | The access-request card's buttons, or the member card's **Approve Plex link** / **Deny Plex link** |

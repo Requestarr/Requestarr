@@ -2,6 +2,7 @@
 // Please do not change this file!
 interface CssExports {
   'actions': string;
+  'linked': string;
   'member': string;
   'tag': string;
   'unlink': string;

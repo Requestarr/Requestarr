@@ -136,9 +136,7 @@ function MediaAccountModalContent(props: MediaAccountModalContentProps) {
 
   return (
     <ModalContent onModalClose={onModalClose}>
-      <ModalHeader>
-        {translate('PortalServerAccount', { server: choices?.server ?? '' })}
-      </ModalHeader>
+      <ModalHeader>{choices?.server}</ModalHeader>
 
       <ModalBody>
         {!choices && !hasError && <LoadingIndicator />}

@@ -104,7 +104,7 @@ CHECKS = {
     "web app series fixes": Check("web", "series_fixes_page", "web-app"),
     "live portal actions": Check("live", "LivePortalActionsFixture", "admin", ("[access]", "[request]", "[requests]", "[removal]")),
     "live plex sharing": Check("live", "LivePlexSharingFixture", "admin", ("[invite]", "[access]", "[suspend]", "[remove]")),
-    "live plex users": Check("live", "LivePlexUsersFixture", "admin", ("[list]", "[link]", "[no invite]", "[linked]")),
+    "live plex users": Check("live", "LivePlexUsersFixture", "admin", ("[list]", "[link]", "[no invite]", "[linked]", "[changed]", "[unlinked]")),
     "live plex kept libraries": Check("live", "LivePlexKeptLibrariesFixture", "admin", ("[shared]", "[linked]", "[music off]")),
     "live plex.tv sharing": Check("live", "LivePlexTvSharingFixture", "admin", ("[plex]", "[invite]", "[access]", "[suspend]", "[remove]")),
     "live plex.tv stand-in": Check("live", "LivePlexTvStandInFixture", "admin", ("[compare]",)),

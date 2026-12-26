@@ -65,7 +65,7 @@ function UserRow({ row, picked, choices, onPick }: RowProps) {
         {row.username || row.email}
         {row.username && row.email ? <div>{row.email}</div> : null}
         {/* About the suggestion: the admin's own pick needs none. */}
-        {picked === row.memberId && (
+        {picked === (row.memberId ?? null) && (
           <div className={styles.tag}>
             <Label kind={tag.kind}>{translate(tag.label)}</Label>
           </div>

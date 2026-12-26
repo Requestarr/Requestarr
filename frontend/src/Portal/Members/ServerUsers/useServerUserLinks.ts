@@ -35,8 +35,8 @@ function doneText(count: number) {
 }
 
 // The member picked for each row: the suggestion until the admin picks another. Only a suggestion with the same name
-// starts ticked: a close one is a guess to check first. Picking a member ticks the row, and a member picked on one row leaves any other, so linking never links one member twice. The page starts afresh when
-// the list itself changes.
+// starts ticked: a close one is a guess to check first. Picking a member ticks the row, and a member picked on one row
+// leaves any other, so linking never links one member twice. The page starts afresh when the list itself changes.
 export function usePicks(rows: Row[]) {
   const [overrides, setOverrides] = useState<Record<number, number | null>>({});
   const [, selectDispatch] = useSelect();

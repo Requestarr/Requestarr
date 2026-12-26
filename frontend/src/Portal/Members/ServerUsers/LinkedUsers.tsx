@@ -102,20 +102,22 @@ function LinkedUsers({ list, action }: LinkedUsersProps) {
   }
 
   return (
-    <FieldSet legend={translate('PortalLinked')}>
-      <Table columns={columns(list.server)}>
-        <TableBody>
-          {list.linked.map((link) => (
-            <LinkedRow
-              key={link.memberId}
-              link={link}
-              isBusy={isBusy}
-              onChangePress={setChanging}
-              onUnlinkPress={setUnlinking}
-            />
-          ))}
-        </TableBody>
-      </Table>
+    <div className={styles.linked}>
+      <FieldSet legend={translate('PortalLinked')}>
+        <Table columns={columns(list.server)}>
+          <TableBody>
+            {list.linked.map((link) => (
+              <LinkedRow
+                key={link.memberId}
+                link={link}
+                isBusy={isBusy}
+                onChangePress={setChanging}
+                onUnlinkPress={setUnlinking}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      </FieldSet>
 
       <ChangeLinkModal
         link={changing}
@@ -129,7 +131,7 @@ function LinkedUsers({ list, action }: LinkedUsersProps) {
         onConfirm={onUnlinkConfirm}
         onCancel={onUnlinkCancel}
       />
-    </FieldSet>
+    </div>
   );
 }
 

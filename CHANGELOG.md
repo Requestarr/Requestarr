@@ -20,8 +20,16 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 ### For admins
 
+#### New
+- **Change or unlink an account:** a media server account linked to the wrong member can now be moved to another member or unlinked, from the server's users page, the member's page or the member card in Discord. A friend you already shared with gets back exactly the libraries they had.
+- **See who's linked:** the Members list has a column with each member's media server account, and it now shows at the top of their page.
+
 #### Fixed
 - **Forgot your password:** the link on the sign-in page now opens steps for choosing a new sign-in. Requests, members and settings are kept. Before, it only opened the project's front page.
+
+#### Changed
+- **A clearer users page:** the page listing your media server's users now says what it's for, and its button says how many accounts it will link. Only exact name matches start ticked, so a guess is yours to confirm.
+- **Pick, don't type:** linking a member's media server account now shows the accounts already on your server to pick from. You only type a username or email to invite someone new.
 
 ## 0.7.0060 (2026-12-26), with 0.7.0054 to 0.7.0060
 

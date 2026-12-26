@@ -9,6 +9,10 @@
   margin-top: 4px;
 }
 
+.linked {
+  margin-top: 30px;
+}
+
 .actions {
   composes: cell from '~Components/Table/Cells/TableRowCell.css';
 
