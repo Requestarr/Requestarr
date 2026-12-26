@@ -95,7 +95,7 @@ namespace Requestarr.Core.Test.Requests
             IGuildSetupService guildSetup = null;
             IUserManagementService users = null;
             IPanelService panels = null;
-            Requestarr.Core.Requests.IRequestFeed feed = null;
+            Requestarr.Core.Admin.IAdminCards adminCards = null;
 
             // No media server is connected (as on a real server today); the outage record and the access
             // request stores are real.
@@ -108,7 +108,7 @@ namespace Requestarr.Core.Test.Requests
                 new Lazy<IGuildSetupService>(() => guildSetup),
                 new Lazy<IUserManagementService>(() => users),
                 new Lazy<IPanelService>(() => panels),
-                new Lazy<Requestarr.Core.Requests.IRequestFeed>(() => feed),
+                new Lazy<Requestarr.Core.Admin.IAdminCards>(() => adminCards),
                 new Lazy<Requestarr.Core.Access.IAccessRequestService>(() => null),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
@@ -120,8 +120,9 @@ namespace Requestarr.Core.Test.Requests
             Mocker.SetConstant<IDiscordClientHost>(host);
             Mocker.SetConstant<IDiscordGuildGateway>(gateway);
             guildSetup = Mocker.Resolve<GuildSetupService>();
-            feed = Mocker.Resolve<Requestarr.Core.Requests.RequestFeed>();
-            Mocker.SetConstant(feed);
+            Mocker.SetConstant<Requestarr.Core.Requests.IRequestFeed>(Mocker.Resolve<Requestarr.Core.Requests.RequestFeed>());
+            adminCards = Mocker.Resolve<Requestarr.Core.Admin.AdminCards>();
+            Mocker.SetConstant(adminCards);
             Mocker.SetConstant(guildSetup);
             Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
             Mocker.SetConstant<Requestarr.Core.Admin.IAdminQueue>(new Requestarr.Core.Admin.AdminQueue(new Requestarr.Core.Admin.IAdminQueueSource[]
@@ -241,7 +242,7 @@ namespace Requestarr.Core.Test.Requests
             }
         }
 
-        // A show asked for with All seasons, then approved from the admin feed. Read back from Discord: the request message
+        // A show asked for with All seasons, then approved. Read back from Discord: the request message
         // on short lines (the mention alone, then the bold status and request number, a sentence starting with the title,
         // then the seasons), first as the request block's last step and again after approval, and no Add seasons on it or
         // on the feed card, every season and new ones being asked for already.
@@ -267,7 +268,7 @@ namespace Requestarr.Core.Test.Requests
             // The block's last step answers the member who asked, so it has no mention; the rest as the message has it.
             first.Should().StartWith(new[] { DiscordText.RequestStatusLine(DiscordText.FinalPending, showRequest), "Severance (2022) is waiting for the admin's approval.", DiscordText.SeasonsLine("all seasons") });
 
-            var feed = guild.GetTextChannel(ulong.Parse(config.FeedChannelId));
+            var feed = guild.GetTextChannel(ulong.Parse(config.MemberFeedChannelId));
             await Send(dispatcher, FakeInteraction.Button($"req-approve:{showRequest}").By(guild.OwnerId, "owner").InGuild(guild.Id).InChannel(ulong.Parse(config.AdminChannelId)));
             var request = requests.Get(showRequest);
             var approved = await userChannel.GetMessageAsync(ulong.Parse(request.MessageId));
@@ -279,10 +280,10 @@ namespace Requestarr.Core.Test.Requests
             CustomIds(approved).Should().NotContain($"{RequestRoutes.AddSeasons}:{showRequest}");
 
             var card = (await feed.GetMessagesAsync(20).FlattenAsync()).FirstOrDefault(m => m.Embeds.FirstOrDefault()?.Title?.StartsWith("Severance", StringComparison.Ordinal) == true);
-            card.Should().NotBeNull("the admin feed has the show's card");
+            card.Should().NotBeNull("the feed has the show's card");
             Log($"[all seasons] the feed card, read back: {card.Embeds.FirstOrDefault()?.Description?.Replace("\n", " | ")}; buttons {string.Join(", ", CustomIds(card))}");
-            card.Embeds.First().Description.Should().Contain(DiscordText.SeasonsLine("all seasons"));
-            CustomIds(card).Should().NotContain($"{RequestRoutes.AddSeasons}:{showRequest}");
+            card.Embeds.First().Title.Should().EndWith("All seasons");
+            CustomIds(card).Should().Equal($"{RequestRoutes.FeedFollow}:{showRequest}");
         }
 
         private static IEnumerable<string> CustomIds(global::Discord.IMessage message) =>

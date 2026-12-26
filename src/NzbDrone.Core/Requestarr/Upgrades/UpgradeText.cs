@@ -62,6 +62,8 @@ namespace Requestarr.Core.Upgrades
 
         public static string Denied(UpgradeAsk ask, string asker) => $"Denied: {ask.Title} stays at {ask.FromLabel}. {asker} has been told.";
 
+        public static string Finished(string name, string quality) => $"The upgrade is in: **{name}** is now {quality}.";
+
         // Nothing came in the connection's time. Has: what the member still has, null when there's no copy yet.
         public static string NothingBetter(string title, int days, string has) =>
             $"No better copy of {title} turned up in {Days(days)}." + (has == null ? string.Empty : $" You still have {has}.");

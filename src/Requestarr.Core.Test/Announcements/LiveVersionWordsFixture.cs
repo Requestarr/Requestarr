@@ -14,7 +14,6 @@ using Requestarr.Core.Announcements;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
-using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Test.Framework;
 using Requestarr.Core.Users;
@@ -48,7 +47,7 @@ namespace Requestarr.Core.Test.Announcements
                 new Lazy<IGuildSetupService>(() => guildSetup.Object),
                 new Lazy<IUserManagementService>(() => Mock.Of<IUserManagementService>()),
                 new Lazy<IPanelService>(() => Mock.Of<IPanelService>()),
-                new Lazy<IRequestFeed>(() => Mock.Of<IRequestFeed>()),
+                new Lazy<Requestarr.Core.Admin.IAdminCards>(() => Mock.Of<Requestarr.Core.Admin.IAdminCards>()),
                 new Lazy<Requestarr.Core.Access.IAccessRequestService>(() => null),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),

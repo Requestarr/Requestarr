@@ -13,7 +13,7 @@ import useRequestActionRunner from './useRequestActionRunner';
 // How long the sidebar says a removed request left the lists.
 const GONE_MESSAGE_SECONDS = 6;
 
-// What an admin can do to the request now, as its feed card in Discord offers, through the same rules, as toolbar
+// What an admin can do to the request now, as its card in Discord offers, through the same rules, as toolbar
 // buttons, as Sonarr main's SeriesDetails has its actions; its row in the Requests list's toolbar offers the same when
 // it's picked. A request Sonarr and Radarr don't have is gone once Force removes it, so that goes back to Requests and
 // says so in the sidebar's messages. The buttons are returned for the page's toolbar section to hold directly.

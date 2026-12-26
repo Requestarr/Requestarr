@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Qa;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Discord.Help
@@ -128,6 +129,14 @@ namespace Requestarr.Core.Discord.Help
             },
             new HelpTopic
             {
+                Key = "feed",
+                Title = "The feed",
+                Summary = "See what's being added, and follow it",
+                Visible = v => v.Types.Any(),
+                Intro = _ => $"#{ChannelLayout.FeedChannelName} has a card for each title being added: what it is and how far along. It never says who asked. **{DiscordText.FeedFollowLabel}** sends you its updates in your own channel; press it again to stop."
+            },
+            new HelpTopic
+            {
                 Key = "downloads",
                 Title = "Downloads and availability",
                 Summary = "Downloading, stuck, ready to watch",
@@ -153,7 +162,7 @@ namespace Requestarr.Core.Discord.Help
                 Summary = "A higher quality of something downloaded",
                 Visible = v => v.Types.Any(),
                 Intro = _ => "`/upgrade` in your channel asks for a better-quality copy of a title in the library: pick the title, then on the card only you see, the resolution and quality you want. " +
-                             "The best one allowed is picked to start with. Some upgrades start at once and the new files swap in when they're found; others need an admin's OK, and your channel hears back. When nothing better turns up, it says that too. " +
+                             "The best one allowed is picked to start with. Some upgrades start at once and the new files swap in when they're found; others need an admin's OK, and your channel hears back. It says when the better copy is in, or when nothing better turns up. " +
                              "If the title is already the best this server keeps, it says so.",
                 Commands = new[] { Upgrades.UpgradeRoutes.Command }
             },
@@ -219,7 +228,7 @@ namespace Requestarr.Core.Discord.Help
                 Summary = "News for everyone",
                 Intro = _ => $"#{ChannelLayout.AnnouncementsChannelName} is where Requestarr and the admin post news for everyone: new things you can do after an update, and outages that pause requests (and when they're over). You can read it but not post there.\n" +
                              $"Each update is one line with its version and the day it came out, then the main change and how many more; **{DiscordText.ReadChangesLabel}** shows you the full list, just for you. An outage notice stays pinned at the top while it lasts and goes when it's over.\n" +
-                             $"Your own channel and #{ChannelLayout.AnnouncementsChannelName} are in the **{ChannelLayout.UsersCategoryName}** group. Your panel is always the newest message in your channel, so it's where you look."
+                             $"It's in the **{ChannelLayout.InfoCategoryName}** group; your own channel is in **{ChannelLayout.UsersCategoryName}**. Your panel is always the newest message in your channel, so it's where you look."
             },
             Credits
         };
@@ -244,7 +253,7 @@ namespace Requestarr.Core.Discord.Help
                 Title = "Imported requests",
                 Summary = "Post people's requests from before",
                 Intro = _ => "After an import, a member's requests from before are posted in their own channel, oldest first and silently, once: when they type `/history`, when they're onboarded if that's switched on for the server in the web app's Connections (the web app's Onboard asks each time), or when you post them with `/admin history` or the web app's member page. " +
-                             "`/admin history` without a member does the whole server: everyone's channel, and the admin feed when that's switched on for the server in the web app's Connections. Running it again only posts what's new.",
+                             "`/admin history` without a member does the whole server: everyone's, in their own channels. Running it again only posts what's new.",
                 Commands = new[] { "admin history" }
             },
             new HelpTopic
@@ -273,19 +282,19 @@ namespace Requestarr.Core.Discord.Help
             },
             new HelpTopic
             {
-                Key = "feed",
-                Title = "The admin feed",
-                Summary = "Every request, newest last",
-                Intro = _ => $"#{ChannelLayout.FeedChannelName} has one small card per request: who asked, which instance, the state, and for TV the seasons. Every change moves its card to the bottom, so the newest activity is last. " +
-                             $"Its buttons are only the ones that make sense now: **{DiscordText.ApproveLabel}**, **{DiscordText.DenyLabel}** and **{DiscordText.AlreadyAvailableLabel}** while it waits; **{DiscordText.CancelLabel}** while it waits or until something starts downloading (a sent title is then unmonitored in the app that downloads it, never deleted); **{DiscordText.AddSeasonsLabel}** on TV. " +
-                             "Approval cards stay in this channel too, and acting in either place updates both and the user's message. Account events (new users, access changes, suspensions, Plex links) stay in this channel, not the feed."
+                Key = "cards",
+                Title = "Request cards and the feed",
+                Summary = "What you can do to a request, and where",
+                Intro = _ => $"A request's card opens from `/admin requests` or from its requester's member card. Its buttons are only the ones that make sense now: **{DiscordText.ApproveLabel}**, **{DiscordText.DenyLabel}** and **{DiscordText.AlreadyAvailableLabel}** while it waits; **{DiscordText.CancelLabel}** while it waits or until something starts downloading (a sent title is then unmonitored in the app that downloads it, never deleted); **{DiscordText.AddSeasonsLabel}** on TV; **{DiscordText.DeleteLabel}** once it's downloaded. The request's page in the web app has the same.\n" +
+                             "In this channel by themselves: requests to approve, one that gets stuck or fails (its card changes where it is until that's over), every removal, bad copies people replaced, and upgrades nothing better turned up for.\n" +
+                             $"#{ChannelLayout.FeedChannelName} is for every member: what's being added and how far along it is, with **{DiscordText.FeedFollowLabel}**. It never says who asked or who follows."
             },
             new HelpTopic
             {
                 Key = "removing",
                 Title = "Removing titles",
                 Summary = "Votes, Force, and the settings",
-                Intro = v => $"**{DiscordText.DeleteLabel}** on a downloaded title's feed card, or **{DiscordText.RemoveTitleLabel}** on the panel (it searches every connected library, including titles nobody requested here), starts a removal of the whole title or chosen seasons{(v.Types.Contains(ContentType.Music) ? " (or an artist's albums)" : string.Empty)}. " +
+                Intro = v => $"**{DiscordText.DeleteLabel}** on a downloaded title's request card, or **{DiscordText.RemoveTitleLabel}** on the panel (it searches every connected library, including titles nobody requested here), starts a removal of the whole title or chosen seasons{(v.Types.Contains(ContentType.Music) ? " (or an artist's albums)" : string.Empty)}. " +
                              $"A title someone requested asks them first (silence counts as yes after the requester window, with a reminder); otherwise it goes straight to a vote of everyone with access, and any one **{DiscordText.RemovalKeepLabel}** keeps it. Nothing changes during a vote. " +
                              $"**{DiscordText.ForceRemovalLabel}** deletes at any stage (it asks first, and is audited); **{DiscordText.DropRemovalLabel}** leaves it. A requester's No, a vote kept by keeps, and a removal waiting on its requester show in `/admin requests`, where you see who pressed Keep it. " +
                              $"Removing deletes the files and the title from the app that has it without adding it to the exclusion list; {(v.Types.Contains(ContentType.Music) ? "seasons and albums" : "seasons")} have their files deleted and are unmonitored. " +
@@ -336,7 +345,7 @@ namespace Requestarr.Core.Discord.Help
                 Intro = _ => $"On each Sonarr, Requestarr creates two tags (`{Anime.AnimeDefaults.DubTag}`, `{Anime.AnimeDefaults.SubTag}`) and two release profiles (\"{Anime.AnimeDefaults.DubProfile}\", \"{Anime.AnimeDefaults.SubProfile}\"). It never touches anything else. " +
                              "Anime is always added as Sonarr's Anime series type; you can switch a series to Standard in Sonarr.\n" +
                              "Each Sonarr has a Default language for new anime requests, Dub or Sub (`anime.language` in provisioning), and adjustable release terms; `anime.enabled: false` turns sub/dub off there. " +
-                             "Members ask to switch a show: the ask waits in /admin requests and the web app's Queue for you to approve or deny. You can also switch a show yourself from its card in the admin feed or its request's page in the web app.\n" +
+                             "Members ask to switch a show: the ask waits in /admin requests and the web app's Queue for you to approve or deny. You can also switch a show yourself from its request card or its request's page in the web app.\n" +
                              "Separate sub and dub instances work through per-user instances, but need different root folders (and ideally separate media server libraries), or the show appears twice."
             },
             new HelpTopic
@@ -344,8 +353,9 @@ namespace Requestarr.Core.Discord.Help
                 Key = "channels",
                 Title = "Channel groups and panels",
                 Summary = "Where Requestarr's channels live",
-                Intro = _ => $"Requestarr keeps two channel groups and recreates them if they're deleted. **{ChannelLayout.AdminCategoryName}**: this channel and #{ChannelLayout.FeedChannelName}; only admins and the bot see it, and both channels follow the group's permissions. " +
-                             $"**{ChannelLayout.UsersCategoryName}**: #{ChannelLayout.WelcomeChannelName}, #{ChannelLayout.AnnouncementsChannelName}, #{ChannelLayout.BlockedChannelName} and every member's private channel; when it's full, new channels go to a new group named for a place from fantasy or science fiction, such as \"{ChannelLayout.NamedCategory("Rivendell")}\".\n" +
+                Intro = _ => $"Requestarr keeps three channel groups and recreates them if they're deleted. **{ChannelLayout.AdminCategoryName}**: this channel; only admins and the bot see it. " +
+                             $"**{ChannelLayout.InfoCategoryName}**: #{ChannelLayout.WelcomeChannelName} for everyone, #{ChannelLayout.AnnouncementsChannelName}, #{ChannelLayout.FeedChannelName} and #{QaText.BugReportsChannelName} for members, and #{ChannelLayout.BlockedChannelName} for blocked people. " +
+                             $"**{ChannelLayout.UsersCategoryName}**: every member's private channel; when it's full, new channels go to a new group named for a place from fantasy or science fiction, such as \"{ChannelLayout.NamedCategory("Rivendell")}\".\n" +
                              "Every panel (this one, each member's, the welcome and blocked messages) is always the newest message in its channel: when Requestarr posts something there, the panel moves below it. Panels aren't pinned, so there are no \"pinned a message\" notices."
             },
             new HelpTopic

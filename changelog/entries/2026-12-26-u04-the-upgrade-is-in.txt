@@ -1,0 +1,3 @@
+audience: users
+kind: new
+line: **The upgrade is in:** when an upgrade you asked for finishes, your channel tells you, with the quality you have now.

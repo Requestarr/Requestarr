@@ -152,7 +152,7 @@ namespace Requestarr.Core.Portal
                 ? new PortalSeriesFix(fix.Name, fix.Description, fix.MustContain, fix.MustNotContain, state.Choice, state.ConnectionDefault, state.On, fix.AddedId.HasValue)
                 : null;
 
-        // An anime show's language as its page shows it, while it can be switched (as its feed card could).
+        // An anime show's language as its page shows it, while it can be switched (as its card in Discord could).
         private PortalLanguage LanguageOf(Request request)
         {
             if (!RequestCards.CanSwitchLanguage(request) || _backends.Find(request.BackendId ?? 0) is not { } instance || _anime.ConfigFor(instance) is not { Enabled: true } anime)
@@ -322,7 +322,7 @@ namespace Requestarr.Core.Portal
         private static RemovalProposal Latest(IEnumerable<RemovalProposal> removals) =>
             removals.Where(p => p.IsOpen).MaxBy(p => p.Id) ?? removals.MaxBy(p => p.Id);
 
-        // The feed card's rules (RequestCards, RequestService): one place decides each, Discord and the portal ask it. A
+        // The request card's rules (RequestCards, RequestService): one place decides each, Discord and the portal ask it. A
         // member's ask to switch the language is approved or denied (an admin's own Dub or Sub is on the page's edit
         // window). So is an ask to lower an artist's quality, and an admin can change an open music request's quality any
         // time.

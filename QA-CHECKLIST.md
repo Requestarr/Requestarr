@@ -69,6 +69,42 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Editions can be ticked when the account has Plex Pass.
     - Without it, it can't, and a Get Plex Pass link shows.
   - Checked automatically: the web app Plex editions check.
+- **Three channel groups**
+  - Steps:
+    1. Look at the server's channel list.
+    2. Look again as a member.
+  - Expect:
+    - Requestarr Admin has only the admin channel; members don't see it.
+    - Requestarr Info has welcome, announcements, feed and bug reports.
+    - Requestarr Users has members' own channels.
+    - Channels you already had kept their messages.
+  - Checked automatically: the live member feed check.
+- **The members' feed**
+  - Steps:
+    1. Approve a request.
+    2. As another member, press Follow on its card in the feed.
+    3. Press Follow again.
+  - Expect:
+    - The card has the title, its type and how far along it is.
+    - No card says who asked or who follows.
+    - Only you see that you're following, then that you stopped.
+  - Checked automatically: the live member feed check.
+- **A stuck download in the admin channel**
+  - Steps:
+    1. Let a requested title's download fail.
+    2. Get it downloaded.
+  - Expect:
+    - One card in the admin channel, with its buttons.
+    - The same card says when the trouble is over.
+  - Checked automatically: the live member feed check.
+- **The upgrade is in**
+  - Steps:
+    1. Type /upgrade and a movie, then press Upgrade.
+    2. Wait for the better copy.
+  - Expect:
+    - Your channel says the upgrade is in, with the new quality.
+    - It's said once.
+  - Checked automatically: the live upgrade check.
 
 ## 0.7.0053 (2026-12-21)
 - **An upgrade finishes on its own**

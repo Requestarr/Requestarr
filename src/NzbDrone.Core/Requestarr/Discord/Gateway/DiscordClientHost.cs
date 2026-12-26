@@ -108,7 +108,7 @@ namespace Requestarr.Core.Discord.Gateway
         private readonly Lazy<IGuildSetupService> _guildSetup;
         private readonly Lazy<IUserManagementService> _users;
         private readonly Lazy<IPanelService> _panels;
-        private readonly Lazy<Requestarr.Core.Requests.IRequestFeed> _feed;
+        private readonly Lazy<Admin.IAdminCards> _adminCards;
         private readonly Lazy<Requestarr.Core.Access.IAccessRequestService> _access;
         private readonly Lazy<IDiscordServerChoice> _serverChoice;
         private readonly Lazy<IDiscordAdmins> _admins;
@@ -129,7 +129,7 @@ namespace Requestarr.Core.Discord.Gateway
                                  Lazy<IGuildSetupService> guildSetup,
                                  Lazy<IUserManagementService> users,
                                  Lazy<IPanelService> panels,
-                                 Lazy<Requestarr.Core.Requests.IRequestFeed> feed,
+                                 Lazy<Admin.IAdminCards> adminCards,
                                  Lazy<Requestarr.Core.Access.IAccessRequestService> access,
                                  Lazy<IDiscordServerChoice> serverChoice,
                                  Lazy<IDiscordAdmins> admins,
@@ -142,7 +142,7 @@ namespace Requestarr.Core.Discord.Gateway
             _guildSetup = guildSetup;
             _users = users;
             _panels = panels;
-            _feed = feed;
+            _adminCards = adminCards;
             _access = access;
             _serverChoice = serverChoice;
             _admins = admins;
@@ -464,7 +464,7 @@ namespace Requestarr.Core.Discord.Gateway
             await RegisterCommandsAsync(guild);
 
             await _panels.Value.EnsureAllAsync();
-            await _feed.Value.SeedAsync();
+            await _adminCards.Value.CatchUpAsync();
 
             // Blocked roles removed by hand while the bot was away count as unblocking.
             if (_access.Value != null)

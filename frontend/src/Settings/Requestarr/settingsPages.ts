@@ -30,10 +30,7 @@ export const DISCORD_SECTIONS: SettingsSection[] = [
   },
   {
     legend: 'SettingsImportedHistory',
-    fields: [
-      ['onboardPostHistory', 'check'],
-      ['importPostFeed', 'check'],
-    ],
+    fields: [['onboardPostHistory', 'check']],
   },
 ];
 

@@ -1201,8 +1201,6 @@
   "SettingDiscordGuildId": "Server ID",
   "SettingOnboardPostHistory": "Post when onboarding",
   "SettingOnboardPostHistoryHelpText": "Someone's requests from before go in their new channel when they're onboarded from Discord, and Onboard in the web app starts with that ticked. Off, they type /history or you post it.",
-  "SettingImportPostFeed": "Post in the admin feed",
-  "SettingImportPostFeedHelpText": "Every imported request as its feed card, marked Imported, oldest first and silently, after an import and with Post History.",
   "SettingRemovalDeleteFiles": "Delete files in media managers",
   "SettingRemovalDeleteFilesHelpText": "Off: when a removal is agreed, nothing is deleted. It waits in the Queue for you to delete it yourself, then press I deleted it. Turn it on once you trust removals on this server.",
   "SettingRemovalReminderDay": "Reminder day",

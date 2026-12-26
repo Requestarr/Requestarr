@@ -138,7 +138,7 @@ namespace Requestarr.Core.Test.Welcome
         [Test]
         public void channels_without_a_panel_are_left_alone()
         {
-            var feed = Discord.ChannelNamed(ChannelLayout.FeedChannelName).Id;
+            var feed = ulong.Parse(Config.MemberFeedChannelId);
 
             Panels.NoticeBotMessage(feed, 1);
             Panels.KeepLastAsync(feed).GetAwaiter().GetResult();

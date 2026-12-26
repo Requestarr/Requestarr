@@ -5,51 +5,74 @@ using NUnit.Framework;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Qa;
 using Requestarr.Core.Test.Discord.Harness;
+using Requestarr.Test.Common;
 
 namespace Requestarr.Core.Test.Welcome
 {
-    // The two channel groups the bot keeps. Requestarr Admin holds the admin channel and the feed, which follow the
-    // group's admin-only permissions; Requestarr Users holds the welcome, announcements and blocked channels and every
-    // member's private channel. An existing server is moved over with its messages kept.
+    // The channel groups the bot keeps. Requestarr Admin holds the admin channel, which follows the group's admin-only
+    // permissions; Requestarr Info holds the welcome, announcements, feed, bug reports and blocked channels, each with its
+    // own; Requestarr Users holds every member's private channel. An existing server is moved over with its messages kept.
     [TestFixture]
     public class ChannelGroupsFixture : WelcomeScenario
     {
         private FakeDiscordGuild.FakeChannel Group(string name) => Discord.Channels.Values.Single(c => c.IsCategory && c.Name == name);
 
         [Test]
-        public async Task the_admin_group_holds_the_admin_channel_and_the_feed_with_the_group_permissions()
+        public async Task the_admin_group_holds_the_admin_channel_with_the_group_permissions()
         {
             await AddUser(Alice);
             var group = Group(ChannelLayout.AdminCategoryName);
             var admin = Discord.ChannelNamed(ChannelLayout.AdminChannelName);
-            var feed = Discord.ChannelNamed(ChannelLayout.FeedChannelName);
 
             Config.AdminCategoryId.Should().Be(group.Id.ToString());
-            Config.FeedChannelId.Should().Be(feed.Id.ToString());
-            feed.Topic.Should().Be(DiscordText.FeedChannelTopic);
-            admin.CategoryId.Should().Be(group.Id);
-            feed.CategoryId.Should().Be(group.Id);
-            OverwriteFor(feed, Alice).Should().BeNull("members never see the feed");
+            Discord.ChannelsIn(group.Id).Should().Equal(admin);
             OverwriteFor(group, FakeDiscordGuild.Guild).Deny.Should().HaveFlag(ChannelPermissions.ViewChannel, "only the admin role and the bot see it");
             OverwriteFor(group, AdminRole).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel);
             OverwriteFor(group, FakeDiscordGuild.Bot).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel);
             admin.Overwrites.Should().BeEquivalentTo(group.Overwrites, "the channels follow the group");
-            feed.Overwrites.Should().BeEquivalentTo(group.Overwrites);
         }
 
         [Test]
-        public async Task the_users_group_holds_welcome_announcements_blocked_and_every_private_channel()
+        public async Task the_groups_and_their_channels_are_in_order()
+        {
+            await AddUser(Alice);
+
+            LayoutIsRight();
+        }
+
+        // The whole layout: a new server and one that updates end with the same.
+        private void LayoutIsRight()
+        {
+            Discord.Groups.Select(g => g.Name).Should().Equal(ChannelLayout.AdminCategoryName, ChannelLayout.InfoCategoryName, ChannelLayout.UsersCategoryName);
+            Discord.ChannelsIn(Group(ChannelLayout.InfoCategoryName).Id).Select(c => c.Name).Should().Equal(
+                ChannelLayout.WelcomeChannelName, ChannelLayout.AnnouncementsChannelName, ChannelLayout.FeedChannelName, QaText.BugReportsChannelName, ChannelLayout.BlockedChannelName);
+            Discord.ChannelsIn(Group(ChannelLayout.AdminCategoryName).Id).Select(c => c.Name).Should().Equal(ChannelLayout.AdminChannelName);
+        }
+
+        [Test]
+        public void the_feed_is_read_by_members_and_admins_and_only_the_bot_posts()
+        {
+            var members = ulong.Parse(Config.MembersRoleId);
+
+            Feed.Name.Should().Be(ChannelLayout.FeedChannelName);
+            Feed.Topic.Should().Be(DiscordText.FeedChannelTopic);
+            OverwriteFor(Feed, FakeDiscordGuild.Guild).Deny.Should().HaveFlag(ChannelPermissions.ViewChannel, "someone who isn't a member doesn't see it");
+            OverwriteFor(Feed, BlockedRole).Should().BeNull("nor does someone blocked");
+            OverwriteFor(Feed, members).Allow.Should().Be(ChannelPermissions.ViewChannel | ChannelPermissions.ReadMessageHistory);
+            OverwriteFor(Feed, members).Deny.Should().HaveFlag(ChannelPermissions.SendMessages);
+            OverwriteFor(Feed, AdminRole).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel);
+            OverwriteFor(Feed, FakeDiscordGuild.Bot).Allow.Should().HaveFlag(ChannelPermissions.SendMessages);
+        }
+
+        [Test]
+        public async Task the_users_group_holds_only_private_channels()
         {
             await AddUser(Alice);
             var group = Group(ChannelLayout.UsersCategoryName);
 
-            foreach (var name in new[] { ChannelLayout.WelcomeChannelName, ChannelLayout.AnnouncementsChannelName, ChannelLayout.BlockedChannelName })
-            {
-                Discord.ChannelNamed(name).CategoryId.Should().Be(group.Id, name);
-            }
-
-            ChannelFor(Alice).CategoryId.Should().Be(group.Id);
+            Discord.ChannelsIn(group.Id).Should().Equal(ChannelFor(Alice));
             Config.RequestCategoryIds.Should().Equal(group.Id.ToString());
             OverwriteFor(group, FakeDiscordGuild.Guild).Deny.Should().HaveFlag(ChannelPermissions.ViewChannel, "new channels start hidden");
             OverwriteFor(ChannelFor(Alice), Alice).Allow.Should().HaveFlag(ChannelPermissions.SendMessages, "private channels keep their own permissions on top");
@@ -88,9 +111,11 @@ namespace Requestarr.Core.Test.Welcome
             var aliceMessages = ChannelFor(Alice).MessageIds.ToList();
             var usersGroup = ulong.Parse(Config.RequestCategoryIds.Single());
 
+            var feed = await OldAdminFeedAsync(null);
+
             // The layout older versions made: the admin channel, the feed and announcements at the top, the private
             // channels in "Requestarr Requests", and no admin group, welcome or blocked channel.
-            foreach (var name in new[] { ChannelLayout.AdminChannelName, ChannelLayout.FeedChannelName, ChannelLayout.AnnouncementsChannelName })
+            foreach (var name in new[] { ChannelLayout.AdminChannelName, ChannelLayout.AnnouncementsChannelName })
             {
                 Discord.ChannelNamed(name).CategoryId = null;
             }
@@ -101,6 +126,7 @@ namespace Requestarr.Core.Test.Welcome
             await Discord.DeleteChannelAsync(ulong.Parse(Config.AdminCategoryId));
             await Discord.DeleteChannelAsync(ulong.Parse(Config.WelcomeChannelId));
             await Discord.DeleteChannelAsync(ulong.Parse(Config.BlockedChannelId));
+            await Discord.DeleteChannelAsync(ulong.Parse(Config.InfoCategoryId));
             var config = Config;
             config.AdminCategoryId = config.WelcomeChannelId = config.BlockedChannelId = config.BlockedRoleId = null;
             Mocker.Resolve<IDiscordGuildConfigRepository>().Upsert(config);
@@ -111,15 +137,119 @@ namespace Requestarr.Core.Test.Welcome
             Discord.Channels.Values.Should().NotContain(c => c.IsCategory && c.Name.StartsWith(ChannelLayout.OldRequestCategoryName));
             ChannelOf(Alice).Should().Be(aliceChannel);
             ChannelFor(Alice).MessageIds.Should().Equal(aliceMessages, "nothing moved, nothing lost");
-            Discord.ChannelNamed(ChannelLayout.AnnouncementsChannelName).CategoryId.Should().Be(usersGroup);
-            Discord.ChannelNamed(ChannelLayout.WelcomeChannelName).CategoryId.Should().Be(usersGroup);
-            Discord.ChannelNamed(ChannelLayout.BlockedChannelName).CategoryId.Should().Be(usersGroup);
+            LayoutIsRight();
+            Discord.Channels.Should().NotContainKey(feed);
 
             var adminGroup = Group(ChannelLayout.AdminCategoryName).Id;
             AdminChannel.Should().Be(Discord.ChannelNamed(ChannelLayout.AdminChannelName).Id, "the same admin channel");
             Discord.Channels[AdminChannel].CategoryId.Should().Be(adminGroup);
             Discord.Channels[AdminChannel].MessageIds.Should().Equal(adminMessages);
-            Discord.ChannelNamed(ChannelLayout.FeedChannelName).CategoryId.Should().Be(adminGroup);
+        }
+
+        [Test]
+        public async Task a_server_with_the_two_groups_moves_to_three_with_its_channels_and_messages_kept()
+        {
+            await AddUser(Alice);
+            var usersGroup = Group(ChannelLayout.UsersCategoryName).Id;
+            var moved = new[] { Config.WelcomeChannelId, Config.AnnouncementsChannelId, Config.BugReportsChannelId, Config.BlockedChannelId }.Select(ulong.Parse).ToList();
+            await Discord.SendMessageAsync(moved[1], new InteractionReply { Content = "an old announcement" });
+            Discord.Channels[moved[1]].Name = "news";
+            var messages = moved.ToDictionary(c => c, c => Discord.Channels[c].MessageIds.ToList());
+            var permissions = moved.ToDictionary(c => c, c => Discord.Channels[c].Overwrites.ToList());
+            var oldFeed = await OldAdminFeedAsync(Group(ChannelLayout.AdminCategoryName).Id);
+
+            foreach (var channel in moved)
+            {
+                Discord.Channels[channel].CategoryId = usersGroup;
+            }
+
+            await Discord.DeleteChannelAsync(ulong.Parse(Config.InfoCategoryId));
+
+            await Mocker.Resolve<IGuildSetupService>().EnsureAsync();
+
+            var info = Group(ChannelLayout.InfoCategoryName).Id;
+            Discord.ChannelsIn(info).Select(c => c.Id).Should().Equal(moved[0], moved[1], FeedChannel, moved[2], moved[3]);
+            Discord.Channels[moved[1]].Name.Should().Be("news", "a name the admin gave is kept");
+
+            foreach (var channel in moved)
+            {
+                Discord.Channels[channel].MessageIds.Should().Equal(messages[channel]);
+                Discord.Channels[channel].Overwrites.Should().BeEquivalentTo(permissions[channel]);
+            }
+
+            Discord.Channels.Should().NotContainKey(oldFeed);
+            Feed.Messages.Should().BeEmpty("the old feed's messages name who asked");
+            Discord.ChannelsIn(usersGroup).Should().Equal(ChannelFor(Alice));
+        }
+
+        [Test]
+        public async Task the_old_admin_feed_is_never_opened_to_members_even_when_discord_wont_delete_it()
+        {
+            var oldFeed = await OldAdminFeedAsync(Group(ChannelLayout.AdminCategoryName).Id);
+            Discord.UndeletableChannel = oldFeed;
+
+            await Mocker.Resolve<IGuildSetupService>().EnsureAsync();
+
+            FeedChannel.Should().NotBe(oldFeed);
+            OverwriteFor(Discord.Channels[oldFeed], ulong.Parse(Config.MembersRoleId)).Should().BeNull();
+            ExceptionVerification.ExpectedWarns(1);
+
+            Discord.UndeletableChannel = null;
+            await Mocker.Resolve<IGuildSetupService>().EnsureAsync();
+
+            Discord.Channels.Should().NotContainKey(oldFeed, "the next start tries again");
+        }
+
+        [Test]
+        public async Task set_up_again_without_its_database_it_finds_the_members_feed_and_not_the_admins()
+        {
+            var feed = FeedChannel;
+            var oldFeed = await Discord.CreateTextChannelAsync(ChannelLayout.FeedChannelName, Group(ChannelLayout.AdminCategoryName).Id, null, Group(ChannelLayout.AdminCategoryName).Overwrites);
+            Mocker.Resolve<IDiscordGuildConfigRepository>().Delete(Config.Id);
+
+            await Mocker.Resolve<IGuildSetupService>().EnsureAsync();
+
+            FeedChannel.Should().Be(feed);
+            Discord.Channels.Should().NotContainKey(oldFeed);
+        }
+
+        [Test]
+        public async Task an_order_the_admin_chose_is_kept()
+        {
+            var info = Group(ChannelLayout.InfoCategoryName).Id;
+            var chosen = Discord.ChannelsIn(info).Select(c => c.Id).Reverse().ToList();
+            await Discord.OrderChannelsAsync(chosen);
+
+            await Mocker.Resolve<IGuildSetupService>().EnsureAsync();
+
+            Discord.ChannelsIn(info).Select(c => c.Id).Should().Equal(chosen);
+        }
+
+        [Test]
+        public async Task a_refused_order_is_tried_again_on_the_next_start()
+        {
+            await Discord.DeleteChannelAsync(ulong.Parse(Config.InfoCategoryId));
+            Discord.CannotOrder = true;
+            await Mocker.Resolve<IGuildSetupService>().EnsureAsync();
+            ExceptionVerification.ExpectedWarns(1);
+
+            Discord.CannotOrder = false;
+            await Mocker.Resolve<IGuildSetupService>().EnsureAsync();
+
+            LayoutIsRight();
+        }
+
+        // The admin feed earlier versions kept, as the database knows it.
+        private async Task<ulong> OldAdminFeedAsync(ulong? group)
+        {
+            var feed = await Discord.CreateTextChannelAsync(ChannelLayout.FeedChannelName, group, "Requestarr activity", ChannelLayout.Group(FakeDiscordGuild.Guild, FakeDiscordGuild.Bot, AdminRole));
+            await Discord.SendMessageAsync(feed, new InteractionReply { Content = "alice asked for Dune" });
+            await Discord.DeleteChannelAsync(FeedChannel);
+            var config = Config;
+            config.FeedChannelId = feed.ToString();
+            config.MemberFeedChannelId = null;
+            Mocker.Resolve<IDiscordGuildConfigRepository>().Upsert(config);
+            return feed;
         }
 
         [Test]
@@ -138,7 +268,7 @@ namespace Requestarr.Core.Test.Welcome
 
             var users = Group(ChannelLayout.UsersCategoryName).Id;
             ChannelFor(Alice).CategoryId.Should().Be(users);
-            Discord.ChannelNamed(ChannelLayout.WelcomeChannelName).CategoryId.Should().Be(users);
+            Discord.ChannelNamed(ChannelLayout.WelcomeChannelName).CategoryId.Should().Be(Group(ChannelLayout.InfoCategoryName).Id);
             Discord.Channels[AdminChannel].CategoryId.Should().Be(Group(ChannelLayout.AdminCategoryName).Id);
         }
 
@@ -153,12 +283,11 @@ namespace Requestarr.Core.Test.Welcome
         }
 
         [Test]
-        public async Task a_full_users_group_spills_into_the_next_and_keeps_its_four_channels()
+        public async Task a_full_users_group_spills_into_the_next()
         {
             var first = ulong.Parse(Config.RequestCategoryIds.Single());
-            Discord.ChannelsIn(first).Should().HaveCount(4, "welcome, announcements, blocked and bug reports");
 
-            for (var i = 4; i < 50; i++)
+            for (var i = 0; i < DiscordLimits.ChannelsPerCategory; i++)
             {
                 await Discord.CreateTextChannelAsync($"filler-{i}", first, null, System.Array.Empty<PermissionOverwrite>());
             }

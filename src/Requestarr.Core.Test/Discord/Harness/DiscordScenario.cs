@@ -45,6 +45,11 @@ namespace Requestarr.Core.Test.Discord.Harness
         protected FakeSubtitles ConnectedSubtitles { get; private set; }
         protected DiscordGuildConfig Config => Mocker.Resolve<IGuildSetupService>().GetConfig();
         protected ulong AdminChannel => ulong.Parse(Config.AdminChannelId);
+        protected FakeDiscordGuild.FakeChannel Admins => Discord.Channels[AdminChannel];
+
+        // The feed every member reads.
+        protected ulong FeedChannel => ulong.Parse(Config.MemberFeedChannelId);
+        protected FakeDiscordGuild.FakeChannel Feed => Discord.Channels[FeedChannel];
 
         [SetUp]
         public void SetUpScenario()
@@ -127,6 +132,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<Requestarr.Core.Access.IAccessRequestService>(Mocker.Resolve<Requestarr.Core.Access.AccessRequestService>());
             Mocker.SetConstant<IAnimeService>(Mocker.Resolve<AnimeService>());
             Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
+            Mocker.SetConstant<Requestarr.Core.Admin.IAdminCards>(Mocker.Resolve<Requestarr.Core.Admin.AdminCards>());
             Mocker.SetConstant<IEditionService>(Mocker.Resolve<EditionService>());
             Mocker.SetConstant<IEditionSearch>(Mocker.Resolve<EditionSearch>());
             Mocker.SetConstant<IRequestService>(Mocker.Resolve<RequestService>());
@@ -173,7 +179,8 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<AccessRequestHandler>(),
                 Mocker.Resolve<VersionCardHandler>(),
                 Mocker.Resolve<LanguageSwitchHandler>(),
-                Mocker.Resolve<QualitySwitchHandler>());
+                Mocker.Resolve<QualitySwitchHandler>(),
+                Mocker.Resolve<FeedHandler>());
         }
 
         // Fake The Movie Database (no key) by default; live fixtures may use the real client.

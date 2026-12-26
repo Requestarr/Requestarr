@@ -192,12 +192,12 @@ namespace Requestarr.Core.Test.Removals
         }
 
         [Test]
-        public async Task the_feed_cards_delete_on_a_history_request_opens_its_history_card()
+        public async Task the_admins_cards_delete_on_a_history_request_opens_its_history_card()
         {
             var request = History();
-            var delete = RequestCards.FeedCard(request, null, "alice", null, new List<string>()).Buttons.Single(b => b.Label == DiscordText.DeleteLabel);
+            var delete = RequestCards.AdminCard(request, "alice", null, new List<string>()).Buttons.Single(b => b.Label == DiscordText.DeleteLabel);
 
-            var card = (await FeedClick(request.Id, delete.CustomId)).LastReply;
+            var card = (await CardClick(request.Id, delete.CustomId)).LastReply;
 
             card.Content.Should().Contain("**Remove Heat (1995)** · Not in library");
             card.Buttons.Select(b => b.CustomId).Should().Equal($"{RemovalRoutes.HistoryGo}:{request.Id}", $"{RemovalRoutes.HistoryForce}:{request.Id}");

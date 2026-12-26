@@ -1,0 +1,3 @@
+audience: admins
+kind: changed
+line: **A feed for members:** the feed channel is now for everyone, and never says who asked. The old admin-only feed is deleted. Stuck downloads, removals and replaced copies now come to the admin channel; every other request opens from /admin requests or the web app.

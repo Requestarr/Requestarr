@@ -184,13 +184,13 @@ namespace Requestarr.Core.Test.MediaServers
             IUserManagementService users = null;
             IPanelService panels = null;
             IAccessRequestService access = null;
-            Requestarr.Core.Requests.IRequestFeed feed = null;
+            Requestarr.Core.Admin.IAdminCards adminCards = null;
             var host = new DiscordClientHost(settings,
                 new Lazy<IInteractionDispatcher>(() => null),
                 new Lazy<IGuildSetupService>(() => guildSetup),
                 new Lazy<IUserManagementService>(() => users),
                 new Lazy<IPanelService>(() => panels),
-                new Lazy<Requestarr.Core.Requests.IRequestFeed>(() => feed),
+                new Lazy<Requestarr.Core.Admin.IAdminCards>(() => adminCards),
                 new Lazy<IAccessRequestService>(() => access),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
@@ -202,8 +202,9 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.SetConstant<IDiscordGuildGateway>(gateway);
             guildSetup = Mocker.Resolve<GuildSetupService>();
             Mocker.SetConstant(guildSetup);
-            feed = Mocker.Resolve<Requestarr.Core.Requests.RequestFeed>();
-            Mocker.SetConstant(feed);
+            Mocker.SetConstant<Requestarr.Core.Requests.IRequestFeed>(Mocker.Resolve<Requestarr.Core.Requests.RequestFeed>());
+            adminCards = Mocker.Resolve<Requestarr.Core.Admin.AdminCards>();
+            Mocker.SetConstant(adminCards);
             Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
             Mocker.SetConstant<Requestarr.Core.Admin.IAdminQueue>(new Requestarr.Core.Admin.AdminQueue(new Requestarr.Core.Admin.IAdminQueueSource[] { Mocker.Resolve<Requestarr.Core.Admin.PendingRequestsSource>(), Mocker.Resolve<Requestarr.Core.Admin.TroubleSource>() }));
             Mocker.SetConstant<IConnectionMonitor>(Mocker.Resolve<ConnectionMonitor>());

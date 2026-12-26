@@ -17,7 +17,7 @@ namespace Requestarr.Core.Test.Availability
         private const int MovieId = 101;
 
         [Test]
-        public async Task a_grab_webhook_reposts_downloading_for_the_user_and_the_feed()
+        public async Task a_grab_webhook_reposts_downloading_for_the_user_and_updates_the_feed()
         {
             var request = await SentMovie();
             Radarr.Downloading(MovieId);
@@ -27,8 +27,9 @@ namespace Requestarr.Core.Test.Availability
             Reload(request.Id).Progress.Should().Be(DownloadProgress.Downloading);
             Latest(Alice).Content.Should().StartWith($"<@{Alice}>\n{DiscordText.FinalDownloading}");
             ChannelFor(Alice).MessageIds.Last().ToString().Should().Be(Reload(request.Id).MessageId, "the old message was replaced by the new one");
-            State(LatestCard).Should().Be(DiscordText.FinalDownloading);
-            CardsFor(request.Id).Should().Be(1);
+            State(CardOf(request.Id)).Should().Be(DiscordText.FinalDownloading);
+            FeedCardOf(request.Id).Embeds.Single().Description.Should().Be("Movie · Downloading");
+            Feed.Messages.Should().ContainSingle();
         }
 
         [Test]
@@ -38,14 +39,14 @@ namespace Requestarr.Core.Test.Availability
             Radarr.Downloading(MovieId);
             await Webhook("Grab", request);
             var userMessages = ChannelFor(Alice).MessageIds.ToList();
-            var feedMessages = Feed.MessageIds.ToList();
+            var edits = Feed.Edited.Count;
 
             await Webhook("Grab", request);
             Radarr.Downloading(MovieId, left: 200);
             await Availability.CheckAllAsync();
 
             ChannelFor(Alice).MessageIds.Should().Equal(userMessages);
-            Feed.MessageIds.Should().Equal(feedMessages);
+            Feed.Edited.Should().HaveCount(edits);
         }
 
         [Test]
@@ -63,7 +64,7 @@ namespace Requestarr.Core.Test.Availability
             Latest(Alice).Content.Should().StartWith($"<@{Alice}>\n{DiscordText.FinalReady}").And.Contain("ready to watch");
             Latest(Alice).Buttons.Select(b => b.CustomId).Should().Equal(new[] { $"rm-user:{request.Id}" }, "once it's in the library, its requester can ask to remove it");
             State(CardOf(request.Id)).Should().Be(DiscordText.FinalReady);
-            CardOf(request.Id).Buttons.Select(b => b.CustomId).Should().Equal(new[] { $"rm-feed:{request.Id}" }, "the feed card's Delete starts a removal");
+            CardOf(request.Id).Buttons.Select(b => b.CustomId).Should().Equal(new[] { $"rm-feed:{request.Id}" }, "the admins' Delete starts a removal");
             Audits("request.fulfilled").Should().Be(1);
         }
 
@@ -91,7 +92,7 @@ namespace Requestarr.Core.Test.Availability
             Audits("request.fulfilled").Should().Be(1);
             ChannelFor(Alice).Messages.Count.Should().Be(before, "one repost: the old message deleted, one new one posted");
             ChannelFor(Alice).Messages.Count(m => m.Content.Contains(DiscordText.FinalReady)).Should().Be(1);
-            CardsFor(request.Id).Should().Be(1);
+            Feed.Messages.Should().ContainSingle();
         }
 
         [Test]

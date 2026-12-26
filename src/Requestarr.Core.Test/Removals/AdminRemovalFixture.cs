@@ -12,7 +12,7 @@ using Requestarr.Test.Common;
 
 namespace Requestarr.Core.Test.Removals
 {
-    // Admin-started removals: the admin starts a removal from the feed card's Delete; a requested title
+    // Admin-started removals: the admin starts a removal from the request card's Delete; a requested title
     // asks its requester first (Yes starts the vote, No keeps it, silence counts as yes after the
     // timeout with a reminder on day 5); Force works at every stage; removals wait in /admin requests.
     [TestFixture]
@@ -24,7 +24,7 @@ namespace Requestarr.Core.Test.Removals
             var request = await DownloadedMovie();
             ButtonIds(CardOf(request.Id)).Should().Equal($"rm-feed:{request.Id}");
 
-            var card = (await FeedClick(request.Id, $"{RemovalRoutes.Feed}:{request.Id}")).LastReply;
+            var card = (await CardClick(request.Id, $"{RemovalRoutes.Feed}:{request.Id}")).LastReply;
             card.Ephemeral.Should().BeTrue();
             card.Content.Should().Contain("**Remove **Dune (2021)**** · Radarr").And.Contain("Requested by **alice**: they're asked first");
             card.Buttons.Select(b => b.Label).Should().Equal(DiscordText.StartRemovalLabel, DiscordText.ForceNowLabel);
@@ -140,11 +140,11 @@ namespace Requestarr.Core.Test.Removals
         [Test]
         public async Task force_skips_the_vote_or_overrides_keeps_at_any_stage()
         {
-            // While the vote is open: the feed card's Force asks first.
+            // While the vote is open: the card's Force asks first.
             var request = await DownloadedMovie();
             await UserStartVote(Alice, request.Id);
             await Keep(Bob);
-            var confirm = (await FeedClick(request.Id, $"{RemovalRoutes.Force}:1")).LastReply;
+            var confirm = (await CardClick(request.Id, $"{RemovalRoutes.Force}:1")).LastReply;
             confirm.Content.Should().Contain("**now**").And.Contain("can't be undone");
             Radarr.Deletes.Should().BeEmpty("asking first deletes nothing");
 
@@ -186,7 +186,7 @@ namespace Requestarr.Core.Test.Removals
             await Tick(TimeSpan.FromDays(7));
             var told = PromptOf(Bob).Content;
 
-            await FeedClick(request.Id, $"{RemovalRoutes.Drop}:1");
+            await CardClick(request.Id, $"{RemovalRoutes.Drop}:1");
 
             Proposal().Status.Should().Be(RemovalStatus.Kept);
             PromptOf(Bob).Content.Should().Be(told, "users were already told it's kept");
@@ -200,7 +200,7 @@ namespace Requestarr.Core.Test.Removals
             var request = await DownloadedMovie();
             await UserStartVote(Alice, request.Id);
 
-            await FeedClick(request.Id, $"{RemovalRoutes.Drop}:1");
+            await CardClick(request.Id, $"{RemovalRoutes.Drop}:1");
 
             Proposal().Status.Should().Be(RemovalStatus.Cancelled);
             PromptOf(Bob).Content.Should().Contain("✅ **Kept** · The removal of **Dune (2021)** was called off.");

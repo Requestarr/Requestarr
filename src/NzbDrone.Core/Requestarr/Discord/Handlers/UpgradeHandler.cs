@@ -161,9 +161,9 @@ namespace Requestarr.Core.Discord.Handlers
 
         private async Task DecideAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller)
         {
-            if (caller.AdminButtonDenial != null)
+            if (caller.AdminDenial != null)
             {
-                await responder.Ephemeral(caller.AdminButtonDenial);
+                await responder.Ephemeral(caller.AdminDenial);
                 return;
             }
 

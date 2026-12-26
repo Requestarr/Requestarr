@@ -17,6 +17,9 @@ namespace Requestarr.Core.Requests
         public const string Results = "req-res";
         public const string Make = "req-make";
         public const string Follow = "req-follow";
+
+        // Follow on a card in the members' feed ({requestId}).
+        public const string FeedFollow = "feed-follow";
         public const string TvPage = "req-tv-page";
         public const string TvReview = "req-tv-review";
         public const string TvAll = "req-tv-all";
@@ -29,7 +32,7 @@ namespace Requestarr.Core.Requests
         // the Dub and Sub choice.
         public const string TvLanguage = "req-tv-lang";
 
-        // An admin's own switch from the admin feed card: {requestId}:{d|s}.
+        // An admin's own switch from the request's card: {requestId}:{d|s}.
         public const string SwitchLanguage = "req-lang-switch";
 
         // An ask's card in the admin channel: {askId}.
@@ -624,7 +627,7 @@ namespace Requestarr.Core.Requests
             }
         }
 
-        // An imported request in its requester's channel: the feed's card marked Imported, in the colour of their own
+        // An imported request in its requester's channel: the admins' card marked Imported, in the colour of their own
         // request messages and without what's only the admins' (the instance, the followers, the buttons). Silent, with
         // the heading above it.
         public static InteractionReply HistoryCard(Request request, string heading)
@@ -652,7 +655,7 @@ namespace Requestarr.Core.Requests
             }
         };
 
-        // The feed's small card: the title, its poster beside the lines, and the request's number.
+        // The small card: the title, its poster beside the lines, and the request's number.
         private static InteractionEmbed CompactCard(Request request, IEnumerable<string> lines, string posterUrl, uint color) => new()
         {
             Title = request.Label,
@@ -660,22 +663,17 @@ namespace Requestarr.Core.Requests
             ThumbnailUrl = posterUrl,
             ImageUrl = DiscordText.FeedCardWidthUrl,
             Color = color,
-            Footer = DiscordText.FeedFooter(request)
+            Footer = DiscordText.RequestNumber(request)
         };
 
-        // The feed card's text: its state, who and where, any removal, seasons, how it was added and its followers.
-        private static List<string> FeedLines(Request request, string owner, string instance, IReadOnlyCollection<string> followers, Removals.RemovalProposal removal, int keeps, bool imported)
+        // The admins' card's text: its state, who and where, any removal, seasons, how it was added and its followers.
+        private static List<string> AdminLines(Request request, string owner, string instance, IReadOnlyCollection<string> followers, Removals.RemovalProposal removal, int keeps)
         {
-            var lines = new List<string> { DiscordText.FeedState(request), DiscordText.FeedMeta(request, owner, instance) };
-
-            if (imported)
-            {
-                lines.Insert(0, DiscordText.ImportedLine(request.Requested));
-            }
+            var lines = new List<string> { DiscordText.CardState(request), DiscordText.CardMeta(request, owner, instance) };
 
             if (removal != null)
             {
-                lines.Add(DiscordText.FeedRemovalLine(removal, keeps, owner));
+                lines.Add(DiscordText.RemovalLine(removal, keeps, owner));
             }
 
             lines.AddRange(SeasonLines(request));
@@ -683,23 +681,51 @@ namespace Requestarr.Core.Requests
 
             if (followers.Any())
             {
-                lines.Add(DiscordText.FeedFollowers(followers));
+                lines.Add(DiscordText.CardFollowers(followers));
             }
 
             return lines;
         }
 
-        // The admin feed card: small, one per request, only the buttons valid now. removal: the request's
-        // open (or latest) removal, shown at every step.
-        // imported: an imported request's history post, marked Imported with the day it was asked for, and silent.
-        public static InteractionReply FeedCard(Request request, MediaLookupResult item, string owner, string instance, IReadOnlyCollection<string> followers, Removals.RemovalProposal removal = null, int keeps = 0, bool imported = false)
+        // Whether following the title still brings news: until it's ready, and on for a show with more to come.
+        public static bool HasNewsToCome(Request request) => request.Status == RequestStatus.Approved || request is { ContentType: ContentType.Tv, MoreToCome: true };
+
+        // A title in the feed every member reads: what it is and how far along, and nothing about whose it is.
+        public static InteractionReply FeedCard(Request request)
         {
-            var lines = FeedLines(request, owner, instance, followers, removal, keeps, imported);
+            var reply = new InteractionReply
+            {
+                Quiet = true,
+                Embeds = new List<InteractionEmbed>
+                {
+                    new()
+                    {
+                        Title = DiscordLimits.Truncate(DiscordText.FeedTitle(request), DiscordLimits.EmbedTitleLength),
+                        Description = DiscordText.FeedLine(request),
+                        ThumbnailUrl = request.PosterUrl,
+                        ImageUrl = DiscordText.FeedCardWidthUrl,
+                        Color = StateColor(request)
+                    }
+                }
+            };
+
+            if (HasNewsToCome(request))
+            {
+                reply.Buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.FeedFollow}:{request.Id}", Label = DiscordText.FeedFollowLabel, Style = ButtonStyle.Secondary });
+            }
+
+            return reply;
+        }
+
+        // A request as the admins see it: only the buttons valid now. removal: the request's open (or latest) removal,
+        // shown at every step.
+        public static InteractionReply AdminCard(Request request, string owner, string instance, IReadOnlyCollection<string> followers, Removals.RemovalProposal removal = null, int keeps = 0)
+        {
+            var lines = AdminLines(request, owner, instance, followers, removal, keeps);
 
             var reply = new InteractionReply
             {
-                Quiet = imported,
-                Embeds = new List<InteractionEmbed> { CompactCard(request, lines, request.PosterUrl ?? item?.PosterUrl, FeedColor(request)) }
+                Embeds = new List<InteractionEmbed> { CompactCard(request, lines, request.PosterUrl, StateColor(request)) }
             };
 
             if (request.Status == RequestStatus.Pending)
@@ -761,10 +787,10 @@ namespace Requestarr.Core.Requests
             new() { CustomId = $"{Removals.RemovalRoutes.Drop}:{removal.Id}", Label = DiscordText.DropRemovalLabel, Style = ButtonStyle.Secondary }
         };
 
-        // A removal of a title nobody requested through Requestarr: its own feed card.
-        public static InteractionReply RemovalFeedCard(Removals.RemovalProposal removal, string instance, int keeps)
+        // A removal's card in the admin channel. requester: null for a title nobody requested through Requestarr.
+        public static InteractionReply AdminRemovalCard(Removals.RemovalProposal removal, string requester, string instance, int keeps)
         {
-            var lines = new List<string> { DiscordText.FeedRemovalLine(removal, keeps, null), DiscordText.RemovalFeedMeta(removal, instance) };
+            var lines = new List<string> { DiscordText.RemovalLine(removal, keeps, requester), DiscordText.RemovalCardMeta(removal, requester, instance) };
             var reply = new InteractionReply
             {
                 Embeds = new List<InteractionEmbed>
@@ -776,7 +802,7 @@ namespace Requestarr.Core.Requests
                         ThumbnailUrl = removal.PosterUrl,
                         ImageUrl = DiscordText.FeedCardWidthUrl,
                         Color = removal.IsOpen ? PendingColor : CancelledColor,
-                        Footer = DiscordText.RemovalFeedFooter(removal)
+                        Footer = DiscordText.RemovalNumber(removal)
                     }
                 }
             };
@@ -789,7 +815,7 @@ namespace Requestarr.Core.Requests
             return reply;
         }
 
-        private static uint FeedColor(Request request) => request.Status switch
+        private static uint StateColor(Request request) => request.Status switch
         {
             RequestStatus.Pending => PendingColor,
             RequestStatus.Approved when request.Progress is DownloadProgress.Stalled or DownloadProgress.Failed => RefusedColor,

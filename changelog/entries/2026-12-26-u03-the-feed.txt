@@ -1,0 +1,3 @@
+audience: users
+kind: new
+line: **The feed:** a new channel shows each title being added and how far along it is, without saying who asked. Press Follow on a card to get its updates in your own channel, and press it again to stop.

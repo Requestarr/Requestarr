@@ -134,6 +134,7 @@ namespace Requestarr.Core.Test.Upgrades
             LiveFakeDownload.Run("movie", "Heat", "Bluray-1080p");
             await CheckAsync();
             await RestsOnAsync("upgrade", movieId, WebProfile, "its own profile includes the new quality");
+            IsToldItsIn("upgrade", "**Heat (1995)** is now 1080p Blu-ray.");
 
             var second = await UpgradeCardAsync(RadarrInstance, movieId);
             var resolution = second.SelectMenu.Options.Single(o => o.Label.StartsWith("4K"));
@@ -155,6 +156,7 @@ namespace Requestarr.Core.Test.Upgrades
             LiveFakeDownload.Run("movie", "Heat", "Remux-2160p");
             await CheckAsync();
             await RestsOnAsync("approval", movieId, "Ultra-HD", "the profile picked includes it, its own doesn't");
+            IsToldItsIn("approval", "**Heat (1995)** is now 4K Remux.");
 
             var top = await UpgradeCardAsync(RadarrInstance, movieId);
             Log($"[best] at the top -> \"{top.Content}\"");
@@ -259,6 +261,13 @@ namespace Requestarr.Core.Test.Upgrades
             Log($"[music upgrade] a FLAC copy imported -> Lidarr, read back: the artist rests on \"{rests}\"; Requestarr's profiles there: {(await RequestarrProfilesAsync(LidarrAsync)).Count}; /upgrade again -> \"{top.Content}\"");
             rests.Should().Be("Lossless");
             (await RequestarrProfilesAsync(LidarrAsync)).Should().BeEmpty();
+            IsToldItsIn("music upgrade", "**Portishead** is now FLAC.");
+        }
+
+        private void IsToldItsIn(string part, string said)
+        {
+            Log($"[{part}] the member told \"{Flat(LastMessageIn(Alice))}\"");
+            LastMessageIn(Alice).Should().EndWith("The upgrade is in: " + said);
         }
 
         // The check that ends upgrades, this many days after they started.

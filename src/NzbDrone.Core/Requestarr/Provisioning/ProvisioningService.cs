@@ -195,7 +195,7 @@ namespace Requestarr.Core.Provisioning
             applied.Add($"audit log (kept for {_auditLog.KeepFor})");
 
             _history.Apply(document.ImportedHistory);
-            applied.Add($"imported history ({(_history.WhenOnboarding ? "posted" : "not posted")} when onboarding, {(_history.InFeed ? "posted" : "not posted")} in the feed)");
+            applied.Add($"imported history ({(_history.WhenOnboarding ? "posted" : "not posted")} when onboarding)");
 
             _backends.SyncFromProvisioning(document.Backends);
 

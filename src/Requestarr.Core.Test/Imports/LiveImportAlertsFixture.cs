@@ -13,6 +13,7 @@ using NUnit.Framework;
 using NzbDrone.Common.Http;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Messaging.Commands;
+using Requestarr.Core.Admin;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Availability;
 using Requestarr.Core.Backends;
@@ -54,7 +55,7 @@ namespace Requestarr.Core.Test.Imports
         private DiscordSocketClient _client;
         private IDiscordGuildGateway _gateway;
         private IHttpClient _http;
-        private ulong _feedChannel;
+        private ulong _adminChannel;
         private ulong _memberChannel;
         private bool _isOurs;
 
@@ -85,19 +86,18 @@ namespace Requestarr.Core.Test.Imports
                 var availability = Mocker.Resolve<AvailabilityService>();
 
                 (await OwnAsync(_memberChannel)).Should().BeEmpty("the import tells nobody what was already so");
-                var card = (await OwnAsync(_feedChannel)).Should().ContainSingle().Subject;
+                var card = (await OwnAsync(_adminChannel)).Should().ContainSingle().Subject;
                 card.Flags.GetValueOrDefault().HasFlag(MessageFlags.SuppressNotification).Should().BeTrue("it's silent");
                 card.Embeds.Single().Description.Should().Contain(Stuck.Title).And.NotContain(There.Title);
-                Log($"[import] feed: \"{card.Embeds.Single().Title}\": {card.Embeds.Single().Description}");
+                Log($"[import] admin channel: \"{card.Embeds.Single().Title}\": {card.Embeds.Single().Description}");
 
                 await FixAsync(movies[Stuck.TmdbId]);
                 await availability.CheckAllAsync();
                 var told = (await OwnAsync(_memberChannel)).Should().ContainSingle().Subject;
                 told.Content.Should().Contain("ready to watch");
-                var after = (await OwnAsync(_feedChannel)).OrderBy(m => m.Id).ToList();
-                after.Should().HaveCount(2, "one summary and one card for the change");
-                after[1].Embeds.Single().Description.Should().StartWith(DiscordText.FinalReady);
-                Log($"[later] member: \"{told.Content}\"; feed: \"{after[1].Embeds.Single().Title}\" {after[1].Embeds.Single().Description.Split('\n')[0]}");
+                var after = (await OwnAsync(_adminChannel)).OrderBy(m => m.Id).ToList();
+                after.Should().ContainSingle("the summary only: nothing needs an admin now");
+                Log($"[later] member: \"{told.Content}\"; admin channel: {after.Count} card");
             }
             finally
             {
@@ -131,7 +131,7 @@ namespace Requestarr.Core.Test.Imports
                 new PermissionOverwrite(LiveDev.GuildId, OverwriteTarget.Role, ChannelPermissions.None, ChannelPermissions.ViewChannel),
                 new PermissionOverwrite(_client.CurrentUser.Id, OverwriteTarget.Member, use, ChannelPermissions.None)
             };
-            _feedChannel = await _gateway.CreateTextChannelAsync("import-check-feed", null, null, hidden);
+            _adminChannel = await _gateway.CreateTextChannelAsync("import-check-admin", null, null, hidden);
             _memberChannel = await _gateway.CreateTextChannelAsync("import-check-member", null, null, hidden);
         }
 
@@ -151,8 +151,9 @@ namespace Requestarr.Core.Test.Imports
             Mocker.SetConstant<IBackendService>(Mocker.Resolve<BackendService>());
             Mocker.GetMock<IConfigService>().SetupGet(c => c.ApplicationUrl).Returns("https://requests.example");
             Mocker.SetConstant<IPortalLinks>(Mocker.Resolve<PortalLinks>());
-            Mocker.Resolve<IDiscordGuildConfigRepository>().Insert(new DiscordGuildConfig { GuildId = LiveDev.GuildId.ToString(), FeedChannelId = _feedChannel.ToString() });
+            Mocker.Resolve<IDiscordGuildConfigRepository>().Insert(new DiscordGuildConfig { GuildId = LiveDev.GuildId.ToString(), AdminChannelId = _adminChannel.ToString() });
             Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
+            Mocker.SetConstant<IAdminCards>(Mocker.Resolve<AdminCards>());
             Mocker.SetConstant<IImportSummary>(Mocker.Resolve<ImportSummary>());
             Mocker.SetConstant<IAuditRepository>(Mocker.Resolve<AuditRepository>());
             Mocker.SetConstant<IAuditService>(Mocker.Resolve<AuditService>());
@@ -295,7 +296,7 @@ namespace Requestarr.Core.Test.Imports
             }
             finally
             {
-                foreach (var channel in new[] { _feedChannel, _memberChannel }.Where(c => c != 0))
+                foreach (var channel in new[] { _adminChannel, _memberChannel }.Where(c => c != 0))
                 {
                     await _gateway.DeleteChannelAsync(channel);
                 }

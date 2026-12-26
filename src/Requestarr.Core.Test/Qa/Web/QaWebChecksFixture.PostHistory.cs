@@ -13,8 +13,8 @@ namespace Requestarr.Core.Test.Qa.Web
     // (QA_CHECKS_HISTORY_SEEDED old requests titled "Automated check: post history N"): the test member is onboarded with
     // history left out; their page's Post History starts posting it and is paused, resumed and cancelled, each read back
     // from their channel (a pause or cancel stops the posts); the Members toolbar posts the rest, each once and oldest
-    // first; their page's Post History then posts nothing; and Requestarr's server window posts the server's history in
-    // the admin feed, paused, resumed and cancelled the same way. Nothing reaches anyone else; the check's posts are
+    // first, and System, then Tasks says how many; and their page's Post History then posts nothing. Before that, the server's
+    // window on Connections posts everyone's rest, paused, resumed and cancelled the same way. Nothing reaches anyone else; the check's posts are
     // deleted and read back gone, and the run resets the stack.
     public partial class QaWebChecksFixture
     {
@@ -53,9 +53,9 @@ namespace Requestarr.Core.Test.Qa.Web
 
                 var member = await PortalAsync<int>(browser, "members", $"m => m.find(x => x.discordName === {JsonSerializer.Serialize(TestMember)})?.id ?? 0");
                 await MemberPagePostingAsync(browser, check, discord, channel, member);
+                await ServerWindowAsync(browser, check, discord, channel);
                 await MembersToolbarAsync(browser, check, discord, channel);
                 await PostedOnceAsync(browser, check, discord, channel, member);
-                await ServerWindowAsync(browser, check, discord);
 
                 var left = await DeleteHistoryPostsAsync(discord, channel);
                 cleaned = true;
@@ -164,16 +164,21 @@ namespace Requestarr.Core.Test.Qa.Web
             check.Saw($"their page's Post History once all is posted: \"{await NewMessageAsync(browser)}\"");
             await check.ShotAsync(browser, "member-posted");
             (await StoppedAtAsync(discord, channel, check, "after a second Post History")).Should().Be(HistorySeeded, "a second press posts nothing");
+
+            // Posting runs as a Servarr command: its row in the queue says how many it posted, as Servarr shows progress.
+            const string Posted = "[...document.querySelectorAll('tr')].filter(r => r.innerText.includes('Post Imported History')).map(r => r.querySelector('[title*=\"posted\"]')?.title ?? '').find(t => t) ?? ''";
+            await browser.GoAsync($"{Url}/system/tasks");
+            await browser.WaitForAsync($"({Posted}) !== ''");
+            check.Saw($"System, then Tasks: Post Imported History, {await browser.EvalAsync<string>(Posted)}");
+            await check.ShotAsync(browser, "posting-task");
         }
 
-        // Requestarr's server window on Connections: Post History posts the server's history in the admin feed (theirs
-        // is posted already), with how many are posted, and Pause, Resume and Cancel Posting stop and carry on the feed's
-        // posts. Its Cancel Posting asks first, in a window over the server's, as the member page's Cancel History does.
-        private static async Task ServerWindowAsync(HeadlessBrowser browser, WebCheck check, DiscordReadBack discord)
+        // Requestarr's server window on Connections: Post History posts everyone's history that isn't posted yet
+        // (the test member's rest), with how many are posted, and Pause, Resume and Cancel Posting stop and carry on. Its Cancel Posting asks first, in a window over the server's, as the member page's Cancel History does.
+        private static async Task ServerWindowAsync(HeadlessBrowser browser, WebCheck check, DiscordReadBack discord, string channel)
         {
             const string Buttons = $"{WindowButtons}.map(b => b.innerText.trim())";
             const string Progress = "[...document.querySelectorAll('[class*=\"ModalContent-modalContent\"] [class*=\"ProgressBar\"]')].map(p => p.innerText.trim()).find(t => t) ?? ''";
-            var feed = await discord.ChannelIdAsync(ChannelLayout.FeedChannelName);
             await browser.GoAsync($"{Url}/settings/connections");
             await browser.WaitForAsync($"{Cards}.some(c => c.innerText.includes(\"Requestarr's server\"))");
             await browser.RunAsync($"{Cards}.find(c => c.innerText.includes(\"Requestarr's server\")).click()");
@@ -185,11 +190,11 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.WaitForAsync($"{Buttons}.includes('Resume')");
             check.Saw($"the server window, paused: {await browser.EvalAsync<string>(Progress)}; buttons {string.Join(", ", await browser.EvalAsync<string[]>(Buttons))}");
             await check.ShotAsync(browser, "server-paused");
-            var paused = await StoppedAtAsync(discord, feed, check, "the feed, paused");
+            var paused = await StoppedAtAsync(discord, channel, check, "the server's posting, paused");
 
             await PressInWindowAsync(browser, "Resume");
             await browser.WaitForAsync($"{Buttons}.includes('Pause')");
-            (await ChannelCardsAsync(discord, feed, paused + 1)).Count.Should().BeGreaterThan(paused, "Resume carries on posting");
+            (await ChannelCardsAsync(discord, channel, paused + 1)).Count.Should().BeGreaterThan(paused, "Resume carries on posting");
             var progress = await browser.EvalAsync<string>(Progress);
             check.Saw($"resumed: {progress}");
             progress.Should().MatchRegex(@"\d+ of \d+ posted", "the window shows how many are posted");
@@ -204,7 +209,7 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.WaitForAsync($"{Buttons}.includes('Post History')", TimeSpan.FromSeconds(30));
             check.Saw($"Cancel Posting: back to {string.Join(", ", await browser.EvalAsync<string[]>(Buttons))}; {await browser.EvalAsync<string>(Progress)}");
             await check.ShotAsync(browser, "server-cancelled");
-            (await StoppedAtAsync(discord, feed, check, "the feed, cancelled")).Should().BeLessThan(HistorySeeded, "Cancel Posting drops what wasn't posted yet");
+            (await StoppedAtAsync(discord, channel, check, "the server's posting, cancelled")).Should().BeLessThan(HistorySeeded, "Cancel Posting drops what wasn't posted yet");
         }
 
         // A button of the open window by its words; a clear failure when it isn't there (posting finished meanwhile).
@@ -258,19 +263,16 @@ namespace Requestarr.Core.Test.Qa.Web
             return await browser.EvalAsync<string>(SidebarMessages);
         }
 
-        // The check's own posts deleted: the test member's channel and the admin feed's cards for the made-up requests.
-        // How many are left, read back.
+        // The check's own posts deleted from the test member's channel. How many are left, read back.
         private static async Task<int> DeleteHistoryPostsAsync(DiscordReadBack discord, string channel)
         {
-            var left = 0;
-
-            foreach (var id in new[] { channel, await discord.ChannelIdAsync(ChannelLayout.FeedChannelName) }.Where(i => i != null))
+            if (channel == null)
             {
-                await discord.DeleteAsync(id, await discord.CardsAsync(id, HistoryTitle));
-                left += (await discord.CardsAsync(id, HistoryTitle)).Count;
+                return 0;
             }
 
-            return left;
+            await discord.DeleteAsync(channel, await discord.CardsAsync(channel, HistoryTitle));
+            return (await discord.CardsAsync(channel, HistoryTitle)).Count;
         }
     }
 }

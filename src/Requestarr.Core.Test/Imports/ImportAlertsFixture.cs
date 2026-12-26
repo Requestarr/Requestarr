@@ -72,22 +72,6 @@ namespace Requestarr.Core.Test.Imports
         }
 
         [Test]
-        public async Task a_card_already_in_the_feed_is_brought_up_to_date_where_it_is()
-        {
-            var request = Imported(UserFor(Alice).Id, "Surf's Up 2: WaveMania", StuckMovie, isSummaryDue: false);
-            await Mocker.Resolve<IRequestFeed>().PostImportedAsync(request);
-            var card = Reload(request.Id).FeedMessageId;
-            Radarr.Imported(StuckMovie);
-            var before = MessagesByChannel();
-
-            await Availability.CheckAllAsync();
-
-            NothingPostedSince(before);
-            Reload(request.Id).FeedMessageId.Should().Be(card);
-            CardOf(request.Id).Embeds.Single().Description.Should().Contain(DiscordText.FinalReady);
-        }
-
-        [Test]
         public async Task sending_one_again_makes_it_a_request_like_any_other()
         {
             var request = Imported(UserFor(Alice).Id, "Dune", StuckMovie);
@@ -109,16 +93,16 @@ namespace Requestarr.Core.Test.Imports
             Radarr.QueueIssue(StuckMovie, "completed", "warning", "importBlocked", ManualImport);
             Radarr.QueueIssue(OtherMovie, "completed", "warning", "importBlocked", ManualImport);
             var name = Mocker.Resolve<IBackendService>().Find(alices.BackendId.Value).Name;
-            var before = Feed.Messages.Count;
+            var before = Admins.Messages.Count;
 
             await Availability.CheckAllAsync();
             await Availability.CheckAllAsync();
 
-            Feed.Messages.Count.Should().Be(before + 1);
-            LatestCard.Quiet.Should().BeTrue();
-            LatestCard.Buttons.Should().BeEmpty();
-            LatestCard.Embeds.Single().Title.Should().Be(DiscordText.ImportSummaryTitle);
-            LatestCard.Embeds.Single().Description.Should().Be(
+            Admins.Messages.Count.Should().Be(before + 1);
+            Admins.Messages[^1].Quiet.Should().BeTrue();
+            Admins.Messages[^1].Buttons.Should().BeEmpty();
+            Admins.Messages[^1].Embeds.Single().Title.Should().Be(DiscordText.ImportSummaryTitle);
+            Admins.Messages[^1].Embeds.Single().Description.Should().Be(
                 $"2 downloads are stuck in {name} and need a manual import: [Surf's Up 2: WaveMania (2017)](https://requests.example/requests/{alices.Id}), " +
                 $"[The Silence of the Lambs (2017)](https://requests.example/requests/{strangers.Id}).");
         }
@@ -144,13 +128,13 @@ namespace Requestarr.Core.Test.Imports
             Radarr.Unreachable = true;
             await Availability.CheckAllAsync();
             Reload(request.Id).FirstCheckDue.Should().BeTrue();
-            var before = Feed.Messages.Count;
+            var before = Admins.Messages.Count;
 
             Radarr.Unreachable = false;
             await Availability.CheckAllAsync();
 
-            Feed.Messages.Count.Should().Be(before + 1);
-            LatestCard.Embeds.Single().Description.Should().StartWith("1 download is stuck in ");
+            Admins.Messages.Count.Should().Be(before + 1);
+            Admins.Messages[^1].Embeds.Single().Description.Should().StartWith("1 download is stuck in ");
         }
 
         [Test]
@@ -158,9 +142,9 @@ namespace Requestarr.Core.Test.Imports
         {
             var request = Imported(UserFor(Alice).Id, "Surf's Up 2: WaveMania", StuckMovie);
             Radarr.QueueIssue(StuckMovie, "failed", "error", "failed", "unpacking failed");
-            var feed = new Mock<IRequestFeed>();
-            feed.Setup(f => f.PostImportSummaryAsync(It.IsAny<IReadOnlyCollection<Request>>())).ThrowsAsync(new InvalidOperationException("Discord is down"));
-            var summary = new ImportSummary(RequestStore, feed.Object, NLog.LogManager.GetLogger("test"));
+            var cards = new Mock<Requestarr.Core.Admin.IAdminCards>();
+            cards.Setup(f => f.PostImportSummaryAsync(It.IsAny<IReadOnlyCollection<Request>>())).ThrowsAsync(new InvalidOperationException("Discord is down"));
+            var summary = new ImportSummary(RequestStore, cards.Object, NLog.LogManager.GetLogger("test"));
             request.FirstCheckDue = false;
             RequestStore.Update(request);
 
@@ -183,7 +167,7 @@ namespace Requestarr.Core.Test.Imports
             Radarr.Imported(StuckMovie);
             await Webhook("Download", request);
 
-            CardsFor(request.Id).Should().Be(1, "the change reached the admin feed");
+            CardsFor(request.Id).Should().Be(0, "it was in the import's summary, and it's ready now");
             ChannelFor(Alice).Messages.Count.Should().Be(alices + 1);
             Latest(Alice).Content.Should().Contain("ready to watch");
         }
@@ -198,8 +182,8 @@ namespace Requestarr.Core.Test.Imports
             Radarr.QueueIssue(OtherMovie, "completed", "warning", "importBlocked", ManualImport);
             await Webhook("ManualInteractionRequired", request);
 
-            before[FeedChannel]++;
-            MessagesByChannel().Should().Equal(before, "only the admin feed is told");
+            before[AdminChannel]++;
+            MessagesByChannel().Should().Equal(before, "only the admins are told");
             State(CardOf(request.Id)).Should().Be($"{DiscordText.FinalStalled}: {ManualImport.TrimEnd('.')}");
         }
 

@@ -75,7 +75,7 @@ namespace Requestarr.Core.Test.Discord
             IGuildSetupService guildSetup = null;
             IUserManagementService users = null;
             IPanelService panels = null;
-            Requestarr.Core.Requests.IRequestFeed feed = null;
+            Requestarr.Core.Admin.IAdminCards adminCards = null;
 
             // No media server is connected (as on a real server today); the outage record and the access
             // request stores are real.
@@ -88,7 +88,7 @@ namespace Requestarr.Core.Test.Discord
                 new Lazy<IGuildSetupService>(() => guildSetup),
                 new Lazy<IUserManagementService>(() => users),
                 new Lazy<IPanelService>(() => panels),
-                new Lazy<Requestarr.Core.Requests.IRequestFeed>(() => feed),
+                new Lazy<Requestarr.Core.Admin.IAdminCards>(() => adminCards),
                 new Lazy<Requestarr.Core.Access.IAccessRequestService>(() => null),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
@@ -100,7 +100,8 @@ namespace Requestarr.Core.Test.Discord
             Mocker.SetConstant<IDiscordClientHost>(host);
             Mocker.SetConstant<IDiscordGuildGateway>(gateway);
             guildSetup = Mocker.Resolve<GuildSetupService>();
-            feed = Mocker.Resolve<Requestarr.Core.Requests.RequestFeed>();
+            Mocker.SetConstant<Requestarr.Core.Requests.IRequestFeed>(Mocker.Resolve<Requestarr.Core.Requests.RequestFeed>());
+            adminCards = Mocker.Resolve<Requestarr.Core.Admin.AdminCards>();
             Mocker.SetConstant(guildSetup);
             Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
             Mocker.SetConstant<Requestarr.Core.Admin.IAdminQueue>(new Requestarr.Core.Admin.AdminQueue(new Requestarr.Core.Admin.IAdminQueueSource[]

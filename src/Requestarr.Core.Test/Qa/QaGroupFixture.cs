@@ -48,7 +48,7 @@ namespace Requestarr.Core.Test.Qa
             qa.Overwrites.Should().BeEquivalentTo(admin.Overwrites, "admin-only, like Requestarr Admin");
             channel.Overwrites.Should().BeEquivalentTo(qa.Overwrites);
             Discord.Channels.Values.Count(c => c.IsCategory && c.Name == ChannelLayout.QaCategoryName).Should().Be(1);
-            Discord.ChannelsIn(admin.Id).Select(c => c.Name).Should().BeEquivalentTo(ChannelLayout.AdminChannelName, ChannelLayout.FeedChannelName);
+            Discord.ChannelsIn(admin.Id).Select(c => c.Name).Should().Equal(ChannelLayout.AdminChannelName);
         }
 
         [Test]

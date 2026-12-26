@@ -153,6 +153,41 @@ namespace Requestarr.Core.Test.Upgrades
         }
 
         [Test]
+        public async Task whoever_asked_is_told_once_when_the_better_copy_is_in()
+        {
+            await Upgrade();
+            Has(MovieId, 900, Bluray1080);
+            var before = ChannelFor(Alice).Messages.Count;
+
+            await Check();
+            await Check();
+
+            Latest(Alice).Content.Should().Be($"<@{Alice}> The upgrade is in: **Dune (2021)** is now 1080p Blu-ray.");
+            ChannelFor(Alice).Messages.Count.Should().Be(before + 1);
+        }
+
+        [Test]
+        public async Task an_episode_is_named_by_its_number()
+        {
+            await Upgrade();
+            var upgrades = Mocker.Resolve<ITitleUpgradeRepository>();
+            var upgrade = upgrades.All().Single();
+            upgrade.ContentType = ContentType.Tv;
+            upgrades.Update(upgrade);
+            Has(MovieId, 900, Remux1080);
+            Sonarr.Episodes[MovieId] = new List<EpisodeInfo> { new(1, 2, DateTime.UtcNow.AddDays(-1), true, true) { EpisodeFileId = 900 } };
+
+            await Check(7);
+
+            Latest(Alice).Content.Should().EndWith("The upgrade is in: **Dune S1E2** is now 1080p Remux.");
+        }
+
+        [TestCase("FLAC", "FLAC")]
+        [TestCase("MP3-320", "MP3 320")]
+        public void music_is_told_in_its_own_words(string quality, string said) =>
+            QualityTiers.OfQuality(BackendImplementations.Lidarr, 0, JObject.FromObject(new { id = 1, name = quality })).Label.Should().Be(said);
+
+        [Test]
         public async Task with_no_fitting_profile_it_rests_on_one_that_never_upgrades()
         {
             await Upgrade();

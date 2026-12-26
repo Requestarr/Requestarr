@@ -8,21 +8,21 @@ using Requestarr.Core.Users;
 namespace Requestarr.Core.Discord.Handlers
 {
     // "Add seasons" on a TV request message (its owner or a follower, in their own channel) or on
-    // its admin feed card (an admin). The picker edits the message in place; adding needs no
+    // its card in the admin channel (an admin). The picker edits the message in place; adding needs no
     // approval and costs no quota. Seasons are never removed here.
     public class SeasonsHandler : IInteractionHandler
     {
         private readonly ICallerResolver _callers;
         private readonly IRequestService _requests;
         private readonly IUserManagementService _users;
-        private readonly IRequestFeed _feed;
+        private readonly Admin.IAdminCards _adminCards;
 
-        public SeasonsHandler(ICallerResolver callers, IRequestService requests, IUserManagementService users, IRequestFeed feed)
+        public SeasonsHandler(ICallerResolver callers, IRequestService requests, IUserManagementService users, Admin.IAdminCards adminCards)
         {
             _callers = callers;
             _requests = requests;
             _users = users;
-            _feed = feed;
+            _adminCards = adminCards;
         }
 
         public IEnumerable<(InteractionKind Kind, string Route)> Routes => new[]
@@ -37,7 +37,7 @@ namespace Requestarr.Core.Discord.Handlers
         public async Task HandleAsync(DiscordInteraction interaction, IInteractionResponder responder)
         {
             var caller = _callers.Resolve(interaction);
-            var asAdmin = caller.IsAdmin && caller.RightServer && (caller.InAdminChannel || caller.InFeedChannel);
+            var asAdmin = caller.AdminDenial == null;
 
             if (!asAdmin && caller.UserDenial != null)
             {
@@ -70,10 +70,6 @@ namespace Requestarr.Core.Discord.Handlers
                     await Back(responder, request, user, asAdmin);
                     return;
 
-                case RequestRoutes.AddConfirm when asAdmin && caller.InFeedChannel:
-                    await AddFromFeedCard(interaction, responder, request, user);
-                    return;
-
                 case RequestRoutes.AddConfirm:
                     await AddFromMessage(interaction, responder, request, user, asAdmin);
                     return;
@@ -81,21 +77,6 @@ namespace Requestarr.Core.Discord.Handlers
                 default:
                     await ShowPicker(interaction, responder, request);
                     return;
-            }
-        }
-
-        // The service reposts the feed card at the bottom; the outcome goes to the admin privately.
-        private async Task AddFromFeedCard(DiscordInteraction interaction, IInteractionResponder responder, Request request, RequestarrUser user)
-        {
-            var add = RequestCards.DecodeSeasons(interaction.CustomIdArgs.ElementAtOrDefault(1));
-
-            await responder.DeferAsync(ephemeral: true);
-            var result = await _requests.AddSeasonsAsync(request.Id, user, true, Actor(interaction, user), add);
-            await responder.FollowupAsync(new InteractionReply { Content = DiscordLimits.Truncate(result.Message, DiscordLimits.MessageLength), Ephemeral = true });
-
-            if (!result.Success)
-            {
-                await _feed.PostAsync(_requests.Find(request.Id));
             }
         }
 
@@ -109,7 +90,7 @@ namespace Requestarr.Core.Discord.Handlers
             var updated = _requests.Find(request.Id);
             var note = outcome.Success ? DiscordText.SeasonsAddedNote(AddedSeasons(add, request)) : null;
 
-            await responder.EditAsync(await _requests.StatusReplyForAsync(updated, user, note));
+            await responder.EditAsync(asAdmin ? _adminCards.CardFor(updated) : await _requests.StatusReplyForAsync(updated, user, note));
 
             if (!outcome.Success)
             {
@@ -147,10 +128,10 @@ namespace Requestarr.Core.Discord.Handlers
             await responder.UpdateMessageAsync(RequestCards.AddSeasonsPicker(request, item, interaction.Route == RequestRoutes.AddSeasons ? 0 : page, picks));
         }
 
-        // Back to the message's normal view: the request's status, or its feed card.
+        // Back to the message's normal view: the request's status, or its card for admins.
         private async Task Back(IInteractionResponder responder, Request request, RequestarrUser user, bool asAdmin)
         {
-            await responder.UpdateMessageAsync(asAdmin ? _feed.CardFor(request) : await _requests.StatusReplyForAsync(request, user));
+            await responder.UpdateMessageAsync(asAdmin ? _adminCards.CardFor(request) : await _requests.StatusReplyForAsync(request, user));
         }
 
         private static Audit.Actor Actor(DiscordInteraction interaction, RequestarrUser user) =>

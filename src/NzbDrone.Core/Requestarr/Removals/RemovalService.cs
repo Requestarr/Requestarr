@@ -91,7 +91,7 @@ namespace Requestarr.Core.Removals
         private readonly IUserIdentityRepository _identities;
         private readonly IBackendService _backends;
         private readonly IRequestService _requestService;
-        private readonly IRequestFeed _feed;
+        private readonly Admin.IAdminCards _adminCards;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IGuildSetupService _guildSetup;
         private readonly IAuditService _audit;
@@ -110,7 +110,7 @@ namespace Requestarr.Core.Removals
                               IUserIdentityRepository identities,
                               IBackendService backends,
                               IRequestService requestService,
-                              IRequestFeed feed,
+                              Admin.IAdminCards adminCards,
                               IDiscordGuildGateway gateway,
                               IGuildSetupService guildSetup,
                               IAuditService audit,
@@ -129,7 +129,7 @@ namespace Requestarr.Core.Removals
             _identities = identities;
             _backends = backends;
             _requestService = requestService;
-            _feed = feed;
+            _adminCards = adminCards;
             _gateway = gateway;
             _guildSetup = guildSetup;
             _audit = audit;
@@ -412,7 +412,7 @@ namespace Requestarr.Core.Removals
                 _audit.Record(actor, "removal.keep-withdrawn", "removal", proposal.Id.ToString(), Scope(proposal));
             }
 
-            await _feedOrCard(proposal);
+            await UpdateCardsAsync(proposal);
             return ServiceResult.Ok(keep ? DiscordText.RemovalKeepNoted : DiscordText.RemovalKeepTakenBack);
         }
 
@@ -750,7 +750,7 @@ namespace Requestarr.Core.Removals
             CloseAsRemoved(proposal, admin, adminName, adminUserId);
             _audit.Record(admin ?? Actor.System, "removal.deleted", "removal", proposal.Id.ToString(), $"{Scope(proposal)} dropped from Requestarr's lists; it isn't in the library, so nothing was deleted{How(admin, adminName)}");
 
-            // Its feed card and messages show the outcome first, while the request is still there to show.
+            // Its cards and messages show the outcome first, while the request is still there to show.
             await PostResults(proposal);
             await Changed(proposal);
 
@@ -864,31 +864,22 @@ namespace Requestarr.Core.Removals
             }
         }
 
-        // The feed follows every step (the request's card, or the removal's own for ownerless titles),
-        // and /admin requests may have gained or lost an item.
+        // The removal's card follows every step, and /admin requests may have gained or lost an item.
         private async Task Changed(RemovalProposal proposal)
         {
-            await _feedOrCard(proposal);
+            await UpdateCardsAsync(proposal);
             _events.PublishEvent(new AdminQueueChangedEvent());
         }
 
-        private async Task _feedOrCard(RemovalProposal proposal)
+        private async Task UpdateCardsAsync(RemovalProposal proposal)
         {
+            await _adminCards.UpdateRemovalAsync(proposal);
             var request = proposal.RequestId.HasValue ? _requests.Find(proposal.RequestId.Value) : null;
 
-            if (request != null)
+            // Once removed, the request message was just reposted with the outcome.
+            if (request != null && proposal.Status is not (RemovalStatus.Deleted or RemovalStatus.Forced))
             {
-                await _feed.PostAsync(request);
-
-                // Once removed, the request message was just reposted with the outcome.
-                if (proposal.Status is not (RemovalStatus.Deleted or RemovalStatus.Forced))
-                {
-                    await _requestService.RefreshOwnerMessageAsync(request);
-                }
-            }
-            else
-            {
-                await _feed.PostRemovalAsync(proposal);
+                await _requestService.RefreshOwnerMessageAsync(request);
             }
         }
 

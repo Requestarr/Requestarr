@@ -420,7 +420,7 @@ namespace Requestarr.Core.Test.Imports
             var record = Mocker.Resolve<IRequestRepository>().Insert(new Request
             {
                 OwnerUserId = Request.NoRequester, ContentType = ContentType.Tv, Title = "Breaking Bad", TvdbId = 81189, BackendId = Sonarr, ExternalItemId = 22,
-                Status = RequestStatus.Available, Requested = DateTime.UtcNow, FeedMessageId = "123"
+                Status = RequestStatus.Available, Requested = DateTime.UtcNow
             });
             Mocker.Resolve<IRequestSubscriberRepository>().Insert(new RequestSubscriber { RequestId = record.Id, UserId = flagger.Id, Added = DateTime.UtcNow });
 
@@ -435,7 +435,6 @@ namespace Requestarr.Core.Test.Imports
             taken.Id.Should().Be(record.Id, "the same record, so the flag's follow and Unfollow stay with it");
             taken.OwnerUserId.Should().Be(Mocker.Resolve<IUserManagementService>().FindByDiscordId(Riley).Id);
             taken.Imported.Should().BeTrue();
-            taken.FeedMessageId.Should().Be("123");
             Mocker.Resolve<IRequestSubscriberRepository>().ForRequest(record.Id).Select(f => f.UserId).Should().Contain(flagger.Id);
         }
 

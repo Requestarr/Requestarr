@@ -41,7 +41,7 @@ namespace Requestarr.Core.BadEpisodes
 
     // A member's /replace of a bad copy (an episode, a movie, an album or one of its tracks; /bad-episode's flags before
     // it were all episodes): its file was dropped in the app and another version searched for, with no admin step. Kept
-    // so the member and the admin feed hear how the replacement ends.
+    // so the member and the admins hear how the replacement ends.
     public class EpisodeFlag : ModelBase
     {
         public int UserId { get; set; }
@@ -82,10 +82,10 @@ namespace Requestarr.Core.BadEpisodes
         // The show's request the flag made the member follow; null when it made them follow nothing, or they unfollowed.
         public int? FollowedRequestId { get; set; }
 
-        // The member's message about the flag, reposted as it changes, and its card in the admin feed.
+        // The member's message about the flag, reposted as it changes, and its card in the admin channel.
         public string ChannelId { get; set; }
         public string MessageId { get; set; }
-        public string FeedMessageId { get; set; }
+        public string AdminMessageId { get; set; }
         public DateTime Flagged { get; set; }
         public DateTime? Finished { get; set; }
 

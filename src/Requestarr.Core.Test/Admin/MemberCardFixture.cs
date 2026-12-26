@@ -181,7 +181,7 @@ namespace Requestarr.Core.Test.Admin
             await PendingMovie(Alice, Dune);
             var card = (await Harness.SendAsync(AsAdmin(FakeInteraction.SelectMenu(AdminRoutes.Request, "1")))).LastReply;
             ButtonIds(card).Should().Equal("req-approve:1", "req-deny:1", "req-available:1", "req-admin-cancel:1");
-            ButtonIds(card).Should().Equal(ButtonIds(CardOf(1)), "the same buttons as its feed card");
+            ButtonIds(card).Should().Equal(ButtonIds(CardOf(1)), "the same buttons as its card anywhere else");
 
             var approved = await RequestCardButton("req-approve:1");
 

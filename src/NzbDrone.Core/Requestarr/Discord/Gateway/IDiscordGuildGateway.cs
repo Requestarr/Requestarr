@@ -91,6 +91,10 @@ namespace Requestarr.Core.Discord.Gateway
         // Moves a channel into a group, keeping its messages and its own permissions.
         Task MoveChannelAsync(ulong channelId, ulong categoryId);
 
+        // Puts these channels of one group (or these groups) in this order, in the places they hold between them; the
+        // server's other channels and groups stay where they are.
+        Task OrderChannelsAsync(IReadOnlyList<ulong> inOrder);
+
         // Sets a channel's topic (the line under its name) when it says something else.
         Task SetChannelTopicAsync(ulong channelId, string topic);
         Task<ulong> CreateCategoryAsync(string name, IReadOnlyList<PermissionOverwrite> overwrites);

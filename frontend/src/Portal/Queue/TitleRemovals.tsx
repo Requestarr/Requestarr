@@ -29,7 +29,7 @@ interface TitleRemovalsProps {
 }
 
 // Open removals of titles nobody requested through Requestarr: they have no request page, so they're forced or
-// dropped here, as their own feed cards in Discord are.
+// dropped here, as their own cards in Discord are.
 function TitleRemovals({ round }: TitleRemovalsProps) {
   const { data: removals, reload } =
     usePortal<PortalTitleRemoval[]>('title-removals');

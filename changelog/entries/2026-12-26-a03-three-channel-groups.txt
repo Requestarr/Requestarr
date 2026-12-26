@@ -1,0 +1,5 @@
+audience: admins
+kind: changed
+replaces: 2026-11-22-a39-two-channel-groups
+line: **Three channel groups:** Requestarr Admin has the admin channel, Requestarr Info has welcome, announcements, the feed and bug reports, and Requestarr Users has each member's own channel. Existing channels move over with their messages kept.
+line_if_seen: **Three channel groups:** the welcome, announcements, feed and bug reports channels move to a new group, Requestarr Info. Requestarr Users now has only members' own channels. Messages, names and who sees each channel stay as they are.

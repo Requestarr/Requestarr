@@ -31,7 +31,7 @@ namespace Requestarr.Core.Portal
     // A follower on a request's own page, with when they followed it.
     public record PortalFollower(PortalPerson Person, DateTime Followed);
 
-    // What the title is, as the feed card shows it: the poster, overview and dates, its page on The Movie Database or
+    // What the title is, as its card in Discord shows it: the poster, overview and dates, its page on The Movie Database or
     // TheTVDB, and the Sonarr or Radarr it opens in, with its page there or why it has none. Values not known are left out.
     public record PortalMedia(string Poster, string Overview, DateTime? InCinemas, DateTime? DigitalRelease, DateTime? PhysicalRelease, DateTime? FirstAired,
                               string Network, string Page, string OpenUrl, string OpenIn, TitleLinkProblem? OpenProblem);
@@ -48,14 +48,14 @@ namespace Requestarr.Core.Portal
         public string Parts { get; init; }
     }
 
-    // An open removal of a title nobody requested through Requestarr, which has no request page: its own feed card in
+    // An open removal of a title nobody requested through Requestarr, which has no request page: its own card in
     // Discord.
     public record PortalTitleRemoval(string Title, PortalRemoval Removal);
 
-    // Actions: what an admin can do to it now, as its feed card in Discord offers (approve, deny, available, cancel,
+    // Actions: what an admin can do to it now, as its card in Discord offers (approve, deny, available, cancel,
     // searchAgain, retry, addSeasons, approveSwitch and denySwitch, remove, forceRemoval or deletedByHand, dropRemoval).
     // SeriesFix and Language: the title's own settings, on its page's edit window (an anime show's Dub or Sub there
-    // replaces the feed card's switch). HistoryTrimmedAfter: how long the audit log keeps
+    // replaces the card's switch). HistoryTrimmedAfter: how long the audit log keeps
     // an entry now ("1 year", or "forever" once trimmed before) when its first events were trimmed; otherwise null.
     // Followers: everyone following it with when they followed, earliest first; the list views show only a count.
     public record PortalRequestDetail(PortalRequest Request, string DecisionReason, string ProgressDetail, IReadOnlyList<int> AvailableSeasons, string PosterUrl,

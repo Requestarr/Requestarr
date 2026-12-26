@@ -16,13 +16,13 @@ namespace Requestarr.Core.Removals
         public const string User = "rm-user";           // rm-user:{request}, the requester's request message
         public const string UserScope = "rm-user-scope"; // rm-user-scope:{request}, seasons menu
         public const string UserGo = "rm-user-go";      // rm-user-go:{request}:{scope}
-        public const string Feed = "rm-feed";           // rm-feed:{request}, Delete on a feed card
+        public const string Feed = "rm-feed";           // rm-feed:{request}, Delete on a request card
         public const string Admin = "rm-adm";           // rm-adm:{backend}:{item}, the admin's removal card
         public const string AdminScope = "rm-adm-scope"; // rm-adm-scope:{backend}:{item}, seasons menu
         public const string AdminGo = "rm-adm-go";      // rm-adm-go:{backend}:{item}:{scope}
         public const string AdminForce = "rm-adm-force"; // rm-adm-force:{backend}:{item}:{scope}, asks first
         public const string AdminForceYes = "rm-adm-force-yes";
-        public const string Force = "rm-force";         // rm-force:{proposal}, on feed cards (asks first)
+        public const string Force = "rm-force";         // rm-force:{proposal}, on cards (asks first)
         public const string ForceYes = "rm-force-yes";  // rm-force-yes:{proposal}
         public const string Drop = "rm-drop";           // rm-drop:{proposal}
         public const string ByHand = "rm-by-hand";      // rm-by-hand:{proposal}, "I deleted it" while deleting is off
@@ -199,8 +199,8 @@ namespace Requestarr.Core.Removals
         public string ClosedByName { get; set; }
         public string Detail { get; set; }
 
-        // Ownerless titles have no request, so their feed card lives here.
-        public string FeedMessageId { get; set; }
+        // Its card in the admin channel.
+        public string AdminMessageId { get; set; }
 
         public bool WholeTitle => Seasons == null || Seasons.Count == 0;
 
@@ -219,6 +219,9 @@ namespace Requestarr.Core.Removals
 
         // Still in progress, or waiting on the admin: blocks another removal of the same seasons.
         public bool IsOpen => Status is RemovalStatus.AwaitingRequester or RemovalStatus.Voting or RemovalStatus.Declined or RemovalStatus.Flagged or RemovalStatus.Failed or RemovalStatus.DeleteByHand;
+
+        // Nothing more happens until an admin forces it, drops it or deletes the title by hand.
+        public bool NeedsAdmin => Status is RemovalStatus.Declined or RemovalStatus.Flagged or RemovalStatus.Failed or RemovalStatus.DeleteByHand;
 
         // Same title on the same instance, and the scopes share a season (the whole title shares all).
         public bool Overlaps(int backendId, int itemId, IReadOnlyCollection<int> seasons) =>

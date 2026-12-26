@@ -17,7 +17,6 @@ namespace NzbDrone.Core.Configuration
         int RemovalVoteDays { get; set; }
         int RemovalRequesterTimeoutDays { get; set; }
         bool RemovalDeleteFiles { get; set; }
-        bool ImportPostFeed { get; set; }
         bool AutoApplySeriesFixes { get; set; }
         bool OnboardPostHistory { get; set; }
 

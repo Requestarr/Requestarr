@@ -102,7 +102,7 @@ namespace Requestarr.Core.Test.Removals
             var request = await DownloadedMovie();
 
             (await UserRemove(Alice, request.Id)).LastReply.Content.Should().Contain(DiscordText.DeletingOffNote);
-            (await FeedClick(request.Id, $"{RemovalRoutes.Feed}:{request.Id}")).LastReply.Content.Should().Contain(DiscordText.DeletingOffNote);
+            (await CardClick(request.Id, $"{RemovalRoutes.Feed}:{request.Id}")).LastReply.Content.Should().Contain(DiscordText.DeletingOffNote);
         }
 
         [Test]

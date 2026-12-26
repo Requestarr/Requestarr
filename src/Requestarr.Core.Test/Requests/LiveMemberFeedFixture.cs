@@ -1,0 +1,348 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Discord;
+using Discord.WebSocket;
+using FluentAssertions;
+using Moq;
+using NUnit.Framework;
+using Requestarr.Core.Admin;
+using Requestarr.Core.Audit;
+using Requestarr.Core.Availability;
+using Requestarr.Core.Backends;
+using Requestarr.Core.Discord;
+using Requestarr.Core.Discord.Gateway;
+using Requestarr.Core.Discord.Handlers;
+using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Qa;
+using Requestarr.Core.Removals;
+using Requestarr.Core.Requests;
+using Requestarr.Core.Test.Discord.Harness;
+using Requestarr.Core.Test.Framework;
+using Requestarr.Core.Users;
+using Requestarr.Test.Common.Categories;
+using UserStatus = Requestarr.Core.Users.UserStatus;
+
+namespace Requestarr.Core.Test.Requests
+{
+    // Live: the three channel groups and the members' feed on the dev server, under this lane's own names. A new install's
+    // layout is read back; then the channels are put back the way the version before had them, with messages in them and
+    // an admin feed naming who asked, and updated: the same layout, every message kept, the old feed gone. What the test
+    // member's account can see and post in is Discord's own answer for it, with no role, as a member and as someone
+    // blocked. Then a made-up person's show goes through the feed: its card, Follow pressed as the test member (through
+    // the test harness: a user account is never automated), the update in the test member's channel, and the
+    // admins' card while its download has failed. Everything made
+    // here is removed afterwards, pass or fail, and the running dev stack isn't touched.
+    //   set -a; . docker/secrets.env; set +a; export QA_CHECKS_LANE=lane1-
+    //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LiveMemberFeedFixture" --logger "console;verbosity=detailed"
+    [TestFixture]
+    [ManualTest]
+    public class LiveMemberFeedFixture : DbTest
+    {
+        private const string Requester = "Someone Else";
+        private const string OldAnnouncement = "An announcement from before the update";
+
+        private DiscordSocketClient _client;
+        private IDiscordGuildGateway _gateway;
+        private IGuildSetupService _setup;
+        private ulong _discordId;
+        private RequestarrUser _member;
+        private ulong _memberChannel;
+
+        [Test]
+        public async Task members_get_a_feed_in_a_group_of_its_own_and_can_follow_from_it()
+        {
+            if (string.IsNullOrWhiteSpace(LiveDev.Token))
+            {
+                Assert.Ignore("DEV_DISCORD_BOT_TOKEN not set");
+            }
+
+            ChannelLayout.CheckLane.Should().NotBeEmpty("without a lane's names it would move the dev stack's own channels");
+
+            try
+            {
+                await ConnectAsync();
+                UseServices();
+                await _setup.EnsureAsync();
+                await LayoutAsync("[new install]");
+                await OnboardAsync();
+                await UpdateAsync();
+                await VisibilityAsync();
+                await FollowAsync();
+            }
+            finally
+            {
+                await CleanAsync();
+            }
+        }
+
+        private DiscordGuildConfig Config => _setup.GetConfig();
+
+        private async Task ConnectAsync()
+        {
+            var ready = new TaskCompletionSource();
+            _client = new DiscordSocketClient(new DiscordSocketConfig { GatewayIntents = GatewayIntents.Guilds });
+            _client.Ready += () =>
+            {
+                ready.TrySetResult();
+                return Task.CompletedTask;
+            };
+            await _client.LoginAsync(TokenType.Bot, LiveDev.Token);
+            await _client.StartAsync();
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(60));
+
+            var settings = new DiscordSettingsStore();
+            settings.Set(LiveDev.Settings());
+            Mocker.SetConstant<IDiscordSettingsStore>(settings);
+            var host = new Mock<IDiscordClientHost>();
+            host.SetupGet(h => h.Client).Returns(_client);
+            host.SetupGet(h => h.State).Returns(DiscordBotState.Connected);
+            Mocker.SetConstant(host.Object);
+            _gateway = new DiscordNetGateway(host.Object, settings);
+            Mocker.SetConstant(_gateway);
+        }
+
+        private void UseServices()
+        {
+            Mocker.SetConstant<IDiscordGuildConfigRepository>(Mocker.Resolve<DiscordGuildConfigRepository>());
+            Mocker.SetConstant<IRequestRepository>(Mocker.Resolve<RequestRepository>());
+            Mocker.SetConstant<IRequestSubscriberRepository>(Mocker.Resolve<RequestSubscriberRepository>());
+            Mocker.SetConstant<IRemovalProposalRepository>(Mocker.Resolve<RemovalProposalRepository>());
+            Mocker.SetConstant<IRemovalFlagRepository>(Mocker.Resolve<RemovalFlagRepository>());
+            Mocker.SetConstant<IRequestarrUserRepository>(Mocker.Resolve<RequestarrUserRepository>());
+            Mocker.SetConstant<IUserIdentityRepository>(Mocker.Resolve<UserIdentityRepository>());
+            Mocker.SetConstant<IUserMediaAccessRepository>(Mocker.Resolve<UserMediaAccessRepository>());
+            Mocker.SetConstant<IAuditRepository>(Mocker.Resolve<AuditRepository>());
+            Mocker.SetConstant<IAuditService>(Mocker.Resolve<AuditService>());
+            Mocker.GetMock<IBackendService>().Setup(b => b.EverConnected(It.IsAny<ContentType>())).Returns(true);
+            _setup = Mocker.Resolve<GuildSetupService>();
+            Mocker.SetConstant(_setup);
+            Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
+            Mocker.SetConstant<IAdminCards>(Mocker.Resolve<AdminCards>());
+            Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
+            Mocker.SetConstant<IRequestService>(Mocker.Resolve<RequestService>());
+        }
+
+        // The three groups in their order and what's in each, as Discord lists them.
+        private async Task LayoutAsync(string step)
+        {
+            var channels = await ChannelsAsync();
+            var groups = channels.OfType<ICategoryChannel>().OrderBy(c => c.Position).ToList();
+            groups.Select(g => g.Name).Should().Equal(ChannelLayout.AdminCategoryName, ChannelLayout.InfoCategoryName, ChannelLayout.UsersCategoryName);
+
+            foreach (var group in groups)
+            {
+                Log($"{step} {group.Name}: {string.Join(", ", In(channels, group).Select(c => "#" + c.Name))}");
+            }
+
+            In(channels, groups[0]).Select(c => c.Name).Should().Equal(ChannelLayout.AdminChannelName);
+            In(channels, groups[1]).Select(c => c.Id.ToString()).Should().Equal(Config.WelcomeChannelId, Config.AnnouncementsChannelId, Config.MemberFeedChannelId, Config.BugReportsChannelId, Config.BlockedChannelId);
+            In(channels, groups[2]).Select(c => c.Id).Should().Equal(_memberChannel == 0 ? Array.Empty<ulong>() : new[] { _memberChannel });
+        }
+
+        private async Task OnboardAsync()
+        {
+            var members = await (await _client.Rest.GetGuildAsync(LiveDev.GuildId)).GetUsersAsync().FlattenAsync();
+            var target = LiveTestMembers.Pick(members)[0];
+            _discordId = target.Id;
+            _memberChannel = await _gateway.CreateTextChannelAsync(
+                ChannelLayout.UserChannelName(target.Username),
+                ulong.Parse(Config.RequestCategoryIds.Single()),
+                ChannelLayout.UserChannelTopic(target.Username),
+                ChannelLayout.UserChannel(LiveDev.GuildId, _client.CurrentUser.Id, _setup.AdminRoleId, _discordId, false));
+            _member = Mocker.Resolve<IRequestarrUserRepository>().Insert(new RequestarrUser { DisplayName = target.Username, Status = UserStatus.Active, PrivateChannelId = _memberChannel.ToString(), Added = DateTime.UtcNow });
+            Mocker.Resolve<IUserIdentityRepository>().Insert(new UserIdentity { UserId = _member.Id, Provider = UserIdentity.DiscordProvider, ExternalId = _discordId.ToString(), Username = target.Username, Linked = DateTime.UtcNow });
+            Mocker.Resolve<IUserMediaAccessRepository>().Insert(new UserMediaAccess { UserId = _member.Id, ContentType = ContentType.Tv, State = AccessState.NeedsApproval });
+        }
+
+        // The layout of the version before, with the messages it would have, then the update's first start.
+        private async Task UpdateAsync()
+        {
+            var config = Config;
+            var usersGroup = ulong.Parse(config.RequestCategoryIds.Single());
+            var kept = new[] { config.WelcomeChannelId, config.AnnouncementsChannelId, config.BugReportsChannelId, config.BlockedChannelId }.Select(ulong.Parse).ToList();
+
+            foreach (var channel in kept)
+            {
+                await _gateway.MoveChannelAsync(channel, usersGroup);
+            }
+
+            await _gateway.DeleteChannelAsync(ulong.Parse(config.MemberFeedChannelId));
+            await _gateway.DeleteChannelAsync(ulong.Parse(config.InfoCategoryId));
+            var oldFeed = await _gateway.CreateTextChannelAsync(ChannelLayout.FeedChannelName, ulong.Parse(config.AdminCategoryId), null, ChannelLayout.Group(LiveDev.GuildId, _client.CurrentUser.Id, _setup.AdminRoleId));
+            await _gateway.SendMessageAsync(oldFeed, new InteractionReply { Content = $"{Requester} asked for a title", Quiet = true });
+            var announcement = await _gateway.SendMessageAsync(kept[1], new InteractionReply { Content = OldAnnouncement, Quiet = true });
+            config.FeedChannelId = oldFeed.ToString();
+            config.MemberFeedChannelId = null;
+            config.InfoCategoryId = null;
+            Mocker.Resolve<IDiscordGuildConfigRepository>().Upsert(config);
+            Log($"[before] two groups, #{ChannelLayout.FeedChannelName} for admins with a message naming who asked");
+
+            await _setup.EnsureAsync();
+
+            await LayoutAsync("[updated]");
+            new[] { Config.WelcomeChannelId, Config.AnnouncementsChannelId, Config.BugReportsChannelId, Config.BlockedChannelId }.Select(ulong.Parse).Should().Equal(kept, "moved, not made again");
+            (await MessagesAsync(kept[1])).Should().ContainSingle(m => m.Id == announcement && m.Content == OldAnnouncement);
+            (await ChannelsAsync()).Should().NotContain(c => c.Id == oldFeed, "the old feed names who asked");
+            (await MessagesAsync(ulong.Parse(Config.MemberFeedChannelId))).Should().BeEmpty();
+            Log("[updated] the same channels, their messages kept; the admins' feed is gone and the members' starts empty");
+        }
+
+        // Each channel, as the test member's account sees it: with neither role, as a member, and as someone blocked.
+        private async Task VisibilityAsync()
+        {
+            var membersRole = ulong.Parse(Config.MembersRoleId);
+            var blockedRole = ulong.Parse(Config.BlockedRoleId);
+            var info = new[] { ChannelLayout.AnnouncementsChannelName, ChannelLayout.FeedChannelName, QaText.BugReportsChannelName };
+            var own = ChannelLayout.UserChannelName(_member.DisplayName);
+
+            // Not a member yet: they have no channel of their own.
+            await _gateway.SetChannelOverwritesAsync(_memberChannel, ChannelLayout.Group(LiveDev.GuildId, _client.CurrentUser.Id, _setup.AdminRoleId));
+            await SeesAsync("not a member", new[] { ChannelLayout.WelcomeChannelName }, Array.Empty<string>());
+
+            await _gateway.AddRoleToMemberAsync(_discordId, blockedRole);
+            await SeesAsync("blocked", new[] { ChannelLayout.BlockedChannelName }, Array.Empty<string>());
+            await _gateway.RemoveRoleFromMemberAsync(_discordId, blockedRole);
+
+            await _gateway.AddRoleToMemberAsync(_discordId, membersRole);
+            await _gateway.SetChannelOverwritesAsync(_memberChannel, ChannelLayout.UserChannel(LiveDev.GuildId, _client.CurrentUser.Id, _setup.AdminRoleId, _discordId, false));
+            await SeesAsync("a member", info.Append(ChannelLayout.WelcomeChannelName).Append(own).ToArray(), new[] { own });
+        }
+
+        private async Task SeesAsync(string who, string[] seen, string[] posts)
+        {
+            var guild = await _client.Rest.GetGuildAsync(LiveDev.GuildId);
+            var account = await guild.GetUserAsync(_discordId);
+            var channels = (await ChannelsAsync()).OfType<ITextChannel>().ToList();
+            var visible = channels.Where(c => account.GetPermissions(c).ViewChannel).Select(c => c.Name).ToList();
+            var open = channels.Where(c => account.GetPermissions(c) is { ViewChannel: true, SendMessages: true }).Select(c => c.Name).ToList();
+            Log($"[visibility] {who} sees {string.Join(", ", visible.Select(c => "#" + c))}; can post in {(open.Any() ? string.Join(", ", open.Select(c => "#" + c)) : "none")}");
+            visible.Should().BeEquivalentTo(seen);
+            open.Should().BeEquivalentTo(posts);
+        }
+
+        // Someone else's show: its card, followed, stopped and followed again as the test member, then its episodes come.
+        private async Task FollowAsync()
+        {
+            var requester = Mocker.Resolve<IRequestarrUserRepository>().Insert(new RequestarrUser { DisplayName = Requester, Status = UserStatus.Active, Added = DateTime.UtcNow });
+            var request = Mocker.Resolve<IRequestRepository>().Insert(new Request
+            {
+                OwnerUserId = requester.Id,
+                Title = "Severance",
+                Year = 2022,
+                TvdbId = 371980,
+                ContentType = ContentType.Tv,
+                Seasons = new List<int> { 1 },
+                BackendId = 1,
+                ExternalItemId = 1,
+                Status = RequestStatus.Approved,
+                Requested = DateTime.UtcNow,
+                Decided = DateTime.UtcNow
+            });
+            var requests = Mocker.Resolve<IRequestService>();
+            await Mocker.Resolve<IRequestFeed>().UpdateAsync(request);
+            var posted = await CardAsync("approved");
+
+            await requests.ApplyProgressAsync(request, new ProgressSnapshot(false, Array.Empty<int>(), DownloadProgress.Downloading, null, null) { Have = 4, Total = 10, MoreToCome = true });
+            (await CardAsync("downloading")).Embeds.Single().Description.Should().Be("TV · Downloading, 4 of 10 episodes");
+
+            var dispatcher = new InteractionDispatcher(new IInteractionHandler[] { Mocker.Resolve<FeedHandler>() }, NLog.LogManager.GetLogger("LiveDiscord"));
+            var follow = Buttons(posted).Should().ContainSingle(b => b.Label == DiscordText.FeedFollowLabel).Subject.CustomId;
+            (await PressAsync(dispatcher, follow)).Should().Be("You're following Severance (2022). Updates come to your channel. Press again to stop.");
+            (await PressAsync(dispatcher, follow)).Should().Be("You stopped following Severance (2022).");
+            await PressAsync(dispatcher, follow);
+
+            // Its download fails: the admins get one card about it, which says so when that's over.
+            request = requests.Find(request.Id);
+            await requests.ApplyProgressAsync(request, new ProgressSnapshot(false, Array.Empty<int>(), DownloadProgress.Failed, "No files found are eligible for import", null) { Have = 4, Total = 10, MoreToCome = true });
+            var trouble = await AdminCardAsync("failed");
+
+            request = requests.Find(request.Id);
+            await requests.ApplyProgressAsync(request, new ProgressSnapshot(true, new[] { 1 }, DownloadProgress.Imported, null, null) { Have = 10, Total = 10 });
+            var ready = await CardAsync("ready");
+            ready.Id.Should().Be(posted.Id, "one card, edited where it is");
+            Buttons(ready).Should().BeEmpty("nothing is left to hear about");
+            (await AdminCardAsync("over")).Id.Should().Be(trouble.Id, "the same card, changed where it is");
+
+            var update = (await MessagesAsync(_memberChannel)).Should().ContainSingle().Subject;
+            Log($"[follow] in the test member's channel: \"{update.Content.Replace("\n", " | ")}\"");
+            update.Content.Should().Contain($"<@{_discordId}>").And.Contain("Severance");
+        }
+
+        // The feed's one card as Discord has it: silent, mentioning and naming nobody.
+        private async Task<IMessage> CardAsync(string when)
+        {
+            var card = (await MessagesAsync(ulong.Parse(Config.MemberFeedChannelId))).Should().ContainSingle().Subject;
+            var embed = card.Embeds.Single();
+            Log($"[feed] {when}: \"{embed.Title}\" \"{embed.Description}\" buttons [{string.Join(", ", Buttons(card).Select(b => b.Label))}]");
+            card.Content.Should().BeEmpty();
+            card.MentionedUserIds.Should().BeEmpty();
+            card.Flags.Should().HaveFlag(MessageFlags.SuppressNotification);
+            $"{embed.Title}{embed.Description}{embed.Footer}{embed.Author}{string.Concat(embed.Fields)}".Should().NotContain(Requester).And.NotContain(_member.DisplayName);
+            return card;
+        }
+
+        private async Task<IMessage> AdminCardAsync(string when)
+        {
+            var card = (await MessagesAsync(ulong.Parse(Config.AdminChannelId))).Should().ContainSingle(m => m.Embeds.Any()).Subject;
+            Log($"[admin card] {when}: \"{card.Content}\" \"{card.Embeds.Single().Title}\" \"{card.Embeds.Single().Description?.Replace("\n", " | ")}\" buttons [{string.Join(", ", Buttons(card).Select(b => b.Label))}]");
+            return card;
+        }
+
+        private async Task<string> PressAsync(InteractionDispatcher dispatcher, string customId)
+        {
+            var built = FakeInteraction.Button(customId).By(_discordId).InGuild(LiveDev.GuildId).InChannel(ulong.Parse(Config.MemberFeedChannelId)).Build();
+            var responder = new RecordingResponder(null, built.ChannelId, built.MessageId, false);
+            await dispatcher.DispatchAsync(built, responder);
+            Log($"[follow] pressed as the test member: \"{responder.LastReply.Content}\"");
+            responder.LastReply.Ephemeral.Should().BeTrue("only whoever pressed sees it");
+            return responder.LastReply.Content;
+        }
+
+        private static List<ButtonComponent> Buttons(IMessage message) =>
+            message.Components.OfType<ActionRowComponent>().SelectMany(r => r.Components).OfType<ButtonComponent>().ToList();
+
+        // This lane's channels and groups, as Discord has them now.
+        private async Task<IReadOnlyList<IGuildChannel>> ChannelsAsync()
+        {
+            var guild = await _client.Rest.GetGuildAsync(LiveDev.GuildId);
+            return (await guild.GetChannelsAsync()).Where(c => c.Name.StartsWith(ChannelLayout.CheckLane, StringComparison.OrdinalIgnoreCase)).ToList<IGuildChannel>();
+        }
+
+        private static List<ITextChannel> In(IEnumerable<IGuildChannel> channels, ICategoryChannel group) =>
+            channels.OfType<ITextChannel>().Where(c => c.CategoryId == group.Id).OrderBy(c => c.Position).ThenBy(c => c.Id).ToList();
+
+        // Oldest first.
+        private async Task<IReadOnlyList<IMessage>> MessagesAsync(ulong channel) =>
+            (await ((IMessageChannel)await _client.Rest.GetChannelAsync(channel)).GetMessagesAsync(50).FlattenAsync()).OrderBy(m => m.Id).ToList();
+
+        // Every channel, group and role with this lane's names; the roles leave the test member with them.
+        private async Task CleanAsync()
+        {
+            if (_client == null)
+            {
+                return;
+            }
+
+            foreach (var channel in (await ChannelsAsync()).OrderBy(c => c is ICategoryChannel))
+            {
+                await channel.DeleteAsync();
+            }
+
+            foreach (var role in new[] { ChannelLayout.MembersRoleName, ChannelLayout.BlockedRoleName })
+            {
+                if (await _gateway.FindRoleAsync(role) is { } id)
+                {
+                    await _gateway.DeleteRoleAsync(id);
+                }
+            }
+
+            Log($"[cleanup] this check's channels left on the server: {(await ChannelsAsync()).Count}");
+            await _client.StopAsync();
+            await _client.DisposeAsync();
+        }
+
+        private static void Log(string line) => TestContext.Progress.WriteLine(line);
+    }
+}

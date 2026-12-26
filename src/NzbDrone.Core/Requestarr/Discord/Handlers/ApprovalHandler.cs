@@ -6,21 +6,21 @@ using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Discord.Handlers
 {
-    // The buttons on approval cards, admin feed cards and request cards (/admin request), and the
-    // deny / cancel forms they open. Admin only, in the admin channel or the feed.
+    // The buttons on approval cards and request cards (/admin request, and a request in trouble), and the deny / cancel
+    // forms they open. Admin only, in the admin channel.
     public class ApprovalHandler : IInteractionHandler
     {
         private readonly ICallerResolver _callers;
         private readonly IRequestService _requests;
         private readonly IUserManagementService _users;
-        private readonly IRequestFeed _feed;
+        private readonly Admin.IAdminCards _adminCards;
 
-        public ApprovalHandler(ICallerResolver callers, IRequestService requests, IUserManagementService users, IRequestFeed feed)
+        public ApprovalHandler(ICallerResolver callers, IRequestService requests, IUserManagementService users, Admin.IAdminCards adminCards)
         {
             _callers = callers;
             _requests = requests;
             _users = users;
-            _feed = feed;
+            _adminCards = adminCards;
         }
 
         public IEnumerable<(InteractionKind Kind, string Route)> Routes => new[]
@@ -37,9 +37,9 @@ namespace Requestarr.Core.Discord.Handlers
         {
             var caller = _callers.Resolve(interaction);
 
-            if (caller.AdminButtonDenial != null)
+            if (caller.AdminDenial != null)
             {
-                await responder.Ephemeral(caller.AdminButtonDenial);
+                await responder.Ephemeral(caller.AdminDenial);
                 return;
             }
 
@@ -50,7 +50,7 @@ namespace Requestarr.Core.Discord.Handlers
             }
 
             var current = _requests.Find(requestId);
-            var mode = ClickedCard(interaction, caller, current);
+            var isApproval = current != null && interaction.MessageId?.ToString() == current.AdminMessageId;
 
             var admin = _users.EnsureAdminUser(interaction.UserId, interaction.Username, interaction.DisplayName);
             var actor = HandlerSupport.ActorFor(interaction, caller) with { UserId = admin.Id };
@@ -61,16 +61,16 @@ namespace Requestarr.Core.Discord.Handlers
             switch (interaction.Route)
             {
                 case RequestRoutes.Available:
-                    await Done(responder, mode, id, () => _requests.MarkAvailableAsync(id, actor, adminName));
+                    await Done(responder, isApproval, id, () => _requests.MarkAvailableAsync(id, actor, adminName));
                     break;
 
                 case RequestRoutes.Approve:
-                    await Done(responder, mode, id, () => _requests.ApproveAsync(id, actor, adminName));
+                    await Done(responder, isApproval, id, () => _requests.ApproveAsync(id, actor, adminName));
                     break;
 
                 // Deny and Cancel ask for a reason first (optional for Cancel), unless it's too late.
                 case RequestRoutes.Deny when current?.Status != RequestStatus.Pending:
-                    await Done(responder, mode, id, () => Task.FromResult(current == null ? Users.ServiceResult.Fail(DiscordText.RequestNotFound) : Users.ServiceResult.Fail(DiscordText.NotPending(id, current.Status))));
+                    await Done(responder, isApproval, id, () => Task.FromResult(current == null ? Users.ServiceResult.Fail(DiscordText.RequestNotFound) : Users.ServiceResult.Fail(DiscordText.NotPending(id, current.Status))));
                     break;
 
                 case RequestRoutes.Deny:
@@ -78,7 +78,7 @@ namespace Requestarr.Core.Discord.Handlers
                     break;
 
                 case RequestRoutes.AdminCancel when current == null || !RequestService.AdminCanCancel(current):
-                    await Done(responder, mode, id, () => _requests.AdminCancelAsync(id, null, actor, adminName));
+                    await Done(responder, isApproval, id, () => _requests.AdminCancelAsync(id, null, actor, adminName));
                     break;
 
                 case RequestRoutes.AdminCancel:
@@ -88,57 +88,39 @@ namespace Requestarr.Core.Discord.Handlers
                 case RequestRoutes.CancelReason:
                 {
                     interaction.Fields.TryGetValue(RequestRoutes.ReasonField, out var reason);
-                    await Done(responder, mode, id, () => _requests.AdminCancelAsync(id, reason, actor, adminName));
+                    await Done(responder, isApproval, id, () => _requests.AdminCancelAsync(id, reason, actor, adminName));
                     break;
                 }
 
                 case RequestRoutes.DenyReason:
                 {
                     interaction.Fields.TryGetValue(RequestRoutes.ReasonField, out var reason);
-                    await Done(responder, mode, id, () => _requests.DenyAsync(id, reason, actor, adminName));
+                    await Done(responder, isApproval, id, () => _requests.DenyAsync(id, reason, actor, adminName));
                     break;
                 }
             }
         }
 
         // Approval card: it shows the request's real state (no buttons once decided) and a late click
-        // gets a private note. Feed card: a change reposts it at the bottom (the service does that),
-        // so the admin gets the outcome privately; a late click reposts the card as it stands.
-        // Request card (/admin request): it changes in place to the request's card as it now stands,
+        // gets a private note. Request card: it changes in place to the request's card as it now stands,
         // and the outcome comes privately.
-        private async Task Done(IInteractionResponder responder, CardMode mode, int id, System.Func<Task<Users.ServiceResult>> action)
+        private async Task Done(IInteractionResponder responder, bool isApproval, int id, System.Func<Task<Users.ServiceResult>> action)
         {
-            if (mode == CardMode.Approval)
+            if (isApproval)
             {
                 await RefreshCard(responder, id, await action());
                 return;
             }
 
-            if (mode == CardMode.Request)
+            await responder.DeferAsync();
+            var outcome = await action();
+
+            if (_requests.Find(id) is { } now)
             {
-                await responder.DeferAsync();
-                var outcome = await action();
-                var now = _requests.Find(id);
-
-                if (now != null)
-                {
-                    await responder.EditAsync(_feed.CardFor(now));
-                }
-
-                await responder.FollowupAsync(new InteractionReply { Content = DiscordLimits.Truncate(outcome.Message, DiscordLimits.MessageLength), Ephemeral = true });
-                return;
+                await responder.EditAsync(_adminCards.CardFor(now));
             }
 
-            await responder.DeferAsync(ephemeral: true);
-            var result = await action();
-            var request = _requests.Find(id);
-
-            await responder.FollowupAsync(new InteractionReply { Content = DiscordLimits.Truncate(result.Message, DiscordLimits.MessageLength), Ephemeral = true });
-
-            if (!result.Success && request != null)
-            {
-                await _feed.PostAsync(request);
-            }
+            await responder.FollowupAsync(new InteractionReply { Content = DiscordLimits.Truncate(outcome.Message, DiscordLimits.MessageLength), Ephemeral = true });
         }
 
         // The card shows the request's real state, without buttons once decided; a late click
@@ -160,25 +142,6 @@ namespace Requestarr.Core.Discord.Handlers
             {
                 await responder.Ephemeral(result.Message);
             }
-        }
-
-        private enum CardMode
-        {
-            Approval,
-            Feed,
-            Request
-        }
-
-        // Which card was clicked: the admin feed, the approval card, or a request card from
-        // /admin request (or the queue). Each is refreshed its own way.
-        private static CardMode ClickedCard(DiscordInteraction interaction, CallerContext caller, Request current)
-        {
-            if (caller.InFeedChannel)
-            {
-                return CardMode.Feed;
-            }
-
-            return current != null && interaction.MessageId?.ToString() == current.AdminMessageId ? CardMode.Approval : CardMode.Request;
         }
 
         private static bool TryId(DiscordInteraction interaction, out int id)

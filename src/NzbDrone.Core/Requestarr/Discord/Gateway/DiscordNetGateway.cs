@@ -147,6 +147,35 @@ namespace Requestarr.Core.Discord.Gateway
             }
         }
 
+        public async Task OrderChannelsAsync(IReadOnlyList<ulong> inOrder)
+        {
+            var guild = await Client.Rest.GetGuildAsync(GuildId);
+            var channels = await guild.GetChannelsAsync();
+            var wanted = channels.Where(c => inOrder.Contains(c.Id)).ToList();
+
+            if (wanted.Count == 0)
+            {
+                return;
+            }
+
+            // Discord sorts groups among groups, and a group's channels among themselves, by position and then by ID.
+            var group = (wanted[0] as INestedChannel)?.CategoryId;
+            var siblings = channels
+                .Where(c => wanted[0] is ICategoryChannel ? c is ICategoryChannel : c is ITextChannel and INestedChannel nested && nested.CategoryId == group)
+                .OrderBy(c => c.Position).ThenBy(c => c.Id)
+                .ToList();
+            var positions = siblings.ToDictionary(c => c.Id, c => c.Position);
+            var moved = ChannelOrder.Arrange(siblings.Select(c => c.Id).ToList(), inOrder)
+                .Select((id, position) => new ReorderChannelProperties(id, position))
+                .Where(p => positions[p.Id] != p.Position)
+                .ToList();
+
+            if (moved.Count > 0)
+            {
+                await guild.ReorderChannelsAsync(moved);
+            }
+        }
+
         public async Task SetChannelTopicAsync(ulong channelId, string topic)
         {
             if (await ChannelAsync(channelId) is RestTextChannel channel && channel.Topic != topic)

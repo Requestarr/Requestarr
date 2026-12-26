@@ -18,26 +18,24 @@ namespace Requestarr.Core.Test.Imports
         }
 
         [Test]
-        public void history_stays_out_of_new_channels_and_goes_in_the_feed_until_set_otherwise()
+        public void history_stays_out_of_new_channels_until_set_otherwise()
         {
             Mocker.GetMock<IConfigRepository>().Setup(r => r.All()).Returns(new List<Config>());
             Mocker.SetConstant<IConfigService>(Mocker.Resolve<ConfigService>());
 
             Subject.WhenOnboarding.Should().BeFalse();
-            Subject.InFeed.Should().BeTrue();
         }
 
         [Test]
-        public void a_provisioning_file_sets_both()
+        public void a_provisioning_file_sets_it_and_one_that_still_names_the_old_feed_loads()
         {
             Subject.Apply(new ImportedHistoryProvisioning { WhenOnboarding = true, InFeed = false });
 
             Subject.WhenOnboarding.Should().BeTrue();
-            Subject.InFeed.Should().BeFalse();
         }
 
         [Test]
-        public void a_provisioning_file_without_them_leaves_both_as_they_are()
+        public void a_provisioning_file_without_it_leaves_it_as_it_is()
         {
             Subject.Apply(new ImportedHistoryProvisioning { WhenOnboarding = true });
             Subject.Apply(new ImportedHistoryProvisioning());

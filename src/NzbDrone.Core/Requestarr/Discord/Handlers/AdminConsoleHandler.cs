@@ -45,7 +45,7 @@ namespace Requestarr.Core.Discord.Handlers
         private readonly ICallerResolver _callers;
         private readonly IUserManagementService _users;
         private readonly IRequestService _requests;
-        private readonly IRequestFeed _feed;
+        private readonly Admin.IAdminCards _adminCards;
         private readonly IRequestarrUserRepository _userStore;
         private readonly IUserIdentityRepository _identities;
         private readonly IUserMediaAccessRepository _access;
@@ -58,7 +58,7 @@ namespace Requestarr.Core.Discord.Handlers
         public AdminConsoleHandler(ICallerResolver callers,
                                    IUserManagementService users,
                                    IRequestService requests,
-                                   IRequestFeed feed,
+                                   Admin.IAdminCards adminCards,
                                    IRequestarrUserRepository userStore,
                                    IUserIdentityRepository identities,
                                    IUserMediaAccessRepository access,
@@ -72,7 +72,7 @@ namespace Requestarr.Core.Discord.Handlers
             _callers = callers;
             _users = users;
             _requests = requests;
-            _feed = feed;
+            _adminCards = adminCards;
             _userStore = userStore;
             _identities = identities;
             _access = access;
@@ -162,7 +162,7 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
-            await responder.RespondAsync(Ephemeral(_feed.CardFor(request)));
+            await responder.RespondAsync(Ephemeral(_adminCards.CardFor(request)));
         }
 
         private async Task ShowRequestsAsync(IInteractionResponder responder, ulong member)

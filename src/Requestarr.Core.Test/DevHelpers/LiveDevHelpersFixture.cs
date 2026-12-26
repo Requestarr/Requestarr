@@ -122,7 +122,7 @@ namespace Requestarr.Core.Test.DevHelpers
             IGuildSetupService guildSetup = null;
             IUserManagementService users = null;
             IPanelService panels = null;
-            IRequestFeed feed = null;
+            Requestarr.Core.Admin.IAdminCards adminCards = null;
 
             // No media server is connected (as on a real server today); the outage record and the access
             // request stores are real.
@@ -135,7 +135,7 @@ namespace Requestarr.Core.Test.DevHelpers
                 new Lazy<IGuildSetupService>(() => guildSetup),
                 new Lazy<IUserManagementService>(() => users),
                 new Lazy<IPanelService>(() => panels),
-                new Lazy<IRequestFeed>(() => feed),
+                new Lazy<Requestarr.Core.Admin.IAdminCards>(() => adminCards),
                 new Lazy<Requestarr.Core.Access.IAccessRequestService>(() => null),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
@@ -148,8 +148,9 @@ namespace Requestarr.Core.Test.DevHelpers
             Mocker.SetConstant<IDiscordGuildGateway>(gateway);
             guildSetup = Mocker.Resolve<GuildSetupService>();
             Mocker.SetConstant(guildSetup);
-            feed = Mocker.Resolve<RequestFeed>();
-            Mocker.SetConstant(feed);
+            Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
+            adminCards = Mocker.Resolve<Requestarr.Core.Admin.AdminCards>();
+            Mocker.SetConstant(adminCards);
             Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
             Mocker.SetConstant<IAdminQueue>(new AdminQueue(new IAdminQueueSource[]
             {
@@ -182,10 +183,7 @@ namespace Requestarr.Core.Test.DevHelpers
                 var guild = host.Client.GetGuild(settings.Current.GuildId);
                 var config = guildSetup.GetConfig();
                 var adminChannel = ulong.Parse(config.AdminChannelId);
-                var feedChannel = ulong.Parse(config.FeedChannelId);
-                var feedRest = (IMessageChannel)await host.Client.Rest.GetChannelAsync(feedChannel);
                 FakeInteraction AsOwner(FakeInteraction i) => i.By(guild.OwnerId, "owner").InGuild(guild.Id).InChannel(adminChannel);
-                FakeInteraction InFeed(FakeInteraction i) => i.By(guild.OwnerId, "owner").InGuild(guild.Id).InChannel(feedChannel);
                 var requests = Mocker.Resolve<IRequestRepository>();
                 var proposals = Mocker.Resolve<IRemovalProposalRepository>();
 
@@ -200,7 +198,7 @@ namespace Requestarr.Core.Test.DevHelpers
                 Log($"[setup] {member.Username} added with Movies and TV auto-approve");
 
                 async Task<string> Message(Request r) => (await rest.GetMessageAsync(ulong.Parse(requests.Get(r.Id).MessageId))).Content.Replace("\n", " | ");
-                async Task<string> Card(Request r) => (await feedRest.GetMessageAsync(ulong.Parse(requests.Get(r.Id).FeedMessageId))).Embeds.First().Description.Replace("\n", " | ");
+                string Card(Request r) => Mocker.Resolve<IAdminCards>().CardFor(requests.Get(r.Id)).Embeds.First().Description.Replace("\n", " | ");
                 async Task<List<string>> Recent(int count) => (await rest.GetMessagesAsync(count).FlattenAsync()).OrderBy(m => m.Id).Select(m => m.Content.Replace("\n", " | ")).ToList();
 
                 // 1. fake-download movie "Dune" after the test member requested Dune.
@@ -209,7 +207,7 @@ namespace Requestarr.Core.Test.DevHelpers
                 FakeDownload("movie", "Dune");
                 await availability.CheckAllAsync();
                 Log($"[movie] request #{dune.Id} status={requests.Get(dune.Id).Status}; {member.Username}'s request message, read back: \"{await Message(dune)}\"");
-                Log($"[movie] feed card, read back: \"{await Card(dune)}\"");
+                Log($"[movie] the card for admins: \"{Card(dune)}\"");
                 requests.Get(dune.Id).Status.Should().Be(RequestStatus.Available);
 
                 // 2. fake-download tv "Severance" 1, for a request of seasons 1 and 2: partly available.
@@ -218,7 +216,7 @@ namespace Requestarr.Core.Test.DevHelpers
                 FakeDownload("tv", "Severance", "1");
                 await availability.CheckAllAsync();
                 Log($"[tv] request #{show.Id} status={requests.Get(show.Id).Status}, seasons there: {string.Join(", ", requests.Get(show.Id).AvailableSeasons)}; {member.Username}'s request message, read back: \"{await Message(show)}\"");
-                Log($"[tv] feed card, read back: \"{await Card(show)}\"");
+                Log($"[tv] the card for admins: \"{Card(show)}\"");
                 requests.Get(show.Id).AvailableSeasons.Should().Equal(1);
 
                 // 3. Fast votes, in real seconds: a user-started removal of Dune that nobody keeps, and the
@@ -230,8 +228,8 @@ namespace Requestarr.Core.Test.DevHelpers
 
                 var userCard = await Send(dispatcher, AsMember(FakeInteraction.Button($"{RemovalRoutes.User}:{dune.Id}"), channel));
                 await Send(dispatcher, AsMember(FakeInteraction.Button(userCard.LastReply.Buttons.Single().CustomId), channel));
-                var adminCard = await Send(dispatcher, InFeed(FakeInteraction.Button($"{RemovalRoutes.Feed}:{show.Id}")).OnMessage(ulong.Parse(requests.Get(show.Id).FeedMessageId)));
-                await Send(dispatcher, InFeed(FakeInteraction.Button(adminCard.LastReply.Buttons.Single(b => b.Label == DiscordText.StartRemovalLabel).CustomId)));
+                var adminCard = await Send(dispatcher, AsOwner(FakeInteraction.Button($"{RemovalRoutes.Feed}:{show.Id}")));
+                await Send(dispatcher, AsOwner(FakeInteraction.Button(adminCard.LastReply.Buttons.Single(b => b.Label == DiscordText.StartRemovalLabel).CustomId)));
                 var started = DateTime.UtcNow;
                 var duneVote = proposals.All().Single(p => p.TmdbId == Dune);
                 var showVote = proposals.All().Single(p => p.TvdbId == Severance);
@@ -265,7 +263,7 @@ namespace Requestarr.Core.Test.DevHelpers
                 var radarrDune = ((JArray)await Get(http, RadarrUrl, RadarrKey, $"movie?tmdbId={Dune}")).Count;
                 var sonarrShow = ((JArray)await Get(http, SonarrUrl, SonarrKey, "series")).Count(x => (int?)x["tvdbId"] == Severance);
                 Log($"[fast] removals: Dune {proposals.Get(duneVote.Id).Status}, Severance {proposals.Get(showVote.Id).Status}; read back: Dune in the test Radarr {radarrDune}, Severance in the test Sonarr {sonarrShow}");
-                Log($"[fast] feed cards, read back: Dune \"{await Card(dune)}\" // Severance \"{await Card(show)}\"");
+                Log($"[fast] the cards for admins: Dune \"{Card(dune)}\" // Severance \"{Card(show)}\"");
                 proposals.Get(duneVote.Id).Status.Should().Be(RemovalStatus.Deleted);
                 proposals.Get(showVote.Id).Status.Should().Be(RemovalStatus.Deleted);
                 proposals.Get(showVote.Id).RequesterResponse.Should().Be(RequesterResponse.Silent);

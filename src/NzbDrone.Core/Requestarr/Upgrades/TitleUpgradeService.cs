@@ -66,8 +66,9 @@ namespace Requestarr.Core.Upgrades
         private readonly ITitleUpgradeRepository _upgrades;
         private readonly IUpgradeProfileRepository _profiles;
         private readonly IBackendService _backends;
+        private readonly ISonarrApi _sonarr;
         private readonly IRequestService _requests;
-        private readonly IRequestFeed _feed;
+        private readonly Admin.IAdminCards _adminCards;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IAuditService _audit;
         private readonly Logger _logger;
@@ -75,8 +76,9 @@ namespace Requestarr.Core.Upgrades
         public TitleUpgradeService(ITitleUpgradeRepository upgrades,
                                    IUpgradeProfileRepository profiles,
                                    IBackendService backends,
+                                   ISonarrApi sonarr,
                                    IRequestService requests,
-                                   IRequestFeed feed,
+                                   Admin.IAdminCards adminCards,
                                    IDiscordGuildGateway gateway,
                                    IAuditService audit,
                                    Logger logger)
@@ -84,8 +86,9 @@ namespace Requestarr.Core.Upgrades
             _upgrades = upgrades;
             _profiles = profiles;
             _backends = backends;
+            _sonarr = sonarr;
             _requests = requests;
-            _feed = feed;
+            _adminCards = adminCards;
             _gateway = gateway;
             _audit = audit;
             _logger = logger;
@@ -286,9 +289,11 @@ namespace Requestarr.Core.Upgrades
 
             if (better.Count > 0 && (complete || expired))
             {
+                var arrived = UpgradeText.Finished(await NameAsync(upgrade, item, instance, better), QualityOf(instance, better) ?? upgrade.ToLabel);
                 await api.SetQualityProfileAsync(instance.Config, upgrade.ItemId, await HomeAsync(upgrade, instance, profiles, files));
                 End(upgrade, TitleUpgradeStatus.Finished);
                 Record(FinishedAction, upgrade, instance);
+                await _requests.NotifyAsync(upgrade.UserId, arrived);
             }
             else if (expired)
             {
@@ -303,12 +308,28 @@ namespace Requestarr.Core.Upgrades
             End(upgrade, TitleUpgradeStatus.GaveUp);
             Record(GaveUpAction, upgrade, instance);
 
-            var has = QualityTiers.MostHave(instance.Implementation, files);
-            await _requests.NotifyAsync(upgrade.UserId, UpgradeText.NothingBetter(upgrade.Title, days, has == null ? null : QualityTiers.OfQuality(instance.Implementation, 0, has).Label));
-            await _feed.PostCardAsync(null, new InteractionReply
+            await _requests.NotifyAsync(upgrade.UserId, UpgradeText.NothingBetter(upgrade.Title, days, QualityOf(instance, files)));
+            await _adminCards.PostAsync(null, new InteractionReply
             {
                 Content = UpgradeText.NothingBetterCard(upgrade, days, instance.Name, _requests.DisplayName(upgrade.UserId) ?? $"user {upgrade.UserId}")
             });
+        }
+
+        // The quality most of these files have, in plain words; null when there's none to tell.
+        private static string QualityOf(BackendInstance instance, IReadOnlyList<LibraryFile> files) =>
+            QualityTiers.MostHave(instance.Implementation, files) is { } quality ? QualityTiers.OfQuality(instance.Implementation, 0, quality).Label : null;
+
+        // What to call what came: a show's one episode by its number ("Severance S1E2"), else the title.
+        private async Task<string> NameAsync(TitleUpgrade upgrade, MediaLookupResult item, BackendInstance instance, IReadOnlyList<LibraryFile> better)
+        {
+            if (upgrade.ContentType != ContentType.Tv || better.Count != 1)
+            {
+                return upgrade.Title;
+            }
+
+            var episodes = await _sonarr.GetEpisodesAsync(instance.Config, upgrade.ItemId);
+
+            return episodes?.FirstOrDefault(e => e.EpisodeFileId == better[0].Id) is { } episode ? $"{item.Title} S{episode.SeasonNumber}E{episode.EpisodeNumber}" : upgrade.Title;
         }
 
         // The new files that are better than what they replaced; any file, when the title had none.

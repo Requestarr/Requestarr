@@ -20,8 +20,6 @@ namespace Requestarr.Core.Test.Anime
     [TestFixture]
     public class LanguageSwitchFixture : AnimeScenario
     {
-        private ulong FeedChannel => ulong.Parse(Config.FeedChannelId);
-
         private IAuditRepository Audit => Mocker.Resolve<IAuditRepository>();
 
         private LanguageSwitchService Switches => (LanguageSwitchService)Mocker.Resolve<ILanguageSwitchService>();
@@ -233,23 +231,22 @@ namespace Requestarr.Core.Test.Anime
         }
 
         [Test]
-        public async Task an_admin_switches_a_show_from_its_feed_card()
+        public async Task an_admin_switches_a_show_from_its_card()
         {
             var tags = await SetUp();
             await RequestAnime(Alice);
             var request = RequestFor();
-            var feedCard = Discord.Channels[FeedChannel].Messages[^1];
-            feedCard.Buttons.Select(b => (b.Label, b.CustomId)).Should().Contain(("Switch to Sub", $"req-lang-switch:{request.Id}:s"));
+            Mocker.Resolve<IAdminCards>().CardFor(request).Buttons.Select(b => (b.Label, b.CustomId)).Should().Contain(("Switch to Sub", $"req-lang-switch:{request.Id}:s"));
 
-            var run = await Harness.SendAsync(FakeInteraction.Button($"req-lang-switch:{request.Id}:s").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(FeedChannel));
+            var run = await Harness.SendAsync(FakeInteraction.Button($"req-lang-switch:{request.Id}:s").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
 
             run.LastReply.Content.Should().Contain("is now **Sub**");
             Sonarr.SeriesTags.Values.Single().Should().Equal(tags.Sub);
             RequestFor().Language.Should().Be(AnimeLanguage.Sub);
             Latest(Alice).Content.Should().Contain(DiscordText.AnimeSwitchedNote(AnimeLanguage.Sub));
-            Discord.Channels[FeedChannel].Messages[^1].Buttons.Select(b => b.CustomId).Should().Contain($"req-lang-switch:{request.Id}:d");
+            run.Responder.Replies.First().Buttons.Select(b => b.CustomId).Should().Contain($"req-lang-switch:{request.Id}:d");
 
-            var again = await Harness.SendAsync(FakeInteraction.Button($"req-lang-switch:{request.Id}:s").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(FeedChannel));
+            var again = await Harness.SendAsync(FakeInteraction.Button($"req-lang-switch:{request.Id}:s").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
             again.LastReply.Content.Should().Be(DiscordText.LanguageAlreadySet(request.Label, AnimeLanguage.Sub), "a second click changes nothing");
         }
 
@@ -261,7 +258,7 @@ namespace Requestarr.Core.Test.Anime
             await AskLanguage(Bob, "s");
             var ask = PendingAsk();
 
-            await Harness.SendAsync(FakeInteraction.Button($"req-lang-switch:{RequestFor().Id}:s").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(FeedChannel));
+            await Harness.SendAsync(FakeInteraction.Button($"req-lang-switch:{RequestFor().Id}:s").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
 
             LanguageAsks.Get(ask.Id).Status.Should().Be(LanguageSwitchStatus.Approved);
             Latest(Bob).Content.Should().Contain(DiscordText.AnimeSwitchedNotice("One Piece (1999)", AnimeLanguage.Sub));
