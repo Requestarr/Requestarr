@@ -43,11 +43,11 @@ namespace Requestarr.Core.BadEpisodes
         // The search command's ID, to see how it went.
         Task<int> SearchAsync(BackendInstance instance, ReplaceReading reading);
 
-        // A new file is in where the dropped one was.
-        Task<bool> ReplacedAsync(BackendInstance instance, EpisodeFlag flag);
+        // The new files in where the dropped ones were.
+        Task<IReadOnlyList<int>> NewFilesAsync(BackendInstance instance, EpisodeFlag flag);
 
-        // The app grabbed a release for it after the flag.
-        Task<bool> GrabbedSinceAsync(BackendInstance instance, EpisodeFlag flag);
+        // The newest release the app grabbed for it after the flag; null while there's none.
+        Task<EpisodeHistoryEvent> NewestGrabAsync(BackendInstance instance, EpisodeFlag flag);
 
         // An app may stop monitoring what lost its file; a later grab needs it monitored, as it was.
         Task KeepMonitoredAsync(BackendInstance instance, EpisodeFlag flag);
@@ -75,8 +75,8 @@ namespace Requestarr.Core.BadEpisodes
                 : grabs.FirstOrDefault(e => e.SourceTitle != null && string.Equals(e.SourceTitle, import.SourceTitle, StringComparison.OrdinalIgnoreCase));
         }
 
-        public static bool GrabbedAfter(IEnumerable<EpisodeHistoryEvent> history, int mark, Func<EpisodeHistoryEvent, bool> about) =>
-            history.Any(e => e.Id > mark && Is(e, EpisodeHistoryEvents.Grabbed) && about(e));
+        public static EpisodeHistoryEvent NewestGrabAfter(IEnumerable<EpisodeHistoryEvent> history, int mark) =>
+            history.Where(e => e.Id > mark && Is(e, EpisodeHistoryEvents.Grabbed)).MaxBy(e => e.Id);
 
         public static int Mark(IEnumerable<EpisodeHistoryEvent> history) => history.Select(e => e.Id).DefaultIfEmpty(0).Max();
 
@@ -135,15 +135,19 @@ namespace Requestarr.Core.BadEpisodes
             };
         }
 
-        public Task DropAsync(BackendInstance instance, ReplaceReading reading) => _sonarr.DeleteEpisodeFileAsync(instance.Config, reading.Flag.OldFileId);
+        public Task DropAsync(BackendInstance instance, ReplaceReading reading) => _sonarr.DeleteEpisodeFileAsync(instance.Config, reading.FileIds[0]);
 
         public Task<int> SearchAsync(BackendInstance instance, ReplaceReading reading) => _sonarr.SearchEpisodesAsync(instance.Config, reading.SearchIds);
 
-        public async Task<bool> ReplacedAsync(BackendInstance instance, EpisodeFlag flag) =>
-            (await Episode(instance, flag))?.EpisodeFileId is { } file && file != flag.OldFileId;
+        public async Task<IReadOnlyList<int>> NewFilesAsync(BackendInstance instance, EpisodeFlag flag) =>
+            (await Episode(instance, flag))?.EpisodeFileId is { } file && file != flag.OldFileId ? new[] { file } : Array.Empty<int>();
 
-        public async Task<bool> GrabbedSinceAsync(BackendInstance instance, EpisodeFlag flag) =>
-            ReplaceHistory.GrabbedAfter(await _sonarr.GetSeasonHistoryAsync(instance.Config, flag.SeriesId, flag.SeasonNumber), flag.HistoryMark, e => e.EpisodeId == flag.EpisodeId);
+        public async Task<EpisodeHistoryEvent> NewestGrabAsync(BackendInstance instance, EpisodeFlag flag)
+        {
+            var history = await _sonarr.GetSeasonHistoryAsync(instance.Config, flag.SeriesId, flag.SeasonNumber);
+
+            return ReplaceHistory.NewestGrabAfter(history.Where(e => e.EpisodeId == flag.EpisodeId), flag.HistoryMark);
+        }
 
         // Sonarr's "unmonitor deleted episodes" can stop monitoring the episode when its file goes.
         public async Task KeepMonitoredAsync(BackendInstance instance, EpisodeFlag flag)
@@ -206,15 +210,15 @@ namespace Requestarr.Core.BadEpisodes
             };
         }
 
-        public Task DropAsync(BackendInstance instance, ReplaceReading reading) => _radarr.DeleteMovieFileAsync(instance.Config, reading.Flag.OldFileId);
+        public Task DropAsync(BackendInstance instance, ReplaceReading reading) => _radarr.DeleteMovieFileAsync(instance.Config, reading.FileIds[0]);
 
         public Task<int> SearchAsync(BackendInstance instance, ReplaceReading reading) => _radarr.SearchMovieAsync(instance.Config, reading.Flag.SeriesId);
 
-        public async Task<bool> ReplacedAsync(BackendInstance instance, EpisodeFlag flag) =>
-            await _radarr.MovieFileIdAsync(instance.Config, flag.SeriesId) is { } file && file != flag.OldFileId;
+        public async Task<IReadOnlyList<int>> NewFilesAsync(BackendInstance instance, EpisodeFlag flag) =>
+            await _radarr.MovieFileIdAsync(instance.Config, flag.SeriesId) is { } file && file != flag.OldFileId ? new[] { file } : Array.Empty<int>();
 
-        public async Task<bool> GrabbedSinceAsync(BackendInstance instance, EpisodeFlag flag) =>
-            ReplaceHistory.GrabbedAfter(await _radarr.GetMovieHistoryAsync(instance.Config, flag.SeriesId), flag.HistoryMark, _ => true);
+        public async Task<EpisodeHistoryEvent> NewestGrabAsync(BackendInstance instance, EpisodeFlag flag) =>
+            ReplaceHistory.NewestGrabAfter(await _radarr.GetMovieHistoryAsync(instance.Config, flag.SeriesId), flag.HistoryMark);
 
         // Radarr can unmonitor a movie whose file is deleted; a monitored one stays monitored, so it's still downloaded later.
         public async Task KeepMonitoredAsync(BackendInstance instance, EpisodeFlag flag)
@@ -290,13 +294,14 @@ namespace Requestarr.Core.BadEpisodes
 
         public Task<int> SearchAsync(BackendInstance instance, ReplaceReading reading) => _lidarr.SearchAlbumAsync(instance.Config, reading.Flag.AlbumId ?? 0);
 
-        public async Task<bool> ReplacedAsync(BackendInstance instance, EpisodeFlag flag) =>
+        public async Task<IReadOnlyList<int>> NewFilesAsync(BackendInstance instance, EpisodeFlag flag) =>
             (await _lidarr.GetTracksAsync(instance.Config, flag.AlbumId ?? 0))
-            .Any(t => (flag.EpisodeId == 0 || t.Id == flag.EpisodeId) && t.TrackFileId is { } file && !flag.OldFileIds.Contains(file));
+            .Where(t => (flag.EpisodeId == 0 || t.Id == flag.EpisodeId) && t.TrackFileId is { } file && !flag.OldFileIds.Contains(file))
+            .Select(t => t.TrackFileId.Value).Distinct().ToList();
 
         // Lidarr grabs whole albums: any grab for the album after the flag.
-        public async Task<bool> GrabbedSinceAsync(BackendInstance instance, EpisodeFlag flag) =>
-            ReplaceHistory.GrabbedAfter(await _lidarr.GetAlbumHistoryAsync(instance.Config, flag.SeriesId, flag.AlbumId ?? 0), flag.HistoryMark, _ => true);
+        public async Task<EpisodeHistoryEvent> NewestGrabAsync(BackendInstance instance, EpisodeFlag flag) =>
+            ReplaceHistory.NewestGrabAfter(await _lidarr.GetAlbumHistoryAsync(instance.Config, flag.SeriesId, flag.AlbumId ?? 0), flag.HistoryMark);
 
         public Task KeepMonitoredAsync(BackendInstance instance, EpisodeFlag flag) => Task.CompletedTask;
     }

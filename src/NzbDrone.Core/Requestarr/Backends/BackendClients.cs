@@ -231,6 +231,10 @@ namespace Requestarr.Core.Backends
         // The app's own Mark as failed on a grab: it blocklists that release, so it isn't picked again.
         Task MarkFailedAsync(BackendSettings settings, int historyId);
 
+        // The app's own Remove and blocklist on a title's download that's still in its queue, taken out of the download client
+        // too; the app searches again for all it covered, as after Mark as failed. False when the queue doesn't have it.
+        Task<bool> BlockDownloadAsync(BackendSettings settings, int itemId, string downloadId);
+
         // Where a command (a search) is; null when the app no longer has it.
         Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId);
     }
@@ -554,6 +558,19 @@ namespace Requestarr.Core.Backends
         protected abstract string FileResource { get; }
 
         public Task MarkFailedAsync(BackendSettings settings, int historyId) => PostAsync(settings, $"history/failed/{historyId}", null);
+
+        public async Task<bool> BlockDownloadAsync(BackendSettings settings, int itemId, string downloadId)
+        {
+            var queue = await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "queue/details", (QueueItemParameter, itemId));
+
+            if (queue?.FirstOrDefault(r => string.Equals((string)r["downloadId"], downloadId, StringComparison.OrdinalIgnoreCase)) is not { } entry)
+            {
+                return false;
+            }
+
+            await SendAsync(settings, $"queue/{(int)entry["id"]}", null, System.Net.Http.HttpMethod.Delete, ("removeFromClient", true), ("blocklist", true), ("skipRedownload", false));
+            return true;
+        }
 
         public async Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId)
         {

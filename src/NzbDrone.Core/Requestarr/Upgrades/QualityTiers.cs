@@ -11,10 +11,11 @@ namespace Requestarr.Core.Upgrades
     // Quality is its cutoff in the member's words; Label adds the resolution for Sonarr and Radarr (1080p WEB-DL).
     public record TieredProfile(int Id, string Tier, int TierIndex, int Grade, string Label, QualityName Quality = null);
 
-    // Which tier each quality profile of a connection is. A profile is what it upgrades to, its cutoff: for Sonarr and
-    // Radarr the cutoff's resolution is its tier and its source its grade (Remux above Bluray above WEB above HDTV above
-    // DVD); for Lidarr a lossless cutoff is Lossless, anything else Lossy, ranked by Lidarr's own order of qualities. A
-    // cutoff that's a group goes by its best quality. Profiles whose cutoff has no resolution (Unknown) are left out.
+    // Which tier each quality profile of a connection is. A profile is what it upgrades to, its cutoff (BestVideo has the
+    // one exception): for Sonarr and Radarr the cutoff's resolution is its tier and its source its grade (Remux above
+    // Bluray above WEB above HDTV above DVD); for Lidarr a lossless cutoff is Lossless, anything else Lossy, ranked by
+    // Lidarr's own order of qualities. A cutoff that's a group goes by its best quality. Profiles whose cutoff has no
+    // resolution (Unknown) are left out.
     public static class QualityTiers
     {
         private const int Remux = 4;
@@ -50,7 +51,30 @@ namespace Requestarr.Core.Upgrades
             return tiered;
         }
 
-        private static JObject BestVideo(JObject profile) => CutoffQualities(profile).OrderByDescending(Resolution).ThenByDescending(SourceGrade).FirstOrDefault();
+        // With the app's Upgrades Allowed off, the cutoff stops nothing: the app takes the best copy the profile allows. So
+        // the profile is then the best it allows at the cutoff's resolution. Sonarr's own profiles come that way, each with
+        // its lowest quality (HDTV) as the cutoff. A remux only counts when it's the cutoff: its files are far bigger.
+        private static JObject BestVideo(JObject profile)
+        {
+            var cutoff = Best(CutoffQualities(profile));
+
+            if (cutoff == null || Resolution(cutoff) == 0 || (bool?)profile["upgradeAllowed"] != false)
+            {
+                return cutoff;
+            }
+
+            var tier = TierIndex(Resolution(cutoff));
+
+            bool Counts(JObject quality) =>
+                Resolution(quality) > 0 && TierIndex(Resolution(quality)) == tier &&
+                SourceGrade(quality) > SourceGrade(cutoff) && SourceGrade(quality) < Remux && !RequestarrProfiles.IsOdd(quality);
+
+            return RequestarrProfiles.AllowedAboveCutoff(profile)
+                .Select(qualities => Best(qualities.Where(Counts)))
+                .LastOrDefault(best => best != null) ?? cutoff;
+        }
+
+        private static JObject Best(IEnumerable<JObject> qualities) => qualities.OrderByDescending(Resolution).ThenByDescending(SourceGrade).FirstOrDefault();
 
         private static TieredProfile VideoQuality(int profileId, JObject quality)
         {
@@ -61,8 +85,8 @@ namespace Requestarr.Core.Upgrades
             return new TieredProfile(profileId, tier, index, SourceGrade(quality), $"{UpgradeTiers.Display(tier)} {name.Name}", name);
         }
 
-        // The quality a profile upgrades to; a group's best one.
-        public static JObject CutoffQuality(string implementation, JObject profile) =>
+        // The quality a profile gets a title; a group's best one.
+        public static JObject QualityOf(string implementation, JObject profile) =>
             implementation == BackendImplementations.Lidarr ? CutoffQualities(profile).LastOrDefault() : BestVideo(profile);
 
         // The tier of one quality, by its place in UpgradeTiers; null when it has none (Unknown).

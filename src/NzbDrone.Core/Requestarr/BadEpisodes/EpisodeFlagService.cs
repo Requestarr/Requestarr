@@ -176,7 +176,13 @@ namespace Requestarr.Core.BadEpisodes
 
             // The files go first, then the grab is marked failed (so its release is blocked before any search), then the search.
             await BlockAsync(instance, flag, reading.Grab);
-            await SearchAsync(instance, flag, target, reading);
+
+            if (!await SearchAsync(instance, flag, target, reading))
+            {
+                flag.State = FlagState.SearchFailed;
+                flag.Finished = Clock();
+            }
+
             _flags.Insert(flag);
 
             var detail = $"{ReplaceLabels.Spoken(flag)} on {instance.Name}: {DiscordText.FlagReasonLabel(reason)}; {flag.Block}; {flag.State}";
@@ -280,25 +286,37 @@ namespace Requestarr.Core.BadEpisodes
             }
         }
 
-        private async Task SearchAsync(BackendInstance instance, EpisodeFlag flag, IReplaceTarget target, ReplaceReading reading)
+        private async Task<bool> SearchAsync(BackendInstance instance, EpisodeFlag flag, IReplaceTarget target, ReplaceReading reading)
         {
             try
             {
                 flag.SearchCommandId = await target.SearchAsync(instance, reading);
+                return true;
             }
             catch (BackendException ex)
             {
                 _logger.Warn(ex, "Searching for a replacement on {0} failed", instance.Name);
-                flag.State = FlagState.SearchFailed;
-                flag.Finished = Clock();
+                return false;
             }
         }
 
-        // A new file ends it, whatever came before. A grab after the flag means it's on its way, even after a search found
-        // nothing (the app may grab one later); a search that ended without one found nothing.
+        // A new file ends it, whatever came before, unless it's the blocked release again. A grab after the flag means it's on
+        // its way, even after a search found nothing (the app may grab one later); a search that ended without one found nothing.
         private async Task<FlagState> NextStateAsync(EpisodeFlag flag, BackendInstance instance, IReplaceTarget target)
         {
-            if (await target.ReplacedAsync(instance, flag))
+            // The command before the history, and the history before the files: what each step leads to is then always seen.
+            var search = flag.SearchCommandId is { } id ? await _backends.ApiFor(instance).GetCommandAsync(instance.Config, id) : null;
+            var grab = await target.NewestGrabAsync(instance, flag);
+            var files = await target.NewFilesAsync(instance, flag);
+
+            var givenUp = flag.IsOpen && Clock() - flag.Flagged > GiveUpAfter;
+
+            if (!givenUp && grab != null && IsSameRelease(grab.SourceTitle, flag.BlockedRelease))
+            {
+                return await BlockAgainAsync(flag, instance, target, grab, files);
+            }
+
+            if (files.Count > 0)
             {
                 return FlagState.Replaced;
             }
@@ -307,23 +325,15 @@ namespace Requestarr.Core.BadEpisodes
 
             if (!flag.IsOpen)
             {
-                return await target.GrabbedSinceAsync(instance, flag) ? FlagState.Downloading : flag.State;
+                return grab != null ? FlagState.Downloading : flag.State;
             }
 
-            if (Clock() - flag.Flagged > GiveUpAfter)
+            if (givenUp)
             {
                 return FlagState.NotArrived;
             }
 
-            if (flag.State == FlagState.Downloading)
-            {
-                return FlagState.Downloading;
-            }
-
-            // The command before the history: a grab the search makes before it ends is then always seen.
-            var search = flag.SearchCommandId is { } id ? await _backends.ApiFor(instance).GetCommandAsync(instance.Config, id) : null;
-
-            if (await target.GrabbedSinceAsync(instance, flag))
+            if (flag.State == FlagState.Downloading || grab != null)
             {
                 return FlagState.Downloading;
             }
@@ -335,6 +345,44 @@ namespace Requestarr.Core.BadEpisodes
                 _ => FlagState.NotFound
             };
         }
+
+        // The app blocks one post of a release, not the release: the same bad copy, posted on another indexer too, can come
+        // straight back. That post is then blocked as well, whether it's still downloading or already in, and the search
+        // goes on. A step that fails is tried again by the next check.
+        private async Task<FlagState> BlockAgainAsync(EpisodeFlag flag, BackendInstance instance, IReplaceTarget target, EpisodeHistoryEvent grab, IReadOnlyList<int> files)
+        {
+            var api = _backends.ApiFor(instance);
+            var queued = grab.DownloadId != null && await api.BlockDownloadAsync(instance.Config, flag.SeriesId, grab.DownloadId);
+
+            // The app lists a download a few seconds after grabbing it; blocked before that, it would still come in.
+            if (!queued && files.Count == 0)
+            {
+                return FlagState.Searching;
+            }
+
+            if (!queued)
+            {
+                await api.MarkFailedAsync(instance.Config, grab.Id);
+            }
+
+            if (files.Count > 0)
+            {
+                await target.DropAsync(instance, new ReplaceReading { Flag = flag, FileIds = files });
+            }
+
+            _logger.Info("{0} picked the blocked release again from another post; blocked that too and searching on", instance.Name);
+            var searching = await SearchAsync(instance, flag, target, new ReplaceReading { Flag = flag, SearchIds = new[] { flag.EpisodeId } });
+            flag.HistoryMark = grab.Id;
+            _flags.SetFields(flag, f => f.SearchCommandId, f => f.HistoryMark);
+
+            return searching ? FlagState.Searching : FlagState.SearchFailed;
+        }
+
+        // Indexers write one release's name with dots, spaces or underscores.
+        private static bool IsSameRelease(string release, string blocked) =>
+            blocked != null && string.Equals(LettersAndDigits(release), LettersAndDigits(blocked), StringComparison.OrdinalIgnoreCase);
+
+        private static string LettersAndDigits(string release) => string.Concat((release ?? string.Empty).Where(char.IsLetterOrDigit));
 
         // Read again first: an Unfollow or the answer's message may have changed the flag while the app was asked.
         private async Task MoveAsync(EpisodeFlag checkedFlag, BackendInstance instance, FlagState state)

@@ -308,7 +308,7 @@ If Requestarr has a URL base, add it to the end, for example `http://requestarr:
 - **Better copies within the tier:** ticked, a better copy at the same quality is automatic; unticked, it needs approval.
 - **Give up after (days):** how long an upgrade waits, 7 to start with.
 
-**What members are offered:** your own quality profiles above the copy they have, as far as the rows allow. A profile counts as the quality it upgrades to (its cutoff). With nothing better, they're told it's already the best the server keeps.
+**What members are offered:** your own quality profiles above the copy they have, as far as the rows allow. A profile counts as the quality it upgrades to (its cutoff). With **Upgrades Allowed** off in the app, the cutoff does nothing, so it counts as the best copy it allows at that resolution, other than a remux. With nothing better, they're told it's already the best the server keeps.
 
 **What an upgrade does:**
 

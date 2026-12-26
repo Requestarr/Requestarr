@@ -124,12 +124,14 @@ namespace Requestarr.Core.Upgrades
             var from = has != null
                 ? QualityTiers.OfQuality(instance.Implementation, profileId, has)
                 : tiered.FirstOrDefault(p => p.Id == ownProfileId);
-            var offered = profiles.Where(p => !RequestarrProfiles.IsRequestarrs((string)p["name"]) && (has == null || IsAbove(p, has))).Select(p => (int)p["id"]).ToHashSet();
+            var offered = profiles.Where(p => !RequestarrProfiles.IsRequestarrs((string)p["name"]) && (has == null || IsAbove(instance.Implementation, p, has))).Select(p => (int)p["id"]).ToHashSet();
 
             return UpgradeMenus.Menu(tiered.Where(p => offered.Contains(p.Id)).ToList(), from, UpgradeTiers.Normalize(instance.Config.Upgrades, instance.Implementation));
         }
 
-        private static bool IsAbove(JObject profile, JObject quality) => RequestarrProfiles.CutoffPlace(profile) > RequestarrProfiles.Place(profile, RequestarrProfiles.IdOf(quality));
+        private static bool IsAbove(string implementation, JObject profile, JObject quality) =>
+            QualityTiers.QualityOf(implementation, profile) is { } gets &&
+            RequestarrProfiles.Place(profile, RequestarrProfiles.IdOf(gets)) > RequestarrProfiles.Place(profile, RequestarrProfiles.IdOf(quality));
 
         public async Task<ServiceResult> UpgradeAsync(RequestarrUser user, Actor actor, int backendId, int itemId, int profileId)
         {

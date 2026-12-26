@@ -101,6 +101,27 @@ namespace Requestarr.Core.Test.Upgrades
             Radarr.Searches.Should().Equal(MovieId);
         }
 
+        // Sonarr's own 1080p profile, as installed: Upgrades Allowed off, the cutoff on its lowest quality.
+        [TestCase(false, "1080p Blu-ray")]
+        [TestCase(true, "1080p HDTV")]
+        public void a_profile_that_never_upgrades_counts_as_the_best_copy_it_allows_short_of_a_remux(bool upgradeAllowed, string label)
+        {
+            JObject Item(int id, string name, int resolution, string source) => JObject.FromObject(new { allowed = true, quality = new { id, name, resolution, source } });
+            var profile = JObject.FromObject(new
+            {
+                id = 4,
+                name = "HD-1080p",
+                cutoff = 9,
+                upgradeAllowed,
+                items = new[] { Item(9, "HDTV-1080p", 1080, "television"), Item(10, "Raw-HD", 1080, "televisionRaw"), Item(3, "WEBDL-1080p", 1080, "web"), Item(7, "Bluray-1080p", 1080, "bluray"), Item(20, "Bluray-1080p Remux", 1080, "blurayRaw"), Item(16, "HDTV-2160p", 2160, "television") }
+            });
+
+            QualityTiers.Sort(BackendImplementations.Sonarr, new[] { profile }).Single().Label.Should().Be(label);
+            var temporary = RequestarrProfiles.UpTo(BackendImplementations.Sonarr, profile, "Temporary", QualityTiers.QualityOf(BackendImplementations.Sonarr, profile), upgrades: true);
+            RequestarrProfiles.Allows(temporary, (JObject)profile["items"][1]["quality"]).Should().BeFalse("nobody means a raw recording");
+            RequestarrProfiles.Allows(temporary, (JObject)profile["items"][2]["quality"]).Should().Be(!upgradeAllowed, "a web copy is good enough when the profile isn't held to HDTV");
+        }
+
         [Test]
         public async Task keeping_both_asks_to_pick_something_first()
         {

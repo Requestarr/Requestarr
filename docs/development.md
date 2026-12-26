@@ -571,6 +571,16 @@ The real download test searches real indexers and downloads real files, which no
 | `real-apps unlink` | Only removes the links. A promotion's checks run it first, so their results never depend on an indexer. |
 | `real-apps forget-prowlarr` | Removes the links, then forgets the address and the key. |
 
+**`/replace` and `/upgrade` with real downloads** (`LiveRealDownloadsFixture`): old films and an old show, picked to be small, downloaded for real and then replaced or upgraded through the dev server's own bot, as the test member. In Git Bash, with the dev stack's Requestarr stopped (it watches the same test apps) and `real-apps start` done:
+
+```bash
+set -a; . docker/secrets.env; set +a
+cd _tests/net10.0
+QA_CHECKS_LANE=lane1- dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LiveRealDownloadsFixture" --logger "console;verbosity=detailed"
+```
+
+Run one test at a time and look at what it says. `the_titles_have_releases_at_both_qualities` only searches: run it first, since what the indexers have changes. Each test turns automatic search on for the linked indexers and off again after; turn Interactive Search off on one in the test Sonarr and Radarr to leave it out. A test removes its titles, downloads and messages; then `python docker/reset-discord.py --lanes` removes its channels, and `real-apps stop` the links.
+
 - **Kept through everything.** The address and key are on one Docker volume and SABnzbd's settings on another. `up`, a rebuild, `reset-dev`, a promotion's checks and a restart of the PC leave both alone. A reset deletes the test Sonarr's and Radarr's settings, links included; `real-apps start` makes them again. SABnzbd is started again after a reset if it was on. Only deleting the volumes `requestarr-dev_real-apps` and `requestarr-dev_sabnzbd-test-config` in Docker loses them.
 - **Prowlarr is only read and searched.** `docker/real-apps.py` lists its indexers and changes nothing there. Searches and grabs count against the limits set in it.
 - **Nothing entered is shown.** The commands never print the address, the key or an indexer's name.

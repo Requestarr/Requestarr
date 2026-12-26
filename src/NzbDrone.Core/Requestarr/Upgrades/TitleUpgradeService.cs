@@ -103,7 +103,7 @@ namespace Requestarr.Core.Upgrades
             var profiles = await api.GetQualityProfileDetailsAsync(instance.Config);
 
             var chosen = ById(profiles, start.ChosenProfileId);
-            var quality = chosen == null ? null : QualityTiers.CutoffQuality(instance.Implementation, chosen);
+            var quality = chosen == null ? null : QualityTiers.QualityOf(instance.Implementation, chosen);
 
             if (item?.QualityProfileId is not { } current || quality == null)
             {

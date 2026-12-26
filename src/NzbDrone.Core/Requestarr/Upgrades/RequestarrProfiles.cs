@@ -53,6 +53,10 @@ namespace Requestarr.Core.Upgrades
         // Where a quality sits in the profile's order, higher is better; the qualities of a group share a place. -1: it isn't there.
         public static int Place(JObject profile, int qualityId) => Items(profile).FindIndex(i => Holds(i, qualityId));
 
+        // The qualities of each allowed item above the cutoff, lowest first.
+        public static IEnumerable<IEnumerable<JObject>> AllowedAboveCutoff(JObject profile) =>
+            Items(profile).Skip(CutoffPlace(profile) + 1).Where(i => (bool?)i["allowed"] == true).Select(Qualities);
+
         public static int CutoffPlace(JObject profile) => Items(profile).FindIndex(i => IdOfItem(i) == (int?)profile["cutoff"]);
 
         public static int IdOf(JObject quality) => (int)quality["id"];
@@ -78,7 +82,10 @@ namespace Requestarr.Core.Upgrades
             }
         }
 
-        private static bool IsOdd(JObject quality) => OddCopies.Contains((string)quality["modifier"] ?? string.Empty);
+        // Radarr marks a raw TV recording by its modifier, Sonarr by its source.
+        public static bool IsOdd(JObject quality) =>
+            OddCopies.Contains((string)quality["modifier"] ?? string.Empty) ||
+            string.Equals((string)quality["source"], "televisionRaw", StringComparison.OrdinalIgnoreCase);
 
         private static bool Holds(JObject item, int qualityId) => Qualities(item).Any(q => IdOf(q) == qualityId);
 
