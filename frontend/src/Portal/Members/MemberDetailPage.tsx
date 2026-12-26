@@ -49,8 +49,8 @@ function DiscordId({ id }: { id: string }) {
   );
 }
 
-// The member's rows, title then value: their account on the media server, who they are, then one row per type they have a setting for; a row with
-// nothing to show is left out.
+// The member's rows, title then value: their account on the media server, who they are, then one row per type they have
+// a setting for; a row with nothing to show is left out.
 function memberRows(
   detail: PortalMemberDetail,
   server: string | undefined,
@@ -179,9 +179,9 @@ interface MemberDetailProps {
 // details and sections.
 function MemberDetail({ detail, round, onDone }: MemberDetailProps) {
   const { member } = detail;
-  const actions = useMemberDetailActions(detail, onDone);
   const connected = useMediaServer();
   const server = detail.mediaServer ?? connected;
+  const actions = useMemberDetailActions(detail, server, onDone);
   const profileColor = useProfileColor(member.accent ?? null, member.avatar);
 
   return (

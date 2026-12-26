@@ -87,15 +87,17 @@ namespace Requestarr.Core.Portal
 
     // Added: when they were added, or for someone known only from an import, their earliest imported request (their
     // earliest follow when they only followed; the import itself is just when Requestarr heard of it). FirstRequest and LastRequest: their own requests'; ByType: how
-    // many of their requests are of each type. MediaAccount: the account they're linked to on the media server, or null.
+    // many of their requests are of each type. MediaAccount: the account they're linked to on the media server, or
+    // null.
     public record PortalMember(int Id, string Name, string DiscordName, string DiscordId, UserStatus Status, DateTime Added, IReadOnlyList<PortalAccess> Access,
                                int Requests, int Active, int Pending, int Following, string Avatar, DateTime? FirstRequest, DateTime? LastRequest,
                                IReadOnlyList<PortalTypeCount> ByType, string Banner = null, string Accent = null, int ImportedRequests = 0, string MediaAccount = null);
 
     public record PortalTypeCount(ContentType ContentType, int Count);
 
-    // MediaServer: the server their account is on ("Plex"), or null while they aren't linked. HistoryTrimmedAfter: as on a request's page.
-    // ImportedFrom: where an imported person's history came from ("#media-requests in The CheaZiest"), or null.
+    // MediaServer: the server their account is on ("Plex"), or null while they aren't linked. HistoryTrimmedAfter: as
+    // on a request's page. ImportedFrom: where an imported person's history came from ("#media-requests in The
+    // CheaZiest"), or null.
     public record PortalMemberDetail(PortalMember Member, IReadOnlyList<PortalRequest> Requests, IReadOnlyList<PortalRequest> Following,
                                      IReadOnlyList<PortalRemoval> Removals, string MediaServer, IReadOnlyList<PortalEvent> History, string HistoryTrimmedAfter,
                                      string ImportedFrom);

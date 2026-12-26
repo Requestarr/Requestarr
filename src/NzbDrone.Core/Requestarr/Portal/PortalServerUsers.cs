@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.Audit;
@@ -74,7 +75,7 @@ namespace Requestarr.Core.Portal
 
         // A link made here never replaces one: that's what changing it is for.
         public ServiceResult Link(int memberId, string username, Actor admin) =>
-            _links.Of(memberId) == null ? _links.Link(memberId, username, admin) : ServiceResult.Fail("That member is already linked.");
+            _links.Of(memberId) == null ? _links.Link(memberId, username, admin) : ServiceResult.Fail(MediaServerLinks.AlreadyLinked);
 
         // Members who can be linked and aren't, and the names they're known by.
         private List<(RequestarrUser Member, IReadOnlyList<string> Names)> Linkable(IReadOnlyList<MediaServerLink> linked)
@@ -87,7 +88,7 @@ namespace Requestarr.Core.Portal
 
             return _users.All()
                 .Where(u => MediaServerLinks.CanBeLinked(u) && !taken.Contains(u.Id))
-                .OrderBy(u => u.DisplayName, System.StringComparer.OrdinalIgnoreCase)
+                .OrderBy(u => u.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .Select(u => (u, (IReadOnlyList<string>)new[] { u.DisplayName }.Concat(discordNames.GetValueOrDefault(u.Id) ?? new List<string>()).ToList()))
                 .ToList();
         }

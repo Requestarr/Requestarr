@@ -16,7 +16,6 @@ import OnboardModal from './AddMembers/OnboardModal';
 import { Who } from './AddMembers/useStartRun';
 import EditAccessModal from './EditAccessModal';
 import MediaAccountModal from './MediaAccount/MediaAccountModal';
-import useMediaServer from './MediaAccount/useMediaServer';
 
 type Dialog = 'remove' | 'account' | 'access' | 'cancelHistory' | 'onboard';
 
@@ -43,7 +42,8 @@ function historyActions(detail: PortalMemberDetail, posting?: HistoryStatus) {
 }
 
 // The actions a member's card in Discord has, by its name, for the member's status: onboarding someone known only from an
-// import, or removed; otherwise suspend or unsuspend, change access, their media server account (with a server connected, or linked before), their imported history, and remove.
+// import, or removed; otherwise suspend or unsuspend, change access, their media server account (with a server
+// connected, or linked before), their imported history, and remove.
 function actionsFor(
   detail: PortalMemberDetail,
   server?: string,
@@ -199,18 +199,17 @@ function MemberDialogs({
 }
 
 // A member's page actions as toolbar buttons, as Sonarr main's SeriesDetails has its own: suspend and unsuspend at
-// once; change access, their media server account, remove and onboard in their windows. Returns the buttons for the page's toolbar section
-// to hold directly, and the windows.
+// once; change access, their media server account, remove and onboard in their windows. Returns the buttons for the
+// page's toolbar section to hold directly, and the windows.
 function useMemberDetailActions(
   detail: PortalMemberDetail,
+  server: string | undefined,
   onDone: () => void
 ) {
   const action = usePortalAction(onDone);
   const { status: postingStatus, act: actOnPosting } = useReportedPosting();
   const [dialog, setDialog] = useState<Dialog>();
   const { member } = detail;
-  const connected = useMediaServer();
-  const server = detail.mediaServer ?? connected;
   const path = `members/${member.id}`;
   const onClose = useCallback(() => setDialog(undefined), []);
 

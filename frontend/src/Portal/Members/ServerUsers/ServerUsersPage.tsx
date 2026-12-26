@@ -100,8 +100,8 @@ function Users(props: UsersProps) {
 }
 
 // Members, then the media server's users: everyone it's shared with who isn't a member's account yet, each with the
-// member whose name matches, linked together without inviting anyone again; and below them everyone linked, to change or
-// undo.
+// member whose name matches, linked together without inviting anyone again; and below them everyone linked, to change
+// or undo.
 function ServerUsersPage() {
   const { data, isLoading, hasError, reload } =
     usePortal<PortalServerUsers>('server-users');

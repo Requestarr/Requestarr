@@ -270,7 +270,8 @@ namespace Requestarr.Core.Test.Admin
                 Log($"[plex] their panel buttons after: [{string.Join("] [", Buttons(panelAfter))}]; linked account: {Mocker.Resolve<IMediaServerAccountRepository>().GetForUser(user.Id).Single().Username}");
                 Buttons(panelAfter).Should().NotContain(DiscordText.PanelLinkPlex);
 
-                // 9. Old /admin user mediaserver: the member card's Plex menu, someone new invited (here: change the link).
+                // 9. Old /admin user mediaserver: the member card's Plex menu, someone new invited (here: change the
+                // link).
                 var plexForm = await Send(dispatcher, AsOwner(FakeInteraction.SelectMenu($"{AdminRoutes.PlexPick}:{target.Id}", MediaAccountCards.Invite)));
                 Log($"[plex form] {DiscordText.InviteAccountChoice} opened {plexForm.Responder.LastModal?.CustomId}");
                 var relinked = await Send(dispatcher, AsOwner(FakeInteraction.ModalSubmit($"{AdminRoutes.PlexForm}:{target.Id}").WithField(AdminRoutes.PlexField, "live_test_plex2")));

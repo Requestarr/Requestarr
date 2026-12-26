@@ -48,9 +48,10 @@ namespace Requestarr.Core.MediaServers
         public const string RelinkAction = "mediaserver.relink";
         public const string UnlinkAction = "mediaserver.unlink";
 
+        public const string AlreadyLinked = "That member is already linked.";
+
         private const string NotConnected = "No media server is connected.";
         private const string NotLinked = "That member isn't linked to an account.";
-        private const string AlreadyLinked = "That member is already linked.";
         private const string CantBeLinked = "That member has no channel in Requestarr, so they can't be linked.";
 
         private readonly IMediaServerFactory _servers;
@@ -123,11 +124,11 @@ namespace Requestarr.Core.MediaServers
             AccountOf(memberId) is { } account && _users.Find(memberId) is { } user ? LinkOf(account, user.DisplayName) : null;
 
         public string ServerFor(int memberId) =>
-            (AccountOf(memberId)?.Provider ?? ConnectedProvider())?.ToString();
+            ProviderFor(memberId)?.ToString();
 
         public ServiceResult Link(int memberId, string username, Actor admin)
         {
-            if ((AccountOf(memberId)?.Provider ?? ConnectedProvider()) is not { } provider)
+            if (ProviderFor(memberId) is not { } provider)
             {
                 return ServiceResult.Fail(NotConnected);
             }
@@ -201,16 +202,16 @@ namespace Requestarr.Core.MediaServers
                 .Select(d => _servers.GetInstance(d))
                 .FirstOrDefault();
 
-        private MediaServerProvider? ConnectedProvider() =>
-            _connections.Connected().Select(p => (MediaServerProvider?)p).FirstOrDefault();
+        private MediaServerProvider? ProviderFor(int memberId) =>
+            AccountOf(memberId)?.Provider ?? _connections.Connected().Select(p => (MediaServerProvider?)p).FirstOrDefault();
 
         private MediaServerAccount AccountOf(int memberId) => _accounts.GetForUser(memberId).FirstOrDefault();
 
         private static MediaServerLink LinkOf(MediaServerAccount account, string member) =>
             new(account.UserId.Value, member, account.Username, account.LosesLibraries());
 
-        // Everyone the server is shared with who's nobody's account. Linked by name or email, or by the share itself (its
-        // account renamed on the server since). A share about to end with its link isn't one to pick.
+        // Everyone the server is shared with who's nobody's account. Linked by name or email, or by the share itself
+        // (its account renamed on the server since). A share about to end with its link isn't one to pick.
         private List<MediaServerShare> ToMatch(IMediaServer server, List<MediaServerAccount> linked)
         {
             var ending = _accounts.Unlinked().Where(a => a.LosesLibraries()).Select(a => a.RemoteShareId).ToHashSet();

@@ -3,8 +3,8 @@ using NzbDrone.Core.Datastore.Migration.Framework;
 
 namespace NzbDrone.Core.Datastore.Migration
 {
-    // Requestarr: an account an admin unlinked belongs to no member until its share is let go on the media server. Every
-    // link there is stays as it is.
+    // Requestarr: an account an admin unlinked belongs to no member until its share is let go on the media server.
+    // Every link there is stays as it is.
     [Migration(45)]
     public class unlinked_accounts : NzbDroneMigrationBase
     {

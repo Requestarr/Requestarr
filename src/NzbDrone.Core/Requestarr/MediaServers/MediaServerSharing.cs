@@ -49,9 +49,9 @@ namespace Requestarr.Core.MediaServers
 
     // Keeps each linked member's share on the media server in step with them: every library of a type their access allows
     // (needs approval or automatic) while they're active, nothing while they're suspended or removed. It follows every
-    // change to a member, their access, their link or the library mapping. An unlinked account's share is let go: it goes
-    // back to the libraries it had before Requestarr, or ends when Requestarr made it. A failed update never holds up the change that
-    // caused it: it's logged, kept on the account and tried again by the scheduled check.
+    // change to a member, their access, their link or the library mapping. An unlinked account's share is let go: it
+    // goes back to the libraries it had before Requestarr, or ends when Requestarr made it. A failed update never holds
+    // up the change that caused it: it's logged, kept on the account and tried again by the scheduled check.
     public interface IMediaServerSharing
     {
         Task SyncAsync(int userId);

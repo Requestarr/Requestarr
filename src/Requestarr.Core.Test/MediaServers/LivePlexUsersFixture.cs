@@ -21,11 +21,11 @@ namespace Requestarr.Core.Test.MediaServers
     // Live: Members, then Plex users, against the dev stack's stand-in for plex.tv. Three made-up accounts the test Plex is
     // already shared with (one named as a member is, one nearly, one nobody's) are listed with their suggested member; the
     // two suggested are linked from the page, and the sharing that follows keeps each account's own share: the stand-in
-    // made no share and sent no invite, nobody was told of one, and both members read back as linked to that share. Then links
-    // are changed and undone, each share read back from the stand-in: an account linked to the wrong member goes to the
-    // right one on the same share, unlinked it holds what it held before, and one Requestarr invited has no share left. The
-    // check's shares end afterwards, pass or fail. Never runs in CI (ManualTest). Needs the dev stack's Plex up
-    // (docker\dev.ps1 -Stack dev up); Discord isn't used.
+    // made no share and sent no invite, nobody was told of one, and both members read back as linked to that share.
+    // Then links are changed and undone, each share read back from the stand-in: an account linked to the wrong member
+    // goes to the right one on the same share, unlinked it holds what it held before, and one Requestarr invited has no
+    // share left. The check's shares end afterwards, pass or fail. Never runs in CI (ManualTest). Needs the dev stack's
+    // Plex up (docker\dev.ps1 -Stack dev up); Discord isn't used.
     //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LivePlexUsersFixture" --logger "console;verbosity=detailed"
     [TestFixture]
     [ManualTest]

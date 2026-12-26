@@ -158,7 +158,8 @@ namespace Requestarr.Http.Portal
         public async Task<IActionResult> ServerMembers() =>
             await _members.ServerMembersAsync() is { } people ? Json(people) : Conflict(new { message = "The Discord bot isn't connected, so the server's people can't be listed." });
 
-        // The connected media server's users who aren't linked to a member, each with the member suggested, and everyone linked.
+        // The connected media server's users who aren't linked to a member, each with the member suggested, and
+        // everyone linked.
         [HttpGet("/api/v1/portal/server-users")]
         [Produces("application/json")]
         public IActionResult ServerUsers() =>

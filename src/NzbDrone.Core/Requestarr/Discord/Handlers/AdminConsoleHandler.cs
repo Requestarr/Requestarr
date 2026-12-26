@@ -328,7 +328,8 @@ namespace Requestarr.Core.Discord.Handlers
         private ServiceResult WithMember(ulong member, Func<int, ServiceResult> act) =>
             _users.FindByDiscordId(member) is { } user ? act(user.Id) : ServiceResult.Fail(DiscordText.NotARequestarrUser);
 
-        // Picked by its share on the server, read again: someone else may have been linked to it since the menu was shown.
+        // Picked by its share on the server, read again: someone else may have been linked to it since the menu was
+        // shown.
         private ServiceResult LinkPicked(int memberId, string shareId, Actor actor)
         {
             var choices = _links.ChoicesFor(memberId);
