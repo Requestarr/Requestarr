@@ -145,7 +145,7 @@ namespace Requestarr.Core.Test.Welcome
             announcements.CurrentVersion = () => withNews;
             Mocker.SetConstant<IAnnouncementService>(announcements);
             Mocker.SetConstant<IAnimeService>(Mocker.Resolve<AnimeService>());
-            Mocker.SetConstant<IRequestService>(Mocker.Resolve<RequestService>());
+            Mocker.UseRequestService();
             var handlers = new IInteractionHandler[] { Mocker.Resolve<WelcomeHandler>(), Mocker.Resolve<AccessRequestHandler>(), Mocker.Resolve<AdminConsoleHandler>(), Mocker.Resolve<AdminRequestsHandler>(), Mocker.Resolve<VersionCardHandler>() };
             var dispatcher = new InteractionDispatcher(handlers, LogManager.GetLogger("LiveDiscord"));
 

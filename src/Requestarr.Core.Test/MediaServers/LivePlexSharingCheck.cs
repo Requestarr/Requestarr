@@ -99,6 +99,7 @@ namespace Requestarr.Core.Test.MediaServers
             Log($"[member] test member: {member.Username}");
 
             var access = new Dictionary<ContentType, AccessState> { [ContentType.Movie] = AccessState.NeedsApproval, [ContentType.Tv] = AccessState.AutoApprove, [ContentType.Music] = AccessState.Off };
+            await LiveLeftovers.RemoveMemberChannelAsync(live.Gateway, member.Username);
             var added = await live.Users.AddAsync(member.Id, access, Admin);
             added.Success.Should().BeTrue(added.Message);
             var user = live.Users.FindByDiscordId(member.Id);
@@ -212,7 +213,7 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.SetConstant(panels);
             users = Mocker.Resolve<UserManagementService>();
             Mocker.SetConstant(users);
-            Mocker.SetConstant<Requestarr.Core.Requests.IRequestService>(Mocker.Resolve<Requestarr.Core.Requests.RequestService>());
+            Mocker.UseRequestService();
             access = Mocker.Resolve<AccessRequestService>();
             Mocker.SetConstant(access);
             ForwardToSharing(Mocker.Resolve<MediaServerSharing>());
