@@ -99,6 +99,13 @@ namespace Requestarr.Core.Test.Releases
         }
 
         [Test]
+        public void forgot_your_password_opens_the_guides_steps_for_choosing_a_new_sign_in()
+        {
+            Read("frontend", "src", "login.html").Should().Contain("https://github.com/Requestarr/Requestarr/blob/HEAD/docs/setup-guide.md#36-cant-sign-in");
+            Read("docs", "setup-guide.md").Should().Contain("### 3.6 Can't sign in\n", "GitHub makes the link's address from this heading");
+        }
+
+        [Test]
         public void the_local_stacks_tell_requestarr_their_environment()
         {
             Read("docker", "compose.yaml").Should().Contain($"{ReleaseEnvironment.EnvironmentVariable}: ${{REQUESTARR_STACK}}").And.Contain(ReleaseEnvironment.StagedVersionsVariable);

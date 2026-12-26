@@ -1079,6 +1079,7 @@ namespace Requestarr.Core.Test.Qa.Web
                 })()");
                 check.Saw($"{theme}: logo {page.GetProperty("src").GetString()} on {page.GetProperty("panel").GetString()}.");
                 page.GetProperty("src").GetString().Should().Contain("/dark/", "the gray box takes the light-arrow logo in both themes");
+                (await browser.EvalAsync<string>("document.querySelector('a.forgot-password').href")).Should().EndWith("/docs/setup-guide.md#36-cant-sign-in");
                 await check.ShotAsync(browser, theme);
             }
         });
