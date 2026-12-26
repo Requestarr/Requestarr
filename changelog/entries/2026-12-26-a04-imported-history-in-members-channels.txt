@@ -1,3 +1,4 @@
 audience: admins
 kind: changed
+build: 0.7.0060
 line: **Imported history, members only:** old requests are posted only in members' own channels. The setting for posting them in the admin feed is gone with that feed; the web app lists them all.

@@ -1,3 +1,4 @@
 audience: admins
 kind: fixed
+build: 0.7.0060
 line: **Titles that differ only by The or A:** each now goes in a folder that ends in its own ID, and a release profile keeps the other's releases away. When a wrong file still arrives, the admin channel says it was removed, or asks you to check it.
