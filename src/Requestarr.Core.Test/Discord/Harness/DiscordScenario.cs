@@ -128,6 +128,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
             Mocker.SetConstant<IPanelService>(Mocker.Resolve<PanelService>());
             Mocker.SetConstant<IMemberWelcome>(Mocker.Resolve<MemberWelcome>());
+            Mocker.SetConstant<IMediaServerDirectory>(Mocker.Resolve<MediaServerDirectory>());
             Mocker.SetConstant<IUserManagementService>(Mocker.Resolve<UserManagementService>());
             Mocker.SetConstant<IMediaServerLinks>(Mocker.Resolve<MediaServerLinks>());
             Mocker.SetConstant<Requestarr.Core.Access.IAccessRequestService>(Mocker.Resolve<Requestarr.Core.Access.AccessRequestService>());

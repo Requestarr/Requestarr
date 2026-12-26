@@ -36,6 +36,9 @@ namespace Requestarr.Core.MediaServers
         public bool IsFor(string account) =>
             !string.IsNullOrEmpty(account) &&
             (string.Equals(Username, account, StringComparison.OrdinalIgnoreCase) || string.Equals(Email, account, StringComparison.OrdinalIgnoreCase));
+
+        // Whether it's this link's share: by name or email, or by the share itself (its account renamed on the server since).
+        public bool IsOf(MediaServerAccount account) => IsFor(account.Username) || Id == account.RemoteShareId;
     }
 
     // A media server members are shared libraries on: Plex now, Jellyfin later, as Servarr providers. Everything

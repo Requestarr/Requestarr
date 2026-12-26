@@ -54,6 +54,10 @@ namespace Requestarr.Core.MediaServers
         // What letting its share go does: one Requestarr made ends, and the account loses every library with it; one it
         // took over goes back to the libraries that were the account's own.
         public bool LosesLibraries() => RemoteShareId != null && KeptLibraries is not { Count: > 0 };
+
+        // Whether its share went to the account it names: not while a change to another account is still to reach the
+        // server, when the share is the old account's.
+        public bool HasOwnShare() => RemoteShareId != null && SharedWith == Username;
     }
 
     public class MediaServerAccessRequest : ModelBase

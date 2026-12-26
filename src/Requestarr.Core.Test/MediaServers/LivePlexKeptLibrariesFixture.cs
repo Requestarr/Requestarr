@@ -155,6 +155,7 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.SetConstant<IMediaServerAccountRepository>(Mocker.Resolve<MediaServerAccountRepository>());
             Mocker.SetConstant<IAuditRepository>(Mocker.Resolve<AuditRepository>());
             Mocker.SetConstant<IAuditService>(Mocker.Resolve<AuditService>());
+            Mocker.SetConstant<IMediaServerDirectory>(Mocker.Resolve<MediaServerDirectory>());
             Mocker.SetConstant<IUserManagementService>(Mocker.Resolve<UserManagementService>());
             Mocker.SetConstant<IMediaServerConnections>(Mocker.Resolve<MediaServerConnections>());
             Mocker.SetConstant<IMediaServerLinks>(Mocker.Resolve<MediaServerLinks>());

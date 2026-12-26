@@ -122,8 +122,12 @@ function ServerUsersPage() {
       })),
     [data]
   );
-  // Who's listed: once someone is linked (or shared anew), the picks start again from the suggestions.
-  const listed = rows.map((r) => r.shareId).join();
+  // Who's listed, and who can be picked: once either changes (someone linked, changed or unlinked), the picks start
+  // again from the suggestions.
+  const listed = [
+    ...rows.map((r) => `${r.shareId}:${r.match}:${r.memberId}`),
+    ...(data?.members ?? []).map((m) => m.id),
+  ].join();
 
   if (hasError) {
     return (

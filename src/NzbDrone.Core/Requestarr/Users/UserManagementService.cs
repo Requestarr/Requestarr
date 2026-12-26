@@ -63,6 +63,7 @@ namespace Requestarr.Core.Users
         private readonly IUserMediaAccessRepository _access;
         private readonly IMediaServerAccountRepository _accounts;
         private readonly IMediaServerAccessRequestRepository _accessRequests;
+        private readonly IMediaServerDirectory _directory;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IGuildSetupService _guildSetup;
         private readonly IBackendService _backends;
@@ -77,6 +78,7 @@ namespace Requestarr.Core.Users
                                      IUserMediaAccessRepository access,
                                      IMediaServerAccountRepository accounts,
                                      IMediaServerAccessRequestRepository accessRequests,
+                                     IMediaServerDirectory directory,
                                      IDiscordGuildGateway gateway,
                                      IGuildSetupService guildSetup,
                                      IBackendService backends,
@@ -91,6 +93,7 @@ namespace Requestarr.Core.Users
             _access = access;
             _accounts = accounts;
             _accessRequests = accessRequests;
+            _directory = directory;
             _gateway = gateway;
             _guildSetup = guildSetup;
             _backends = backends;
@@ -528,6 +531,12 @@ namespace Requestarr.Core.Users
 
             var before = _accounts.Find(user.Id, provider)?.Username;
             var account = username.Trim();
+
+            if (LinkedToAnother(user, provider, account) is { } taken)
+            {
+                return ServiceResult.Fail(taken);
+            }
+
             Link(user, provider, account);
 
             if (before == null || before == account)
@@ -591,6 +600,12 @@ namespace Requestarr.Core.Users
 
             var user = _users.Get(request.UserId);
 
+            // It keeps waiting: the admin can unlink the other member, then approve it.
+            if (approve && LinkedToAnother(user, request.Provider, request.Username) is { } taken)
+            {
+                return ServiceResult.Fail(taken);
+            }
+
             request.Status = approve ? AccessRequestStatus.Approved : AccessRequestStatus.Denied;
             request.Decided = DateTime.UtcNow;
             request.DecidedByUserId = admin.UserId;
@@ -636,6 +651,12 @@ namespace Requestarr.Core.Users
                 }
             };
         }
+
+        // Why the account can't be this member's: it's another's already. Null when it can.
+        private string LinkedToAnother(RequestarrUser user, MediaServerProvider provider, string username) =>
+            _directory.LinkedToAnother(user.Id, provider, username) is { } other
+                ? DiscordText.AccountLinkedToAnother(other.Username, _users.Find(other.UserId.Value)?.DisplayName)
+                : null;
 
         private void Link(RequestarrUser user, MediaServerProvider provider, string username)
         {

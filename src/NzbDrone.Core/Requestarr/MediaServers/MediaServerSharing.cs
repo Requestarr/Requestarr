@@ -387,10 +387,14 @@ namespace Requestarr.Core.MediaServers
             justTakenOver && target.All(kept.Contains) ? shareId : server.Adopt(shareId, target);
 
         // The account's share is let go: a taken-over one goes back to the friend's own libraries, one Requestarr made ends.
-        // One Requestarr never added to is as the admin set it already.
-        private static void Release(IMediaServer server, MediaServerAccount account)
+        // One Requestarr never added to is as the admin set it already. One another member is linked to as well stays theirs.
+        private void Release(IMediaServer server, MediaServerAccount account)
         {
-            if (account.LosesLibraries())
+            if (_accounts.Linked().FirstOrDefault(a => a.Id != account.Id && a.RemoteShareId == account.RemoteShareId) is { } other)
+            {
+                LeaveTo(server, other, account.KeptLibraries);
+            }
+            else if (account.LosesLibraries())
             {
                 server.Share(account.SharedWith, account.RemoteShareId, Array.Empty<string>());
             }
@@ -401,6 +405,17 @@ namespace Requestarr.Core.MediaServers
 
             account.RemoteShareId = null;
             account.KeptLibraries = new List<string>();
+        }
+
+        // Two members linked to one account before Requestarr refused that: the share is the other one's alone now. Each
+        // may have counted what Requestarr added for the first as the account's own, so only what both kept is.
+        private void LeaveTo(IMediaServer server, MediaServerAccount other, List<string> kept)
+        {
+            other.KeptLibraries = (other.KeptLibraries ?? new List<string>()).Intersect(kept ?? new List<string>()).ToList();
+            other.SharedLibraries = Target(other, _users.Find(other.UserId.Value) is { } user ? Wanted(user, server).Select(l => l.Key) : Array.Empty<string>());
+            other.RemoteShareId = server.Share(other.Username, other.RemoteShareId, other.SharedLibraries);
+            other.SharedWith = other.RemoteShareId == null ? null : other.Username;
+            SaveShare(other);
         }
 
         // The admins hear about the first failure in a row only; the scheduled check keeps trying.

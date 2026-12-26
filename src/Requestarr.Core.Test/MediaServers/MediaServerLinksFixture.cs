@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
@@ -38,8 +39,10 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.SetConstant<IMediaServerAccountRepository>(Mocker.Resolve<MediaServerAccountRepository>());
             Mocker.SetConstant<IAuditRepository>(Mocker.Resolve<AuditRepository>());
             Mocker.SetConstant<IAuditService>(Mocker.Resolve<AuditService>());
-            Mocker.SetConstant<IUserManagementService>(Mocker.Resolve<UserManagementService>());
             UseServer();
+            Mocker.SetConstant<IMediaServerDirectory>(Mocker.Resolve<MediaServerDirectory>());
+            Mocker.SetConstant<IMediaServerAccessRequestRepository>(Mocker.Resolve<MediaServerAccessRequestRepository>());
+            Mocker.SetConstant<IUserManagementService>(Mocker.Resolve<UserManagementService>());
 
             // Links are followed at once, as the app does it.
             _sharing = Mocker.Resolve<MediaServerSharing>();
@@ -183,6 +186,80 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public async Task a_members_own_request_for_someone_elses_account_waits_until_thats_put_right()
+        {
+            AdminShared("41", "bob", "9");
+            var wrong = Member("Alice", ContentType.Movie);
+            var right = Member("Bob", ContentType.Movie);
+            Subject.Link(wrong, "bob", Admin);
+            var requests = Mocker.Resolve<IMediaServerAccessRequestRepository>();
+            var request = requests.Insert(new MediaServerAccessRequest { UserId = right, Provider = MediaServerProvider.Plex, Username = "bob@example.com", Requested = DateTime.UtcNow });
+            var members = Mocker.Resolve<IUserManagementService>();
+
+            (await members.DecideAccessRequestAsync(request.Id, true, Admin, "admin")).Message.Should().Be("`bob` is already linked to Alice.");
+            requests.Get(request.Id).Status.Should().Be(AccessRequestStatus.Pending);
+            Subject.Of(right).Should().BeNull();
+
+            Subject.Unlink(wrong, Admin);
+            (await members.DecideAccessRequestAsync(request.Id, true, Admin, "admin")).Success.Should().BeTrue();
+
+            _shares["41"].Libraries.Should().Equal("1", "9");
+            Subject.Unlink(right, Admin);
+            _shares["41"].Libraries.Should().Equal("9");
+        }
+
+        // Linked to both before Requestarr refused that: the second counts what was added for the first as the account's own.
+        [TestCase(true)]
+        [TestCase(false)]
+        public void unlinking_one_of_two_members_on_an_account_leaves_the_other_theirs(bool unlinkFirst)
+        {
+            AdminShared("41", "bob", "9");
+            var first = Member("Alice", ContentType.Movie);
+            var second = Member("Bob", ContentType.Tv);
+            Subject.Link(first, "bob", Admin);
+            LinkedBefore(second, "bob", "41", "1", "9");
+            var (gone, left) = unlinkFirst ? (first, second) : (second, first);
+
+            Subject.Unlink(gone, Admin);
+
+            _shares["41"].Libraries.Should().Equal(unlinkFirst ? "2" : "1", "9");
+            Subject.Unlink(left, Admin);
+            _shares["41"].Libraries.Should().Equal("9");
+        }
+
+        [Test]
+        public void an_invited_account_two_members_have_ends_with_the_last_link()
+        {
+            var first = Member("Alice", ContentType.Movie);
+            var second = Member("Bob", ContentType.Movie);
+            Subject.Link(first, "bob", Admin);
+            LinkedBefore(second, "bob", "invite-1", "1");
+
+            Subject.Unlink(first, Admin);
+
+            _shares["invite-1"].Libraries.Should().Equal("1");
+            Subject.Of(second).LosesLibraries.Should().BeTrue();
+            Subject.Unlink(second, Admin);
+            _shares.Should().BeEmpty();
+        }
+
+        // The share is still the old account's then: the question and the answer are about the new one.
+        [Test]
+        public void an_account_changed_and_unlinked_before_its_share_followed_is_told_as_it_is()
+        {
+            var member = Member("Bob", ContentType.Movie);
+            Subject.Link(member, "invited", Admin);
+            AdminShared("42", "friend", "9");
+            Mocker.GetMock<IEventAggregator>().Setup(e => e.PublishEvent(It.IsAny<MediaServerLinkedEvent>()));
+            Subject.Link(member, "friend", Admin);
+
+            Subject.Of(member).LosesLibraries.Should().BeFalse();
+            Subject.Unlink(member, Admin).Message.Should().Be("`friend` is unlinked and back in the list to match.");
+
+            _shares.Values.Should().ContainSingle().Which.Libraries.Should().Equal("9");
+        }
+
+        [Test]
         public void a_link_only_goes_to_a_member_with_a_channel_and_no_link()
         {
             var linked = Member("Bob", ContentType.Movie);
@@ -211,6 +288,20 @@ namespace Requestarr.Core.Test.MediaServers
             all.Unlinked.Should().BeEmpty();
             all.Linked.Should().Equal(new MediaServerLink(member, "Bob", "bob", true));
         }
+
+        // A second link to an account, as an install from before could have it.
+        private void LinkedBefore(int memberId, string username, string shareId, params string[] kept) =>
+            Mocker.Resolve<IMediaServerAccountRepository>().Insert(new MediaServerAccount
+            {
+                UserId = memberId,
+                Provider = MediaServerProvider.Plex,
+                Username = username,
+                RemoteShareId = shareId,
+                SharedWith = username,
+                KeptLibraries = kept.ToList(),
+                SharedLibraries = kept.ToList(),
+                Added = DateTime.UtcNow
+            });
 
         // As the admin shares a friend on the server itself.
         private void AdminShared(string id, string username, params string[] libraries) =>

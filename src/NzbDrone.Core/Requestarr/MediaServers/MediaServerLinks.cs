@@ -56,6 +56,7 @@ namespace Requestarr.Core.MediaServers
 
         private readonly IMediaServerFactory _servers;
         private readonly IMediaServerConnections _connections;
+        private readonly IMediaServerDirectory _directory;
         private readonly IMediaServerAccountRepository _accounts;
         private readonly IRequestarrUserRepository _users;
         private readonly IUserIdentityRepository _identities;
@@ -66,6 +67,7 @@ namespace Requestarr.Core.MediaServers
 
         public MediaServerLinks(IMediaServerFactory servers,
                                 IMediaServerConnections connections,
+                                IMediaServerDirectory directory,
                                 IMediaServerAccountRepository accounts,
                                 IRequestarrUserRepository users,
                                 IUserIdentityRepository identities,
@@ -76,6 +78,7 @@ namespace Requestarr.Core.MediaServers
         {
             _servers = servers;
             _connections = connections;
+            _directory = directory;
             _accounts = accounts;
             _users = users;
             _identities = identities;
@@ -131,11 +134,6 @@ namespace Requestarr.Core.MediaServers
             if (ProviderFor(memberId) is not { } provider)
             {
                 return ServiceResult.Fail(NotConnected);
-            }
-
-            if (LinkedToAnother(memberId, provider, username?.Trim()) is { } other)
-            {
-                return ServiceResult.Fail(DiscordText.AccountLinkedToAnother(other.Account, other.Member));
             }
 
             return DiscordId(memberId) is { } discordId
@@ -208,50 +206,22 @@ namespace Requestarr.Core.MediaServers
         private MediaServerAccount AccountOf(int memberId) => _accounts.GetForUser(memberId).FirstOrDefault();
 
         private static MediaServerLink LinkOf(MediaServerAccount account, string member) =>
-            new(account.UserId.Value, member, account.Username, account.LosesLibraries());
+            new(account.UserId.Value, member, account.Username, account.HasOwnShare() && account.LosesLibraries());
 
-        // Everyone the server is shared with who's nobody's account. Linked by name or email, or by the share itself
-        // (its account renamed on the server since). A share about to end with its link isn't one to pick.
+        // Everyone the server is shared with who's nobody's account. A share about to end with its link isn't one to pick.
         private List<MediaServerShare> ToMatch(IMediaServer server, List<MediaServerAccount> linked)
         {
             var ending = _accounts.Unlinked().Where(a => a.LosesLibraries()).Select(a => a.RemoteShareId).ToHashSet();
 
             return server.Shares()
-                .Where(s => !ending.Contains(s.Id) && !linked.Any(a => IsShareOf(s, a)))
+                .Where(s => !ending.Contains(s.Id) && !linked.Any(s.IsOf))
                 .OrderBy(s => s.Account, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
 
-        private static bool IsShareOf(MediaServerShare share, MediaServerAccount account) =>
-            share.IsFor(account.Username) || share.Id == account.RemoteShareId;
-
-        // Another member linked to the same account, under this name or, as the server lists it, its other one.
-        private MediaServerLink LinkedToAnother(int memberId, MediaServerProvider provider, string username)
-        {
-            var share = SharesOf(provider).LastOrDefault(s => s.IsFor(username));
-            var account = _accounts.Linked().FirstOrDefault(a =>
-                a.UserId != memberId && a.Provider == provider &&
-                (string.Equals(a.Username, username, StringComparison.OrdinalIgnoreCase) || (share != null && IsShareOf(share, a))));
-
-            return account == null ? null : Of(account.UserId.Value);
-        }
-
-        // A server that can't be reached now lists nobody here: linking works without it, and its share follows later.
-        private IReadOnlyList<MediaServerShare> SharesOf(MediaServerProvider provider)
-        {
-            try
-            {
-                return Connected() is { } server && server.Provider == provider ? server.Shares() : Array.Empty<MediaServerShare>();
-            }
-            catch (MediaServerException)
-            {
-                return Array.Empty<MediaServerShare>();
-            }
-        }
-
         // Whether the server is still shared with an account once it's unlinked, so it's back among those to match.
         private bool IsStillShared(MediaServerAccount account) =>
-            account.RemoteShareId == null ? SharesOf(account.Provider).Any(s => s.IsFor(account.Username)) : !account.LosesLibraries();
+            account.HasOwnShare() ? !account.LosesLibraries() : _directory.SharesOf(account.Provider).Any(s => s.IsFor(account.Username));
 
         private ulong? DiscordId(int memberId) =>
             ulong.TryParse(_identities.GetForUser(memberId).FirstOrDefault(i => i.Provider == UserIdentity.DiscordProvider)?.ExternalId, out var id) ? id : null;
