@@ -260,6 +260,18 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void someone_unlinked_before_their_invite_went_out_is_told_they_lose_access()
+        {
+            Mocker.GetMock<IEventAggregator>().Setup(e => e.PublishEvent(It.IsAny<MediaServerLinkedEvent>()));
+            var member = Member("Bob", ContentType.Movie);
+            Subject.Link(member, "new", Admin);
+
+            Subject.Of(member).LosesLibraries.Should().BeTrue();
+            Subject.All().Linked.Single().LosesLibraries.Should().BeTrue();
+            Subject.Unlink(member, Admin).Message.Should().Be("`new` is unlinked.");
+        }
+
+        [Test]
         public void a_link_only_goes_to_a_member_with_a_channel_and_no_link()
         {
             var linked = Member("Bob", ContentType.Movie);

@@ -27,7 +27,7 @@ namespace Requestarr.Core.MediaServers
 
         MemberLinkChoices ChoicesFor(int memberId);
 
-        // Their link as Requestarr has it, without asking the server; null for none.
+        // Their link; null for none.
         MediaServerLink Of(int memberId);
 
         // The server a member's link is on, or could be on: null with none connected and no link.
@@ -100,20 +100,25 @@ namespace Requestarr.Core.MediaServers
 
             var accounts = _accounts.Linked().Where(a => a.Provider == server.Provider).ToList();
             var names = _users.All().ToDictionary(u => u.Id, u => u.DisplayName);
-            var linked = accounts
-                .Where(a => names.ContainsKey(a.UserId.Value))
-                .Select(a => LinkOf(a, names[a.UserId.Value]))
-                .OrderBy(l => l.Account, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            IReadOnlyList<MediaServerShare> shares = Array.Empty<MediaServerShare>();
+            string error = null;
 
             try
             {
-                return new MediaServerLinkList(server.Provider.ToString(), ToMatch(server, accounts), linked, null);
+                shares = server.Shares();
             }
             catch (MediaServerException ex)
             {
-                return new MediaServerLinkList(server.Provider.ToString(), Array.Empty<MediaServerShare>(), linked, ex.Message);
+                error = ex.Message;
             }
+
+            var linked = accounts
+                .Where(a => names.ContainsKey(a.UserId.Value))
+                .Select(a => LinkOf(a, names[a.UserId.Value], () => shares))
+                .OrderBy(l => l.Account, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            return new MediaServerLinkList(server.Provider.ToString(), ToMatch(shares, accounts), linked, error);
         }
 
         public MemberLinkChoices ChoicesFor(int memberId)
@@ -124,7 +129,7 @@ namespace Requestarr.Core.MediaServers
         }
 
         public MediaServerLink Of(int memberId) =>
-            AccountOf(memberId) is { } account && _users.Find(memberId) is { } user ? LinkOf(account, user.DisplayName) : null;
+            AccountOf(memberId) is { } account && _users.Find(memberId) is { } user ? LinkOf(account, user.DisplayName, () => _directory.SharesOf(account.Provider)) : null;
 
         public string ServerFor(int memberId) =>
             ProviderFor(memberId)?.ToString();
@@ -185,7 +190,7 @@ namespace Requestarr.Core.MediaServers
             _audit.Record(admin, UnlinkAction, "user", user.Id.ToString(), $"{account.Provider} {account.Username}");
             AfterUnlink(user);
 
-            return ServiceResult.Ok(DiscordText.MediaServerUnlinked(account.Username, IsStillShared(account)));
+            return ServiceResult.Ok(DiscordText.MediaServerUnlinked(account.Username, !LosesLibraries(account, () => _directory.SharesOf(account.Provider))));
         }
 
         private void AfterUnlink(RequestarrUser user)
@@ -205,23 +210,24 @@ namespace Requestarr.Core.MediaServers
 
         private MediaServerAccount AccountOf(int memberId) => _accounts.GetForUser(memberId).FirstOrDefault();
 
-        private static MediaServerLink LinkOf(MediaServerAccount account, string member) =>
-            new(account.UserId.Value, member, account.Username, account.HasOwnShare() && account.LosesLibraries());
+        private static MediaServerLink LinkOf(MediaServerAccount account, string member, Func<IReadOnlyList<MediaServerShare>> shares) =>
+            new(account.UserId.Value, member, account.Username, LosesLibraries(account, shares));
+
+        // What unlinking does to the account. One whose own share is still to follow the link keeps what the server
+        // already shares with it, if anything.
+        private static bool LosesLibraries(MediaServerAccount account, Func<IReadOnlyList<MediaServerShare>> shares) =>
+            account.HasOwnShare() ? account.LosesLibraries() : !shares().Any(s => s.IsFor(account.Username));
 
         // Everyone the server is shared with who's nobody's account. A share about to end with its link isn't one to pick.
-        private List<MediaServerShare> ToMatch(IMediaServer server, List<MediaServerAccount> linked)
+        private List<MediaServerShare> ToMatch(IReadOnlyList<MediaServerShare> shares, List<MediaServerAccount> linked)
         {
             var ending = _accounts.Unlinked().Where(a => a.LosesLibraries()).Select(a => a.RemoteShareId).ToHashSet();
 
-            return server.Shares()
+            return shares
                 .Where(s => !ending.Contains(s.Id) && !linked.Any(s.IsOf))
                 .OrderBy(s => s.Account, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
-
-        // Whether the server is still shared with an account once it's unlinked, so it's back among those to match.
-        private bool IsStillShared(MediaServerAccount account) =>
-            account.HasOwnShare() ? !account.LosesLibraries() : _directory.SharesOf(account.Provider).Any(s => s.IsFor(account.Username));
 
         private ulong? DiscordId(int memberId) =>
             ulong.TryParse(_identities.GetForUser(memberId).FirstOrDefault(i => i.Provider == UserIdentity.DiscordProvider)?.ExternalId, out var id) ? id : null;
