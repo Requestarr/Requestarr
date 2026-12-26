@@ -170,7 +170,7 @@ namespace Requestarr.Core.Test.Announcements
             users = Mocker.Resolve<UserManagementService>();
             Mocker.SetConstant(users);
             Mocker.SetConstant<IAnimeService>(Mocker.Resolve<AnimeService>());
-            Mocker.SetConstant<IRequestService>(Mocker.Resolve<RequestService>());
+            Mocker.UseRequestService();
             var handlers = new IInteractionHandler[] { Mocker.Resolve<AdminConsoleHandler>(), Mocker.Resolve<RequestHandler>(), Mocker.Resolve<ApprovalHandler>(), Mocker.Resolve<SeasonsHandler>(), Mocker.Resolve<MediaServerHandler>(), Mocker.Resolve<PanelHandler>(), Mocker.Resolve<AdminRequestsHandler>(), Mocker.Resolve<OutageHandler>() };
             var dispatcher = new InteractionDispatcher(handlers, LogManager.GetLogger("LiveDiscord"));
             var sonarrStopped = false;

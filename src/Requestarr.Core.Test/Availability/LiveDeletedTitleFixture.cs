@@ -254,7 +254,7 @@ namespace Requestarr.Core.Test.Availability
             Mocker.SetConstant(panels);
             users = Mocker.Resolve<UserManagementService>();
             Mocker.SetConstant(users);
-            Mocker.SetConstant<IRequestService>(Mocker.Resolve<RequestService>());
+            Mocker.UseRequestService();
 
             var handlers = new IInteractionHandler[] { Mocker.Resolve<AdminConsoleHandler>() };
             return (host, gateway, new InteractionDispatcher(handlers, LogManager.GetLogger("LiveDiscord")));

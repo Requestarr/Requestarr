@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 
 namespace Requestarr.Core.Test.Discord.Harness
@@ -18,6 +19,16 @@ namespace Requestarr.Core.Test.Discord.Harness
         public LiveLeftovers(IDiscordGuildGateway gateway)
         {
             _gateway = gateway;
+        }
+
+        // The member's channel from the lane's earlier checks, so this one makes its own: Discord takes two renames or new
+        // topics of a channel in 10 minutes, and the bot waits out the rest. Never the dev stack's own.
+        public static async Task RemoveMemberChannelAsync(IDiscordGuildGateway gateway, string username)
+        {
+            if (ChannelLayout.CheckLane.Length > 0 && await gateway.FindTextChannelAsync(ChannelLayout.UserChannelName(username)) is { } channel)
+            {
+                await gateway.DeleteChannelAsync(channel);
+            }
         }
 
         // What was there before the check: kept.

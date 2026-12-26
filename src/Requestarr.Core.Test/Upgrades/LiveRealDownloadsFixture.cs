@@ -20,7 +20,6 @@ using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Handlers;
 using Requestarr.Core.Discord.Interactions;
-using Requestarr.Core.Editions;
 using Requestarr.Core.Library;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Metadata;
@@ -659,9 +658,7 @@ namespace Requestarr.Core.Test.Upgrades
             Mocker.SetConstant(panels = Mocker.Resolve<PanelService>());
             Mocker.SetConstant(users = Mocker.Resolve<UserManagementService>());
             Mocker.SetConstant<IAnimeService>(Mocker.Resolve<AnimeService>());
-            Mocker.SetConstant<IEditionService>(Mocker.Resolve<EditionService>());
-            Mocker.SetConstant<IEditionSearch>(Mocker.Resolve<EditionSearch>());
-            Mocker.SetConstant<IRequestService>(Mocker.Resolve<RequestService>());
+            Mocker.UseRequestService();
             Mocker.SetConstant<IEnumerable<IReplaceTarget>>(new IReplaceTarget[] { Mocker.Resolve<EpisodeReplaceTarget>(), Mocker.Resolve<MovieReplaceTarget>() });
             Mocker.SetConstant<IEpisodeFlagService>(Mocker.Resolve<EpisodeFlagService>());
             Mocker.SetConstant<ILibraryPicker>(Mocker.Resolve<LibraryPicker>());

@@ -170,7 +170,7 @@ namespace Requestarr.Core.Test.Qa
                 var reportsChannel = ulong.Parse(config.BugReportsChannelId);
                 var channels = await rest.GetChannelsAsync();
                 var qaGroup = channels.OfType<ICategoryChannel>().Single(c => c.Name == ChannelLayout.QaCategoryName);
-                var usersGroup = channels.OfType<ICategoryChannel>().Single(c => c.Name == ChannelLayout.UsersCategoryName);
+                var infoGroup = channels.OfType<ICategoryChannel>().Single(c => c.Name == ChannelLayout.InfoCategoryName);
                 member = LiveTestMembers.Pick(await rest.GetUsersAsync().FlattenAsync())[0];
                 await guild.DownloadUsersAsync();
                 var memberPerms = (ulong id) => guild.GetUser(member.Id).GetPermissions(guild.GetChannel(id));
@@ -180,14 +180,14 @@ namespace Requestarr.Core.Test.Qa
                 // doesn't see the checklist.
                 var checklistRest = (ITextChannel)await host.Client.Rest.GetChannelAsync(checklistChannel);
                 var reportsRest = (ITextChannel)await host.Client.Rest.GetChannelAsync(reportsChannel);
-                Log($"[channels] #{checklistRest.Name} in {(checklistRest.CategoryId == qaGroup.Id ? qaGroup.Name : "?")}; #{reportsRest.Name} in {(reportsRest.CategoryId == usersGroup.Id ? usersGroup.Name : "?")}");
+                Log($"[channels] #{checklistRest.Name} in {(checklistRest.CategoryId == qaGroup.Id ? qaGroup.Name : "?")}; #{reportsRest.Name} in {(reportsRest.CategoryId == infoGroup.Id ? infoGroup.Name : "?")}");
                 Log($"[channels] the test member before they're a member: sees the checklist {memberPerms(checklistChannel).ViewChannel}, sees bug reports {memberPerms(reportsChannel).ViewChannel}");
                 membersRole = ulong.Parse(config.MembersRoleId);
                 await gateway.AddRoleToMemberAsync(member.Id, membersRole.Value);
                 await Task.Delay(TimeSpan.FromSeconds(2));
                 Log($"[channels] the test member with the members role: sees the checklist {memberPerms(checklistChannel).ViewChannel}, sees bug reports {memberPerms(reportsChannel).ViewChannel}, can type there {memberPerms(reportsChannel).SendMessages}");
                 checklistRest.CategoryId.Should().Be(qaGroup.Id);
-                reportsRest.CategoryId.Should().Be(usersGroup.Id);
+                reportsRest.CategoryId.Should().Be(infoGroup.Id);
                 memberPerms(checklistChannel).ViewChannel.Should().BeFalse();
                 (memberPerms(reportsChannel).ViewChannel, memberPerms(reportsChannel).SendMessages).Should().Be((true, false));
 

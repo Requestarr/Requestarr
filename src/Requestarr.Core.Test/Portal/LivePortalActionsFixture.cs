@@ -191,7 +191,7 @@ namespace Requestarr.Core.Test.Portal
             users = Mocker.Resolve<UserManagementService>();
             Mocker.SetConstant(users);
             Mocker.SetConstant<IAnimeService>(Mocker.Resolve<AnimeService>());
-            Mocker.SetConstant<IRequestService>(Mocker.Resolve<RequestService>());
+            Mocker.UseRequestService();
             Mocker.SetConstant<IRemovalService>(Mocker.Resolve<RemovalService>());
             access = Mocker.Resolve<AccessRequestService>();
             Mocker.SetConstant(access);

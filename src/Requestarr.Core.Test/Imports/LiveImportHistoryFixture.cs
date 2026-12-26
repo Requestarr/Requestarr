@@ -166,7 +166,7 @@ namespace Requestarr.Core.Test.Imports
             _posting.Wait = _ => Task.Delay(Pace);
             Mocker.SetConstant<IHistoryPosting>(_posting);
             Mocker.SetConstant<IUserManagementService>(Mocker.Resolve<UserManagementService>());
-            Mocker.SetConstant<IRequestService>(Mocker.Resolve<RequestService>());
+            Mocker.UseRequestService();
             Mocker.SetConstant<IAvailabilityService>(Mocker.Resolve<AvailabilityService>());
             Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
             _dispatcher = new InteractionDispatcher(new IInteractionHandler[] { Mocker.Resolve<HistoryHandler>() }, NLog.LogManager.GetLogger("LiveDiscord"));

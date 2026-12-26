@@ -159,7 +159,7 @@ namespace Requestarr.Core.Test.Imports
             Mocker.SetConstant<IAuditService>(Mocker.Resolve<AuditService>());
             Mocker.SetConstant<IImportedMessageRepository>(Mocker.Resolve<ImportedMessageRepository>());
             Mocker.SetConstant<IUserManagementService>(Mocker.Resolve<UserManagementService>());
-            Mocker.SetConstant<IRequestService>(Mocker.Resolve<RequestService>());
+            Mocker.UseRequestService();
             Mocker.SetConstant<IAvailabilityService>(Mocker.Resolve<AvailabilityService>());
             Mocker.Resolve<IBackendService>().SyncFromProvisioning(new BackendsProvisioning
             {
