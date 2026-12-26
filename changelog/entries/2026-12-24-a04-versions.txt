@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0060
 line: **Movie and show versions:** turn on Editions in the Plex connection and members can pick a version, such as a Director's Cut. It needs Plex Pass on the account that owns the server. Each connection has a Default version for requests that don't pick one.

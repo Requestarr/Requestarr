@@ -1,3 +1,4 @@
 audience: users
 kind: new
+build: 0.7.0060
 line: **The feed:** a new channel shows each title being added and how far along it is, without saying who asked. Press Follow on a card to get its updates in your own channel, new episodes included, and press it again to stop.

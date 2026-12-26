@@ -1,3 +1,4 @@
 audience: admins
 kind: changed
+build: 0.7.0060
 line: **Updating the beta with Portainer:** the setup guide and the Updates page now lead with Portainer. Recreate the container with Re-pull image on, and it keeps its name, port, folder and variables. The Container Manager steps are still there.

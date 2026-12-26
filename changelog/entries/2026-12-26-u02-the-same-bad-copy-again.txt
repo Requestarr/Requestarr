@@ -1,3 +1,4 @@
 audience: users
 kind: fixed
+build: 0.7.0060
 line: **The same bad copy again:** replacing a bad copy could bring back the same one when it was posted in more than one place. That copy is now thrown out too, until a different one turns up.
