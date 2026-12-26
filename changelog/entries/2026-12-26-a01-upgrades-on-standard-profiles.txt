@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **Upgrades on Sonarr's standard profiles:** a profile with Upgrades Allowed off now counts as the best copy it allows at its resolution, short of a remux. Before, Sonarr's own 1080p profile counted as HDTV, so better 1080p copies were passed over.

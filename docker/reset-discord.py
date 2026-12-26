@@ -15,7 +15,8 @@ server (QA: DISCORD_*, dev: DEV_DISCORD_* in docker/secrets.env). Never prints t
 Run through `dev.ps1 reset-qa` / `reset-dev` (or dev.sh).
 
 --lanes removes only what the automated run's lanes of live checks made (docker/qa_checks.py): every channel, group and
-role whose name starts with a lane's prefix ("lane3-requestarr-admin", "archived-lane3-requests-...").
+role whose name starts with a lane's prefix ("lane3-requestarr-admin", "archived-lane3-requests-..."), and the versions
+check's own channel ("editions-check"), which a run stopped part way leaves behind.
 """
 import json
 import os
@@ -31,7 +32,7 @@ ADMIN_CHANNELS = ("requestarr-admin", "requestarr-feed", "requestarr-qa-checklis
 CATEGORIES = ("Requestarr Admin", "Requestarr QA", "Requestarr Users", "Requestarr Requests")
 USER_ROLE_PREFIX = "requestarr-"
 SHARED_ROLES = ("Requestarr Members", "Requestarr Blocked")
-LANE_NAME = re.compile(r"^(archived-)?lane\d+-", re.IGNORECASE)
+LANE_NAME = re.compile(r"^((archived-)?lane\d+-|editions-check$)", re.IGNORECASE)
 
 
 def call(method, path):

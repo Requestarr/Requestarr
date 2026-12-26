@@ -227,6 +227,76 @@ namespace Requestarr.Core.Test.BadEpisodes
             Feed.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.Replaced));
         }
 
+        // Another indexer's post of the release that was just blocked, its name written with spaces.
+        [Test]
+        public async Task the_blocked_release_picked_again_from_another_post_is_taken_out_and_the_search_goes_on()
+        {
+            GrabbedAndImported();
+            await Harness.SendAsync(Flag(Alice));
+            Sonarr.Grab(_series, 1, EpisodeTwo.Id, Release.Replace('.', ' '), "again");
+
+            await Flags.CheckAsync();
+
+            Sonarr.MarkedFailed.Should().HaveCount(1, "Sonarr doesn't list the download yet: it would still come in");
+            FlagStore.All().Single().State.Should().Be(FlagState.Searching);
+
+            Sonarr.InQueue.Add("again");
+            await Flags.CheckAsync();
+
+            Sonarr.BlockedDownloads.Should().Equal("again");
+            Sonarr.EpisodeSearches.Should().HaveCount(2).And.OnlyContain(ids => ids.Single() == EpisodeTwo.Id);
+            FlagStore.All().Single().State.Should().Be(FlagState.Searching);
+            Latest(Alice).Content.Should().NotContain(DiscordText.FlagHeader(FlagState.Downloading), "the same bad copy isn't news");
+
+            Sonarr.Commands[FlagStore.All().Single().SearchCommandId.Value] = new CommandState(true, false);
+            await Flags.CheckAsync();
+
+            FlagStore.All().Single().State.Should().Be(FlagState.NotFound, "the post that was taken out counts for nothing");
+        }
+
+        [Test]
+        public async Task the_blocked_release_already_in_again_is_dropped_like_the_first()
+        {
+            GrabbedAndImported();
+            await Harness.SendAsync(Flag(Alice));
+            Sonarr.Grab(_series, 1, EpisodeTwo.Id, Release, "again");
+            var grab = Sonarr.History[(_series, 1)][0].Id;
+            Sonarr.NewFile(EpisodeTwo.Id);
+            var file = EpisodeTwo.EpisodeFileId.Value;
+
+            await Flags.CheckAsync();
+
+            Sonarr.DeletedFiles.Should().HaveCount(2).And.EndWith(file);
+            Sonarr.MarkedFailed.Should().HaveCount(2).And.EndWith(grab);
+            FlagStore.All().Single().State.Should().Be(FlagState.Searching);
+
+            Sonarr.Grab(_series, 1, EpisodeTwo.Id, "Severance.S01E02.1080p.WEB-DL-OTHER", "def456");
+            Sonarr.NewFile(EpisodeTwo.Id);
+            await Flags.CheckAsync();
+
+            FlagStore.All().Single().State.Should().Be(FlagState.Replaced);
+        }
+
+        // Just imported, the download is still in the queue for a moment; and then the app can't search.
+        [Test]
+        public async Task the_blocked_release_in_and_still_in_the_queue_loses_its_file_too()
+        {
+            GrabbedAndImported();
+            await Harness.SendAsync(Flag(Alice));
+            Sonarr.Grab(_series, 1, EpisodeTwo.Id, Release, "again");
+            Sonarr.InQueue.Add("again");
+            Sonarr.NewFile(EpisodeTwo.Id);
+            var file = EpisodeTwo.EpisodeFileId.Value;
+            Sonarr.FailSearches = true;
+
+            await Flags.CheckAsync();
+
+            Sonarr.BlockedDownloads.Should().Equal("again");
+            Sonarr.DeletedFiles.Should().HaveCount(2).And.EndWith(file);
+            FlagStore.All().Single().State.Should().Be(FlagState.SearchFailed);
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
         [Test]
         public async Task a_download_that_never_comes_in_is_given_up_after_a_week()
         {

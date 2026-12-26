@@ -106,6 +106,21 @@ namespace Requestarr.Core.Test.Discord.Harness
             return true;
         });
 
+        // Downloads still in the queue, by download ID, and the ones removed and blocked there.
+        public HashSet<string> InQueue { get; } = new();
+        public List<string> BlockedDownloads { get; } = new();
+
+        public Task<bool> BlockDownloadAsync(BackendSettings settings, int itemId, string downloadId) => Run(() =>
+        {
+            if (!InQueue.Remove(downloadId))
+            {
+                return false;
+            }
+
+            BlockedDownloads.Add(downloadId);
+            return true;
+        });
+
         public Task<CommandState> GetCommandAsync(BackendSettings settings, int commandId) => Run(() => Commands.GetValueOrDefault(commandId));
 
         public Task<List<string>> GetRootFoldersAsync(BackendSettings settings) => Run(() => RootFolders.ToList());
