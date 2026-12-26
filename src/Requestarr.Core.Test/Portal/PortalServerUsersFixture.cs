@@ -23,6 +23,7 @@ namespace Requestarr.Core.Test.Portal
         [SetUp]
         public void Setup()
         {
+            Mocker.SetConstant<IMediaServerDirectory>(Mocker.Resolve<MediaServerDirectory>());
             Mocker.SetConstant<IMediaServerLinks>(Mocker.Resolve<MediaServerLinks>());
             _shares = new List<MediaServerShare>
             {
