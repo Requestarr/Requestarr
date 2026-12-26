@@ -275,7 +275,7 @@ Also posted there by themselves:
 
 **A request card's buttons** are only those that apply now: **Approve**, **Deny** and **Already available** while it waits; **Cancel request** until something downloads; **Add seasons** and **Switch to Dub** (or Sub) on TV; **Delete** once it's downloaded; **Force removal** and **Drop removal** while a removal is open; and a link to the title in its app. Open any request's card from `/admin requests`, or from **Their requests** on a member's card.
 
-`#requestarr-feed` is for every member: one card for each title being added, changed where it is, with how far along it is ("TV · Downloading, 4 of 10 episodes") and **Follow**. It starts with requests approved after it was made. It never says who asked or who follows, and a title removed later leaves it.
+`#requestarr-feed` is for every member: one card for each title being added, changed where it is, with how far along it is ("TV · Downloading, 4 of 10 episodes") and **Follow**, which stays on a show that still gets episodes and brings news of each new one. It starts with requests approved after it was made. It never says who asked or who follows, and a title removed later leaves it.
 
 Media server access requests post a card here with **Approve** and **Deny**; the member's card offers the same.
 

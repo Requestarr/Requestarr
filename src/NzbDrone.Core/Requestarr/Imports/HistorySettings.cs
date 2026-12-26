@@ -4,8 +4,7 @@ using Requestarr.Core.Provisioning;
 namespace Requestarr.Core.Imports
 {
     // Whether imported history goes by itself in someone's new channel when they're onboarded (off unless an admin turns it
-    // on). Set in the server's window under Connections, or in the
-    // provisioning file.
+    // on). Set in the server's window under Connections, or in the provisioning file.
     public interface IHistorySettings
     {
         bool WhenOnboarding { get; }

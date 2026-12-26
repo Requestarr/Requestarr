@@ -985,6 +985,8 @@ namespace Requestarr.Core.Discord
 
         public static string FeedOwnRequest(string title) => $"You already asked for {title}. Updates come to your channel.";
 
+        public static string NewEpisodes(int count) => count == 1 ? "A new episode is ready to watch." : $"{count} new episodes are ready to watch.";
+
         public static string FeedNothingToCome(string title) => $"{title} is already here, so there's nothing more to follow.";
 
         public static string CardState(Request request) => request.Status switch
@@ -1815,7 +1817,7 @@ namespace Requestarr.Core.Discord
             public const string RequestOne = "Request a movie or TV show";
             public const string History = "Post your imported requests from before in your channel, once";
             public const string Help = "How to use Requestarr";
-            public const string AdminHistory = "Post imported requests in a member's channel, or everyone's and the feed's";
+            public const string AdminHistory = "Post imported requests in a member's channel, or everyone's";
             public const string OptionHistoryMember = "One member; leave it out for the whole server";
             public const string AdminHelp = "Help for admins";
             public const string OptionRequestType = "What to request (only types you have access to)";

@@ -47,7 +47,7 @@ namespace Requestarr.Core.Requests
         public const string Available = "req-available";
         public const string Deny = "req-deny";
 
-        // Admin cancel from the feed (pending, or sent but nothing downloading yet).
+        // Admin cancel from the request card (pending, or sent but nothing downloading yet).
         public const string AdminCancel = "req-admin-cancel";
 
         // Adding seasons to a TV request: open the picker, page, pick, add, back.

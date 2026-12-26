@@ -244,7 +244,7 @@ namespace Requestarr.Core.Availability
                 BackendImplementations.Lidarr => (ContentType.Music, ArtistKeyOf(musicBrainzId)),
                 _ => (ContentType.Movie, tmdbId)
             };
-            var tracked = id.HasValue ? _requests.ForTitle(type, id.Value).Where(r => r.BackendId == backendId && r.IsTracked).ToList() : new List<Request>();
+            var tracked = id.HasValue ? _requests.ForTitle(type, id.Value).Where(r => r.BackendId == backendId && IsChecked(r)).ToList() : new List<Request>();
 
             if (!tracked.Any())
             {
@@ -260,6 +260,8 @@ namespace Requestarr.Core.Availability
 
             return WebhookOutcome.Accepted;
         }
+
+        private static bool IsChecked(Request request) => request.IsTracked || request.IsWatchedForEpisodes;
 
         // Requestarr's number for the artist a Lidarr webhook names; null when it names none.
         private int? ArtistKeyOf(string musicBrainzId) => string.IsNullOrWhiteSpace(musicBrainzId) ? null : _musicKeys.KeyFor(musicBrainzId);
@@ -284,7 +286,7 @@ namespace Requestarr.Core.Availability
 
             try
             {
-                foreach (var request in _requests.WithStatus(RequestStatus.Approved).Where(r => r.IsTracked))
+                foreach (var request in _requests.WithStatus(RequestStatus.Approved).Concat(_requests.WithStatus(RequestStatus.Available)).Where(IsChecked))
                 {
                     await CheckAsync(request.Id);
                 }
@@ -405,7 +407,7 @@ namespace Requestarr.Core.Availability
                 var request = _requests.Find(requestId);
                 var instance = request == null ? null : _backends.Find(request.BackendId ?? 0);
 
-                if (request?.IsTracked != true || instance == null || !instance.Enable || !_gateway.IsConnected)
+                if (request == null || !IsChecked(request) || instance == null || !instance.Enable || !_gateway.IsConnected)
                 {
                     return;
                 }
@@ -470,8 +472,9 @@ namespace Requestarr.Core.Availability
                 .ToList();
             var available = aired.Where(s => s.Episodes.All(e => e.HasFile)).Select(s => s.Season).OrderBy(s => s).ToList();
 
-            var have = aired.Sum(s => s.Episodes.Count(e => e.HasFile));
-            var total = aired.Sum(s => s.Episodes.Count);
+            var asked = episodes.Where(e => IsAskedFor(request, e)).ToList();
+            var have = asked.Count(e => e.AirDateUtc <= now && e.HasFile);
+            var total = asked.Count(e => e.AirDateUtc <= now);
 
             // A version that takes the place of what the show has: a season's files from before it don't count, nor while
             // more of the season is on its way. Which of its episodes are the new version isn't known, so there's no count.
@@ -485,10 +488,15 @@ namespace Requestarr.Core.Availability
             // Seasons that haven't aired yet don't hold a request back; it needs something aired.
             var isComplete = aired.Any() && available.Count == aired.Count;
             var snapshot = isComplete ? new ProgressSnapshot(true, available, DownloadProgress.Imported, null, null) : Summarize(request, queue, available);
-            var isMoreScheduled = episodes.Any(e => request.Seasons.Contains(e.SeasonNumber) && e.AirDateUtc > now);
+            var isMoreExpected = have < total || asked.Any(e => e.AirDateUtc > now);
 
-            return snapshot with { Have = have, Total = total, MoreToCome = isMoreScheduled || (isComplete && await GetsNewSeasonsAsync(request, instance, itemId)) };
+            return snapshot with { Have = have, Total = total, MoreToCome = isMoreExpected || (isComplete && await GetsNewSeasonsAsync(request, instance, itemId)) };
         }
+
+        // In a season asked for, or in one that came after the request was ready, for a show asked for with its future ones.
+        private static bool IsAskedFor(Request request, EpisodeInfo episode) =>
+            request.Seasons.Contains(episode.SeasonNumber) ||
+            (request.MonitorFutureSeasons && episode.SeasonNumber > request.Seasons.DefaultIfEmpty().Max() && episode.AirDateUtc > request.Fulfilled);
 
         private async Task<bool> GetsNewSeasonsAsync(Request request, BackendInstance instance, int itemId) =>
             request.MonitorFutureSeasons && (await _backends.ApiFor(instance).GetItemAsync(instance.Config, itemId))?.Continuing == true;

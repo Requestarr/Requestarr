@@ -23,7 +23,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### New
 - **Subtitles in any language:** type /subtitles and a title to get subtitles for a movie, an episode or a whole season. Pick a language and a type, or just press Get subtitles for the server's defaults. Your channel says when they're in.
 - **Pick a version:** when a movie or show comes in more than one version, such as Extended or a Director's Cut, its card has a Version menu. Leave it on Server default if you don't mind which.
-- **The feed:** a new channel shows each title being added and how far along it is, without saying who asked. Press Follow on a card to get its updates in your own channel, and press it again to stop.
+- **The feed:** a new channel shows each title being added and how far along it is, without saying who asked. Press Follow on a card to get its updates in your own channel, new episodes included, and press it again to stop.
 - **The upgrade is in:** when an upgrade you asked for finishes, your channel tells you, with the quality you have now.
 
 #### Fixed

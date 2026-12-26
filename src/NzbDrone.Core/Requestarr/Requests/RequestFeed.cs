@@ -1,7 +1,10 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NLog;
+using NzbDrone.Core.Messaging.Events;
+using Requestarr.Core.Announcements;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
@@ -16,7 +19,7 @@ namespace Requestarr.Core.Requests
         Task UpdateAsync(Request request, MediaLookupResult item = null);
     }
 
-    public class RequestFeed : IRequestFeed
+    public class RequestFeed : IRequestFeed, IHandleAsync<DiscordReadyEvent>
     {
         private readonly IDiscordGuildGateway _gateway;
         private readonly IDiscordGuildConfigRepository _configs;
@@ -53,9 +56,10 @@ namespace Requestarr.Core.Requests
                     _requests.SetFields(request, r => r.PosterUrl);
                 }
 
-                // Whoever changed the request may have read it before its card was posted.
-                var posted = _requests.Find(request.Id)?.FeedMessageId;
-                request.FeedMessageId = await PlaceAsync(channel, posted, BelongsIn(config, request) ? RequestCards.FeedCard(request) : null);
+                // Whoever changed the request may have read it before its card was posted, or before it changed again.
+                var current = _requests.Find(request.Id) ?? request;
+                var posted = current.FeedMessageId;
+                request.FeedMessageId = await PlaceAsync(channel, posted, BelongsIn(config, current) ? RequestCards.FeedCard(current) : null);
 
                 if (request.FeedMessageId != posted)
                 {
@@ -72,9 +76,27 @@ namespace Requestarr.Core.Requests
             }
         }
 
+        public void HandleAsync(DiscordReadyEvent message) => CatchUpAsync().GetAwaiter().GetResult();
+
+        // Cards of titles that have left the feed, still in it because Discord was away or refused.
+        private async Task CatchUpAsync()
+        {
+            if (_configs.FindByGuild(_gateway.GuildId.ToString()) is not { } config)
+            {
+                return;
+            }
+
+            foreach (var request in _requests.All().Where(r => r.FeedMessageId != null && !BelongsIn(config, r)))
+            {
+                await UpdateAsync(request);
+            }
+        }
+
         // Someone's own request, approved since the feed began. An import's requests are the old bot's history.
         private static bool BelongsIn(DiscordGuildConfig config, Request request) =>
-            request is { HasRequester: true, Imported: false, Status: RequestStatus.Approved or RequestStatus.Available } && request.Decided >= config.MemberFeedStarted;
+            request is { HasRequester: true, Imported: false } &&
+            request.Decided >= config.MemberFeedStarted &&
+            (request.Status == RequestStatus.Approved || (request.Status == RequestStatus.Available && request.FeedMessageId != null));
 
         // The message the card is in afterwards; null when there's no card.
         private async Task<string> PlaceAsync(ulong channel, string posted, InteractionReply card)
@@ -83,12 +105,8 @@ namespace Requestarr.Core.Requests
 
             if (card == null)
             {
-                if (hasMessage)
-                {
-                    await _gateway.DeleteMessageAsync(channel, message);
-                }
-
-                return null;
+                // One Discord didn't delete is tried again at the next start.
+                return hasMessage && !await _gateway.DeleteMessageAsync(channel, message) ? posted : null;
             }
 
             return hasMessage && await _gateway.EditMessageAsync(channel, message, card) ? posted : (await _gateway.SendMessageAsync(channel, card)).ToString();

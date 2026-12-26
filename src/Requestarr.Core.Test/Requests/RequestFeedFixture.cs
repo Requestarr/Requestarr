@@ -154,6 +154,93 @@ namespace Requestarr.Core.Test.Requests
         }
 
         [Test]
+        public async Task someone_following_already_stays_a_follower_until_the_second_press()
+        {
+            var request = await SentMovie();
+            Mocker.Resolve<IRequestSubscriberRepository>().Insert(new RequestSubscriber { RequestId = request.Id, UserId = UserFor(Bob).Id });
+
+            (await Follow(Bob, request.Id)).LastReply.Content.Should().Be(DiscordText.FeedFollowing("Dune (2021)"));
+            Mocker.Resolve<IRequestSubscriberRepository>().ForRequest(request.Id).Should().ContainSingle();
+
+            (await Follow(Bob, request.Id)).LastReply.Content.Should().Be(DiscordText.FeedNotFollowing("Dune (2021)"));
+            Mocker.Resolve<IRequestSubscriberRepository>().ForRequest(request.Id).Should().BeEmpty();
+        }
+
+        [Test]
+        public async Task a_show_thats_ready_tells_its_followers_of_new_episodes_and_loses_follow_at_the_end()
+        {
+            var request = await SentShow(Alice, Severance, 1);
+            var series = request.ExternalItemId.Value;
+            Sonarr.Season(series, 1, aired: 4, withFiles: 4, upcoming: 1);
+            await Availability.CheckAllAsync();
+            FeedCardOf(request.Id).Embeds.Single().Description.Should().Be("TV · Ready to watch");
+            FeedCardOf(request.Id).Buttons.Should().ContainSingle("an episode is still to come");
+            await Follow(Bob, request.Id);
+            var alices = ChannelFor(Alice).Messages.Count;
+            var bobs = ChannelFor(Bob).Messages.Count;
+
+            Sonarr.Season(series, 1, aired: 5, withFiles: 4);
+            await Availability.CheckAllAsync();
+            FeedCardOf(request.Id).Buttons.Should().ContainSingle("it has aired but isn't here yet");
+            ChannelFor(Bob).Messages.Count.Should().Be(bobs);
+
+            Sonarr.Season(series, 1, aired: 5, withFiles: 5);
+            await Availability.CheckAllAsync();
+            await Availability.CheckAllAsync();
+
+            ChannelFor(Bob).Messages.Count.Should().Be(bobs + 1, "once an episode");
+            Latest(Bob).Content.Should().Contain("A new episode is ready to watch.").And.NotContain("alice");
+            ChannelFor(Alice).Messages.Count.Should().Be(alices, "whoever asked hears what they always did");
+            FeedCardOf(request.Id).Buttons.Should().BeEmpty();
+        }
+
+        [Test]
+        public async Task the_add_seasons_screen_doesnt_name_the_requester_to_someone_who_followed_from_the_feed()
+        {
+            var request = await SentShow(Alice, Severance, 1);
+            Sonarr.Season(request.ExternalItemId.Value, 1, aired: 9, withFiles: 4);
+            await Availability.CheckAllAsync();
+            await Follow(Bob, request.Id);
+            Mocker.Resolve<Requestarr.Core.Removals.IRemovalProposalRepository>().Insert(new Requestarr.Core.Removals.RemovalProposal { RequestId = request.Id, Title = request.Title, Status = Requestarr.Core.Removals.RemovalStatus.AwaitingRequester });
+
+            var reply = await Mocker.Resolve<IRequestService>().StatusReplyForAsync(Reload(request.Id), UserFor(Bob));
+
+            Texts(reply).Should().NotContain(t => t.Contains("alice"));
+            reply.Buttons.Should().NotContain(b => b.Label == DiscordText.RemoveRequestLabel);
+        }
+
+        [Test]
+        public async Task a_card_discord_kept_goes_at_the_next_start()
+        {
+            var request = await SentMovie();
+            var message = Reload(request.Id).FeedMessageId;
+            Discord.CannotDelete = true;
+            request.Status = RequestStatus.Removed;
+            RequestStore.Update(request);
+            await Mocker.Resolve<IRequestFeed>().UpdateAsync(request);
+            Reload(request.Id).FeedMessageId.Should().Be(message);
+
+            Discord.CannotDelete = false;
+            Mocker.Resolve<RequestFeed>().HandleAsync(new Requestarr.Core.Announcements.DiscordReadyEvent());
+
+            Feed.Messages.Should().BeEmpty();
+            Reload(request.Id).FeedMessageId.Should().BeNull();
+        }
+
+        [Test]
+        public async Task a_check_that_read_the_request_before_its_card_was_posted_doesnt_lose_the_card()
+        {
+            var request = await SentMovie();
+            var message = Reload(request.Id).FeedMessageId;
+            var early = Reload(request.Id);
+            early.FeedMessageId = null;
+
+            RequestStore.Update(early);
+
+            Reload(request.Id).FeedMessageId.Should().Be(message);
+        }
+
+        [Test]
         public async Task whoever_asked_for_it_is_told_so()
         {
             var request = await SentMovie();

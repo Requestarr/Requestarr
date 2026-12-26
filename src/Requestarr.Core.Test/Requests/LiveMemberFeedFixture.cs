@@ -304,11 +304,11 @@ namespace Requestarr.Core.Test.Requests
             message.Components.OfType<ActionRowComponent>().SelectMany(r => r.Components).OfType<ButtonComponent>().ToList();
 
         // This lane's channels and groups, as Discord has them now.
-        private async Task<IReadOnlyList<IGuildChannel>> ChannelsAsync()
-        {
-            var guild = await _client.Rest.GetGuildAsync(LiveDev.GuildId);
-            return (await guild.GetChannelsAsync()).Where(c => c.Name.StartsWith(ChannelLayout.CheckLane, StringComparison.OrdinalIgnoreCase)).ToList<IGuildChannel>();
-        }
+        private async Task<IReadOnlyList<IGuildChannel>> ChannelsAsync() =>
+            (await ServerChannelsAsync()).Where(c => c.Name.StartsWith(ChannelLayout.CheckLane, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        private async Task<IReadOnlyList<IGuildChannel>> ServerChannelsAsync() =>
+            (await (await _client.Rest.GetGuildAsync(LiveDev.GuildId)).GetChannelsAsync()).ToList<IGuildChannel>();
 
         private static List<ITextChannel> In(IEnumerable<IGuildChannel> channels, ICategoryChannel group) =>
             channels.OfType<ITextChannel>().Where(c => c.CategoryId == group.Id).OrderBy(c => c.Position).ThenBy(c => c.Id).ToList();
@@ -339,6 +339,7 @@ namespace Requestarr.Core.Test.Requests
             }
 
             Log($"[cleanup] this check's channels left on the server: {(await ChannelsAsync()).Count}");
+            Log($"[cleanup] every channel on the server now: {string.Join(", ", (await ServerChannelsAsync()).Where(c => c is not ICategoryChannel).Select(c => c.Name).Order())}");
             await _client.StopAsync();
             await _client.DisposeAsync();
         }

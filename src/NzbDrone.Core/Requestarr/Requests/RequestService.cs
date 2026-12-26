@@ -1098,6 +1098,12 @@ namespace Requestarr.Core.Requests
 
         public async Task<bool> ApplyProgressAsync(Request request, ProgressSnapshot snapshot)
         {
+            if (snapshot != null && request.IsWatchedForEpisodes)
+            {
+                await TellOfNewEpisodesAsync(request, snapshot);
+                return false;
+            }
+
             if (snapshot == null || !request.IsTracked)
             {
                 return false;
@@ -1130,6 +1136,29 @@ namespace Requestarr.Core.Requests
             }
 
             return true;
+        }
+
+        // A show that's ready got more episodes: only news for whoever follows it from the feed, which promised it.
+        private async Task TellOfNewEpisodesAsync(Request request, ProgressSnapshot snapshot)
+        {
+            var added = snapshot.Have - request.PartsHave;
+
+            // Never counted down: an episode replaced by a better copy isn't a new one.
+            request.PartsHave = Math.Max(request.PartsHave, snapshot.Have);
+            request.PartsTotal = snapshot.Total;
+            request.MoreToCome = snapshot.MoreToCome;
+            _requests.SetFields(request, r => r.PartsHave, r => r.PartsTotal, r => r.MoreToCome);
+
+            if (!request.MoreToCome)
+            {
+                await _feed.UpdateAsync(request);
+            }
+
+            if (added > 0)
+            {
+                var item = await ItemForAsync(request);
+                await RefreshFollowers(request, item, DiscordText.NewEpisodes(added), _subscribers.ForRequest(request.Id).Where(f => f.FromFeed), null);
+            }
         }
 
         // The count of what's there so far, which only the feed shows; true when it moved. RecordProgress saves it.
@@ -1226,6 +1255,7 @@ namespace Requestarr.Core.Requests
                 request.Status = RequestStatus.Approved;
                 request.Progress = DownloadProgress.None;
                 request.FirstCheckDue = false;
+                (request.PartsHave, request.PartsTotal) = (0, 0);
             }
 
             _requests.Update(request);
@@ -1412,7 +1442,8 @@ namespace Requestarr.Core.Requests
         {
             var request = _requests.Find(requestId);
 
-            if (request?.IsActive != true)
+            // A card's number belongs to another request when Requestarr was set up afresh on the same server.
+            if (request?.IsActive != true || request.FeedMessageId == null)
             {
                 return DiscordText.RequestNotFound;
             }
@@ -1427,7 +1458,9 @@ namespace Requestarr.Core.Requests
                 return DiscordText.FeedOwnRequest(request.Label);
             }
 
-            if (Unfollow(requestId, user, actor))
+            var follower = _subscribers.ForRequest(requestId).FirstOrDefault(s => s.UserId == user.Id);
+
+            if (follower is { FromFeed: true } && Unfollow(requestId, user, actor))
             {
                 return DiscordText.FeedNotFollowing(request.Label);
             }
@@ -1442,7 +1475,10 @@ namespace Requestarr.Core.Requests
                 return DiscordText.FeedNothingToCome(request.Label);
             }
 
-            _subscribers.Insert(new RequestSubscriber { RequestId = request.Id, UserId = user.Id, Added = Clock(), FromFeed = true });
+            // Someone who followed it another way keeps their message, and stops with the next press.
+            follower ??= new RequestSubscriber { RequestId = request.Id, UserId = user.Id, Added = Clock() };
+            follower.FromFeed = true;
+            _subscribers.Upsert(follower);
             _audit.Record(actor, "request.subscribe", "request", request.Id.ToString(), "from the feed");
 
             return DiscordText.FeedFollowing(request.Label);
@@ -1545,10 +1581,19 @@ namespace Requestarr.Core.Requests
             _requests.Update(request);
         }
 
-        public Task<InteractionReply> StatusReplyAsync(Request request, MediaLookupResult item = null) => StatusReplyAsync(request, item, null, null, null);
+        public Task<InteractionReply> StatusReplyAsync(Request request, MediaLookupResult item = null) => StatusReplyAsync(request, item, null);
 
-        public Task<InteractionReply> StatusReplyForAsync(Request request, RequestarrUser viewer, string note = null) =>
-            StatusReplyAsync(request, null, null, note, viewer != null && viewer.Id != request.OwnerUserId ? OwnerNameFor(request, _subscribers.ForRequest(request.Id).FirstOrDefault(s => s.UserId == viewer.Id)) : null);
+        public async Task<InteractionReply> StatusReplyForAsync(Request request, RequestarrUser viewer, string note = null)
+        {
+            if (viewer == null || viewer.Id == request.OwnerUserId)
+            {
+                return await StatusReplyAsync(request, null, note);
+            }
+
+            var follower = _subscribers.ForRequest(request.Id).FirstOrDefault(s => s.UserId == viewer.Id);
+
+            return RequestCards.Status(request, await ItemForAsync(request), null, note, OwnerNameFor(request, follower));
+        }
 
         // Whose request it is, on a follower's message: null for a recorded library show, which has nobody to name, and for
         // someone who followed it from the feed.
@@ -1693,13 +1738,12 @@ namespace Requestarr.Core.Requests
             return reply;
         }
 
-        private async Task<InteractionReply> StatusReplyAsync(Request request, MediaLookupResult item, string mention, string note, string followerOf)
+        private async Task<InteractionReply> StatusReplyAsync(Request request, MediaLookupResult item, string note)
         {
-            var instance = _backends.Find(request.BackendId ?? 0);
-            item ??= await TryLookup(instance, request);
-            var reply = RequestCards.Status(request, item, mention, note, followerOf);
+            item ??= await ItemForAsync(request);
+            var reply = RequestCards.Status(request, item, null, note, null);
 
-            return followerOf == null ? WithRemoval(reply, request) : reply;
+            return WithRemoval(reply, request);
         }
 
         public async Task<ServiceResult> CancelAsync(RequestCaller caller, int requestId)
@@ -2003,7 +2047,7 @@ namespace Requestarr.Core.Requests
                 handled = true;
             }
 
-            await RefreshFollowers(request, item, note, skipUserId, notice);
+            await RefreshFollowers(request, item, note, _subscribers.ForRequest(request.Id).Where(f => f.UserId != skipUserId), notice);
             await UpdateCardsAsync(request, item);
             _events.PublishEvent(new AdminQueueChangedEvent());
 
@@ -2023,9 +2067,9 @@ namespace Requestarr.Core.Requests
             return handled;
         }
 
-        private async Task RefreshFollowers(Request request, MediaLookupResult item, string note, int? skipUserId, string notice)
+        private async Task RefreshFollowers(Request request, MediaLookupResult item, string note, IEnumerable<RequestSubscriber> followers, string notice)
         {
-            foreach (var follower in _subscribers.ForRequest(request.Id).Where(f => f.UserId != skipUserId))
+            foreach (var follower in followers)
             {
                 if (await TryStartMessageAsync(request, item, follower, note))
                 {

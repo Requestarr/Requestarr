@@ -156,6 +156,9 @@ namespace Requestarr.Core.Requests
         // Sent and not finished: Sonarr / Radarr are searching, downloading, or partly there.
         public bool IsTracked => Status == RequestStatus.Approved && ExternalItemId.HasValue;
 
+        // Ready, with episodes still to come that whoever follows it from the feed wants to hear about.
+        public bool IsWatchedForEpisodes => Status == RequestStatus.Available && ContentType == ContentType.Tv && MoreToCome && FeedMessageId != null && ExternalItemId.HasValue;
+
         public bool HasRequester => OwnerUserId != NoRequester;
 
         public string Label => Titles.WithYear(Title, Year);
@@ -187,6 +190,9 @@ namespace Requestarr.Core.Requests
         // Each change tells the web app's open pages to read again (Requestarr.Http PortalBroadcaster), as Servarr's
         // resources do.
         protected override bool PublishModelEvents => true;
+
+        // A check of the title can save the row it read before its card was posted.
+        protected override IReadOnlyCollection<string> SavedApart => new[] { nameof(Request.FeedMessageId), nameof(Request.TroubleMessageId) };
 
         public RequestRepository(IMainDatabase database, IEventAggregator eventAggregator)
             : base(database, eventAggregator)

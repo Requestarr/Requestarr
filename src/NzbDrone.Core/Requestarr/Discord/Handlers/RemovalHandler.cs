@@ -82,11 +82,9 @@ namespace Requestarr.Core.Discord.Handlers
 
                 default:
                 {
-                    var denial = caller.AdminDenial;
-
-                    if (denial != null)
+                    if (caller.AdminDenial != null)
                     {
-                        await responder.Ephemeral(denial);
+                        await responder.Ephemeral(caller.AdminDenial);
                         return;
                     }
 

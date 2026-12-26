@@ -53,7 +53,7 @@ namespace Requestarr.Core.Test.Admin
             Reload(1).Status.Should().Be(RequestStatus.Approved);
             State(CardOf(1)).Should().Be("✅ **Sent**, searching");
             ButtonIds(CardOf(1)).Should().Equal("req-admin-cancel:1");
-            Discord.Channels[AdminChannel].Messages[Discord.Channels[AdminChannel].MessageIds.IndexOf(approvalCard)].Content.Should().StartWith("**Request #1: approved**");
+            Posted(approvalCard).Content.Should().StartWith("**Request #1: approved**");
             Latest(Alice).Content.Should().StartWith($"<@{Alice}>\n{DiscordText.FinalApproved}");
         }
 

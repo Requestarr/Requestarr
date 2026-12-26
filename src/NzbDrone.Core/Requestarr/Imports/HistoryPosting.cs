@@ -164,7 +164,7 @@ namespace Requestarr.Core.Imports
                 return ServiceResult.Fail(DiscordText.HistoryNone);
             }
 
-            var queued = Queue(now => ChannelRows(imported, now));
+            var queued = Queue(imported);
 
             if (queued.Count > 0)
             {
@@ -196,7 +196,7 @@ namespace Requestarr.Core.Imports
                 return ServiceResult.Fail(DiscordText.HistoryNone);
             }
 
-            var queued = Queue(now => ChannelRows(imported, now));
+            var queued = Queue(imported);
 
             if (queued.Count > 0)
             {
@@ -262,7 +262,7 @@ namespace Requestarr.Core.Imports
         {
             if (message.History == OnboardHistory.Post || (message.History == OnboardHistory.AsSet && _settings.WhenOnboarding))
             {
-                Queue(now => ChannelRows(ImportedFor(message.UserId), now));
+                Queue(ImportedFor(message.UserId));
             }
         }
 
@@ -297,13 +297,13 @@ namespace Requestarr.Core.Imports
 
         // Queues the posts not queued before, one caller at a time: each is queued once, whoever asks at the same moment.
         // The rows queued (one time for all of them, so a restart knows them as one batch); posting starts either way.
-        private List<HistoryPost> Queue(Func<DateTime, IEnumerable<HistoryPost>> posts)
+        private List<HistoryPost> Queue(List<Request> imported)
         {
             List<HistoryPost> rows;
 
             lock (_queueing)
             {
-                rows = posts(DateTime.UtcNow).ToList();
+                rows = ChannelRows(imported, DateTime.UtcNow).ToList();
                 var waiting = _posts.Waiting();
                 _posts.InsertMany(rows);
                 Grow(rows.Count, waiting);
@@ -476,7 +476,7 @@ namespace Requestarr.Core.Imports
             foreach (var post in ordered.TakeWhile(_ => Continuing()))
             {
                 var heading = hasStarted ? null : DiscordText.HistoryChannelHeader;
-                hasStarted |= await PostAsync(post, request => _gateway.SendMessageAsync(channel, RequestCards.HistoryCard(request, heading)));
+                hasStarted |= await PostAsync(channel, post, heading);
             }
         }
 
@@ -515,7 +515,7 @@ namespace Requestarr.Core.Imports
 
         // One post after the pace's wait, its request as it is by then, recorded on its row before the next; false when
         // paused or cancelled first, or the request is gone.
-        private async Task<bool> PostAsync(HistoryPost row, Func<Request, Task<ulong>> send)
+        private async Task<bool> PostAsync(ulong channel, HistoryPost row, string heading)
         {
             await Wait(Pace);
 
@@ -530,7 +530,7 @@ namespace Requestarr.Core.Imports
                 return false;
             }
 
-            var id = await send(request);
+            var id = await _gateway.SendMessageAsync(channel, RequestCards.HistoryCard(request, heading));
 
             row.Posted = DateTime.UtcNow;
             row.MessageId = id.ToString();

@@ -127,16 +127,18 @@ namespace Requestarr.Core.Discord
             var blocked = ChannelLayout.Blocked(_gateway.GuildId, _gateway.BotUserId, adminRoleId, blockedRole);
             var before = InfoChannels(config);
 
-            config.WelcomeChannelId = (await EnsureInfoChannelAsync(infoGroup, config.WelcomeChannelId, ChannelLayout.WelcomeChannelName, DiscordText.WelcomeChannelTopic, welcome, "discord.welcome-channel.create")).ToString();
-            config.AnnouncementsChannelId = (await EnsureInfoChannelAsync(infoGroup, config.AnnouncementsChannelId, ChannelLayout.AnnouncementsChannelName, DiscordText.AnnouncementsChannelTopic, members, "discord.announcements-channel.create")).ToString();
+            config.WelcomeChannelId = (await EnsureInfoChannelAsync(infoGroup, config.WelcomeChannelId, new NewChannel(ChannelLayout.WelcomeChannelName, DiscordText.WelcomeChannelTopic, "discord.welcome-channel.create"), welcome)).ToString();
+            config.AnnouncementsChannelId = (await EnsureInfoChannelAsync(infoGroup, config.AnnouncementsChannelId, new NewChannel(ChannelLayout.AnnouncementsChannelName, DiscordText.AnnouncementsChannelTopic, "discord.announcements-channel.create"), members)).ToString();
             await EnsureMemberFeedAsync(config, infoGroup, members, membersRole);
 
             // Bug reports: members and admins read it and press Report a problem; nobody types in it.
-            config.BugReportsChannelId = (await EnsureInfoChannelAsync(infoGroup, config.BugReportsChannelId, Qa.QaText.BugReportsChannelName, Qa.QaText.BugReportsChannelTopic, members, "discord.bug-reports-channel.create")).ToString();
-            config.BlockedChannelId = (await EnsureInfoChannelAsync(infoGroup, config.BlockedChannelId, ChannelLayout.BlockedChannelName, DiscordText.BlockedChannelTopic, blocked, "discord.blocked-channel.create")).ToString();
+            config.BugReportsChannelId = (await EnsureInfoChannelAsync(infoGroup, config.BugReportsChannelId, new NewChannel(Qa.QaText.BugReportsChannelName, Qa.QaText.BugReportsChannelTopic, "discord.bug-reports-channel.create"), members)).ToString();
+            config.BlockedChannelId = (await EnsureInfoChannelAsync(infoGroup, config.BlockedChannelId, new NewChannel(ChannelLayout.BlockedChannelName, DiscordText.BlockedChannelTopic, "discord.blocked-channel.create"), blocked)).ToString();
 
-            // Put in order when something new came, so an order the admin chose later stays.
-            if ((config.InfoCategoryId == infoGroup.ToString() && before.SequenceEqual(InfoChannels(config))) || await TryOrderAsync(config, infoGroup))
+            var hasNew = config.InfoCategoryId != infoGroup.ToString() || !before.SequenceEqual(InfoChannels(config));
+
+            // Put in order only when something new came, so an order the admin chose later stays.
+            if (hasNew && await TryOrderAsync(config, infoGroup))
             {
                 config.InfoCategoryId = infoGroup.ToString();
             }
@@ -146,7 +148,7 @@ namespace Requestarr.Core.Discord
         private static IReadOnlyList<string> InfoChannels(DiscordGuildConfig config) =>
             new[] { config.WelcomeChannelId, config.AnnouncementsChannelId, config.MemberFeedChannelId, config.BugReportsChannelId, config.BlockedChannelId };
 
-        // False when Discord refused: everything works out of order too, and the next start tries again.
+        // False when Discord refused: everything works out of order too.
         private async Task<bool> TryOrderAsync(DiscordGuildConfig config, ulong infoGroup)
         {
             try
@@ -157,7 +159,7 @@ namespace Requestarr.Core.Discord
             }
             catch (Exception ex)
             {
-                _logger.Warn(ex, "Requestarr's channel groups could not be put in order; the next start tries again");
+                _logger.Warn(ex, "Requestarr's channel groups could not be put in order");
                 return false;
             }
         }
@@ -200,7 +202,7 @@ namespace Requestarr.Core.Discord
         private async Task RetireAdminFeedAsync(DiscordGuildConfig config)
         {
             var old = await ExistingOrNull(Parse(config.FeedChannelId)) ??
-                      (await FeedsAsync()).FirstOrDefault(c => c.CategoryId?.ToString() == config.AdminCategoryId)?.Id;
+                      (await FeedsAsync()).FirstOrDefault(c => c.CategoryId?.ToString() == config.AdminCategoryId && c.Id.ToString() != config.MemberFeedChannelId)?.Id;
 
             try
             {
@@ -407,8 +409,8 @@ namespace Requestarr.Core.Discord
         private record NewChannel(string Name, string Topic, string AuditAction);
 
         // A channel of the info group, found again by its stored ID, then by name.
-        private async Task<ulong> EnsureInfoChannelAsync(ulong infoGroup, string storedId, string name, string topic, IReadOnlyList<PermissionOverwrite> layout, string auditAction) =>
-            await EnsureInfoChannelAsync(infoGroup, await ExistingOrNull(Parse(storedId)) ?? await _gateway.FindTextChannelAsync(name), new NewChannel(name, topic, auditAction), layout);
+        private async Task<ulong> EnsureInfoChannelAsync(ulong infoGroup, string storedId, NewChannel wanted, IReadOnlyList<PermissionOverwrite> layout) =>
+            await EnsureInfoChannelAsync(infoGroup, await ExistingOrNull(Parse(storedId)) ?? await _gateway.FindTextChannelAsync(wanted.Name), wanted, layout);
 
         // Created when there's none, moved into the group if it isn't there, with its own permissions.
         private async Task<ulong> EnsureInfoChannelAsync(ulong infoGroup, ulong? channel, NewChannel wanted, IReadOnlyList<PermissionOverwrite> layout)
