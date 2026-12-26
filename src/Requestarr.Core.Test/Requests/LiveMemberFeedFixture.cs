@@ -306,7 +306,7 @@ namespace Requestarr.Core.Test.Requests
 
         // This lane's channels and groups, as Discord has them now.
         private async Task<IReadOnlyList<IGuildChannel>> ChannelsAsync() =>
-            (await ServerChannelsAsync()).Where(c => c.Name.StartsWith(ChannelLayout.CheckLane, StringComparison.OrdinalIgnoreCase)).ToList();
+            (await ServerChannelsAsync()).Where(c => IsThisLanes(c.Name)).ToList();
 
         private async Task<IReadOnlyList<IGuildChannel>> ServerChannelsAsync() =>
             (await (await _client.Rest.GetGuildAsync(LiveDev.GuildId)).GetChannelsAsync()).ToList<IGuildChannel>();
@@ -318,16 +318,21 @@ namespace Requestarr.Core.Test.Requests
         private async Task<IReadOnlyList<IMessage>> MessagesAsync(ulong channel) =>
             (await ((IMessageChannel)await _client.Rest.GetChannelAsync(channel)).GetMessagesAsync(50).FlattenAsync()).OrderBy(m => m.Id).ToList();
 
-        // Every channel, group and role with this lane's names; the roles leave the test member with them.
-        // This lane's, at the start too: a new install finds none, and the lane's earlier checks leave theirs.
+        // Every channel and group with this lane's names, at the start too: a new install finds none, and the lane's
+        // earlier checks leave theirs.
         private async Task RemoveChannelsAsync()
         {
             foreach (var channel in (await ChannelsAsync()).OrderBy(c => c is ICategoryChannel))
             {
                 await channel.DeleteAsync();
             }
+
+            await LiveLeftovers.GoneAsync(() => Task.FromResult(!_client.GetGuild(LiveDev.GuildId).Channels.Any(c => IsThisLanes(c.Name))));
         }
 
+        private static bool IsThisLanes(string name) => name.StartsWith(ChannelLayout.CheckLane, StringComparison.OrdinalIgnoreCase);
+
+        // What this check made, the roles with it; they leave the test member with them.
         private async Task CleanAsync()
         {
             if (_client == null)

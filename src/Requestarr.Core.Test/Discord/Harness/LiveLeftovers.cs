@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -12,6 +13,9 @@ namespace Requestarr.Core.Test.Discord.Harness
     public sealed class LiveLeftovers
     {
         private const int MessagesRead = 500;
+        private const int GoneTries = 40;
+
+        private static readonly TimeSpan GoneCheckEvery = TimeSpan.FromMilliseconds(250);
 
         private readonly IDiscordGuildGateway _gateway;
         private readonly Dictionary<ulong, HashSet<ulong>> _before = new();
@@ -21,13 +25,33 @@ namespace Requestarr.Core.Test.Discord.Harness
             _gateway = gateway;
         }
 
-        // The member's channel from the lane's earlier checks, so this one makes its own: Discord takes two renames or new
-        // topics of a channel in 10 minutes, and the bot waits out the rest. Never the dev stack's own.
+        // The member's channel from the lane's earlier checks, archived or not, so this one makes its own: Discord takes two
+        // renames or new topics of a channel in 10 minutes, and the bot waits out the rest. Never the dev stack's own.
         public static async Task RemoveMemberChannelAsync(IDiscordGuildGateway gateway, string username)
         {
-            if (ChannelLayout.CheckLane.Length > 0 && await gateway.FindTextChannelAsync(ChannelLayout.UserChannelName(username)) is { } channel)
+            if (ChannelLayout.CheckLane.Length == 0)
             {
-                await gateway.DeleteChannelAsync(channel);
+                return;
+            }
+
+            var name = ChannelLayout.UserChannelName(username);
+
+            foreach (var left in new[] { name, ChannelLayout.ArchivedName(name) })
+            {
+                if (await gateway.FindTextChannelAsync(left) is { } channel)
+                {
+                    await gateway.DeleteChannelAsync(channel);
+                    await GoneAsync(async () => await gateway.FindTextChannelAsync(left) == null);
+                }
+            }
+        }
+
+        // The bot finds channels in its own copy of the server, which hears of a deleted one a moment later.
+        public static async Task GoneAsync(Func<Task<bool>> isGone)
+        {
+            for (var tries = 0; tries < GoneTries && !await isGone(); tries++)
+            {
+                await Task.Delay(GoneCheckEvery);
             }
         }
 
