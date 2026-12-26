@@ -1,3 +1,4 @@
 audience: users
 kind: new
+build: 0.7.0060
 line: **Subtitles in any language:** type /subtitles and a title to get subtitles for a movie, an episode or a whole season. Pick a language and a type, or just press Get subtitles for the server's defaults. Your channel says when they're in.

@@ -1,3 +1,4 @@
 audience: users
 kind: fixed
+build: 0.7.0060
 line: **Titles with nearly the same name:** a movie or show you request is no longer replaced by one whose name differs only by The or A. If the wrong one still arrives, it's removed and the right one is searched for again.

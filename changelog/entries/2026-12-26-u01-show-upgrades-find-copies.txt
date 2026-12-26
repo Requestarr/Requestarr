@@ -1,3 +1,4 @@
 audience: users
 kind: fixed
+build: 0.7.0060
 line: **Upgrades that never arrived:** upgrading a show could look only for TV recordings, which are rare, and give up after a week. It now takes streaming and Blu-ray copies too.

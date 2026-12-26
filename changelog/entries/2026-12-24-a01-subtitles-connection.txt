@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0060
 line: **Bazarr connection:** connect Bazarr under Settings, Connections, Subtitles, and members can get subtitles themselves. You pick the default language and type. The command shows only while Bazarr is connected, and you're told when a search couldn't be done.
