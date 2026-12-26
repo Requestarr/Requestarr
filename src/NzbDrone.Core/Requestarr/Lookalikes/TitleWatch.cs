@@ -33,6 +33,9 @@ namespace Requestarr.Core.Lookalikes
 
         // The requests that still show what was taken out as there, or on its way.
         public List<int> Due { get; set; } = new();
+
+        // Another title's files the app was asked to delete and still lists.
+        public List<int> Taking { get; set; } = new();
     }
 
     public interface ITitleWatchRepository : IBasicRepository<TitleWatch>

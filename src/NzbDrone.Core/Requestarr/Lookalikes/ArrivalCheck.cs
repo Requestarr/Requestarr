@@ -110,6 +110,7 @@ namespace Requestarr.Core.Lookalikes
             var api = _backends.ApiFor(instance);
             var files = await api.GetFilesAsync(instance.Config, watch.ItemId);
             var fresh = files.Where(f => !watch.KnownFiles.Contains(f.Id)).ToList();
+            NoteLate(watch, files);
 
             if (fresh.Count == 0 && stuck.Count == 0)
             {
@@ -225,19 +226,55 @@ namespace Requestarr.Core.Lookalikes
         }
 
         // What came from one release: the files or the waiting download first, then the release blocked, then the search,
-        // as /replace. A step that fails is logged and never holds up the next, except that what couldn't be taken out is
-        // looked at again by the next check.
+        // as /replace. A step that fails is logged and never holds up the next. What couldn't be taken out is tried again
+        // by each check, and the admins are asked to look once.
         private async Task TakeOutAsync(Arrivals arrivals, IReadOnlyList<Finding> release)
         {
-            var (instance, grab) = (arrivals.Instance, release[0].Grab);
-            var api = _backends.ApiFor(instance);
+            var watch = arrivals.Watch;
+            var files = release.Where(f => f.File != null).Select(f => f.File.Id).ToList();
+            var isRetry = files.Exists(watch.Taking.Contains);
             var parts = new List<EpisodeFlag>();
-            var gone = new List<Finding>();
 
             if (!await WorksAsync(arrivals, async () => parts = await PartsOfAsync(arrivals, release)))
             {
                 return;
             }
+
+            // Saved first: an app can be slow to delete a file, and still do it after the call has timed out.
+            watch.Taking = watch.Taking.Union(files).ToList();
+            _watches.Update(watch);
+
+            var gone = await DropAllAsync(arrivals, release);
+
+            if (gone.Count == 0 && (isRetry || files.Count == 0))
+            {
+                return;
+            }
+
+            // Taking a waiting download out blocks its release too.
+            if (!isRetry && gone.TrueForAll(f => f.Download == null))
+            {
+                await WorksAsync(arrivals, () => _backends.ApiFor(arrivals.Instance).MarkFailedAsync(arrivals.Instance.Config, release[0].Grab.Id));
+            }
+
+            var isSearching = await WorksAsync(arrivals, () => SearchAgainAsync(arrivals, parts));
+
+            if (gone.Count == 0)
+            {
+                arrivals.Lines.Add(LookalikeText.CheckIt(arrivals.Own));
+                return;
+            }
+
+            var line = isSearching ? LookalikeText.Caught(arrivals.Own.Title, release[0].Meant) : LookalikeText.CaughtOnly(arrivals.Own.Title, release[0].Meant);
+            arrivals.Lines.Add(line);
+            _audit.Record(Actor.System, CaughtAction, "backend", arrivals.Instance.Id.ToString(), $"{arrivals.Instance.Name}: {line}");
+        }
+
+        // The ones the app took out, saved.
+        private async Task<List<Finding>> DropAllAsync(Arrivals arrivals, IReadOnlyList<Finding> release)
+        {
+            var watch = arrivals.Watch;
+            var gone = new List<Finding>();
 
             foreach (var finding in release)
             {
@@ -247,25 +284,25 @@ namespace Requestarr.Core.Lookalikes
                 }
             }
 
-            if (gone.Count == 0)
+            if (gone.Count > 0)
             {
-                return;
+                watch.KnownDownloads.AddRange(gone.Where(f => f.Download != null).Select(f => f.Download.DownloadId));
+                watch.Taking.RemoveAll(id => gone.Exists(f => f.File?.Id == id));
+                watch.Due = RequestsOf(watch).Select(r => r.Id).ToList();
+                _watches.Update(watch);
             }
 
-            arrivals.Watch.KnownDownloads.AddRange(gone.Where(f => f.Download != null).Select(f => f.Download.DownloadId));
-            arrivals.Watch.Due = RequestsOf(arrivals.Watch).Select(r => r.Id).ToList();
-            _watches.Update(arrivals.Watch);
+            return gone;
+        }
 
-            // Taking a waiting download out blocks its release too.
-            if (gone.TrueForAll(f => f.Download == null))
+        // Files whose delete seemed to fail, gone after all: the title's requests show it from here on.
+        private void NoteLate(TitleWatch watch, IReadOnlyList<LibraryFile> files)
+        {
+            if (watch.Taking.RemoveAll(id => files.All(f => f.Id != id)) > 0)
             {
-                await WorksAsync(arrivals, () => api.MarkFailedAsync(instance.Config, grab.Id));
+                watch.Due = RequestsOf(watch).Select(r => r.Id).ToList();
+                _watches.Update(watch);
             }
-
-            var isSearching = await WorksAsync(arrivals, () => SearchAgainAsync(arrivals, parts));
-            var line = isSearching ? LookalikeText.Caught(arrivals.Own.Title, release[0].Meant) : LookalikeText.CaughtOnly(arrivals.Own.Title, release[0].Meant);
-            arrivals.Lines.Add(line);
-            _audit.Record(Actor.System, CaughtAction, "backend", instance.Id.ToString(), $"{instance.Name}: {line}");
         }
 
         private Task DropAsync(Arrivals arrivals, Finding finding) => finding.File == null
@@ -373,8 +410,8 @@ namespace Requestarr.Core.Lookalikes
         // What came for one title, what it's judged by, and what the admins read about it.
         private sealed record Arrivals(TitleWatch Watch, BackendInstance Instance, Request Request, MediaLookupResult Item)
         {
-            // Every name the app knows it by.
-            public NamedTitle Own { get; } = new(Request.Title, Request.Year, (Item?.OtherTitles ?? new List<string>()).Append(Item?.Title).Where(t => t != null).ToList());
+            // Every name the app knows it by, and the year it has now: a release can be put off after the request.
+            public NamedTitle Own { get; } = new(Request.Title, Item?.Year ?? Request.Year, (Item?.OtherTitles ?? new List<string>()).Append(Item?.Title).Where(t => t != null).ToList());
             public Dictionary<int, List<EpisodeHistoryEvent>> Histories { get; } = new();
             public List<string> Lines { get; } = new();
         }

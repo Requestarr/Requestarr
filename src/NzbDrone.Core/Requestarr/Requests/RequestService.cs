@@ -1677,6 +1677,7 @@ namespace Requestarr.Core.Requests
             RecordProgress(request, snapshot);
             await RefreshOwnerMessageAsync(request);
             await UpdateCardsAsync(request, null);
+            _events.PublishEvent(new AdminQueueChangedEvent());
         }
 
         public async Task RefreshOwnerMessageAsync(Request request)

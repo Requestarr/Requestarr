@@ -146,6 +146,32 @@ namespace Requestarr.Core.Test.Lookalikes
             ExceptionVerification.ExpectedWarns(1);
         }
 
+        // The app deletes it all the same once the call has timed out.
+        [Test]
+        public async Task a_file_deleted_late_still_sends_the_request_back()
+        {
+            var request = await SentMovie(Alice, Runner);
+            Arrived(request, RunnerRelease);
+            await Availability.CheckAllAsync();
+            Arrived(request, TheRunnerRelease, file: File + 1);
+            Radarr.FailsToDelete = true;
+
+            await Availability.CheckAllAsync();
+            await Availability.CheckAllAsync();
+
+            Radarr.MarkedFailed.Should().Equal(1);
+            Radarr.MovieSearches.Should().HaveCount(1);
+            Lines().Should().Equal(CheckIt);
+            Reload(request.Id).Status.Should().Be(RequestStatus.Available);
+
+            Radarr.FailsToDelete = false;
+            await Radarr.DeleteMovieFileAsync(null, File + 1);
+            await Availability.CheckAllAsync();
+
+            Reload(request.Id).Status.Should().Be(RequestStatus.Approved);
+            ExceptionVerification.ExpectedWarns(2);
+        }
+
         [Test]
         public async Task every_request_for_the_title_shows_it()
         {

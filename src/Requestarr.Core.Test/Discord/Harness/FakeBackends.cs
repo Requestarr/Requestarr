@@ -100,6 +100,7 @@ namespace Requestarr.Core.Test.Discord.Harness
         // Replacing: grabs marked failed, and how each search command stands.
         public List<int> MarkedFailed { get; } = new();
         public bool FailsToBlock { get; set; }
+        public bool FailsToDelete { get; set; }
         public Dictionary<int, CommandState> Commands { get; } = new();
 
         public Task MarkFailedAsync(BackendSettings settings, int historyId) => Run(() =>
@@ -530,6 +531,11 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         public Task DeleteMovieFileAsync(BackendSettings settings, int movieFileId) => Run(() =>
         {
+            if (FailsToDelete)
+            {
+                throw new BackendException("The file could not be deleted in time");
+            }
+
             DeletedMovieFiles.Add(movieFileId);
 
             foreach (var movie in MovieFiles.Where(m => m.Value == movieFileId).Select(m => m.Key).ToList())

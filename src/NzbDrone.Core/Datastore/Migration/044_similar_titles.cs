@@ -17,7 +17,8 @@ namespace NzbDrone.Core.Datastore.Migration
                 .WithColumn("Lookalikes").AsString().WithDefaultValue("[]")
                 .WithColumn("KnownFiles").AsString().WithDefaultValue("[]")
                 .WithColumn("KnownDownloads").AsString().WithDefaultValue("[]")
-                .WithColumn("Due").AsString().WithDefaultValue("[]");
+                .WithColumn("Due").AsString().WithDefaultValue("[]")
+                .WithColumn("Taking").AsString().WithDefaultValue("[]");
             Create.Index("IX_TitleWatches_BackendId_ItemId").OnTable("TitleWatches")
                 .OnColumn("BackendId").Ascending()
                 .OnColumn("ItemId").Ascending()
