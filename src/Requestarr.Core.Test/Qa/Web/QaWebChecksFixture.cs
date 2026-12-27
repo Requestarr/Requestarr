@@ -1092,6 +1092,7 @@ namespace Requestarr.Core.Test.Qa.Web
             var address = await browser.EvalAsync<string>("location.href");
             var heading = await browser.EvalAsync<string>($"{ResetStepsHeading}.innerText.trim()");
             check.Saw($"Forgot your password? opens {address} at \"{heading}\".");
+            address.Should().EndWith("/docs/setup-guide.md#36-cant-sign-in", "a link to a section nearby scrolls past these steps");
             await check.ShotAsync(browser, "forgot-password");
         });
 
