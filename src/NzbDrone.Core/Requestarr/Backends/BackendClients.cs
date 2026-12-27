@@ -85,6 +85,14 @@ namespace Requestarr.Core.Backends
 
         // Where the app has it.
         public string Path { get; init; }
+        public long Size { get; init; }
+    }
+
+    // Where a library title is on the app's disk: its folder, and how many files it has there with their size in all.
+    public record LibraryPlace(LibraryTitle Title, string Path, int FileCount, long Size)
+    {
+        // A movie's file, which its app lists with it; null for a show or an artist (GetFilesAsync has theirs).
+        public LibraryFile OnlyFile { get; init; }
     }
 
     // What EnsureWebhookAsync did to Requestarr's webhook connection on an instance.
@@ -224,6 +232,9 @@ namespace Requestarr.Core.Backends
 
         // Every title in the instance's library.
         Task<List<LibraryTitle>> GetLibraryAsync(BackendSettings settings);
+
+        // The same titles with where each is, in one read of the whole library.
+        Task<List<LibraryPlace>> GetPlacesAsync(BackendSettings settings);
 
         // One title in it, as the instance describes it; null when it's no longer there.
         Task<MediaLookupResult> GetItemAsync(BackendSettings settings, int itemId);
@@ -527,6 +538,17 @@ namespace Requestarr.Core.Backends
             .Where(item => !IsHidden(settings, item))
             .Select(item => LibraryTitleOf(item) with { QualityProfileId = (int?)item["qualityProfileId"] }).ToList();
 
+        public async Task<List<LibraryPlace>> GetPlacesAsync(BackendSettings settings) =>
+            (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, ItemResource) ?? new List<Newtonsoft.Json.Linq.JObject>())
+            .Where(item => !IsHidden(settings, item))
+            .Select(PlaceOf).ToList();
+
+        protected virtual LibraryPlace PlaceOf(Newtonsoft.Json.Linq.JObject item) =>
+            new(LibraryTitleOf(item), Text(item["path"]), (int?)item["statistics"]?[FileCountField] ?? 0, (long?)item["statistics"]?["sizeOnDisk"] ?? 0);
+
+        // Where the app says how many files a title has: episodeFileCount or trackFileCount.
+        protected virtual string FileCountField => null;
+
         // A title that's only there for a moment, for Requestarr itself (EditionApiBase), and so isn't in the library.
         protected virtual bool IsHidden(BackendSettings settings, Newtonsoft.Json.Linq.JObject item) => false;
 
@@ -573,15 +595,18 @@ namespace Requestarr.Core.Backends
 
         public async Task<List<LibraryFile>> GetFilesAsync(BackendSettings settings, int itemId) =>
             (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, FileResource, (QueueItemParameter, itemId)) ?? new List<Newtonsoft.Json.Linq.JObject>())
-            .Select(f => new LibraryFile((int)f["id"], f["quality"]?["quality"] as Newtonsoft.Json.Linq.JObject)
-            {
-                Release = Text(f["sceneName"]) ?? Text(f["relativePath"]),
-                Added = Date(f["dateAdded"]),
-                SeasonNumber = (int?)f["seasonNumber"],
-                Path = Text(f["path"])
-            })
+            .Select(FileOf)
             .Where(f => f.Quality != null)
             .ToList();
+
+        protected static LibraryFile FileOf(Newtonsoft.Json.Linq.JToken file) => new((int)file["id"], file["quality"]?["quality"] as Newtonsoft.Json.Linq.JObject)
+        {
+            Release = Text(file["sceneName"]) ?? Text(file["relativePath"]),
+            Added = Date(file["dateAdded"]),
+            SeasonNumber = (int?)file["seasonNumber"],
+            Path = Text(file["path"]),
+            Size = (long?)file["size"] ?? 0
+        };
 
         // The app's list of a title's files: moviefile, episodefile or trackfile.
         protected abstract string FileResource { get; }
@@ -982,6 +1007,13 @@ namespace Requestarr.Core.Backends
             return new LibraryTitle((int)movie["id"], (string)movie["title"], year, (int?)movie["tmdbId"], null, (bool?)movie["hasFile"] ?? false, Array.Empty<int>(), Array.Empty<int>(), PosterOf(movie));
         }
 
+        protected override LibraryPlace PlaceOf(Newtonsoft.Json.Linq.JObject movie)
+        {
+            var file = (int?)movie["movieFile"]?["id"] is > 0 ? FileOf(movie["movieFile"]) : null;
+
+            return new LibraryPlace(LibraryTitleOf(movie), Text(movie["path"]), file == null ? 0 : 1, file?.Size ?? 0) { OnlyFile = file };
+        }
+
         protected override MediaLookupResult ItemOf(Newtonsoft.Json.Linq.JObject item) => Map(item);
 
         public async Task<bool?> MovieHasFileAsync(BackendSettings settings, int movieId)
@@ -1151,6 +1183,8 @@ namespace Requestarr.Core.Backends
             Newtonsoft.Json.Linq.JObject.FromObject(new { searchForMissingEpisodes = false, searchForCutoffUnmetEpisodes = false, monitor = "none" });
 
         protected override string ExclusionParameter => "addImportListExclusion";
+
+        protected override string FileCountField => "episodeFileCount";
 
         protected override LibraryTitle LibraryTitleOf(Newtonsoft.Json.Linq.JObject series)
         {

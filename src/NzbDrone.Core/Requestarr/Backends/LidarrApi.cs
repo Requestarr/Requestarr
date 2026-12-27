@@ -337,6 +337,8 @@ namespace Requestarr.Core.Backends
             }
         }
 
+        protected override string FileCountField => "trackFileCount";
+
         protected override LibraryTitle LibraryTitleOf(JObject artist) =>
             new((int)artist["id"], (string)artist["artistName"], null, null, null, (int?)artist["statistics"]?["trackFileCount"] is > 0, new List<int>(), new List<int>(), PosterOf(artist))
             {

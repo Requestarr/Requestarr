@@ -62,7 +62,11 @@ namespace NzbDrone.Core.Datastore
             Mapper.Entity<PendingMatch>("MatchChecks").RegisterModel();
             Mapper.Entity<MediaServerFix>("MediaServerFixes").RegisterModel()
                   .Ignore(f => f.IsOpen)
+                  .Ignore(f => f.IsUnasked)
                   .Ignore(f => f.Order);
+            Mapper.Entity<MediaServerProblem>("MediaServerProblems").RegisterModel()
+                  .Ignore(p => p.IsWaiting)
+                  .Ignore(p => p.Key);
             Mapper.Entity<Requestarr.Core.Library.SavedLibrary>("SavedLibraries").RegisterModel();
             Mapper.Entity<Requestarr.Core.Lookalikes.TitleWatch>("TitleWatches").RegisterModel();
             Mapper.Entity<MediaServerDefinition>("MediaServers").RegisterModel()
@@ -115,6 +119,7 @@ namespace NzbDrone.Core.Datastore
             SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<KeyValuePair<string, int>>());
             SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<List<string>>());
             SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<List<Requestarr.Core.Users.ContentType>>());
+            SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<List<ClearedEntry>>());
             SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<HashSet<int>>());
             SqlMapper.AddTypeHandler(new OsPathConverter());
             SqlMapper.RemoveTypeMap(typeof(Guid));

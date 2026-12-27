@@ -20,8 +20,26 @@ namespace Requestarr.Core.MediaServers
         Refreshed = 8,
 
         // Files that are gone or not taken aren't waited for any more: the others are put right.
-        LeftOut = 16
+        LeftOut = 16,
+
+        // Entries of the title itself, there more than once, were put together.
+        Merged = 32
     }
+
+    public enum ClearedKind
+    {
+        // Another title's entry that had only this title's files.
+        Wrong,
+
+        // Another title's entry that keeps files of its own.
+        Shared,
+
+        // A second entry of the title itself.
+        Twin
+    }
+
+    // An entry on the server that a title's files were wrongly under: its key there and its name as the server shows it.
+    public record ClearedEntry(string Key, string Name, ClearedKind Kind);
 
     public enum MediaServerFixState
     {
@@ -52,6 +70,9 @@ namespace Requestarr.Core.MediaServers
         // A bad file isn't all there is: the others can still be put right.
         public bool HasRest { get; init; }
 
+        // The entries found that have to go, or to let go of the title's files.
+        public IReadOnlyList<ClearedEntry> Found { get; init; } = Array.Empty<ClearedEntry>();
+
         public static MediaServerFixStep Doing(MediaServerFixActions action) => new(MediaServerFixState.Working) { Did = action };
     }
 
@@ -60,6 +81,10 @@ namespace Requestarr.Core.MediaServers
     {
         // One episode, movie or track, rather than everything the title has.
         public bool IsOnePiece { get; init; }
+
+        // Entries that are no app's title, to be cleared: their library and their keys there. The title has no files then.
+        public string Library { get; init; }
+        public IReadOnlyList<string> Entries { get; init; } = Array.Empty<string>();
 
         public string FolderName => Folder[(Folder.LastIndexOf('/') + 1)..];
 
@@ -76,7 +101,13 @@ namespace Requestarr.Core.MediaServers
         WebApp,
 
         // A new copy came in after /replace: only the admins hear, and only when it doesn't show up.
-        Replacement
+        Replacement,
+
+        // A row of the server's problems: the row says how it went.
+        Problem,
+
+        // What a corrected match or a replaced file left behind is cleared. Only the admins hear, and only when it stays wrong.
+        Tidy
     }
 
     // A title being put right on a media server, kept so a restart doesn't lose it.
@@ -100,6 +131,13 @@ namespace Requestarr.Core.MediaServers
         public List<string> Files { get; set; } = new();
         public bool IsOnePiece { get; set; }
 
+        // For entries that are no app's title (MediaServerFixOrder).
+        public string Library { get; set; }
+        public List<string> Entries { get; set; } = new();
+
+        // What was under the wrong entry, or there twice: named in the answer.
+        public List<ClearedEntry> Found { get; set; } = new();
+
         public MediaServerFixActions Done { get; set; }
         public DateTime Asked { get; set; }
 
@@ -114,9 +152,15 @@ namespace Requestarr.Core.MediaServers
         // The last thing said about it.
         public string Message { get; set; }
 
+        // Why it isn't right, in the admins' words.
+        public string Reason { get; set; }
+
         public bool IsOpen => Finished == null;
 
-        public MediaServerFixOrder Order => new(new MediaServerTitle(ContentType, Title, Year, Ids), Folder, Files, Done) { IsOnePiece = IsOnePiece };
+        // Nobody waits for it: each minute's check takes a look.
+        public bool IsUnasked => For is MediaServerFixFor.Replacement or MediaServerFixFor.Tidy;
+
+        public MediaServerFixOrder Order => new(new MediaServerTitle(ContentType, Title, Year, Ids), Folder, Files, Done) { IsOnePiece = IsOnePiece, Library = Library, Entries = Entries };
     }
 
     public interface IMediaServerFixRepository : IBasicRepository<MediaServerFix>
@@ -139,6 +183,13 @@ namespace Requestarr.Core.MediaServers
             item.Title,
             item.Year,
             new (string Site, string Id)[] { ("tvdb", item.TvdbId?.ToString()), ("tmdb", item.TmdbId?.ToString()), ("imdb", item.ImdbId), ("mbid", item.MusicBrainzId) }
+                .Where(known => !string.IsNullOrEmpty(known.Id)).Select(known => $"{known.Site}://{known.Id}").ToList());
+
+        public static MediaServerTitle Of(ContentType type, LibraryTitle item) => new(
+            type,
+            item.Title,
+            item.Year,
+            new (string Site, string Id)[] { ("tvdb", item.TvdbId?.ToString()), ("tmdb", item.TmdbId?.ToString()), ("mbid", item.MusicBrainzId) }
                 .Where(known => !string.IsNullOrEmpty(known.Id)).Select(known => $"{known.Site}://{known.Id}").ToList());
 
         // From the title's own folder down: the server can have the library at another place. Null for a file that isn't in

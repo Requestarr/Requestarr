@@ -68,6 +68,26 @@ namespace Requestarr.Core.MediaServers
         // A file two folders have, with nothing to tell which is the title's.
         public string Unclear { get; }
 
+        // What Plex can look at again without letting go of anything: a file it can't see is on a disk that may only be away, and
+        // a scan would take it out of Plex. So only folders that have all the title's files they should, and none at all while
+        // not one of them can be read.
+        public IReadOnlyList<(PlexSection Library, string Native)> SafeToScan
+        {
+            get
+            {
+                if (Files.Count == 0)
+                {
+                    return Array.Empty<(PlexSection Library, string Native)>();
+                }
+
+                return Gone.Count == 0 ? Folders.Select(f => (f.Library, f.Native)).ToList() : Folders.SelectMany(WholeFoldersIn).ToList();
+            }
+        }
+
+        public bool IsOneOfFiles(PlexFile file) => Files.Contains(file.Path, StringComparer.OrdinalIgnoreCase);
+
+        public bool IsOnDisk(string file) => Folders.FirstOrDefault(f => f.Contains(file)) is { } folder && IsOnDisk(file, folder.IsWindows);
+
         // Another title's folder can have the same name, and even a file named the same: this one is only surely the title's
         // when no other is as much like the app's path, and there's no better place the folder is missing from.
         public bool IsSurelyOurs(string file)
@@ -75,6 +95,16 @@ namespace Requestarr.Core.MediaServers
             var folder = Folders.First(f => f.Contains(file));
 
             return !_named.Exists(o => !IsSamePath(o, folder) && o.Alike >= folder.Alike) && !_expected.Value.Exists(o => o.Alike > folder.Alike);
+        }
+
+        // The folders in the title's own that have files of it, and miss none.
+        private IEnumerable<(PlexSection Library, string Native)> WholeFoldersIn(PlexFolder folder)
+        {
+            var missing = Gone.Select(file => PathIn(folder, file)).ToList();
+
+            return Files.Where(folder.Contains).Select(ParentOf).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(whole => !missing.Exists(file => file.StartsWith($"{whole}/", StringComparison.OrdinalIgnoreCase)))
+                .Select(whole => (folder.Library, PlexFolder.ToNative(whole, folder.IsWindows)));
         }
 
         // Whatever the end of the app's path is that Plex has in one of the library's own folders.
@@ -128,7 +158,9 @@ namespace Requestarr.Core.MediaServers
 
         private bool IsThere(PlexFolder folder) => Look(folder.Path, folder.IsWindows).Count > 0;
 
-        private bool IsOnDisk(string path, bool isWindows) => Look(path[..path.LastIndexOf('/')], isWindows).Contains(path);
+        private bool IsOnDisk(string path, bool isWindows) => Look(ParentOf(path), isWindows).Contains(path);
+
+        private static string ParentOf(string path) => path[..path.LastIndexOf('/')];
 
         private HashSet<string> Look(string folder, bool isWindows)
         {
