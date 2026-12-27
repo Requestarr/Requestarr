@@ -29,7 +29,7 @@ namespace Requestarr.Core.MediaServers
         public int BackendId { get; set; }
         public int ItemId { get; set; }
 
-        // Those entries: their library and their keys on the server.
+        // Those entries: their library and their keys on the server. One alone has lost its files; several are one title.
         public string Library { get; set; }
         public List<string> Entries { get; set; } = new();
 

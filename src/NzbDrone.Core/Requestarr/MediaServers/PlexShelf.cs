@@ -80,7 +80,7 @@ namespace Requestarr.Core.MediaServers
 
         private void Add(PlexSection library, IReadOnlyList<PlexEntry> entries)
         {
-            var roots = library.Folders.Select(f => (Path: f.Replace('\\', '/').TrimEnd('/'), IsWindows: f.Contains('\\'))).ToList();
+            var roots = library.Folders.Select(f => (Path: PlexFolder.FromNative(f), IsWindows: f.Contains('\\'))).ToList();
             LibraryNames.UnionWith(roots.Select(r => NameOf(r.Path)));
 
             var here = roots.Where(r => Look(r.Path, r.IsWindows).Count > 0).ToList();
@@ -144,7 +144,7 @@ namespace Requestarr.Core.MediaServers
         {
             if (!_seen.TryGetValue(folder, out var seen))
             {
-                seen = _browse(PlexFolder.ToNative(folder, isWindows)).Select(p => p.Replace('\\', '/').TrimEnd('/')).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                seen = _browse(PlexFolder.ToNative(folder, isWindows)).Select(PlexFolder.FromNative).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 _seen[folder] = seen;
             }
 

@@ -89,7 +89,7 @@ namespace Requestarr.Core.MediaServers
         {
             foreach (var root in library.Folders)
             {
-                var path = root.Replace('\\', '/').TrimEnd('/');
+                var path = PlexFolder.FromNative(root);
 
                 if (file.StartsWith($"{path}/", StringComparison.OrdinalIgnoreCase) && file.IndexOf('/', path.Length + 1) is var end and > 0)
                 {
@@ -103,8 +103,7 @@ namespace Requestarr.Core.MediaServers
         // Every file Plex has from there that isn't gone is on the disk, this entry's own are not, and so is something beside it.
         private bool IsSafeToScan(PlexSection library, PlexFolder folder)
         {
-            var name = folder.Path[(folder.Path.LastIndexOf('/') + 1)..];
-            var inside = _server.InFolder(_url, _token, library, name)
+            var inside = _server.InFolder(_url, _token, library, PlexShelf.NameOf(folder.Path))
                 .SelectMany(e => e.Files.Select(f => (IsThisEntry: _order.Entries.Contains(e.Item.Key), File: f)))
                 .Where(f => folder.Contains(f.File.Path)).ToList();
 
@@ -115,7 +114,7 @@ namespace Requestarr.Core.MediaServers
             bool HasNeighbour() => Browse(folder.Path[..folder.Path.LastIndexOf('/')])
                 .Where(beside => !string.Equals(beside, folder.Path, StringComparison.OrdinalIgnoreCase)).Take(NeighboursTried).Any(beside => Browse(beside).Count > 0);
 
-            List<string> Browse(string path) => _server.Browse(_url, _token, PlexFolder.ToNative(path, folder.IsWindows)).Select(p => p.Replace('\\', '/').TrimEnd('/')).ToList();
+            List<string> Browse(string path) => _server.Browse(_url, _token, PlexFolder.ToNative(path, folder.IsWindows)).Select(PlexFolder.FromNative).ToList();
         }
 
         private MediaServerFixStep Settled(MediaServerFixState state, string problem = null) => new(state, problem) { IsBusy = _server.IsBusy(_url, _token) };

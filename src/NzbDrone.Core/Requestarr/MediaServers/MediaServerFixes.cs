@@ -137,7 +137,7 @@ namespace Requestarr.Core.MediaServers
                 Library = problem.Library,
                 Entries = problem.Entries
             };
-            var why = await ReadyAsync(fix, problem.ContentType, problem.BackendId, problem.ItemId, null);
+            var why = await PrepareAsync(fix, problem.ContentType, problem.BackendId, problem.ItemId, null);
 
             if (why != null)
             {
@@ -146,7 +146,7 @@ namespace Requestarr.Core.MediaServers
                 return fix;
             }
 
-            fix = Added(fix, ServerName);
+            fix = FindOrAdd(fix, ServerName);
             await FollowAsync(fix);
 
             return Find(fix.Id);
@@ -167,12 +167,12 @@ namespace Requestarr.Core.MediaServers
 
         private async Task<ServiceResult> StartAsync(MediaServerFix fix, Actor actor, ContentType type, int backendId, int itemId, ReplacePick pick)
         {
-            if (await ReadyAsync(fix, type, backendId, itemId, pick) is { } why)
+            if (await PrepareAsync(fix, type, backendId, itemId, pick) is { } why)
             {
                 return ServiceResult.Fail(why);
             }
 
-            if (Added(fix, ServerName) == fix)
+            if (FindOrAdd(fix, ServerName) == fix)
             {
                 if (!fix.IsUnasked)
                 {
@@ -187,7 +187,7 @@ namespace Requestarr.Core.MediaServers
 
         // Fills in what's to be put right, or says why it can't be. Pick: the one episode, movie or track that's wrong; null for
         // everything the title has.
-        private async Task<string> ReadyAsync(MediaServerFix fix, ContentType type, int backendId, int itemId, ReplacePick pick)
+        private async Task<string> PrepareAsync(MediaServerFix fix, ContentType type, int backendId, int itemId, ReplacePick pick)
         {
             if (Server() is not { } server)
             {
@@ -224,7 +224,7 @@ namespace Requestarr.Core.MediaServers
         }
 
         // Pressed twice: the one going on answers.
-        private MediaServerFix Added(MediaServerFix fix, string server)
+        private MediaServerFix FindOrAdd(MediaServerFix fix, string server)
         {
             lock (_adding)
             {

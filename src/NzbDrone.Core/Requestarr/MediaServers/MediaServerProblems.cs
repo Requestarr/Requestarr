@@ -44,6 +44,10 @@ namespace Requestarr.Core.MediaServers
 
     public class MediaServerProblems : IMediaServerProblems, IExecute<MediaServerLibraryCheckCommand>, IExecute<MediaServerFixCheckCommand>
     {
+        // An entry that's no app's title is only let go by a look this recent: its disk can have gone away since.
+        private static readonly TimeSpan FreshFor = TimeSpan.FromMinutes(10);
+        private static readonly TimeSpan TellAgainAfter = TimeSpan.FromHours(1);
+
         // The rows are read and changed by a check, the repairs behind it and whoever presses Fix.
         private readonly object _changing = new();
         private readonly IMediaServerProblemRepository _problems;
@@ -55,10 +59,6 @@ namespace Requestarr.Core.MediaServers
         private readonly IDiscordGuildGateway _gateway;
         private readonly IAuditService _audit;
         private readonly Logger _logger;
-
-        // An entry that's no app's title is only let go by a look this recent: its disk can have gone away since.
-        private static readonly TimeSpan FreshFor = TimeSpan.FromMinutes(10);
-        private static readonly TimeSpan TellAgainAfter = TimeSpan.FromHours(1);
 
         // When each kind was last compared, and when each row's title was put right.
         private readonly Dictionary<ContentType, DateTime> _compared = new();
@@ -113,7 +113,7 @@ namespace Requestarr.Core.MediaServers
         public void Execute(MediaServerFixCheckCommand message)
         {
             _fixes.CheckAsync().GetAwaiter().GetResult();
-            Settle();
+            SettleLeftWorking();
             _ = Background(RepairAsync);
         }
 
@@ -397,7 +397,7 @@ namespace Requestarr.Core.MediaServers
         }
 
         // The ones a slow server was still at, and any a restart cut off.
-        private void Settle()
+        private void SettleLeftWorking()
         {
             lock (_changing)
             {
@@ -450,7 +450,7 @@ namespace Requestarr.Core.MediaServers
         // Nothing is posted about what they've heard of before. What can't be posted now is kept for later.
         private async Task TellAdminsAsync()
         {
-            if (_fixes.ServerName is not { } server || !ulong.TryParse(_guildSetup.GetConfig()?.AdminChannelId, out var channel) || News() is not { } news)
+            if (_fixes.ServerName is not { } server || !ulong.TryParse(_guildSetup.GetConfig()?.AdminChannelId, out var channel) || StartTelling() is not { } news)
             {
                 return;
             }
@@ -467,11 +467,11 @@ namespace Requestarr.Core.MediaServers
                 _logger.Warn(ex, "Could not tell the admins what the media server shows wrong");
             }
 
-            Told(news, isTold);
+            FinishTelling(news, isTold);
         }
 
         // What the admins are told: every row that's fixed or open. Null while there's nothing new, or it isn't the time.
-        private List<MediaServerProblem> News()
+        private List<MediaServerProblem> StartTelling()
         {
             lock (_changing)
             {
@@ -487,7 +487,7 @@ namespace Requestarr.Core.MediaServers
             }
         }
 
-        private void Told(List<MediaServerProblem> news, bool isTold)
+        private void FinishTelling(List<MediaServerProblem> news, bool isTold)
         {
             lock (_changing)
             {

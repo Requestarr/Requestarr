@@ -58,9 +58,9 @@ namespace Requestarr.Core.Discord.Handlers
                     return;
 
                 case MediaServerProblemRoutes.Fix:
-                    var problem = NumberAt(interaction, 1);
-                    _problems.Fix(problem, HandlerSupport.ActorFor(interaction, caller));
-                    await ShowOutcomeAsync(responder, page, p => p.Id == problem);
+                    var problemId = NumberAt(interaction, 1);
+                    _problems.Fix(problemId, HandlerSupport.ActorFor(interaction, caller));
+                    await ShowOutcomeAsync(responder, page, p => p.Id == problemId);
                     return;
 
                 case MediaServerProblemRoutes.FixAll:

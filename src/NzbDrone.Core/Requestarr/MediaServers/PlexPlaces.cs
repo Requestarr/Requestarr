@@ -23,6 +23,9 @@ namespace Requestarr.Core.MediaServers
             // A whole drive ends in one there.
             return path.EndsWith(':') ? $"{path}\\" : path.Replace('/', '\\');
         }
+
+        // With "/" between folders and none at the end.
+        public static string FromNative(string path) => path.Replace('\\', '/').TrimEnd('/');
     }
 
     // Where a title's folder and files are on Plex's own disk. Plex can see the library under another path than the app does,
@@ -136,7 +139,7 @@ namespace Requestarr.Core.MediaServers
 
         private PlexFolder FolderAt(PlexSection library, string root, string end)
         {
-            var slashed = root.Replace('\\', '/').TrimEnd('/');
+            var slashed = PlexFolder.FromNative(root);
             var path = end == null ? slashed : $"{slashed}/{end}";
 
             return new PlexFolder(library, path, AlikeTo(path), root.Contains('\\'));

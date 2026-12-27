@@ -99,7 +99,7 @@ namespace Requestarr.Core.MediaServers
         private LibraryProblem ShownWrong(Look look)
         {
             var live = look.Files.Where(f => !f.IsGone).DistinctBy(f => f.Path).Count();
-            var wrong = WrongEntries(look)
+            var wrong = look.Files.GroupBy(f => f.Entry).Where(g => g.Key.IsWrongFor(look.Title.Title))
                 .Select(g => (Entry: g.Key, Files: g.Where(f => IsTheirs(look, f)).DistinctBy(f => f.Path).ToList(), HoldsOthers: g.Count() < g.Key.Files.Count))
                 .Where(w => w.Files.Count > 0 && (_type != ContentType.Music || (!w.HoldsOthers && IsTheArtists(look, w.Entry, w.Files.Count == live))))
                 .OrderByDescending(w => w.Files.Count).ToList();
@@ -193,8 +193,6 @@ namespace Requestarr.Core.MediaServers
                 .Concat(others.Where(e => e.IsGone && _shelf.TwinsOf(e).Count == 0).Select(e => OfEntries(new[] { e }, LibraryProblemText.Gone(_server))));
         }
 
-        private static IEnumerable<IGrouping<ShelfEntry, ShelfFile>> WrongEntries(Look look) => look.Files.GroupBy(f => f.Entry).Where(g => g.Key.IsWrongFor(look.Title.Title));
-
         // The app's own files, and whatever else is in a show's or an artist's folder; a movie's can have another movie's in it.
         private bool IsTheirs(Look look, ShelfFile file) => look.Known.Contains(file) || (!file.IsGone && _type != ContentType.Movie && _shelf.IsOnDisk(file));
 
@@ -205,8 +203,9 @@ namespace Requestarr.Core.MediaServers
         {
             if (!_covered.TryGetValue(root, out var isCovered))
             {
+                var name = PlexShelf.NameOf(root);
                 var beside = _looks.Where(l => string.Equals(l.Title.Root, root, StringComparison.OrdinalIgnoreCase)).ToList();
-                isCovered = beside.Exists(l => l.IsSameFiles) || (_shelf.LibraryNames.Contains(PlexShelf.NameOf(root)) && !beside.Exists(l => l.IsNamedThere) && !IsAnotherRoots(PlexShelf.NameOf(root)));
+                isCovered = beside.Exists(l => l.IsSameFiles) || (_shelf.LibraryNames.Contains(name) && !beside.Exists(l => l.IsNamedThere) && !IsAnotherRoots(name));
                 _covered[root] = isCovered;
             }
 
