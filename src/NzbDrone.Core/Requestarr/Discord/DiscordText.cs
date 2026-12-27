@@ -1382,6 +1382,15 @@ namespace Requestarr.Core.Discord
             _ => "movie"
         };
 
+        // A library title in a list or on its card: a show and a movie can have one name.
+        public static string TitleAndKind(string title, ContentType type) => $"{title}{Dot}{KindWord(type)}";
+
+        // A library title sent without picking one from the list.
+        public const string WhichOne = "Which one?";
+        public const string TitlePlaceholder = "Title";
+
+        public static string NothingMatches(string typed) => $"Nothing in the library matches **{DiscordLimits.Truncate(typed?.Trim(), DiscordLimits.OptionLabelLength)}**.";
+
         // Connection states: what the admins are told, and what users see while an instance is down.
         public static ContentType TypeOf(Backends.BackendInstance instance) => instance.Implementation switch
         {

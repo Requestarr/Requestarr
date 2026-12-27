@@ -307,7 +307,7 @@ namespace Requestarr.Core.Test.Upgrades
         // channel shows.
         private async Task<string> ReplaceAsync(BackendInstance instance, int itemId, params (string Menu, string Value)[] picks)
         {
-            var card = (await Harness.SendAsync(Mine(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption(ReplaceHandler.TitleOption, $"{instance.Id}:{itemId}")))).LastReply;
+            var card = (await Harness.SendAsync(Mine(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption(LibraryTitleOption.Name, $"{instance.Id}:{itemId}")))).LastReply;
 
             foreach (var (menu, value) in picks)
             {
@@ -320,7 +320,7 @@ namespace Requestarr.Core.Test.Upgrades
         }
 
         private async Task<InteractionReply> UpgradeCardAsync(BackendInstance instance, int itemId) =>
-            (await Harness.SendAsync(Mine(FakeInteraction.SlashCommand(UpgradeRoutes.Command).WithOption(UpgradeHandler.TitleOption, $"{instance.Id}:{itemId}")))).LastReply;
+            (await Harness.SendAsync(Mine(FakeInteraction.SlashCommand(UpgradeRoutes.Command).WithOption(LibraryTitleOption.Name, $"{instance.Id}:{itemId}")))).LastReply;
 
         private async Task<string> PressAsync(InteractionReply card) => (await Harness.SendAsync(Mine(FakeInteraction.Button(card.Buttons[0].CustomId)))).LastReply.Content;
 

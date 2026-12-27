@@ -267,8 +267,8 @@ namespace Requestarr.Core.Test.BadEpisodes
                 return responder;
             }
 
-            var show = (await Send(FakeInteraction.Autocomplete(ReplaceRoutes.Command, ReplaceHandler.TitleOption, title))).Suggestions.Single();
-            var card = (await Send(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption(ReplaceHandler.TitleOption, show.Value))).LastReply;
+            var show = (await Send(FakeInteraction.Autocomplete(ReplaceRoutes.Command, LibraryTitleOption.Name, title))).Suggestions.Single();
+            var card = (await Send(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption(LibraryTitleOption.Name, show.Value))).LastReply;
             card = (await Send(FakeInteraction.SelectMenu(card.SelectMenu.CustomId, Season.ToString()))).LastReply;
             card = (await Send(FakeInteraction.SelectMenu(card.MoreMenus[0].CustomId, episode.ToString()))).LastReply;
             card = (await Send(FakeInteraction.SelectMenu(card.MoreMenus[1].CustomId, reason))).LastReply;
@@ -559,6 +559,8 @@ namespace Requestarr.Core.Test.BadEpisodes
             Mocker.UseRequestService();
             Mocker.SetConstant<IEnumerable<IReplaceTarget>>(new IReplaceTarget[] { Mocker.Resolve<EpisodeReplaceTarget>() });
             Mocker.SetConstant<IEpisodeFlagService>(Mocker.Resolve<EpisodeFlagService>());
+            Mocker.SetConstant<ISavedLibraryRepository>(Mocker.Resolve<SavedLibraryRepository>());
+            Mocker.SetConstant<ILibraryTitles>(Mocker.Resolve<LibraryTitles>());
             Mocker.SetConstant<ILibraryPicker>(Mocker.Resolve<LibraryPicker>());
 
             var handlers = new IInteractionHandler[] { Mocker.Resolve<AdminConsoleHandler>(), Mocker.Resolve<ReplaceHandler>() };

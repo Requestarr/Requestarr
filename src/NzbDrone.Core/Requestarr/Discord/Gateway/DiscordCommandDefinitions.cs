@@ -41,19 +41,19 @@ namespace Requestarr.Core.Discord.Gateway
                 .WithName(BadEpisodes.ReplaceRoutes.Command)
                 .WithDescription(DiscordText.Commands.Replace)
                 .WithContextTypes(InteractionContextType.Guild)
-                .AddOption(Autocompleted(Handlers.ReplaceHandler.TitleOption, DiscordText.Commands.OptionReplaceTitle));
+                .AddOption(Autocompleted(Handlers.LibraryTitleOption.Name, DiscordText.Commands.OptionReplaceTitle));
 
             var upgrade = new SlashCommandBuilder()
                 .WithName(Upgrades.UpgradeRoutes.Command)
                 .WithDescription(Upgrades.UpgradeText.Command)
                 .WithContextTypes(InteractionContextType.Guild)
-                .AddOption(Autocompleted(Handlers.UpgradeHandler.TitleOption, Upgrades.UpgradeText.OptionTitle));
+                .AddOption(Autocompleted(Handlers.LibraryTitleOption.Name, Upgrades.UpgradeText.OptionTitle));
 
             var getSubtitles = new SlashCommandBuilder()
                 .WithName(Subtitles.SubtitleRoutes.Command)
                 .WithDescription(Subtitles.SubtitleText.Command)
                 .WithContextTypes(InteractionContextType.Guild)
-                .AddOption(Autocompleted(Handlers.SubtitlesHandler.TitleOption, Subtitles.SubtitleText.OptionTitle));
+                .AddOption(Autocompleted(Handlers.LibraryTitleOption.Name, Subtitles.SubtitleText.OptionTitle));
 
             var help = new SlashCommandBuilder()
                 .WithName("help")

@@ -238,7 +238,7 @@ namespace Requestarr.Core.Test.Upgrades
 
         private async Task ReplaceAsync(string part, BackendInstance instance, int itemId, params (string Menu, string Value)[] picks)
         {
-            var card = (await SendAsync(Mine(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption(ReplaceHandler.TitleOption, $"{instance.Id}:{itemId}")))).LastReply;
+            var card = (await SendAsync(Mine(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption(LibraryTitleOption.Name, $"{instance.Id}:{itemId}")))).LastReply;
 
             foreach (var (menu, value) in picks)
             {
@@ -284,7 +284,7 @@ namespace Requestarr.Core.Test.Upgrades
         }
 
         private async Task<InteractionReply> UpgradeCardAsync(BackendInstance instance, int itemId) =>
-            (await SendAsync(Mine(FakeInteraction.SlashCommand(UpgradeRoutes.Command).WithOption(UpgradeHandler.TitleOption, $"{instance.Id}:{itemId}")))).LastReply;
+            (await SendAsync(Mine(FakeInteraction.SlashCommand(UpgradeRoutes.Command).WithOption(LibraryTitleOption.Name, $"{instance.Id}:{itemId}")))).LastReply;
 
         // /upgrade with a resolution picked: the answer.
         private async Task<string> UpgradeAsync(string part, BackendInstance instance, int itemId, string resolution = UpgradeTiers.Hd1080)
@@ -661,6 +661,8 @@ namespace Requestarr.Core.Test.Upgrades
             Mocker.UseRequestService();
             Mocker.SetConstant<IEnumerable<IReplaceTarget>>(new IReplaceTarget[] { Mocker.Resolve<EpisodeReplaceTarget>(), Mocker.Resolve<MovieReplaceTarget>() });
             Mocker.SetConstant<IEpisodeFlagService>(Mocker.Resolve<EpisodeFlagService>());
+            Mocker.SetConstant<ISavedLibraryRepository>(Mocker.Resolve<SavedLibraryRepository>());
+            Mocker.SetConstant<ILibraryTitles>(Mocker.Resolve<LibraryTitles>());
             Mocker.SetConstant<ILibraryPicker>(Mocker.Resolve<LibraryPicker>());
             Mocker.SetConstant<ITitleUpgradeService>(Mocker.Resolve<TitleUpgradeService>());
             Mocker.SetConstant<IUpgradeService>(Mocker.Resolve<UpgradeService>());

@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
+using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Library;
+using Requestarr.Core.Requests;
 
 namespace Requestarr.Core.Subtitles
 {
@@ -9,6 +11,10 @@ namespace Requestarr.Core.Subtitles
     public static class SubtitleRoutes
     {
         public const string Command = "subtitles";
+
+        // Which of several titles a typed one meant.
+        public const string Title = "subtitles-title";
+
         public const string Season = "subtitles-season";
         public const string Episode = "subtitles-episode";
         public const string Language = "subtitles-language";
@@ -68,9 +74,11 @@ namespace Requestarr.Core.Subtitles
             menus.Add(Menu(SubtitleRoutes.Language, pick, Languages(view, pick), SubtitleText.LanguagePlaceholder));
             menus.Add(Menu(SubtitleRoutes.Type, pick, Types(view, pick), SubtitleText.TypePlaceholder));
 
+            var heading = SubtitleText.CardText(DiscordText.TitleAndKind(Titles.WithYear(view.Item.Title, view.Item.Year), view.Key.Type));
+
             return new InteractionReply
             {
-                Content = note == null ? SubtitleText.CardText(view.Title) : $"{SubtitleText.CardText(view.Title)}\n{note}",
+                Content = note == null ? heading : $"{heading}\n{note}",
                 Ephemeral = true,
                 SelectMenu = menus[0],
                 MoreMenus = menus.Skip(1).ToList(),

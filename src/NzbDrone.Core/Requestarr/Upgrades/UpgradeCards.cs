@@ -35,7 +35,7 @@ namespace Requestarr.Core.Upgrades
 
             return new InteractionReply
             {
-                Content = UpgradeText.CardText(view.Title, menu.From),
+                Content = UpgradeText.CardText(DiscordText.TitleAndKind(view.Title, DiscordText.TypeOf(view.Instance)), menu.From),
                 Ephemeral = true,
                 SelectMenu = menus.FirstOrDefault(),
                 MoreMenus = menus.Skip(1).ToList(),

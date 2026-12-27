@@ -15,7 +15,6 @@ namespace Requestarr.Core.Discord.Handlers
     // connected.
     public class SubtitlesHandler : IInteractionHandler
     {
-        public const string TitleOption = "title";
         private const int LanguageLength = 50;
 
         private static readonly ContentType[] Subtitled = { ContentType.Movie, ContentType.Tv };
@@ -24,6 +23,7 @@ namespace Requestarr.Core.Discord.Handlers
         private readonly ISubtitleService _subtitles;
         private readonly ISubtitleConnection _connection;
         private readonly ILibraryPicker _picker;
+        private readonly LibraryTitleOption _title;
 
         public SubtitlesHandler(ICallerResolver callers, ISubtitleService subtitles, ISubtitleConnection connection, ILibraryPicker picker)
         {
@@ -31,12 +31,14 @@ namespace Requestarr.Core.Discord.Handlers
             _subtitles = subtitles;
             _connection = connection;
             _picker = picker;
+            _title = new LibraryTitleOption(picker) { WhichRoute = SubtitleRoutes.Title, CancelRoute = SubtitleRoutes.Cancel, WithFiles = true, Of = Subtitled };
         }
 
         public IEnumerable<(InteractionKind Kind, string Route)> Routes => new[]
         {
             (InteractionKind.SlashCommand, SubtitleRoutes.Command),
             (InteractionKind.Autocomplete, SubtitleRoutes.Command),
+            (InteractionKind.SelectMenu, SubtitleRoutes.Title),
             (InteractionKind.SelectMenu, SubtitleRoutes.Season),
             (InteractionKind.SelectMenu, SubtitleRoutes.Episode),
             (InteractionKind.SelectMenu, SubtitleRoutes.Language),
@@ -54,9 +56,7 @@ namespace Requestarr.Core.Discord.Handlers
 
             if (interaction.Kind == InteractionKind.Autocomplete)
             {
-                await responder.SuggestAsync(denial != null
-                    ? HandlerSupport.Denied(denial)
-                    : await _picker.TitleChoicesAsync(caller.User, caller.IsAdmin, interaction.GetOption<string>(TitleOption), withFiles: true, Subtitled));
+                await _title.SuggestAsync(interaction, responder, caller, denial);
                 return;
             }
 
@@ -76,7 +76,8 @@ namespace Requestarr.Core.Discord.Handlers
                     await responder.DeleteOriginalAsync();
                     return;
                 case SubtitleRoutes.Command:
-                    await OpenAsync(interaction, responder, caller);
+                case SubtitleRoutes.Title:
+                    await _title.OpenAsync(interaction, responder, caller, OpenCardAsync);
                     return;
                 default:
                     await CardStepAsync(interaction, responder, caller);
@@ -84,17 +85,10 @@ namespace Requestarr.Core.Discord.Handlers
             }
         }
 
-        private async Task OpenAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller)
+        private async Task<InteractionReply> OpenCardAsync(LibraryKey key)
         {
-            if (await UsableAsync(_picker.TitleOf(interaction.GetOption<string>(TitleOption)), responder, caller) is not { } key)
-            {
-                return;
-            }
-
-            // The app is asked for the title and its episodes, longer than Discord waits for an answer.
-            await responder.DeferAsync(ephemeral: true);
             var view = await _subtitles.ViewAsync(key, null);
-            await responder.EditAsync(view.Message == null ? SubtitleCards.Card(view, Start(key, view.Episodes)) : Said(view.Message));
+            return view.Message == null ? SubtitleCards.Card(view, Start(key, view.Episodes)) : Said(view.Message);
         }
 
         // A show starts on all of its newest downloaded season (not the specials, unless it has nothing else).

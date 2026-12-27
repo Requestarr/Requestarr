@@ -18,7 +18,6 @@ namespace Requestarr.Core.Discord.Handlers
     // which later news replaces. Unfollow on that message undoes the follow the replacement made.
     public class ReplaceHandler : IInteractionHandler
     {
-        public const string TitleOption = "title";
         public const int NoteLength = 200;
 
         // The reason menu's choices: their values, and what each means.
@@ -37,6 +36,7 @@ namespace Requestarr.Core.Discord.Handlers
         private readonly ILibraryPicker _picker;
         private readonly IBackendService _backends;
         private readonly IDiscordGuildGateway _gateway;
+        private readonly LibraryTitleOption _title;
 
         public ReplaceHandler(ICallerResolver callers, IEpisodeFlagService flags, ILibraryPicker picker, IBackendService backends, IDiscordGuildGateway gateway)
         {
@@ -45,6 +45,7 @@ namespace Requestarr.Core.Discord.Handlers
             _picker = picker;
             _backends = backends;
             _gateway = gateway;
+            _title = new LibraryTitleOption(picker) { WhichRoute = ReplaceRoutes.Title, CancelRoute = ReplaceRoutes.Cancel, WithFiles = true };
         }
 
         public IEnumerable<(InteractionKind Kind, string Route)> Routes => new[]
@@ -52,6 +53,7 @@ namespace Requestarr.Core.Discord.Handlers
             (InteractionKind.SlashCommand, ReplaceRoutes.Command),
             (InteractionKind.Autocomplete, ReplaceRoutes.Command),
             (InteractionKind.Button, ReplaceRoutes.Unfollow),
+            (InteractionKind.SelectMenu, ReplaceRoutes.Title),
             (InteractionKind.SelectMenu, ReplaceRoutes.Part),
             (InteractionKind.SelectMenu, ReplaceRoutes.Piece),
             (InteractionKind.SelectMenu, ReplaceRoutes.Reason),
@@ -66,9 +68,7 @@ namespace Requestarr.Core.Discord.Handlers
 
             if (interaction.Kind == InteractionKind.Autocomplete)
             {
-                await responder.SuggestAsync(caller.UserDenial is { } denied
-                    ? HandlerSupport.Denied(denied)
-                    : await _picker.TitleChoicesAsync(caller.User, caller.IsAdmin, interaction.GetOption<string>(TitleOption), withFiles: true));
+                await _title.SuggestAsync(interaction, responder, caller, caller.UserDenial);
                 return;
             }
 
@@ -88,24 +88,13 @@ namespace Requestarr.Core.Discord.Handlers
                     await responder.DeleteOriginalAsync();
                     return;
                 case ReplaceRoutes.Command:
-                    await OpenAsync(interaction, responder, caller);
+                case ReplaceRoutes.Title:
+                    await _title.OpenAsync(interaction, responder, caller, key => CardAsync(key, ReplaceState.Start(key.BackendId, key.ItemId)));
                     return;
                 default:
                     await CardStepAsync(interaction, responder, caller);
                     return;
             }
-        }
-
-        private async Task OpenAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller)
-        {
-            if (await UsableAsync(_picker.TitleOf(interaction.GetOption<string>(TitleOption)), responder, caller) is not { } key)
-            {
-                return;
-            }
-
-            // The app is asked for the title and what it has files for, longer than Discord waits for an answer.
-            await responder.DeferAsync(ephemeral: true);
-            await responder.EditAsync(await CardAsync(key, ReplaceState.Start(key.BackendId, key.ItemId)));
         }
 
         // A pick on the card, Replace, or the form that says what's wrong.
@@ -255,7 +244,7 @@ namespace Requestarr.Core.Discord.Handlers
                 return new InteractionReply { Content = key.Type == ContentType.Tv ? DiscordText.FlagEpisodeNotFound : DiscordText.FlagMusicNotFound, Ephemeral = true };
             }
 
-            return ReplaceCards.Card(new ReplaceView(Titles.WithYear(item.Title, item.Year), key.Type, parts, pieces), state, ReasonChoices);
+            return ReplaceCards.Card(new ReplaceView(DiscordText.TitleAndKind(Titles.WithYear(item.Title, item.Year), key.Type), key.Type, parts, pieces), state, ReasonChoices);
         }
 
         private async Task<(List<InteractionSelectOption> Parts, List<InteractionSelectOption> Pieces)> EpisodeChoicesAsync(LibraryKey show, ReplaceState state)
