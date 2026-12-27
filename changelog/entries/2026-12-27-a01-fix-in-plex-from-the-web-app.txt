@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Fix in Plex from the web app:** a request's page has a button that has Plex look for the title again, correct it and refresh it. If Plex can't show it, the admin channel gets the reason.

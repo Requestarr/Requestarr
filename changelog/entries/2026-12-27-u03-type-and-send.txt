@@ -1,0 +1,3 @@
+audience: users
+kind: changed
+line: **Type a name and send it:** /replace, /upgrade and /subtitles no longer need you to pick from the list. One match opens straight away; several ask which one you mean.

@@ -18,14 +18,27 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 ## Unreleased
 
+### For users
+
+#### New
+- **Missing or wrong in Plex:** when something downloaded doesn't show in Plex, or shows as something else, pick that reason in /replace and press Fix in Plex. Nothing is deleted or downloaded, and your channel says when it's right.
+
+#### Fixed
+- **The title list in /replace, /upgrade and /subtitles:** on a big library it never filled in. It now shows at once, with movies and shows of the same name side by side.
+
+#### Changed
+- **Type a name and send it:** /replace, /upgrade and /subtitles no longer need you to pick from the list. One match opens straight away; several ask which one you mean.
+
 ### For admins
 
 #### New
 - **Change or unlink an account:** a media server account linked to the wrong member can now be moved to another member or unlinked, from the server's users page, the member's page or the member card in Discord. A friend you already shared with gets back exactly the libraries they had.
 - **See who's linked:** the Members list has a column with each member's media server account, and it now shows at the top of their page.
+- **Fix in Plex from the web app:** a request's page has a button that has Plex look for the title again, correct it and refresh it. If Plex can't show it, the admin channel gets the reason.
 
 #### Fixed
 - **Forgot your password:** the link on the sign-in page now opens steps for choosing a new sign-in. Requests, members and settings are kept. Before, it only opened the project's front page.
+- **Replaced copies missing from Plex:** after /replace brings in a new copy, Requestarr has Plex scan for it straight away and checks that it shows. You're told in the admin channel if it doesn't.
 
 #### Changed
 - **A clearer users page:** the page listing your media server's users now says what it's for, and its button says how many accounts it will link. Only exact name matches start ticked, so a guess is yours to confirm.

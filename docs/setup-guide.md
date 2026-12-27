@@ -397,6 +397,24 @@ One added to the library by hand later gets the tag and the profile too. Leave b
 
 **Plex.** After a requested title's file is replaced, or one with a lookalike arrives, Requestarr looks at what Plex shows for it for up to 2 days. Another title's information is corrected by ID. One you matched by hand to the right title is left alone. If Plex had put both titles' files under one entry, that entry is split first, and so are other versions you merged into it.
 
+### 4.13 Titles missing or wrong in Plex
+
+A file can be downloaded and still not show in Plex, or show as something else. Members pick **Missing or wrong in Plex** in `/replace`. Admins can also press **Fix in Plex** on the request's page in the web app, which covers everything the title has. Requestarr then:
+
+1. finds the title's folder in Plex and scans only that folder
+2. corrects the title by its own ID if Plex shows another one, or none
+3. refreshes its information, and reads the result back
+
+Nothing is removed or downloaded. A new copy `/replace` brings in is scanned the same way, and checked for 10 minutes.
+
+Plex may see your library under another path than your apps do (`/tv` instead of `/data/tv`). Requestarr finds the folder by looking in Plex's own library folders, so there's nothing to set. The admin channel gets one line when Plex can't show a title:
+
+| Message | What to do |
+| --- | --- |
+| none of Plex's libraries has the folder | Add the folder to a Plex library, or check the drive Plex sees. |
+| Plex can't play the file. It looks damaged. | Use `/replace` with another reason to get a new copy. |
+| Plex sees the file but doesn't add it | The same. Plex skips files it can't read. |
+
 ## 5. Admin setup in Discord
 
 ### 5.1 Connect the bot

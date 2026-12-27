@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **Replaced copies missing from Plex:** after /replace brings in a new copy, Requestarr has Plex scan for it straight away and checks that it shows. You're told in the admin channel if it doesn't.
