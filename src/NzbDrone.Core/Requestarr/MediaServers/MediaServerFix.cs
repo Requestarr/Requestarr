@@ -39,7 +39,7 @@ namespace Requestarr.Core.MediaServers
     }
 
     // An entry on the server that a title's files were wrongly under: its key there and its name as the server shows it.
-    public record ClearedEntry(string Key, string Name, ClearedKind Kind);
+    public record ClearedEntry(string Name, ClearedKind Kind);
 
     public enum MediaServerFixState
     {

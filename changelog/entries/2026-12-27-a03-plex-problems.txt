@@ -1,3 +1,3 @@
 audience: admins
 kind: new
-line: **Plex problems:** once a day Requestarr compares your library with Plex. Requested titles that are missing, there twice or shown as something else are repaired without asking, and wrong or dead entries are cleared. The rest waits under Activity with a Fix button. No file is ever deleted.
+line: **Plex problems:** once a day Requestarr compares your library with Plex and repairs requested titles that are missing, there twice or shown as something else, clearing wrong and dead entries. The rest waits under Activity with a Fix button. No file is ever deleted.

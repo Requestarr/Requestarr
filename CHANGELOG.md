@@ -35,7 +35,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Change or unlink an account:** a media server account linked to the wrong member can now be moved to another member or unlinked, from the server's users page, the member's page or the member card in Discord. A friend you already shared with gets back exactly the libraries they had.
 - **See who's linked:** the Members list has a column with each member's media server account, and it now shows at the top of their page.
 - **Fix in Plex from the web app:** a request's page has a button that has Plex look for the title again, correct it, clear wrong entries of it and refresh it. If Plex can't show it, the admin channel gets the reason.
-- **Plex problems:** once a day Requestarr compares your library with Plex. Requested titles that are missing, there twice or shown as something else are repaired without asking, and wrong or dead entries are cleared. The rest waits under Activity with a Fix button. No file is ever deleted.
+- **Plex problems:** once a day Requestarr compares your library with Plex and repairs requested titles that are missing, there twice or shown as something else, clearing wrong and dead entries. The rest waits under Activity with a Fix button. No file is ever deleted.
 
 #### Fixed
 - **Forgot your password:** the link on the sign-in page now opens steps for choosing a new sign-in. Requests, members and settings are kept. Before, it only opened the project's front page.

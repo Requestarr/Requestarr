@@ -143,7 +143,7 @@ namespace Requestarr.Core.MediaServers
         // An entry without details, or by the title's own name, has no name that says which it was.
         private List<ClearedEntry> Cleared(IEnumerable<Entry> wrong) => wrong
             .Where(e => !e.Item.IsUnmatched && e.Item.Name != Titles.WithYear(_order.Title.Title, _order.Title.Year))
-            .Select(e => new ClearedEntry(e.Item.Key, e.Item.Name, e.HoldsOthers ? ClearedKind.Shared : ClearedKind.Wrong)).ToList();
+            .Select(e => new ClearedEntry(e.Item.Name, e.HoldsOthers ? ClearedKind.Shared : ClearedKind.Wrong)).ToList();
 
         // The title itself, there more than once: everything goes under the entry with the most of its files.
         private MediaServerFixStep Merge(List<Entry> right)
@@ -161,7 +161,7 @@ namespace Requestarr.Core.MediaServers
 
             return twins.Count == 0 ? null : MediaServerFixStep.Doing(MediaServerFixActions.Merged) with
             {
-                Found = twins.Select(t => new ClearedEntry(t.Twin.Key, t.Twin.Name, ClearedKind.Twin)).ToList()
+                Found = twins.Select(t => new ClearedEntry(t.Twin.Name, ClearedKind.Twin)).ToList()
             };
         }
 
