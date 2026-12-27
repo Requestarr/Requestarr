@@ -22,6 +22,7 @@ namespace Requestarr.Core.MediaServers
         private readonly DateTime _now;
         private readonly Dictionary<string, bool> _covered = new(StringComparer.OrdinalIgnoreCase);
         private List<Look> _looks;
+        private ILookup<ShelfEntry, Look> _byEntry;
 
         // Server: its name, as problems call it.
         public PlexCompare(PlexShelf shelf, string server, ContentType type, DateTime now)
@@ -37,6 +38,7 @@ namespace Requestarr.Core.MediaServers
             _looks = titles.Where(t => t.FileCount > 0 && t.Folder != null).Select(LookFor).ToList();
             LeaveToTheirOwn(_looks);
             _looks.Where(l => l.Folders.Count > 0).ToList().ForEach(Read);
+            _byEntry = _looks.SelectMany(l => l.Files.Select(f => f.Entry).Distinct().Select(e => (Entry: e, Look: l))).ToLookup(p => p.Entry, p => p.Look);
 
             var problems = _looks.Where(l => !l.IsUnread).Select(l => ShownWrong(l) ?? LeftBehind(l) ?? ThereTwice(l) ?? Missing(l)).Where(p => p != null);
 
@@ -96,9 +98,10 @@ namespace Requestarr.Core.MediaServers
 
         private LibraryProblem ShownWrong(Look look)
         {
+            var live = look.Files.Where(f => !f.IsGone).DistinctBy(f => f.Path).Count();
             var wrong = WrongEntries(look)
                 .Select(g => (Entry: g.Key, Files: g.Where(f => IsTheirs(look, f)).DistinctBy(f => f.Path).ToList(), HoldsOthers: g.Count() < g.Key.Files.Count))
-                .Where(w => w.Files.Count > 0 && !(w.HoldsOthers && _type == ContentType.Music))
+                .Where(w => w.Files.Count > 0 && (_type != ContentType.Music || (!w.HoldsOthers && IsTheArtists(look, w.Entry, w.Files.Count == live))))
                 .OrderByDescending(w => w.Files.Count).ToList();
 
             if (wrong.Count == 0)
@@ -107,7 +110,7 @@ namespace Requestarr.Core.MediaServers
             }
 
             var (entry, files, _) = wrong[0];
-            var isWhole = _type != ContentType.Tv || files.Count == look.Files.Where(f => !f.IsGone).DistinctBy(f => f.Path).Count();
+            var isWhole = _type != ContentType.Tv || files.Count == live;
 
             if (entry.Item.IsUnmatched)
             {
@@ -124,20 +127,39 @@ namespace Requestarr.Core.MediaServers
                 : LibraryProblemText.ManyUnder(files.Count, entry.Item.Name));
         }
 
-        // Another title's entry that only ever had this one's files, all gone now.
+        // An album made with others is rightly under who made it, whichever artist's folder it's in: only an entry with
+        // everything the artist has, or by the artist's own name, is surely this one's.
+        private static bool IsTheArtists(Look look, ShelfEntry entry, bool hasEverything) =>
+            hasEverything || (entry.Item.IsUnmatched && entry.Item.Title == look.Title.Title.Title);
+
+        // An entry that only ever had this title's files, all gone now: another title's, or the title's own beside the one it
+        // has now (an edition that was replaced).
         private LibraryProblem LeftBehind(Look look)
         {
-            var dead = WrongEntries(look).FirstOrDefault(g => g.Count() == g.Key.Files.Count && g.All(f => f.IsGone || (!look.Known.Contains(f) && !_shelf.IsOnDisk(f))));
+            var dead = look.Files.GroupBy(f => f.Entry)
+                .Where(g => g.Key.IsWrongFor(look.Title.Title) || (look.Known.Count > 0 && _shelf.TwinsOf(g.Key).Count == 0))
+                .FirstOrDefault(g => g.Count() == g.Key.Files.Count && g.All(f => f.IsGone || (!look.Known.Contains(f) && !_shelf.IsOnDisk(f))));
 
             return dead == null ? null : Of(look, LibraryProblemText.Gone(_server)) with { Title = dead.Key.Item.Name };
         }
 
-        private LibraryProblem ThereTwice(Look look) =>
-            look.Files.Select(f => f.Entry).Distinct().Any(e => !e.IsWrongFor(look.Title.Title) && _shelf.TwinsOf(e).Count > 0) ? Of(look, LibraryProblemText.Twice(_server)) : null;
+        private LibraryProblem ThereTwice(Look look)
+        {
+            var isTwice = look.Files.Select(f => f.Entry).Distinct()
+                .Any(e => !e.IsWrongFor(look.Title.Title) && _shelf.TwinsOf(e).Any(twin => twin != e && !IsWronglyThisOne(twin)));
+
+            return isTwice ? Of(look, LibraryProblemText.Twice(_server)) : null;
+
+            // Another title's files, shown as this one: that's the other's to put right.
+            bool IsWronglyThisOne(ShelfEntry twin) => _byEntry[twin].Any(other => twin.IsWrongFor(other.Title.Title));
+        }
 
         private LibraryProblem Missing(Look look)
         {
-            if (_shelf.IsPartlyAway || !IsCovered(look.Title.Root))
+            // Folders of its name are there, and nothing tells whose they are.
+            var isUnclear = look.IsNamedThere && look.Folders.Count == 0;
+
+            if (_shelf.IsPartlyAway || isUnclear || !IsCovered(look.Title.Root))
             {
                 return null;
             }
@@ -177,18 +199,21 @@ namespace Requestarr.Core.MediaServers
         private bool IsTheirs(Look look, ShelfFile file) => look.Known.Contains(file) || (!file.IsGone && _type != ContentType.Movie && _shelf.IsOnDisk(file));
 
         // Whether Plex has the app's folder this title is in: one of the files there is in Plex too, or a library is named the
-        // same and has nothing else by its titles' names. Without that, none of an app's titles belong in Plex.
+        // same, isn't another of the apps' folders, and has nothing else by its titles' names. Without that, none of an app's
+        // titles belong in Plex.
         private bool IsCovered(string root)
         {
             if (!_covered.TryGetValue(root, out var isCovered))
             {
                 var beside = _looks.Where(l => string.Equals(l.Title.Root, root, StringComparison.OrdinalIgnoreCase)).ToList();
-                isCovered = beside.Exists(l => l.IsSameFiles) || (_shelf.LibraryNames.Contains(PlexShelf.NameOf(root)) && !beside.Exists(l => l.IsNamedThere));
+                isCovered = beside.Exists(l => l.IsSameFiles) || (_shelf.LibraryNames.Contains(PlexShelf.NameOf(root)) && !beside.Exists(l => l.IsNamedThere) && !IsAnotherRoots(PlexShelf.NameOf(root)));
                 _covered[root] = isCovered;
             }
 
             return isCovered;
         }
+
+        private bool IsAnotherRoots(string name) => _looks.Exists(l => l.IsSameFiles && string.Equals(PlexShelf.NameOf(l.Title.Root), name, StringComparison.OrdinalIgnoreCase));
 
         // A file Plex doesn't have: the app named it by its episode.
         private static string PieceOf(Look look, string path)

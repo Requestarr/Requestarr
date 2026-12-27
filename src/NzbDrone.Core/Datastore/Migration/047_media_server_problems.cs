@@ -29,6 +29,8 @@ namespace NzbDrone.Core.Datastore.Migration
                 .AddColumn("Library").AsString().Nullable()
                 .AddColumn("Entries").AsString().WithDefaultValue("[]")
                 .AddColumn("Found").AsString().WithDefaultValue("[]")
+                .AddColumn("Rest").AsString().WithDefaultValue("[]")
+                .AddColumn("Unreached").AsBoolean().WithDefaultValue(false)
                 .AddColumn("Reason").AsString().Nullable();
         }
     }

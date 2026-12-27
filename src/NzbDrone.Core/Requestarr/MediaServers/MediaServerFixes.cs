@@ -218,6 +218,7 @@ namespace Requestarr.Core.MediaServers
             catch (BackendException ex)
             {
                 _logger.Warn(ex, "Reading a title on {0} to put it right on {1} failed", instance.Name, server.Name);
+                fix.Unreached = true;
                 return Upgrades.UpgradeText.AppUnavailable(instance.Name);
             }
         }
@@ -270,6 +271,7 @@ namespace Requestarr.Core.MediaServers
                     return reading.NotFound;
                 }
 
+                fix.Rest = InLibrary(files.Where(f => !reading.FileIds.Contains(f.Id)));
                 files = files.Where(f => reading.FileIds.Contains(f.Id)).ToList();
                 fix.Label = ReplaceLabels.Spoken(reading.Flag);
                 fix.IsOnePiece = files.Count == 1;
@@ -280,9 +282,11 @@ namespace Requestarr.Core.MediaServers
             fix.Year = title.Year;
             fix.Ids = title.Ids.ToList();
             fix.Folder = item.Path.Replace('\\', '/').TrimEnd('/');
-            fix.Files = files.Where(f => f.Path != null).Select(f => MediaServerTitles.InLibrary(item.Path, f.Path)).Where(f => f != null).ToList();
+            fix.Files = InLibrary(files);
 
             return fix.Files.Count == 0 ? MediaServerFixText.NothingDownloaded : null;
+
+            List<string> InLibrary(IEnumerable<LibraryFile> some) => some.Where(f => f.Path != null).Select(f => MediaServerTitles.InLibrary(item.Path, f.Path)).Where(f => f != null).ToList();
         }
 
         // Someone waiting is looked after closely until it's done or they're told it's slow; from then on, and for a new copy,
@@ -324,6 +328,7 @@ namespace Requestarr.Core.MediaServers
         {
             if (_servers.All().FirstOrDefault(d => d.Id == fix.ServerId && d.Enable) is not { } server)
             {
+                fix.Found.Clear();
                 await FinishAsync(fix, MediaServerFixText.NotConnected, MediaServerFixText.NotConnected);
                 return;
             }
@@ -332,10 +337,11 @@ namespace Requestarr.Core.MediaServers
 
             try
             {
-                step = _servers.GetInstance(server).Fix(fix.Order);
+                step = _servers.GetInstance(server).Fix(fix.Order with { IsAnothers = AnothersThan(fix) });
             }
             catch (MediaServerException ex) when (fix.Done == MediaServerFixActions.None && !fix.IsUnasked)
             {
+                fix.Unreached = true;
                 await FinishAsync(fix, MediaServerFixText.Unreachable(server.Name), ex.Message);
                 return;
             }
@@ -351,12 +357,38 @@ namespace Requestarr.Core.MediaServers
 
             if (IsSettled(fix, step) && !step.HasRest)
             {
+                // Only what's really gone from there is told as cleared.
+                fix.Found = fix.Found.Where(f => step.Left?.Contains(f.Name) == false).ToList();
                 await FinishAsync(fix, Answer(fix, step, server.Name), step.Problem);
                 return;
             }
 
             Note(fix, step);
             await TellSlowAsync(fix, server.Name);
+        }
+
+        // Whether a file on the server is in the folder of another title the apps have. While one can't be asked, it might be.
+        private Func<string, bool> AnothersThan(MediaServerFix fix)
+        {
+            var folders = new Lazy<HashSet<string>>(() => FoldersOfOthers(fix));
+
+            return file => folders.Value == null || file.Split('/').Any(folders.Value.Contains);
+        }
+
+        private HashSet<string> FoldersOfOthers(MediaServerFix fix)
+        {
+            try
+            {
+                return _backends.All().Where(b => b.Enable && DiscordText.TypeOf(b) == fix.ContentType)
+                    .SelectMany(b => _backends.ApiFor(b).GetPlacesAsync(b.Config).GetAwaiter().GetResult())
+                    .Where(p => p.Path != null && !MediaServerTitles.Of(fix.ContentType, p.Title).Ids.Intersect(fix.Ids).Any())
+                    .Select(p => p.Path.Replace('\\', '/').TrimEnd('/').Split('/')[^1]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            }
+            catch (BackendException ex)
+            {
+                _logger.Debug(ex, "Whose files are whose can't be told now");
+                return null;
+            }
         }
 
         // What was done, so the next look goes on from there.
@@ -398,6 +430,7 @@ namespace Requestarr.Core.MediaServers
 
             if (age >= GiveUpAfter)
             {
+                fix.Found.Clear();
                 await FinishAsync(fix, MediaServerFixText.NotShown(fix.Label, server), MediaServerFixText.GaveUp);
             }
             else if (age >= SlowAfter && !fix.Told && !fix.IsUnasked)

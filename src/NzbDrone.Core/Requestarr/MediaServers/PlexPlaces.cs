@@ -13,7 +13,16 @@ namespace Requestarr.Core.MediaServers
 
         public bool Contains(string file) => file.StartsWith($"{Path}/", StringComparison.OrdinalIgnoreCase);
 
-        public static string ToNative(string path, bool isWindows) => isWindows ? path.Replace('/', '\\') : path;
+        public static string ToNative(string path, bool isWindows)
+        {
+            if (!isWindows)
+            {
+                return path;
+            }
+
+            // A whole drive ends in one there.
+            return path.EndsWith(':') ? $"{path}\\" : path.Replace('/', '\\');
+        }
     }
 
     // Where a title's folder and files are on Plex's own disk. Plex can see the library under another path than the app does,
@@ -70,19 +79,9 @@ namespace Requestarr.Core.MediaServers
 
         // What Plex can look at again without letting go of anything: a file it can't see is on a disk that may only be away, and
         // a scan would take it out of Plex. So only folders that have all the title's files they should, and none at all while
-        // not one of them can be read.
-        public IReadOnlyList<(PlexSection Library, string Native)> SafeToScan
-        {
-            get
-            {
-                if (Files.Count == 0)
-                {
-                    return Array.Empty<(PlexSection Library, string Native)>();
-                }
-
-                return Gone.Count == 0 ? Folders.Select(f => (f.Library, f.Native)).ToList() : Folders.SelectMany(WholeFoldersIn).ToList();
-            }
-        }
+        // not one of them can be read. Shown: the files Plex has from the title's folders now.
+        public IReadOnlyList<(PlexSection Library, string Native)> SafeToScan(IReadOnlyList<string> shown) =>
+            Files.Count == 0 ? Array.Empty<(PlexSection Library, string Native)>() : Folders.SelectMany(f => WholeFoldersIn(f, shown)).ToList();
 
         public bool IsOneOfFiles(PlexFile file) => Files.Contains(file.Path, StringComparer.OrdinalIgnoreCase);
 
@@ -97,10 +96,17 @@ namespace Requestarr.Core.MediaServers
             return !_named.Exists(o => !IsSamePath(o, folder) && o.Alike >= folder.Alike) && !_expected.Value.Exists(o => o.Alike > folder.Alike);
         }
 
-        // The folders in the title's own that have files of it, and miss none.
-        private IEnumerable<(PlexSection Library, string Native)> WholeFoldersIn(PlexFolder folder)
+        // The title's folder when it misses none of its files, or the folders in it that have some and miss none. A file Plex
+        // shows is only missing with its whole folder: beside others that are there, it was replaced or removed.
+        private IEnumerable<(PlexSection Library, string Native)> WholeFoldersIn(PlexFolder folder, IReadOnlyList<string> shown)
         {
-            var missing = Gone.Select(file => PathIn(folder, file)).ToList();
+            var missing = Gone.Concat(_order.Rest.Where(file => !Folders.Any(f => Holds(f, file)))).Select(file => PathIn(folder, file))
+                .Concat(shown.Where(file => folder.Contains(file) && Look(ParentOf(file), folder.IsWindows).Count == 0)).ToList();
+
+            if (missing.Count == 0)
+            {
+                return new[] { (folder.Library, folder.Native) };
+            }
 
             return Files.Where(folder.Contains).Select(ParentOf).Distinct(StringComparer.OrdinalIgnoreCase)
                 .Where(whole => !missing.Exists(file => file.StartsWith($"{whole}/", StringComparison.OrdinalIgnoreCase)))

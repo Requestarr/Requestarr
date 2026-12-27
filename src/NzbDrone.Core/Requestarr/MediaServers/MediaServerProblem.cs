@@ -54,7 +54,7 @@ namespace Requestarr.Core.MediaServers
         public bool IsWaiting => State is MediaServerProblemState.Queued or MediaServerProblemState.Working;
 
         // One row per title, or per set of entries that are no app's.
-        public string Key => BackendId > 0 ? $"{BackendId}:{ItemId}" : $"{Library}:{string.Join(",", Entries)}";
+        public string Key => BackendId > 0 ? $"title {BackendId}:{ItemId}" : $"entries {Library}:{string.Join(",", Entries)}";
     }
 
     public interface IMediaServerProblemRepository : IBasicRepository<MediaServerProblem>

@@ -13,6 +13,9 @@ namespace Requestarr.Core.MediaServers
     // One library on a Plex server: its key there, its name and Plex's kind for it (movie, show, artist, photo).
     public record PlexSection(string Key, string Title, string Kind)
     {
+        // Plex looks its titles up online. One that doesn't has details for nothing, and none of it is wrong.
+        public bool HasInformation { get; init; } = true;
+
         // Where its files are, as the server sees them.
         public IReadOnlyList<string> Folders { get; init; } = Array.Empty<string>();
     }
@@ -147,6 +150,7 @@ namespace Requestarr.Core.MediaServers
             (Read(url, "library/sections", token)["Directory"] ?? new JArray())
                 .Select(d => new PlexSection((string)d["key"], (string)d["title"], (string)d["type"])
                 {
+                    HasInformation = ((string)d["agent"])?.EndsWith(".none", StringComparison.Ordinal) != true,
                     Folders = (d["Location"] ?? new JArray()).Select(l => (string)l["path"]).ToList()
                 })
                 .ToList();

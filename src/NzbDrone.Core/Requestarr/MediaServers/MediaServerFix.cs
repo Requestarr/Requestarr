@@ -38,8 +38,15 @@ namespace Requestarr.Core.MediaServers
         Twin
     }
 
-    // An entry on the server that a title's files were wrongly under: its key there and its name as the server shows it.
-    public record ClearedEntry(string Name, ClearedKind Kind);
+    // An entry on the server that a title's files were wrongly under, by its name there.
+    public record ClearedEntry(string Name, ClearedKind Kind)
+    {
+        // One that keeps files of its own, as it was: split apart, those are put together again.
+        public string Library { get; init; }
+        public string Guid { get; init; }
+        public string Edition { get; init; }
+        public IReadOnlyList<string> Files { get; init; } = Array.Empty<string>();
+    }
 
     public enum MediaServerFixState
     {
@@ -73,6 +80,9 @@ namespace Requestarr.Core.MediaServers
         // The entries found that have to go, or to let go of the title's files.
         public IReadOnlyList<ClearedEntry> Found { get; init; } = Array.Empty<ClearedEntry>();
 
+        // The names of those still wrong; null when it didn't come to looking at them.
+        public IReadOnlyList<string> Left { get; init; }
+
         public static MediaServerFixStep Doing(MediaServerFixActions action) => new(MediaServerFixState.Working) { Did = action };
     }
 
@@ -81,6 +91,18 @@ namespace Requestarr.Core.MediaServers
     {
         // One episode, movie or track, rather than everything the title has.
         public bool IsOnePiece { get; init; }
+
+        // The title's other files, when only some of them were picked.
+        public IReadOnlyList<string> Rest { get; init; } = Array.Empty<string>();
+
+        // Nobody said it's wrong.
+        public bool IsUnasked { get; init; }
+
+        // What was found on the way so far.
+        public IReadOnlyList<ClearedEntry> Found { get; init; } = Array.Empty<ClearedEntry>();
+
+        // Whether a file on the server is another title's an app has.
+        public Func<string, bool> IsAnothers { get; init; } = _ => false;
 
         // Entries that are no app's title, to be cleared: their library and their keys there. The title has no files then.
         public string Library { get; init; }
@@ -129,6 +151,7 @@ namespace Requestarr.Core.MediaServers
         public List<string> Ids { get; set; } = new();
         public string Folder { get; set; }
         public List<string> Files { get; set; } = new();
+        public List<string> Rest { get; set; } = new();
         public bool IsOnePiece { get; set; }
 
         // For entries that are no app's title (MediaServerFixOrder).
@@ -155,12 +178,23 @@ namespace Requestarr.Core.MediaServers
         // Why it isn't right, in the admins' words.
         public string Reason { get; set; }
 
+        // The server or the app couldn't be asked, so nothing was tried.
+        public bool Unreached { get; set; }
+
         public bool IsOpen => Finished == null;
 
         // Nobody waits for it: each minute's check takes a look.
         public bool IsUnasked => For is MediaServerFixFor.Replacement or MediaServerFixFor.Tidy;
 
-        public MediaServerFixOrder Order => new(new MediaServerTitle(ContentType, Title, Year, Ids), Folder, Files, Done) { IsOnePiece = IsOnePiece, Library = Library, Entries = Entries };
+        public MediaServerFixOrder Order => new(new MediaServerTitle(ContentType, Title, Year, Ids), Folder, Files, Done)
+        {
+            IsOnePiece = IsOnePiece,
+            Rest = Rest,
+            IsUnasked = IsUnasked,
+            Found = Found,
+            Library = Library,
+            Entries = Entries
+        };
     }
 
     public interface IMediaServerFixRepository : IBasicRepository<MediaServerFix>
@@ -182,15 +216,18 @@ namespace Requestarr.Core.MediaServers
             type,
             item.Title,
             item.Year,
-            new (string Site, string Id)[] { ("tvdb", item.TvdbId?.ToString()), ("tmdb", item.TmdbId?.ToString()), ("imdb", item.ImdbId), ("mbid", item.MusicBrainzId) }
-                .Where(known => !string.IsNullOrEmpty(known.Id)).Select(known => $"{known.Site}://{known.Id}").ToList());
+            Ids(item.TvdbId, item.TmdbId, item.ImdbId, item.MusicBrainzId));
 
         public static MediaServerTitle Of(ContentType type, LibraryTitle item) => new(
             type,
             item.Title,
             item.Year,
-            new (string Site, string Id)[] { ("tvdb", item.TvdbId?.ToString()), ("tmdb", item.TmdbId?.ToString()), ("mbid", item.MusicBrainzId) }
-                .Where(known => !string.IsNullOrEmpty(known.Id)).Select(known => $"{known.Site}://{known.Id}").ToList());
+            Ids(item.TvdbId, item.TmdbId, item.ImdbId, item.MusicBrainzId));
+
+        // An app says 0 for an ID it doesn't know.
+        private static List<string> Ids(int? tvdb, int? tmdb, string imdb, string musicBrainz) =>
+            new (string Site, string Id)[] { ("tvdb", tvdb is > 0 ? $"{tvdb}" : null), ("tmdb", tmdb is > 0 ? $"{tmdb}" : null), ("imdb", imdb), ("mbid", musicBrainz) }
+                .Where(known => !string.IsNullOrEmpty(known.Id)).Select(known => $"{known.Site}://{known.Id}").ToList();
 
         // From the title's own folder down: the server can have the library at another place. Null for a file that isn't in
         // it: the app was told of another folder and the file not moved yet.

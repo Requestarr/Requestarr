@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using NLog;
 using NzbDrone.Common.Extensions;
@@ -55,8 +56,21 @@ namespace Requestarr.Core.MediaServers
         private readonly IAuditService _audit;
         private readonly Logger _logger;
 
+        // An entry that's no app's title is only let go by a look this recent: its disk can have gone away since.
+        private static readonly TimeSpan FreshFor = TimeSpan.FromMinutes(10);
+        private static readonly TimeSpan TellAgainAfter = TimeSpan.FromHours(1);
+
+        // When each kind was last compared, and when each row's title was put right.
+        private readonly Dictionary<ContentType, DateTime> _compared = new();
+        private readonly Dictionary<string, DateTime> _putRight = new();
+
         // The row being put right now; null while none is.
         private int? _current;
+
+        // Checks going on now: the admins hear once they're through.
+        private int _checks;
+        private bool _isTelling;
+        private DateTime _tellAfter;
 
         public MediaServerProblems(IMediaServerProblemRepository problems,
                                    IMediaServerFactory servers,
@@ -120,16 +134,37 @@ namespace Requestarr.Core.MediaServers
                 return;
             }
 
-            foreach (var type in types)
+            Interlocked.Increment(ref _checks);
+
+            try
             {
-                // An app that can't be asked would make all its titles look like nobody's.
-                if (await TitlesAsync(type) is { } titles)
+                foreach (var type in types)
                 {
-                    Keep(server, type, _servers.GetInstance(server).Compare(type, titles));
+                    await CompareAsync(server, type);
                 }
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _checks);
             }
 
             _ = Background(RepairAsync);
+        }
+
+        // The rows it found; null when an app can't be asked: all its titles would look like nobody's.
+        private async Task<IReadOnlyList<MediaServerProblem>> CompareAsync(MediaServerDefinition server, ContentType type)
+        {
+            var started = Clock();
+
+            if (await TitlesAsync(type) is not { } titles)
+            {
+                return null;
+            }
+
+            var found = _servers.GetInstance(server).Compare(type, titles).Select(f => RowOf(server, f)).DistinctBy(p => p.Key).ToList();
+            Keep(type, found, started);
+
+            return found;
         }
 
         public ServiceResult Fix(int id, Actor admin)
@@ -178,6 +213,7 @@ namespace Requestarr.Core.MediaServers
         {
             problem.State = MediaServerProblemState.Queued;
             problem.ByItself = false;
+            problem.FixId = null;
             _problems.Update(problem);
             _audit.Record(admin, MediaServerFixes.AskAction, "title", $"{problem.BackendId}:{problem.ItemId}", $"{problem.Title} on {_fixes.ServerName}");
         }
@@ -224,8 +260,9 @@ namespace Requestarr.Core.MediaServers
             }
         }
 
-        // The rows become what was found: new ones added, ones that came right taken away.
-        private void Keep(MediaServerDefinition server, ContentType type, IReadOnlyList<LibraryProblem> found)
+        // The rows become what was found: new ones added, ones that came right taken away. What was put right since the server
+        // was read isn't wrong any more.
+        private void Keep(ContentType type, IReadOnlyList<MediaServerProblem> found, DateTime started)
         {
             var requested = _requests.WithStatus(RequestStatus.Approved).Concat(_requests.WithStatus(RequestStatus.Available))
                 .Where(r => r.HasRequester && r.BackendId > 0 && r.ExternalItemId > 0).Select(r => (r.BackendId.Value, r.ExternalItemId.Value)).ToHashSet();
@@ -233,8 +270,9 @@ namespace Requestarr.Core.MediaServers
             lock (_changing)
             {
                 var rows = _problems.All().Where(p => p.ContentType == type).ToDictionary(p => p.Key);
-                var now = found.Select(f => RowOf(server, f)).DistinctBy(p => p.Key).ToList();
+                var now = found.Where(p => !(_putRight.TryGetValue(p.Key, out var since) && since >= started)).ToList();
                 var keys = now.Select(p => p.Key).ToHashSet();
+                _compared[type] = started;
 
                 _problems.Remove(rows.Values.Where(p => !keys.Contains(p.Key) && p.State is MediaServerProblemState.Open or MediaServerProblemState.Queued).ToList());
 
@@ -273,46 +311,86 @@ namespace Requestarr.Core.MediaServers
         // One title at a time, so the server can go on with its own work. The admins hear once it's through.
         private async Task RepairAsync()
         {
-            while (Next() is { } problem)
-            {
-                MediaServerFix fix = null;
+            // Apps whose titles have to wait for the next minute's check: they, or the server, can't be asked now.
+            var waiting = new HashSet<int>();
 
-                try
-                {
-                    fix = await _fixes.RepairAsync(problem);
-                }
-                catch (Exception ex)
-                {
-                    _logger.Warn(ex, "Putting {0} right on the media server failed", problem.Title);
-                }
+            while (Next(waiting) is { } problem)
+            {
+                var fix = await PutRightAsync(problem);
 
                 lock (_changing)
                 {
-                    if (_problems.Find(problem.Id) is { } row)
+                    try
                     {
-                        Settle(row, fix);
+                        if (_problems.Find(problem.Id) is { } row)
+                        {
+                            Settle(row, fix);
+                        }
                     }
+                    finally
+                    {
+                        _current = null;
+                    }
+                }
 
-                    _current = null;
+                if (fix is { Unreached: true })
+                {
+                    waiting.Add(problem.BackendId);
                 }
             }
 
             await TellAdminsAsync();
         }
 
-        // Null when nothing's left, or another run is at it.
-        private MediaServerProblem Next()
+        // Null when it couldn't be tried at all.
+        private async Task<MediaServerFix> PutRightAsync(MediaServerProblem problem)
+        {
+            try
+            {
+                if (problem.Entries.Count == 1 && !await IsStillGoneAsync(problem))
+                {
+                    return new MediaServerFix { Finished = Clock(), Reason = MediaServerText.NotSurelyGone(problem.Title) };
+                }
+
+                return await _fixes.RepairAsync(problem);
+            }
+            catch (MediaServerException ex)
+            {
+                return new MediaServerFix { Finished = Clock(), Reason = ex.Message, Unreached = true };
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "Putting {0} right on the media server failed", problem.Title);
+                return null;
+            }
+        }
+
+        private async Task<bool> IsStillGoneAsync(MediaServerProblem problem)
         {
             lock (_changing)
             {
-                if (_current != null || _problems.All().Where(p => p.State == MediaServerProblemState.Queued).MinBy(p => p.Id) is not { } next)
+                if (_compared.TryGetValue(problem.ContentType, out var compared) && Clock() - compared < FreshFor)
+                {
+                    return true;
+                }
+            }
+
+            return _servers.All().FirstOrDefault(d => d.Enable) is { } server && await CompareAsync(server, problem.ContentType) is { } found && found.Any(p => p.Key == problem.Key);
+        }
+
+        // Null when nothing's left, or another run is at it.
+        private MediaServerProblem Next(HashSet<int> waiting)
+        {
+            lock (_changing)
+            {
+                if (_current != null || _problems.All().Where(p => p.State == MediaServerProblemState.Queued && !waiting.Contains(p.BackendId)).MinBy(p => p.Id) is not { } next)
                 {
                     return null;
                 }
 
-                _current = next.Id;
                 next.State = MediaServerProblemState.Working;
                 _problems.Update(next);
+                _current = next.Id;
 
                 return next;
             }
@@ -340,9 +418,20 @@ namespace Requestarr.Core.MediaServers
 
         private void Settle(MediaServerProblem row, MediaServerFix fix)
         {
+            if (fix is { Succeeded: true })
+            {
+                _putRight[row.Key] = Clock();
+            }
+
             if (fix is { IsOpen: true })
             {
                 row.FixId = fix.Id;
+            }
+            else if (fix is { Unreached: true } && row.ByItself)
+            {
+                // Nobody waits for it, and nothing was tried: its turn comes again.
+                row.State = MediaServerProblemState.Queued;
+                row.FixId = null;
             }
             else if (fix is { Succeeded: true } && !row.ByItself)
             {
@@ -358,42 +447,65 @@ namespace Requestarr.Core.MediaServers
             _problems.Update(row);
         }
 
-        // Nothing is posted about what they've heard of before.
+        // Nothing is posted about what they've heard of before. What can't be posted now is kept for later.
         private async Task TellAdminsAsync()
         {
-            int fixedCount;
-            int left;
-
-            lock (_changing)
-            {
-                var rows = _problems.All().ToList();
-                var open = rows.Where(p => p.State == MediaServerProblemState.Open).ToList();
-                var done = rows.Where(p => p.State == MediaServerProblemState.Fixed).ToList();
-
-                if (rows.Exists(p => p.IsWaiting) || (done.Count == 0 && open.TrueForAll(p => p.Told)))
-                {
-                    return;
-                }
-
-                _problems.Remove(done);
-                open.ForEach(p => p.Told = true);
-                _problems.UpdateMany(open);
-                fixedCount = done.Count;
-                left = open.Count;
-            }
-
-            if (_fixes.ServerName is not { } server || !ulong.TryParse(_guildSetup.GetConfig()?.AdminChannelId, out var channel))
+            if (_fixes.ServerName is not { } server || !ulong.TryParse(_guildSetup.GetConfig()?.AdminChannelId, out var channel) || News() is not { } news)
             {
                 return;
             }
 
+            var isTold = false;
+
             try
             {
-                await _gateway.SendMessageAsync(channel, MediaServerProblemText.Summary(server, fixedCount, left));
+                await _gateway.SendMessageAsync(channel, MediaServerProblemText.Summary(server, news.Count(p => p.State == MediaServerProblemState.Fixed), news.Count(p => p.State == MediaServerProblemState.Open)));
+                isTold = true;
             }
             catch (Exception ex)
             {
                 _logger.Warn(ex, "Could not tell the admins what the media server shows wrong");
+            }
+
+            Told(news, isTold);
+        }
+
+        // What the admins are told: every row that's fixed or open. Null while there's nothing new, or it isn't the time.
+        private List<MediaServerProblem> News()
+        {
+            lock (_changing)
+            {
+                var rows = _problems.All().ToList();
+
+                if (_checks > 0 || _isTelling || Clock() < _tellAfter || rows.Exists(p => p.IsWaiting) || rows.TrueForAll(p => p.State == MediaServerProblemState.Open && p.Told))
+                {
+                    return null;
+                }
+
+                _isTelling = true;
+                return rows;
+            }
+        }
+
+        private void Told(List<MediaServerProblem> news, bool isTold)
+        {
+            lock (_changing)
+            {
+                _isTelling = false;
+
+                if (!isTold)
+                {
+                    _tellAfter = Clock() + TellAgainAfter;
+                    return;
+                }
+
+                // As they are by now: somebody can have pressed Fix meanwhile.
+                var ids = news.Select(p => p.Id).ToHashSet();
+                var rows = _problems.All().Where(p => ids.Contains(p.Id)).ToList();
+                var open = rows.Where(p => p.State != MediaServerProblemState.Fixed).ToList();
+                _problems.Remove(rows.Where(p => p.State == MediaServerProblemState.Fixed).ToList());
+                open.ForEach(p => p.Told = true);
+                _problems.UpdateMany(open);
             }
         }
     }

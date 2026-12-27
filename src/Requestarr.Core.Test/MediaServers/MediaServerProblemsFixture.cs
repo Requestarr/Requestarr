@@ -127,6 +127,7 @@ namespace Requestarr.Core.Test.MediaServers
             await Problems.CheckAsync();
 
             Problems.All().Single().Reason.Should().Contain($"tvdb://{Severance}");
+            AuditTrail.Last(a => a.Action == MediaServerFixes.ResultAction).Detail.Should().NotContain("Removed");
             _plex.Did.Should().HaveCount(did);
             Posts.Single().Content.Should().Be("**Plex check:** 1 title needs a look.");
         }
@@ -175,6 +176,67 @@ namespace Requestarr.Core.Test.MediaServers
 
             Problems.All().Should().ContainSingle();
             ExceptionVerification.ExpectedWarns(1);
+        }
+
+        // Plex goes away between the check and the repair, and comes back.
+        [Test]
+        public async Task a_requested_title_waits_for_a_server_that_is_away_and_is_put_right_after()
+        {
+            Requested();
+            var problems = (MediaServerProblems)Problems;
+            problems.Background = _ => Task.CompletedTask;
+            await problems.CheckAsync();
+            problems.Background = work => work();
+            _plex.IsDown = true;
+
+            problems.Execute(new MediaServerFixCheckCommand());
+            Problems.All().Single().State.Should().Be(MediaServerProblemState.Queued);
+            Posts.Should().BeEmpty();
+
+            _plex.IsDown = false;
+            problems.Execute(new MediaServerFixCheckCommand());
+            _plex.Under[First].Should().Be("5");
+            Posts.Single().Content.Should().Be("**Plex check:** fixed 1 title.");
+        }
+
+        // Found long ago; the disks of six shows went away since, with this one's folder.
+        [Test]
+        public async Task a_dead_entry_is_looked_at_again_before_it_is_let_go()
+        {
+            _plex.Items.Add(new PlexItem("7", "Gone Show", 2001, new[] { "tvdb://7" }) { Guid = "plex://show/gone" });
+            _plex.Under[$"{FakePlexServer.Tv}/Gone Show/Season 1/e1.mkv"] = "7";
+            var problems = (MediaServerProblems)Problems;
+            await problems.CheckAsync();
+
+            foreach (var id in Enumerable.Range(10, 6))
+            {
+                _plex.Items.Add(new PlexItem($"{id}", $"Show {id}", 2000, new[] { $"tvdb://{id}" }));
+                _plex.Under[$"{FakePlexServer.Tv}/Show {id}/Season 1/e1.mkv"] = $"{id}";
+            }
+
+            problems.Clock = () => DateTime.UtcNow.AddHours(1);
+            problems.Fix(Problems.All().Single(p => p.Title == "Gone Show (2001)").Id, Actor.Web("owner"));
+
+            Problems.All().Single(p => p.Title == "Gone Show (2001)").Reason.Should().Contain("may only be on a disk that's away");
+            _plex.Did.Should().BeEmpty();
+        }
+
+        [Test]
+        public async Task news_that_could_not_be_posted_is_posted_later()
+        {
+            var problems = (MediaServerProblems)Problems;
+            var channel = Discord.Channels[AdminChannel];
+            Discord.Channels.Remove(AdminChannel);
+            await problems.CheckAsync();
+            ExceptionVerification.ExpectedWarns(1);
+
+            Discord.Channels[AdminChannel] = channel;
+            problems.Execute(new MediaServerFixCheckCommand());
+            Posts.Should().BeEmpty("it isn't tried every minute");
+
+            problems.Clock = () => DateTime.UtcNow.AddHours(2);
+            problems.Execute(new MediaServerFixCheckCommand());
+            Posts.Should().ContainSingle();
         }
 
         [Test]

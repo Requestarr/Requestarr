@@ -376,6 +376,61 @@ namespace Requestarr.Core.Test.MediaServers
             _plex.Under.Should().HaveCount(3);
         }
 
+        // One episode is picked, and another season's disk is away: whether the app still says it's there or not.
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task a_season_that_cannot_be_seen_stays_in_plex_when_one_episode_is_put_right(bool isKnown)
+        {
+            const string Elsewhere = $"{FakePlexServer.Tv}/Severance (2022)/Season 2/e1.mkv";
+            _plex.Under[Elsewhere] = "5";
+
+            if (isKnown)
+            {
+                Sonarr.FilesOf[_series].Add(new LibraryFile(99, new JObject()) { Path = "/data/tv/Severance (2022)/Season 2/e1.mkv" });
+            }
+
+            await Fix();
+
+            _plex.Did.Should().Contain($"scan {FakePlexServer.Tv}/Severance (2022)/Season 1");
+            _plex.Under.Should().ContainKey(Elsewhere);
+        }
+
+        // The other show had two folders of its own under the entry: the split takes those apart too.
+        [Test]
+        public async Task what_a_split_took_apart_of_another_show_is_put_together_again()
+        {
+            var theirs = new[] { "One", "Two" }.Select(f => $"{FakePlexServer.Tv}/Severance at Home {f}/Season 1/e1.mkv").ToList();
+            ShowTwice();
+            theirs.ForEach(f => _plex.Disk[f] = true);
+            theirs.ForEach(f => _plex.Under[f] = "6");
+
+            await Fix();
+
+            _plex.Under[First].Should().Be("5");
+            _plex.Items.Should().HaveCount(2);
+            _plex.Under[theirs[0]].Should().Be(_plex.Under[theirs[1]]);
+        }
+
+        // Another show the app has is wrongly shown as this one, in its own folder.
+        [Test]
+        public async Task another_titles_file_shown_as_this_one_is_not_merged_into_it()
+        {
+            var other = Sonarr.AddToLibrary(LongShow);
+            Sonarr.Catalog.Single(c => c.TvdbId == LongShow).Path = "/data/tv/The Severance";
+            Sonarr.FilesOf[other] = new List<LibraryFile> { new(98, new JObject()) { Path = "/data/tv/The Severance/Season 1/e1.mkv" } };
+            const string Theirs = $"{FakePlexServer.Tv}/The Severance/Season 1/e1.mkv";
+            ShowTwice();
+            _plex.Items[1] = _plex.Items[0] with { Key = "6" };
+            _plex.Under[First] = "5";
+            _plex.Under[Theirs] = "6";
+            _plex.Disk[Theirs] = true;
+
+            await Fix();
+
+            _plex.Did.Should().NotContain(d => d.StartsWith("merge"));
+            _plex.Under[Theirs].Should().Be("6");
+        }
+
         // Plex shows the first episode as another show, and the rest as the show itself.
         private void ShowTwice()
         {

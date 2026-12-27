@@ -66,6 +66,8 @@ namespace Requestarr.Core.Backends
         public string MusicBrainzId { get; init; }
         public int? ArtistKey { get; init; }
 
+        public string ImdbId { get; init; }
+
         // Music, read for a removal: the artist's albums in Lidarr by Requestarr's numbers for them, named; Seasons and
         // SeasonsWithFiles then hold those numbers, as a show's hold its seasons.
         public IReadOnlyDictionary<int, string> AlbumNames { get; init; }
@@ -1004,7 +1006,7 @@ namespace Requestarr.Core.Backends
         protected override LibraryTitle LibraryTitleOf(Newtonsoft.Json.Linq.JObject movie)
         {
             var year = (int?)movie["year"] is > 0 ? (int?)movie["year"] : null;
-            return new LibraryTitle((int)movie["id"], (string)movie["title"], year, (int?)movie["tmdbId"], null, (bool?)movie["hasFile"] ?? false, Array.Empty<int>(), Array.Empty<int>(), PosterOf(movie));
+            return new LibraryTitle((int)movie["id"], (string)movie["title"], year, (int?)movie["tmdbId"], null, (bool?)movie["hasFile"] ?? false, Array.Empty<int>(), Array.Empty<int>(), PosterOf(movie)) { ImdbId = Text(movie["imdbId"]) };
         }
 
         protected override LibraryPlace PlaceOf(Newtonsoft.Json.Linq.JObject movie)
@@ -1193,7 +1195,7 @@ namespace Requestarr.Core.Backends
 
             var year = (int?)series["year"] is > 0 ? (int?)series["year"] : null;
             var numbers = seasons.Select(s => (int)s["seasonNumber"]).Where(n => n > 0).ToList();
-            return new LibraryTitle((int)series["id"], (string)series["title"], year, (int?)series["tmdbId"], (int?)series["tvdbId"], withFiles.Any(), numbers, withFiles, PosterOf(series));
+            return new LibraryTitle((int)series["id"], (string)series["title"], year, (int?)series["tmdbId"], (int?)series["tvdbId"], withFiles.Any(), numbers, withFiles, PosterOf(series)) { ImdbId = Text(series["imdbId"]) };
         }
 
         protected override MediaLookupResult ItemOf(Newtonsoft.Json.Linq.JObject item) => Map(item);

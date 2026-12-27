@@ -19,6 +19,9 @@ namespace Requestarr.Core.Test.Discord.Harness
         // The TV library's folders.
         public List<string> TvFolders { get; } = new() { Tv };
 
+        // Whether the TV library looks its titles up online.
+        public bool HasInformation { get; set; } = true;
+
         // The files on the server's disk, and whether Plex can play each.
         public Dictionary<string, bool> Disk { get; } = new();
 
@@ -49,7 +52,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             ? throw new MediaServerException("Requestarr couldn't reach Plex")
             : new[]
             {
-                new PlexSection("1", "TV", "show") { Folders = TvFolders },
+                new PlexSection("1", "TV", "show") { Folders = TvFolders, HasInformation = HasInformation },
                 new PlexSection("2", "Films", "movie") { Folders = new[] { Movies } },
                 new PlexSection("3", "Music", "artist") { Folders = new[] { Music } }
             };

@@ -13,13 +13,10 @@ namespace Requestarr.Core.MediaServers
     // A movie, show or artist in one of Plex's libraries, with all its files.
     public sealed class ShelfEntry
     {
-        private readonly bool _libraryKnowsIds;
-
-        public ShelfEntry(PlexSection library, PlexItem item, bool libraryKnowsIds)
+        public ShelfEntry(PlexSection library, PlexItem item)
         {
             Library = library;
             Item = item;
-            _libraryKnowsIds = libraryKnowsIds;
         }
 
         public PlexSection Library { get; }
@@ -28,14 +25,18 @@ namespace Requestarr.Core.MediaServers
 
         public bool IsGone => Files.Count > 0 && Files.TrueForAll(f => f.IsGone);
 
-        // A library without online information has details for nothing, and none of it is wrong.
-        public bool IsWrongFor(MediaServerTitle title) => _libraryKnowsIds && Item.IsWrongFor(title);
+        public bool IsWrongFor(MediaServerTitle title) => Library.HasInformation && Item.IsWrongFor(title);
     }
 
     // Everything Plex shows of one kind, found by the folders its files are in. What's in a library folder that can't be read
-    // now is left out: its disk may only be away.
+    // now is left out: its disk may only be away. So is all that's gone from one that lost a lot at once: a folder made of
+    // several disks still has the others' titles while one is away.
     public class PlexShelf
     {
+        // More titles gone than this, and more than one in so many.
+        private const int FewGone = 5;
+        private const int OneInMany = 20;
+
         private readonly Func<string, IReadOnlyList<string>> _browse;
         private readonly Dictionary<string, List<ShelfFile>> _byFolder = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, HashSet<string>> _seen = new(StringComparer.OrdinalIgnoreCase);
@@ -83,22 +84,36 @@ namespace Requestarr.Core.MediaServers
             LibraryNames.UnionWith(roots.Select(r => NameOf(r.Path)));
 
             var here = roots.Where(r => Look(r.Path, r.IsWindows).Count > 0).ToList();
-            IsPartlyAway |= here.Count < roots.Count;
+            var thinned = here.Where(r => LostMany(r.Path, r.IsWindows, entries)).ToList();
+            IsPartlyAway |= here.Count < roots.Count || thinned.Count > 0;
 
-            var knowsIds = entries.Any(e => e.Item.Ids.Count > 0);
-
-            foreach (var entry in entries.Where(e => e.Files.All(f => here.Exists(r => IsUnder(f.Path, r.Path)))))
+            foreach (var entry in entries.Where(e => e.Files.All(IsSurelyKnown)))
             {
-                var kept = new ShelfEntry(library, entry.Item, knowsIds);
+                var kept = new ShelfEntry(library, entry.Item);
                 Entries.Add(kept);
 
                 foreach (var file in entry.Files)
                 {
                     var root = here.First(r => IsUnder(file.Path, r.Path));
-                    Place(new ShelfFile(kept, file, file.IsGone || !Look(root.Path, root.IsWindows).Contains(TopOf(file.Path, root.Path)), root.IsWindows), root.Path);
+                    Place(new ShelfFile(kept, file, file.IsGone || !IsThere(file, root.Path, root.IsWindows), root.IsWindows), root.Path);
                 }
             }
+
+            // On the disk, or gone from one that's there.
+            bool IsSurelyKnown(PlexFile file) =>
+                here.Exists(r => IsUnder(file.Path, r.Path)) && !thinned.Exists(r => IsUnder(file.Path, r.Path) && !IsThere(file, r.Path, r.IsWindows));
         }
+
+        private bool LostMany(string root, bool isWindows, IReadOnlyList<PlexEntry> entries)
+        {
+            var titles = entries.SelectMany(e => e.Files).Where(f => IsUnder(f.Path, root)).Select(f => TopOf(f.Path, root)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var gone = titles.Count(t => !Look(root, isWindows).Contains(t));
+
+            return gone > FewGone && gone * OneInMany > titles.Count;
+        }
+
+        // The title's folder is, in the library's own.
+        private bool IsThere(PlexFile file, string root, bool isWindows) => Look(root, isWindows).Contains(TopOf(file.Path, root));
 
         // Under every folder between the library's own and the file.
         private void Place(ShelfFile file, string root)
