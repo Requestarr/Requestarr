@@ -1,3 +1,4 @@
 audience: users
 kind: fixed
+build: 0.7.0065
 line: **The title list in /replace, /upgrade and /subtitles:** on a big library it never filled in. It now shows at once, with movies and shows of the same name side by side.

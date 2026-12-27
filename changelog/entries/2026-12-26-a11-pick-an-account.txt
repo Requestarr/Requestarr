@@ -1,3 +1,4 @@
 audience: admins
 kind: changed
+build: 0.7.0065
 line: **Pick, don't type:** linking a member's media server account now shows the accounts already on your server to pick from. You only type a username or email to invite someone new.
