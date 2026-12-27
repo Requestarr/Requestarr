@@ -51,6 +51,19 @@ namespace Requestarr.Core.MediaServers
 
         public static string StillAnother(string shown) => $"Plex keeps showing it as \"{shown}\". Use Fix Match on it in Plex.";
 
+        public static string LeftOver(string shown) => $"its old entry \"{shown}\" is still in Plex, with no file. Requestarr isn't sure enough to clear it.";
+
+        // Why an entry that's no app's title can't be cleared.
+        public const string LibraryGone = "its library isn't in Plex any more.";
+
+        public static string KeptInTrash(string shown) => $"Plex keeps \"{shown}\" in its trash. Empty that library's trash in Plex to remove it.";
+
+        public static string NotSurelyGone(string shown) => $"the files of \"{shown}\" may only be on a disk that's away, so it stays.";
+
+        public const string DiskAway = "Bring the disk back. If the files are really gone, empty the library's trash in Plex.";
+
+        public static string StillTwice(string shown) => $"Plex keeps \"{shown}\" there twice. Use Merge on them in Plex.";
+
         public static string UnknownId(string id) => $"Plex doesn't know the title by its ID ({id}). Use Fix Match on it in Plex.";
     }
 }

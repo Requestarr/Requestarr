@@ -51,6 +51,17 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Plex shows it, with its own information.
     - A damaged file is said to look bad; the admin channel says why.
   - Checked automatically: the live fix in plex check.
+- **Plex problems**
+  - Steps:
+    1. In the web app, open Activity, then Plex problems.
+    2. Press Check now.
+    3. Press Fix on a row.
+  - Expect:
+    - Requested titles are put right without pressing anything.
+    - Each row says what's wrong, and goes once it's fixed.
+    - No file is deleted.
+    - The admin channel says how many were fixed.
+  - Checked automatically: the live plex problems check.
 - **A new copy shows in Plex**
   - Steps:
     1. Replace an episode with /replace.

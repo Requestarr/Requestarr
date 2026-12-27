@@ -227,7 +227,21 @@ namespace Requestarr.Core.MediaServers
             var url = AddressOf(Settings);
             var libraries = _server.Sections(url, Settings.AuthToken).Where(l => Guess(l.Kind) == order.Title.Type).ToList();
 
+            if (order.Entries.Count > 0)
+            {
+                return new PlexClearing(_server, url, Settings.AuthToken, order).Step(libraries);
+            }
+
             return new PlexFix(_server, url, Settings.AuthToken, order, SiteFor(order.Title.Type)).Step(libraries);
+        }
+
+        public override IReadOnlyList<LibraryProblem> Compare(ContentType type, IReadOnlyList<KnownTitle> titles)
+        {
+            var url = AddressOf(Settings);
+            var libraries = _server.Sections(url, Settings.AuthToken).Where(l => Guess(l.Kind) == type).ToList();
+            var shelf = new PlexShelf(folder => _server.Browse(url, Settings.AuthToken, folder), libraries.Select(l => (l, _server.Everything(url, Settings.AuthToken, l))));
+
+            return new PlexCompare(shelf, Definition.Name, type, DateTime.UtcNow).Compare(titles);
         }
 
         private static bool IsUnder(string path, string folder) => path.Split('/').Contains(folder);

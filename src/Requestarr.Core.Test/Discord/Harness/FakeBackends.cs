@@ -85,7 +85,11 @@ namespace Requestarr.Core.Test.Discord.Harness
             return true;
         });
 
-        public Task<List<LibraryFile>> GetFilesAsync(BackendSettings settings, int itemId) => Run(() => FilesOf.GetValueOrDefault(itemId)?.ToList() ?? new List<LibraryFile>());
+        public Task<List<LibraryFile>> GetFilesAsync(BackendSettings settings, int itemId) => Run(() =>
+        {
+            FilesRead.Add(itemId);
+            return FilesOf.GetValueOrDefault(itemId)?.ToList() ?? new List<LibraryFile>();
+        });
 
         // A profile with one quality as its cutoff: resolution and source as Sonarr and Radarr describe it.
         public static Newtonsoft.Json.Linq.JObject VideoProfile(int id, string name, int resolution, string source, string modifier = null) =>
@@ -284,6 +288,16 @@ namespace Requestarr.Core.Test.Discord.Harness
             return library.Concat(OutsideCatalog(library.Select(t => t.Id).ToHashSet()))
                 .Select(t => t with { QualityProfileId = ProfileOf.TryGetValue(t.Id, out var profile) ? profile : null }).ToList();
         });
+
+        // How many times each title's files were read one title at a time.
+        public List<int> FilesRead { get; } = new();
+
+        public async Task<List<LibraryPlace>> GetPlacesAsync(BackendSettings settings) => (await GetLibraryAsync(settings))
+            .Select(title => (Title: title, Files: FilesOf.GetValueOrDefault(title.Id) ?? new List<LibraryFile>()))
+            .Select(t => new LibraryPlace(t.Title, Catalog.Find(c => (c.LibraryId ?? Library.GetValueOrDefault((settings.Url, Key(c)))) == t.Title.Id)?.Path, t.Files.Count, t.Files.Sum(f => f.Size))
+            {
+                OnlyFile = this is IRadarrApi && t.Files.Count == 1 ? t.Files[0] : null
+            }).ToList();
 
         // Library titles a scenario made up without a catalog entry (a movie only said to be imported).
         protected virtual IEnumerable<LibraryTitle> OutsideCatalog(ISet<int> listed) => Enumerable.Empty<LibraryTitle>();

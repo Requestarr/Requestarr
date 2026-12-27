@@ -73,6 +73,10 @@ namespace Requestarr.Core.MediaServers
         // Looks at a title someone says is missing or wrong, and does the next thing that puts it right.
         MediaServerFixStep Fix(MediaServerFixOrder order);
 
+        // What's wrong with these titles on the server, or with entries there that are none of them. Titles: everything the
+        // apps have of this kind.
+        IReadOnlyList<LibraryProblem> Compare(ContentType type, IReadOnlyList<KnownTitle> titles);
+
         // Whether it lists a title's editions (cuts) apart, and the admin turned that on.
         bool ShowsEditions { get; }
 
@@ -126,6 +130,8 @@ namespace Requestarr.Core.MediaServers
         public abstract MatchState CheckMatch(MediaServerTitle title, string file);
 
         public abstract MediaServerFixStep Fix(MediaServerFixOrder order);
+
+        public abstract IReadOnlyList<LibraryProblem> Compare(ContentType type, IReadOnlyList<KnownTitle> titles);
 
         // A test that failed, under the field it's about.
         protected static ValidationResult Failed(string field, string problem) =>

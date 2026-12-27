@@ -169,6 +169,10 @@ namespace Requestarr.Core.Test.MediaServers
             Told.Should().Contain("the file looks bad");
             AdminNotices[^1].Should().Contain("doesn't have the file \"e1.mkv\"");
 
+            _plex.Under.Should().ContainKey(First, "its disk may only be away");
+            _plex.Did.Should().NotContain(d => d.StartsWith("scan"));
+
+            _plex.Under.Remove(First);
             _plex.Disk[First] = true;
             _plex.TakesNothing = true;
             await Fix();
@@ -294,7 +298,146 @@ namespace Requestarr.Core.Test.MediaServers
             var gone = await FixEverythingAsync(ContentType.Movie, Instance("Radarr").Id, Movie);
 
             gone.Message.Should().Contain("the file looks bad");
-            _plex.Under.Should().NotContainKey(File, "the scan lets go of it");
+            _plex.Under.Should().ContainKey(File, "its disk may only be away");
+        }
+
+        // The show is there, and one episode is under another show with nothing else, or with episodes of its own.
+        [TestCase(false, "Removed the wrong entry, Severance at Home (2020).")]
+        [TestCase(true, "Its files are out of Severance at Home (2020), which keeps its own.")]
+        public async Task an_episode_under_another_show_joins_the_rest_and_the_answer_says_what_was_cleared(bool holdsOthers, string cleared)
+        {
+            const string Theirs = $"{FakePlexServer.Tv}/Severance at Home (2020)/Season 1/e1.mkv";
+            ShowTwice();
+
+            if (holdsOthers)
+            {
+                _plex.Disk[Theirs] = true;
+                _plex.Under.Remove(First);
+                _plex.Under[Theirs] = "6";
+                _plex.Under[First] = "6";
+            }
+
+            await Fix();
+
+            Told.Should().Contain($"**Severance (2022) S1E1** is showing correctly in Plex now. {cleared}");
+            _plex.Under[First].Should().Be("5");
+            _plex.Items.Should().HaveCount(holdsOthers ? 2 : 1);
+            AuditTrail.Last(a => a.Action == MediaServerFixes.ResultAction).Detail.Should().EndWith(cleared);
+            holdsOthers.Should().Be(_plex.Under.GetValueOrDefault(Theirs) == "6");
+            _plex.Disk.Should().ContainKey(First).And.ContainKey(Second);
+        }
+
+        // Another show's entry that had an episode from this folder, gone since: matched to the show, Plex joins the two.
+        [Test]
+        public async Task an_entry_whose_file_is_gone_joins_the_show_too()
+        {
+            const string Old = $"{FakePlexServer.Tv}/Severance (2022)/Season 1/old.mkv";
+            ShowTwice();
+            _plex.Under[First] = "5";
+            _plex.Under[Old] = "6";
+            _plex.Trash.Add(Old);
+            _plex.KeepsTrash = true;
+
+            await Fix();
+
+            Told.Should().Contain("Removed the wrong entry, Severance at Home (2020).");
+            _plex.Items.Should().ContainSingle(i => i.Key == "5");
+        }
+
+        [Test]
+        public async Task the_show_there_twice_is_put_together()
+        {
+            ShowTwice();
+            _plex.Items[1] = _plex.Items[0] with { Key = "6" };
+
+            await Fix();
+
+            Told.Should().Contain("is showing correctly in Plex now. It was there twice.");
+            _plex.Items.Should().ContainSingle();
+            _plex.Did.Should().ContainSingle(d => d.StartsWith("merge"));
+        }
+
+        // Its disk is away: Plex sees none of the files, or not all of them.
+        [Test]
+        public async Task nothing_is_scanned_that_could_take_an_entry_out_while_files_cannot_be_seen()
+        {
+            const string Elsewhere = $"{FakePlexServer.Tv}/Severance (2022)/Season 2/e1.mkv";
+            Sonarr.FilesOf[_series].Add(new LibraryFile(99, new JObject()) { Path = "/data/tv/Severance (2022)/Season 2/e1.mkv" });
+            _plex.Under[Elsewhere] = "5";
+
+            (await FixEverythingAsync(ContentType.Tv, Instance("Sonarr").Id, _series)).Succeeded.Should().BeFalse();
+
+            _plex.Did.Where(d => d.StartsWith("scan")).Should().Equal($"scan {FakePlexServer.Tv}/Severance (2022)/Season 1");
+            _plex.Under.Should().ContainKey(Elsewhere);
+
+            _plex.Disk.Clear();
+            await FixEverythingAsync(ContentType.Tv, Instance("Sonarr").Id, _series);
+            _plex.Did.Count(d => d.StartsWith("scan")).Should().Be(1);
+            _plex.Under.Should().HaveCount(3);
+        }
+
+        // One episode is picked, and another season's disk is away: whether the app still says it's there or not.
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task a_season_that_cannot_be_seen_stays_in_plex_when_one_episode_is_put_right(bool isKnown)
+        {
+            const string Elsewhere = $"{FakePlexServer.Tv}/Severance (2022)/Season 2/e1.mkv";
+            _plex.Under[Elsewhere] = "5";
+
+            if (isKnown)
+            {
+                Sonarr.FilesOf[_series].Add(new LibraryFile(99, new JObject()) { Path = "/data/tv/Severance (2022)/Season 2/e1.mkv" });
+            }
+
+            await Fix();
+
+            _plex.Did.Should().Contain($"scan {FakePlexServer.Tv}/Severance (2022)/Season 1");
+            _plex.Under.Should().ContainKey(Elsewhere);
+        }
+
+        // The other show had two folders of its own under the entry: the split takes those apart too.
+        [Test]
+        public async Task what_a_split_took_apart_of_another_show_is_put_together_again()
+        {
+            var theirs = new[] { "One", "Two" }.Select(f => $"{FakePlexServer.Tv}/Severance at Home {f}/Season 1/e1.mkv").ToList();
+            ShowTwice();
+            theirs.ForEach(f => _plex.Disk[f] = true);
+            theirs.ForEach(f => _plex.Under[f] = "6");
+
+            await Fix();
+
+            _plex.Under[First].Should().Be("5");
+            _plex.Items.Should().HaveCount(2);
+            _plex.Under[theirs[0]].Should().Be(_plex.Under[theirs[1]]);
+        }
+
+        // Another show the app has is wrongly shown as this one, in its own folder.
+        [Test]
+        public async Task another_titles_file_shown_as_this_one_is_not_merged_into_it()
+        {
+            var other = Sonarr.AddToLibrary(LongShow);
+            Sonarr.Catalog.Single(c => c.TvdbId == LongShow).Path = "/data/tv/The Severance";
+            Sonarr.FilesOf[other] = new List<LibraryFile> { new(98, new JObject()) { Path = "/data/tv/The Severance/Season 1/e1.mkv" } };
+            const string Theirs = $"{FakePlexServer.Tv}/The Severance/Season 1/e1.mkv";
+            ShowTwice();
+            _plex.Items[1] = _plex.Items[0] with { Key = "6" };
+            _plex.Under[First] = "5";
+            _plex.Under[Theirs] = "6";
+            _plex.Disk[Theirs] = true;
+
+            await Fix();
+
+            _plex.Did.Should().NotContain(d => d.StartsWith("merge"));
+            _plex.Under[Theirs].Should().Be("6");
+        }
+
+        // Plex shows the first episode as another show, and the rest as the show itself.
+        private void ShowTwice()
+        {
+            _plex.Items[0] = _plex.Items[0] with { Guid = "plex://show/severance" };
+            _plex.Known["tvdb-371980"] = _plex.Items[0];
+            _plex.Items.Add(new PlexItem("6", "Severance at Home", 2020, new[] { "tvdb://462015" }) { Guid = "plex://show/home" });
+            _plex.Under[First] = "6";
         }
 
         [TestCase(false, true)]

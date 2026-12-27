@@ -25,6 +25,9 @@ namespace NzbDrone.Core.Jobs
 
     public class TaskManager : ITaskManager, IHandle<ApplicationStartedEvent>, IHandle<CommandExecutedEvent>, IHandleAsync<ConfigSavedEvent>
     {
+        private static readonly string LibraryCheck = typeof(Requestarr.Core.MediaServers.MediaServerLibraryCheckCommand).FullName;
+        private static readonly TimeSpan LibraryCheckFirstAfter = TimeSpan.FromMinutes(5);
+
         private readonly IScheduledTaskRepository _scheduledTaskRepository;
         private readonly IConfigService _configService;
         private readonly Logger _logger;
@@ -125,6 +128,13 @@ namespace NzbDrone.Core.Jobs
                         TypeName = typeof(Requestarr.Core.MediaServers.MediaServerFixCheckCommand).FullName
                     },
 
+                    // Requestarr: what the media server shows, next to what the apps have.
+                    new ScheduledTask
+                    {
+                        Interval = 24 * 60,
+                        TypeName = LibraryCheck
+                    },
+
                     // Requestarr: every connection's titles, for the lists /replace, /upgrade and /subtitles pick from.
                     new ScheduledTask
                     {
@@ -182,6 +192,12 @@ namespace NzbDrone.Core.Jobs
                 if (currentDefinition.Id == 0)
                 {
                     currentDefinition.LastExecution = DateTime.UtcNow;
+
+                    // Requestarr: what's wrong already is found soon after the update that brings the check, not a day later.
+                    if (currentDefinition.TypeName == LibraryCheck)
+                    {
+                        currentDefinition.LastExecution = DateTime.UtcNow + LibraryCheckFirstAfter - TimeSpan.FromMinutes(currentDefinition.Interval);
+                    }
                 }
 
                 currentDefinition.Priority = defaultTask.Priority;

@@ -74,15 +74,17 @@ namespace Requestarr.Core.MediaServers
         private readonly IRequestRepository _requests;
         private readonly IBackendService _backends;
         private readonly IMediaServerFactory _servers;
+        private readonly IMediaServerFixes _fixes;
         private readonly IAuditService _audit;
         private readonly Logger _logger;
 
-        public MatchCheck(IPendingMatchRepository pending, IRequestRepository requests, IBackendService backends, IMediaServerFactory servers, IAuditService audit, Logger logger)
+        public MatchCheck(IPendingMatchRepository pending, IRequestRepository requests, IBackendService backends, IMediaServerFactory servers, IMediaServerFixes fixes, IAuditService audit, Logger logger)
         {
             _pending = pending;
             _requests = requests;
             _backends = backends;
             _servers = servers;
+            _fixes = fixes;
             _audit = audit;
             _logger = logger;
         }
@@ -149,7 +151,15 @@ namespace Requestarr.Core.MediaServers
 
             var states = Servers().Select(server => Check(server, title, file)).ToList();
 
-            return states.TrueForAll(s => s == MatchState.Right) && Clock() - pending.Since >= SettledAfter;
+            var isSettled = states.TrueForAll(s => s == MatchState.Right) && Clock() - pending.Since >= SettledAfter;
+
+            // The entry the title was wrongly under, or the old file's, can still be there.
+            if (isSettled || states.Contains(MatchState.Corrected))
+            {
+                _fixes.Tidy(pending.ContentType, pending.BackendId, pending.ItemId);
+            }
+
+            return isSettled;
         }
 
         // A server that can't be asked now is asked again by the next check.

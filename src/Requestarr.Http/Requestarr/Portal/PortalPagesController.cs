@@ -1,6 +1,8 @@
 using System;
+using System.Linq;
 using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Core.Localization;
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Portal;
 using Requestarr.Core.Users;
 
@@ -16,12 +18,14 @@ namespace Requestarr.Http.Portal
     {
         private readonly IPortalQueries _portal;
         private readonly IPortalRecords _records;
+        private readonly IMediaServerProblems _problems;
         private readonly PortalSorts _sorts;
 
-        public PortalPagesController(IPortalQueries portal, IPortalRecords records, ILocalizationService localization)
+        public PortalPagesController(IPortalQueries portal, IPortalRecords records, IMediaServerProblems problems, ILocalizationService localization)
         {
             _portal = portal;
             _records = records;
+            _problems = problems;
             _sorts = new PortalSorts(localization.GetLocalizedString);
         }
 
@@ -74,6 +78,11 @@ namespace Requestarr.Http.Portal
         [Produces("application/json")]
         public IActionResult OutageHistory([FromQuery] int? page, [FromQuery] int? pageSize) =>
             Json(PortalPaging.Of(_records.Outages().History, Asked(page, pageSize, null, null), PortalSorts.None<PortalOutage>()));
+
+        [HttpGet("/api/v1/portal/media-server/problems")]
+        [Produces("application/json")]
+        public IActionResult MediaServerProblems([FromQuery] int? page, [FromQuery] int? pageSize) =>
+            Json(PortalPaging.Of(_problems.All().Select(p => new PortalMediaServerProblem(p.Id, p.Title, p.Problem, p.Reason, p.Found, p.IsWaiting)), Asked(page, pageSize, null, null), PortalSorts.None<PortalMediaServerProblem>()));
 
         [HttpGet("/api/v1/portal/access-requests/waiting")]
         [Produces("application/json")]

@@ -51,8 +51,9 @@ namespace Requestarr.Http.Portal
         private readonly IPortalServerUsers _serverUsers;
         private readonly IMediaServerLinks _links;
         private readonly IPortalMediaServerFix _fix;
+        private readonly IMediaServerProblems _problems;
 
-        public PortalActionsController(IPortalActions actions, IPortalMemberActions members, IPortalOnboarding onboarding, IPortalServerUsers serverUsers, IMediaServerLinks links, IPortalMediaServerFix fix)
+        public PortalActionsController(IPortalActions actions, IPortalMemberActions members, IPortalOnboarding onboarding, IPortalServerUsers serverUsers, IMediaServerLinks links, IPortalMediaServerFix fix, IMediaServerProblems problems)
         {
             _actions = actions;
             _members = members;
@@ -60,6 +61,7 @@ namespace Requestarr.Http.Portal
             _serverUsers = serverUsers;
             _links = links;
             _fix = fix;
+            _problems = problems;
         }
 
         [HttpPost("/api/v1/portal/requests/{id:int}/approve")]
@@ -89,6 +91,12 @@ namespace Requestarr.Http.Portal
 
         [HttpPost("/api/v1/portal/requests/{id:int}/media-server-fix")]
         public Task<IActionResult> FixOnMediaServer(int id) => Act(admin => _fix.StartAsync(id, admin));
+
+        [HttpPost("/api/v1/portal/media-server/problems/{id:int}/fix")]
+        public Task<IActionResult> FixProblem(int id) => Act(admin => Task.FromResult(_problems.Fix(id, admin)));
+
+        [HttpPost("/api/v1/portal/media-server/problems/fix")]
+        public Task<IActionResult> FixAllProblems() => Act(admin => Task.FromResult(_problems.FixAll(admin)));
 
         [HttpPost("/api/v1/portal/requests/{id:int}/seasons")]
         public Task<IActionResult> AddSeasons(int id, [FromBody] SeasonsBody body) =>

@@ -122,6 +122,9 @@ def put(place, name):
     folder = os.path.dirname(video)
     os.makedirs(folder, exist_ok=True)
     shutil.copy(VIDEO, video)
+    # Plex takes two files alike for one that moved.
+    with open(video, "ab") as copy:
+        copy.write(os.urandom(64))
     for path in (os.path.dirname(folder), folder, video):
         os.chown(path, APP_USER, APP_USER)
     return folder

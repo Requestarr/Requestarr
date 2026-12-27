@@ -5,6 +5,11 @@ another name, and a Plex of its own that matches files itself.
                                   starts a Plex with the test media; prints the stand-in's and Plex's addresses as JSON
     test-similar-titles.py down   removes what up made, from the test apps too
     test-similar-titles.py damage "<path>"   turns one file of the test media into one no player can read
+    test-similar-titles.py make "<path>"     puts a video of its own at that path
+    test-similar-titles.py remove "<path>"   deletes a file or folder of the test media behind everyone's back
+    test-similar-titles.py away "<folder>"   empties a library folder, as when its disk is away; back brings it back
+    test-similar-titles.py back "<folder>"
+    test-similar-titles.py files             lists the library's files, with their sizes
 
 The Plex has no account (nobody signs in to it) and answers this computer alone. Only ever touches one local dev stack or
 lane (compose project from REQUESTARR_COMPOSE_PROJECT): the containers it makes itself, the stack's test Sonarr and Radarr
@@ -67,7 +72,7 @@ def up():
                  stack.PYTHON_IMAGE, "python", "-I", "-u", "/stand-in-downloads.py")
     stack.docker("cp", os.path.join(HERE, "stand-in-downloads.py"), f"{STAND_IN}:/stand-in-downloads.py")
     stack.docker("start", STAND_IN)
-    stack.docker("run", "-d", "--name", PLEX, "--network", network, "-p", f"127.0.0.1::{PLEX_PORT}", "-v", f"{media}:ro",
+    stack.docker("run", "-d", "--name", PLEX, "--network", network, "-p", f"127.0.0.1::{PLEX_PORT}", "-v", media,
                  "-e", "TZ=Etc/UTC", "-e", f"ALLOWED_NETWORKS={LOCAL_NETWORKS}", PLEX_IMAGE)
     for app in CATEGORIES:
         connect(app)
@@ -99,13 +104,43 @@ def down():
     stack.media(f"rm -rf {DOWNLOADS} {PLAIN}", user="0")
 
 
+def quoted(path):
+    if not path.startswith(("/data/movies/", "/data/tv/")) or ".." in path:
+        stack.fail(f"{path} isn't in the test library.")
+    return shlex.quote(path)
+
+
 def damage(path):
-    if not path.startswith("/data/") or ".." in path:
-        stack.fail(f"{path} isn't in the test media.")
-    stack.media(f"test -f {shlex.quote(path)} && head -c 4096 /dev/urandom > {shlex.quote(path)}", user="0")
+    path = quoted(path)
+    stack.media(f"test -f {path} && head -c 4096 /dev/urandom > {path}", user="0")
 
 
-COMMANDS = {"up": (up, 0), "down": (down, 0), "damage": (damage, 1)}
+def make(path):
+    """Plex takes two files alike for one that moved, so this one has bytes of its own after the video."""
+    path = quoted(path)
+    stack.media(f"mkdir -p \"$(dirname {path})\" && {{ cat {DOWNLOADS}/video.mkv; head -c 64 /dev/urandom; }} > {path}")
+
+
+def remove(path):
+    stack.media(f"rm -rf {quoted(path)}", user="0")
+
+
+def away(folder):
+    folder = quoted(f"{folder}/").rstrip("/")
+    stack.media(f"mkdir -p {folder}-away && mv {folder}/* {folder}-away/", user="0")
+
+
+def back(folder):
+    folder = quoted(f"{folder}/").rstrip("/")
+    stack.media(f"test ! -d {folder}-away || {{ mv {folder}-away/* {folder}/ && rmdir {folder}-away; }}", user="0")
+
+
+def files():
+    print(stack.media("find /data/movies /data/tv -type f -exec stat -c '%s %n' {} + | sort -k2"))
+
+
+COMMANDS = {"up": (up, 0), "down": (down, 0), "damage": (damage, 1), "make": (make, 1), "remove": (remove, 1), "away": (away, 1),
+            "back": (back, 1), "files": (files, 0)}
 
 if __name__ == "__main__":
     if not stack.ALLOWED.fullmatch(stack.PROJECT):

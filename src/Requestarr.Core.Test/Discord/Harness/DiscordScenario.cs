@@ -137,7 +137,6 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<Requestarr.Core.Admin.IAdminCards>(Mocker.Resolve<Requestarr.Core.Admin.AdminCards>());
             Mocker.SetConstant<IPendingMatchRepository>(Mocker.Resolve<PendingMatchRepository>());
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition>());
-            Mocker.SetConstant<IMatchCheck>(Mocker.Resolve<MatchCheck>());
             Mocker.UseRequestService();
             Mocker.SetConstant<ILanguageSwitchService>(Mocker.Resolve<LanguageSwitchService>());
             Mocker.SetConstant<Requestarr.Core.Music.IQualitySwitchService>(Mocker.Resolve<Requestarr.Core.Music.QualitySwitchService>());
@@ -150,11 +149,16 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<Requestarr.Core.BadEpisodes.MovieReplaceTarget>(),
                 Mocker.Resolve<Requestarr.Core.BadEpisodes.MusicReplaceTarget>()
             });
-            Mocker.SetConstant<IArrivalCheck>(Mocker.Resolve<ArrivalCheck>());
             Mocker.SetConstant<IMediaServerFixRepository>(Mocker.Resolve<MediaServerFixRepository>());
             var fixes = Mocker.Resolve<MediaServerFixes>();
             fixes.Background = work => work();
             Mocker.SetConstant<IMediaServerFixes>(fixes);
+            Mocker.SetConstant<IMediaServerProblemRepository>(Mocker.Resolve<MediaServerProblemRepository>());
+            var problems = Mocker.Resolve<MediaServerProblems>();
+            problems.Background = work => work();
+            Mocker.SetConstant<IMediaServerProblems>(problems);
+            Mocker.SetConstant<IMatchCheck>(Mocker.Resolve<MatchCheck>());
+            Mocker.SetConstant<IArrivalCheck>(Mocker.Resolve<ArrivalCheck>());
             Mocker.SetConstant<Requestarr.Core.BadEpisodes.IEpisodeFlagService>(Mocker.Resolve<Requestarr.Core.BadEpisodes.EpisodeFlagService>());
             Mocker.SetConstant<Requestarr.Core.Library.ISavedLibraryRepository>(Mocker.Resolve<Requestarr.Core.Library.SavedLibraryRepository>());
 
@@ -188,6 +192,7 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<SeasonsHandler>(),
                 Mocker.Resolve<AdminRequestsHandler>(),
                 Mocker.Resolve<OutageHandler>(),
+                Mocker.Resolve<MediaServerProblemHandler>(),
                 Mocker.Resolve<RemovalHandler>(),
                 Mocker.Resolve<WelcomeHandler>(),
                 Mocker.Resolve<MemberWelcomeHandler>(),
