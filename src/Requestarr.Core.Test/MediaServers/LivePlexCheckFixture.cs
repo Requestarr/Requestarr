@@ -79,7 +79,7 @@ namespace Requestarr.Core.Test.MediaServers
                 .Should().BeTrue("a file has to be safe with Plex's deleting turned on");
             await DownloadAsync();
 
-            await EpisodeUnderAnotherShowAsync("owner's show", keepsItsOwn: false);
+            await EpisodeUnderAnotherShowAsync("stray episode", keepsItsOwn: false);
             await EpisodeUnderAnotherShowAsync("own files", keepsItsOwn: true);
             await TwiceAsync();
             await ShownAsAnotherAsync();

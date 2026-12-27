@@ -103,7 +103,7 @@ Only admins use it. Members never sign in; they use Discord.
 
 - **Requests:** every request. Open one to approve, deny, cancel, add seasons or remove it.
 - **Members:** every member. Add, suspend or remove them, and change their access and limits.
-- **Activity:** the **Queue** of what waits on you, access requests, and **History**, which records everything done, settings changes included.
+- **Activity:** the **Queue** of what waits on you, access requests, what's wrong in Plex while it's connected ([4.14](#414-plex-problems)), and **History**, which records everything done, settings changes included.
 - **Settings:** Connections, Requests, Series Fixes, Import from Requestrr, General and UI.
 - **System:** Status, Outages, Tasks, Backup, Updates, Events and Log Files.
 
@@ -402,10 +402,11 @@ One added to the library by hand later gets the tag and the profile too. Leave b
 A file can be downloaded and still not show in Plex, or show as something else. Members pick **Missing or wrong in Plex** in `/replace`. Admins can also press **Fix in Plex** on the request's page in the web app, which covers everything the title has. Requestarr then:
 
 1. finds the title's folder in Plex and scans only that folder
-2. corrects the title by its own ID if Plex shows another one, or none
-3. refreshes its information, and reads the result back
+2. looks for every entry in the library that has, or had, a file from that folder, whatever it's called
+3. corrects those by the title's own ID, so its files end up in one entry
+4. refreshes its information, and reads the result back
 
-Nothing is removed or downloaded. Only the title's own files are touched. If Plex lists other files with it, they are split off first. That also separates versions of a movie you merged by hand.
+An entry left with nothing is gone from Plex then, and the answer names it: "Removed the wrong entry, Harry Potter at Home (2020)." An entry with files of its own keeps them. No file is ever deleted: Requestarr doesn't use Plex's own delete, which can remove files, and never empties its trash. If Plex lists other files with it, they are split off first. That also separates versions of a movie you merged by hand.
 
 A new copy `/replace` brings in is scanned the same way, and checked for 10 minutes.
 
@@ -419,6 +420,26 @@ Plex may see your library under another path than your apps do (`/tv` instead of
 | two folders in Plex could be this title's | Rename one of the folders, or correct the match in Plex. |
 | Requestarr can't tell if the folder is this title's | Another title's folder may have the same name. Use Fix Match in Plex if it's the right one. |
 | Plex keeps showing it as another title | Use Fix Match on it in Plex. Requestarr never splits an artist's albums apart. |
+| its old entry is still in Plex, with no file | Delete it in Plex, if it's not a title of its own. |
+
+### 4.14 Plex problems
+
+Once a day, and soon after an update, Requestarr compares what your apps have with what Plex shows. It finds:
+
+- a title or episode that isn't in Plex, though its file is there
+- a title shown as another one, or episodes under another show
+- a title that's there twice
+- an entry whose files are all gone
+
+A title someone requested is put right without asking. Everything else waits under **Activity → Plex problems**, where **Fix** puts one right and **Fix all** the whole list. **Check now** compares again; so does **System → Tasks**. The admin channel gets one message when something was found, and **Show them** opens the same list there. If a repair doesn't work, the row says why and isn't tried again until you press **Fix**.
+
+An entry is only cleared while the other titles beside it can be read, so a drive that's away takes nothing out of Plex.
+
+| Message | What to do |
+| --- | --- |
+| Plex keeps it in its trash | Empty that library's trash in Plex, or turn on **Empty trash automatically after every scan** there. |
+| its files may only be on a disk that's away | Bring the drive back, or delete the entry in Plex if it's really gone. |
+| Plex keeps it there twice | Use Merge on the two in Plex. |
 
 ## 5. Admin setup in Discord
 

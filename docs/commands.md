@@ -140,9 +140,9 @@ A movie asks only what's wrong. **Replace** starts it; **Cancel** closes the car
 
 The answer is a message in your channel. It's replaced at the bottom of your channel, mentioning you, when the new version is downloading and when it's in, or when no other version was found, the search failed, or nothing came in within 7 days (the title then stays missing). `#requestarr-admin` gets a card with who replaced it, the title, the reason and the outcome, and the audit log records it.
 
-**Missing or wrong in Plex** turns the button into **Fix in Plex**. No file is removed or downloaded. Requestarr has Plex scan the title's folder, corrects it by its own ID when Plex shows another title or none, and refreshes its information. Your channel then says one of these:
+**Missing or wrong in Plex** turns the button into **Fix in Plex**. No file is removed or downloaded. Requestarr has Plex scan the title's folder, corrects every entry its files are in by its own ID when Plex shows another title or none, and refreshes its information. Your channel then says one of these:
 
-- it's showing correctly in Plex now
+- it's showing correctly in Plex now, and which wrong entry was removed from Plex, if there was one
 - Plex is still working on it, and you'll hear when it's done
 - Plex can't show it because the file looks bad: use `/replace` with another reason to get a new copy
 - it shows now, except for files that look bad: the same
