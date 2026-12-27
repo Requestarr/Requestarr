@@ -117,7 +117,7 @@ namespace Requestarr.Core.Test.Upgrades
 
             var first = await UpgradeCardAsync(RadarrInstance, movieId);
             Log($"[upgrade] the card -> {Describe(first)}");
-            first.Content.Should().Be("**Upgrade Heat (1995)**\nYou have: 1080p WEB-DL (streaming copy)");
+            first.Content.Should().Be("**Upgrade Heat (1995) · movie**\nYou have: 1080p WEB-DL (streaming copy)");
             first.SelectMenu.Options[0].Label.Should().Be("Keep 1080p");
             first.MoreMenus.Single().Options[0].Label.Should().Be("Keep WEB-DL (streaming copy)");
 

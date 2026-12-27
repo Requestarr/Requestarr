@@ -145,6 +145,7 @@ The answer is a message in your channel. It's replaced at the bottom of your cha
 - it's showing correctly in Plex now
 - Plex is still working on it, and you'll hear when it's done
 - Plex can't show it because the file looks bad: use `/replace` with another reason to get a new copy
+- it shows now, except for files that look bad: the same
 - Plex can't show it yet, and the admins have been told why
 - Plex can't be reached, so nothing changed
 
