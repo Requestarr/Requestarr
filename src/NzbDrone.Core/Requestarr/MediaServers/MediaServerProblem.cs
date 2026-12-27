@@ -59,6 +59,8 @@ namespace Requestarr.Core.MediaServers
 
     public interface IMediaServerProblemRepository : IBasicRepository<MediaServerProblem>
     {
+        // Deletes them, and says so to the open page, which Servarr's own delete doesn't.
+        void Remove(List<MediaServerProblem> problems);
     }
 
     public class MediaServerProblemRepository : BasicRepository<MediaServerProblem>, IMediaServerProblemRepository
@@ -69,6 +71,12 @@ namespace Requestarr.Core.MediaServers
         public MediaServerProblemRepository(IMainDatabase database, IEventAggregator eventAggregator)
             : base(database, eventAggregator)
         {
+        }
+
+        public void Remove(List<MediaServerProblem> problems)
+        {
+            DeleteMany(problems);
+            problems.ForEach(ModelDeleted);
         }
     }
 }

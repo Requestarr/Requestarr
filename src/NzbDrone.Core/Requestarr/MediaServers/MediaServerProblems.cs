@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using NLog;
+using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Messaging.Commands;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
@@ -111,7 +112,7 @@ namespace Requestarr.Core.MediaServers
 
             lock (_changing)
             {
-                _problems.DeleteMany(_problems.All().Where(p => p.ServerId != server?.Id || !types.Contains(p.ContentType)).ToList());
+                _problems.Remove(_problems.All().Where(p => p.ServerId != server?.Id || !types.Contains(p.ContentType)).ToList());
             }
 
             if (server == null)
@@ -235,7 +236,7 @@ namespace Requestarr.Core.MediaServers
                 var now = found.Select(f => RowOf(server, f)).DistinctBy(p => p.Key).ToList();
                 var keys = now.Select(p => p.Key).ToHashSet();
 
-                _problems.DeleteMany(rows.Values.Where(p => !keys.Contains(p.Key) && p.State is MediaServerProblemState.Open or MediaServerProblemState.Queued).ToList());
+                _problems.Remove(rows.Values.Where(p => !keys.Contains(p.Key) && p.State is MediaServerProblemState.Open or MediaServerProblemState.Queued).ToList());
 
                 foreach (var problem in now)
                 {
@@ -345,13 +346,13 @@ namespace Requestarr.Core.MediaServers
             }
             else if (fix is { Succeeded: true } && !row.ByItself)
             {
-                _problems.Delete(row.Id);
+                _problems.Remove(new List<MediaServerProblem> { row });
                 return;
             }
             else
             {
                 row.State = fix is { Succeeded: true } ? MediaServerProblemState.Fixed : MediaServerProblemState.Open;
-                row.Reason = fix?.Reason;
+                row.Reason = fix?.Reason?.FirstCharToUpper();
             }
 
             _problems.Update(row);
@@ -374,7 +375,7 @@ namespace Requestarr.Core.MediaServers
                     return;
                 }
 
-                _problems.DeleteMany(done);
+                _problems.Remove(done);
                 open.ForEach(p => p.Told = true);
                 _problems.UpdateMany(open);
                 fixedCount = done.Count;

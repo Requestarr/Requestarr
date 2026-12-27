@@ -116,7 +116,7 @@ function FixCell({
   );
 
   return (
-    <TableRowCell className={styles.actions}>
+    <TableRowCell>
       <ActionButton action="fix" isBusy={problem.isFixing} onPress={onPress} />
     </TableRowCell>
   );
