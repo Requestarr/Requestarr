@@ -11,6 +11,7 @@ import MembersPage from 'Portal/Members/MembersPage';
 import ServerUsersPage from 'Portal/Members/ServerUsers/ServerUsersPage';
 import OutagesPage from 'Portal/Outages/OutagesPage';
 import QueuePage from 'Portal/Queue/QueuePage';
+import ServerProblemsPage from 'Portal/Problems/ServerProblemsPage';
 import RequestDetailPage from 'Portal/Requests/RequestDetailPage';
 import RequestsPage from 'Portal/Requests/RequestsPage';
 import WhatsNewPage from 'Portal/WhatsNew/WhatsNewPage';
@@ -103,6 +104,8 @@ function AppRoutes() {
       <Route path="/activity/queue" component={QueuePage} />
 
       <Route path="/activity/access-requests" component={AccessRequestsPage} />
+
+      <Route path="/activity/server-problems" component={ServerProblemsPage} />
 
       <Route path="/activity/history" component={AuditLogPage} />
 

@@ -275,6 +275,15 @@ export interface PortalOutages {
   history: PortalOutage[];
 }
 
+export interface PortalMediaServerProblem {
+  id: number;
+  title: string;
+  problem: string;
+  reason: string | null;
+  found: string;
+  isFixing: boolean;
+}
+
 export interface PortalAuditEntry extends PortalEvent {
   about: string | null;
   requestId: number | null;

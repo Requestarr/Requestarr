@@ -23,6 +23,9 @@ namespace Requestarr.Core.Portal
     // One outage long enough to alert the admins, from Requestarr's lasting record.
     public record PortalOutage(string Instance, DateTime Started, DateTime? Ended, DateTime? Announced, string AnnouncedBy);
 
+    // Something wrong on the media server, and why it couldn't be put right when that was tried.
+    public record PortalMediaServerProblem(int Id, string Title, string Problem, string Reason, DateTime Found, bool IsFixing);
+
     public record PortalOutages(IReadOnlyList<PortalOutageNow> Now, IReadOnlyList<PortalOutage> History);
 
     // One version's changes, as its update card's Read changes has them: Version is its label (0.7.0004-dev.4f2a9c1),

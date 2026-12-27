@@ -43,7 +43,8 @@ const links = [
     ]
   },
 
-  // Sonarr's Activity menu: what waits on an admin, people asking to join, and everything Requestarr recorded.
+  // Sonarr's Activity menu: what waits on an admin, people asking to join, what's wrong on the media server, and
+  // everything Requestarr recorded.
   {
     iconName: icons.ACTIVITY,
     title: () => translate('Activity'),
@@ -56,6 +57,11 @@ const links = [
       {
         title: () => translate('PortalAccessRequests'),
         to: '/activity/access-requests'
+      },
+      {
+        title: ({ mediaServer }) => translate('PortalServerProblems', { server: mediaServer }),
+        to: '/activity/server-problems',
+        needsMediaServer: true
       },
       {
         title: () => translate('History'),

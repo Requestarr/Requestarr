@@ -147,6 +147,15 @@ const LISTS = {
       column('who', 'PortalWho'),
       actionsColumn
     ]
+  },
+  mediaServerProblems: {
+    url: '/portal/media-server/problems',
+    columns: [
+      column('title', 'PortalTitle'),
+      column('problem', 'PortalProblem'),
+      column('found', 'PortalFound'),
+      actionsColumn
+    ]
   }
 };
 
@@ -228,7 +237,7 @@ export function showList(name, query) {
 const LIVE_GROUPS = {
   requests: { fetchAll: fetchRequests, section: 'requests', lists: ['memberRequests', 'memberFollowing', 'requestTimeline', 'requestFollowers', 'audit'] },
   members: { fetchAll: fetchMembers, section: 'members', lists: ['memberHistory', 'memberRemovals'] },
-  queue: { lists: ['queue', 'accessWaiting', 'accessPaused', 'outageHistory'] }
+  queue: { lists: ['queue', 'accessWaiting', 'accessPaused', 'outageHistory', 'mediaServerProblems'] }
 };
 
 // Reads again what's shown of a live message's group, as Servarr's SignalRConnector reads its sections again on a
