@@ -219,7 +219,15 @@ namespace Requestarr.Core.MediaServers
 
             return entry != null && !HoldsOthers(entry) && _server.MatchTo(url, token, entry.Key, idHere.Replace("://", "-")) ? MatchState.Corrected : MatchState.Wrong;
 
-            bool HoldsOthers(PlexItem shown) => _server.Files(url, token, shown).Any(f => !IsUnder(f, file.Split('/')[0]));
+            bool HoldsOthers(PlexItem shown) => _server.Files(url, token, shown).Any(f => !IsUnder(f.Path, file.Split('/')[0]));
+        }
+
+        public override MediaServerFixStep Fix(MediaServerFixOrder order)
+        {
+            var url = AddressOf(Settings);
+            var libraries = _server.Sections(url, Settings.AuthToken).Where(l => Guess(l.Kind) == order.Title.Type).ToList();
+
+            return new PlexFix(_server, url, Settings.AuthToken, order, SiteFor(order.Title.Type)).Step(libraries);
         }
 
         private static bool IsUnder(string path, string folder) => path.Split('/').Contains(folder);

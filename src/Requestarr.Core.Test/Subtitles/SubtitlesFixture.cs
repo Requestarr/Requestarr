@@ -78,7 +78,7 @@ namespace Requestarr.Core.Test.Subtitles
             var card = await Show();
 
             card.Ephemeral.Should().BeTrue("only the member sees the card");
-            card.Content.Should().Be("**Get subtitles for Severance**");
+            card.Content.Should().Be("**Get subtitles for Severance (2022) · show**");
             Labels(card, SubtitleRoutes.Season).Should().Equal("Season 1", "Season 2");
             Picked(card, SubtitleRoutes.Season).Should().Be("Season 2");
             Labels(card, SubtitleRoutes.Episode).Should().HaveCount(4).And.StartWith("All episodes");
@@ -168,7 +168,7 @@ namespace Requestarr.Core.Test.Subtitles
         {
             var card = await TypeLanguage(await Pick(await Movie(), SubtitleRoutes.Type, "SDH"), "Klingon");
 
-            card.Content.Should().Be("**Get subtitles for Dune (2021)**\nNo language called \"Klingon\". Try its English name.");
+            card.Content.Should().Be("**Get subtitles for Dune (2021) · movie**\nNo language called \"Klingon\". Try its English name.");
             Picked(card, SubtitleRoutes.Type).Should().Be("SDH");
         }
 
@@ -177,7 +177,7 @@ namespace Requestarr.Core.Test.Subtitles
         {
             var card = await TypeLanguage(await Movie(), "portu");
 
-            card.Content.Should().Be("**Get subtitles for Dune (2021)**\nSeveral languages match \"portu\": Portuguese, Portuguese (Brazil). Type one in full.");
+            card.Content.Should().Be("**Get subtitles for Dune (2021) · movie**\nSeveral languages match \"portu\": Portuguese, Portuguese (Brazil). Type one in full.");
         }
 
         [Test]

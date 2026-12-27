@@ -435,7 +435,7 @@ namespace Requestarr.Core.Test.BadEpisodes
 
             var card = (await Harness.SendAsync(Mine(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption("title", show)))).LastReply;
             card.Ephemeral.Should().BeTrue("only the member sees the card");
-            card.Content.Should().Be(DiscordText.ReplaceCardText("Severance (2022)"));
+            card.Content.Should().Be(DiscordText.ReplaceCardText("Severance (2022) · show"));
             card.SelectMenu.Options.Select(o => o.Label).Should().Equal("Season 1");
             card.MoreMenus.Single().Options.Select(o => o.Label).Should().Equal(Reasons);
             card.Buttons.Select(b => b.Label).Should().Equal(DiscordText.ReplaceLabel, DiscordText.CancelLabel);

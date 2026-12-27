@@ -249,6 +249,8 @@ namespace Requestarr.Core.Availability
                 return WebhookOutcome.Accepted;
             }
 
+            _events.PublishEvent(new Library.AppNewsEvent(instance));
+
             var (type, id) = instance.Implementation switch
             {
                 BackendImplementations.Sonarr => (ContentType.Tv, tvdbId),

@@ -92,6 +92,9 @@ namespace Requestarr.Core.Upgrades
         public const string Approve = "upgrade-approve";
         public const string Deny = "upgrade-deny";
 
+        // Which of several titles a typed one meant.
+        public const string Title = "upgrade-title";
+
         // The member's card: the resolution and quality menus, Upgrade and Cancel.
         public const string Tier = "upgrade-tier";
         public const string Quality = "upgrade-quality";

@@ -50,14 +50,16 @@ namespace Requestarr.Http.Portal
         private readonly IPortalOnboarding _onboarding;
         private readonly IPortalServerUsers _serverUsers;
         private readonly IMediaServerLinks _links;
+        private readonly IPortalMediaServerFix _fix;
 
-        public PortalActionsController(IPortalActions actions, IPortalMemberActions members, IPortalOnboarding onboarding, IPortalServerUsers serverUsers, IMediaServerLinks links)
+        public PortalActionsController(IPortalActions actions, IPortalMemberActions members, IPortalOnboarding onboarding, IPortalServerUsers serverUsers, IMediaServerLinks links, IPortalMediaServerFix fix)
         {
             _actions = actions;
             _members = members;
             _onboarding = onboarding;
             _serverUsers = serverUsers;
             _links = links;
+            _fix = fix;
         }
 
         [HttpPost("/api/v1/portal/requests/{id:int}/approve")]
@@ -80,6 +82,13 @@ namespace Requestarr.Http.Portal
 
         [HttpPost("/api/v1/portal/requests/{id:int}/retry")]
         public Task<IActionResult> Retry(int id) => Act(admin => _actions.RetryAsync(id, admin));
+
+        [HttpGet("/api/v1/portal/requests/{id:int}/media-server-fix")]
+        [Produces("application/json")]
+        public IActionResult MediaServerFixState(int id) => Json(_fix.StateOf(id));
+
+        [HttpPost("/api/v1/portal/requests/{id:int}/media-server-fix")]
+        public Task<IActionResult> FixOnMediaServer(int id) => Act(admin => _fix.StartAsync(id, admin));
 
         [HttpPost("/api/v1/portal/requests/{id:int}/seasons")]
         public Task<IActionResult> AddSeasons(int id, [FromBody] SeasonsBody body) =>

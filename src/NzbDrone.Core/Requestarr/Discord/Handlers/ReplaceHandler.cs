@@ -6,6 +6,7 @@ using Requestarr.Core.BadEpisodes;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Library;
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Upgrades;
 using Requestarr.Core.Users;
@@ -18,7 +19,6 @@ namespace Requestarr.Core.Discord.Handlers
     // which later news replaces. Unfollow on that message undoes the follow the replacement made.
     public class ReplaceHandler : IInteractionHandler
     {
-        public const string TitleOption = "title";
         public const int NoteLength = 200;
 
         // The reason menu's choices: their values, and what each means.
@@ -30,21 +30,26 @@ namespace Requestarr.Core.Discord.Handlers
             ("other", DiscordText.ReasonOtherChoice, FlagReason.Other)
         };
 
-        private static readonly IReadOnlyList<(string Value, string Label)> ReasonChoices = Reasons.Select(r => (r.Value, r.Label)).ToList();
+        // The one reason that never touches the file: the media server is put right instead.
+        private const string ServerReason = "server";
 
         private readonly ICallerResolver _callers;
         private readonly IEpisodeFlagService _flags;
         private readonly ILibraryPicker _picker;
         private readonly IBackendService _backends;
         private readonly IDiscordGuildGateway _gateway;
+        private readonly IMediaServerFixes _mediaServerFixes;
+        private readonly LibraryTitleOption _title;
 
-        public ReplaceHandler(ICallerResolver callers, IEpisodeFlagService flags, ILibraryPicker picker, IBackendService backends, IDiscordGuildGateway gateway)
+        public ReplaceHandler(ICallerResolver callers, IEpisodeFlagService flags, ILibraryPicker picker, IBackendService backends, IDiscordGuildGateway gateway, IMediaServerFixes mediaServerFixes)
         {
             _callers = callers;
             _flags = flags;
             _picker = picker;
             _backends = backends;
             _gateway = gateway;
+            _mediaServerFixes = mediaServerFixes;
+            _title = new LibraryTitleOption(picker) { WhichRoute = ReplaceRoutes.Title, CancelRoute = ReplaceRoutes.Cancel, WithFiles = true };
         }
 
         public IEnumerable<(InteractionKind Kind, string Route)> Routes => new[]
@@ -52,6 +57,7 @@ namespace Requestarr.Core.Discord.Handlers
             (InteractionKind.SlashCommand, ReplaceRoutes.Command),
             (InteractionKind.Autocomplete, ReplaceRoutes.Command),
             (InteractionKind.Button, ReplaceRoutes.Unfollow),
+            (InteractionKind.SelectMenu, ReplaceRoutes.Title),
             (InteractionKind.SelectMenu, ReplaceRoutes.Part),
             (InteractionKind.SelectMenu, ReplaceRoutes.Piece),
             (InteractionKind.SelectMenu, ReplaceRoutes.Reason),
@@ -66,9 +72,7 @@ namespace Requestarr.Core.Discord.Handlers
 
             if (interaction.Kind == InteractionKind.Autocomplete)
             {
-                await responder.SuggestAsync(caller.UserDenial is { } denied
-                    ? HandlerSupport.Denied(denied)
-                    : await _picker.TitleChoicesAsync(caller.User, caller.IsAdmin, interaction.GetOption<string>(TitleOption), withFiles: true));
+                await _title.SuggestAsync(interaction, responder, caller, caller.UserDenial);
                 return;
             }
 
@@ -88,24 +92,13 @@ namespace Requestarr.Core.Discord.Handlers
                     await responder.DeleteOriginalAsync();
                     return;
                 case ReplaceRoutes.Command:
-                    await OpenAsync(interaction, responder, caller);
+                case ReplaceRoutes.Title:
+                    await _title.OpenAsync(interaction, responder, caller, key => CardAsync(key, ReplaceState.Start(key.BackendId, key.ItemId)));
                     return;
                 default:
                     await CardStepAsync(interaction, responder, caller);
                     return;
             }
-        }
-
-        private async Task OpenAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller)
-        {
-            if (await UsableAsync(_picker.TitleOf(interaction.GetOption<string>(TitleOption)), responder, caller) is not { } key)
-            {
-                return;
-            }
-
-            // The app is asked for the title and what it has files for, longer than Discord waits for an answer.
-            await responder.DeferAsync(ephemeral: true);
-            await responder.EditAsync(await CardAsync(key, ReplaceState.Start(key.BackendId, key.ItemId)));
         }
 
         // A pick on the card, Replace, or the form that says what's wrong.
@@ -158,7 +151,7 @@ namespace Requestarr.Core.Discord.Handlers
                 ReplaceRoutes.Part => state with { Part = number, Piece = null, PiecePage = 0 },
                 ReplaceRoutes.Piece when page != null => state with { PiecePage = page.Value },
                 ReplaceRoutes.Piece => state with { Piece = number },
-                _ => state with { Reason = Reasons.Any(r => r.Value == value) ? value : null }
+                _ => state with { Reason = value == ServerReason || Reasons.Any(r => r.Value == value) ? value : null }
             };
         }
 
@@ -167,6 +160,14 @@ namespace Requestarr.Core.Discord.Handlers
             if (!ReplaceCards.Complete(state, key.Type))
             {
                 await responder.Ephemeral(DiscordText.ReplacePickFirst);
+                return;
+            }
+
+            if (state.Reason == ServerReason)
+            {
+                await responder.UpdateMessageAsync(new InteractionReply { Content = UpgradeText.Working, Ephemeral = true });
+                var asked = await _mediaServerFixes.AskAsync(caller.User, HandlerSupport.ActorFor(interaction, caller), PickOf(key, state));
+                await responder.EditAsync(new InteractionReply { Content = asked.Message, Ephemeral = true });
                 return;
             }
 
@@ -255,7 +256,31 @@ namespace Requestarr.Core.Discord.Handlers
                 return new InteractionReply { Content = key.Type == ContentType.Tv ? DiscordText.FlagEpisodeNotFound : DiscordText.FlagMusicNotFound, Ephemeral = true };
             }
 
-            return ReplaceCards.Card(new ReplaceView(Titles.WithYear(item.Title, item.Year), key.Type, parts, pieces), state, ReasonChoices);
+            return ReplaceCards.Card(new ReplaceView(DiscordText.TitleAndKind(Titles.WithYear(item.Title, item.Year), key.Type), key.Type, parts, pieces), state, ReasonChoices(), GoButton(state));
+        }
+
+        private List<(string Value, string Label)> ReasonChoices()
+        {
+            var choices = Reasons.Select(r => (r.Value, r.Label)).ToList();
+
+            if (_mediaServerFixes.ServerName is { } server)
+            {
+                choices.Add((ServerReason, Label(MediaServerFixText.Reason(server))));
+            }
+
+            return choices;
+        }
+
+        private InteractionButton GoButton(ReplaceState state)
+        {
+            var server = state.Reason == ServerReason ? _mediaServerFixes.ServerName : null;
+
+            return new InteractionButton
+            {
+                CustomId = $"{ReplaceRoutes.Go}:{state.Id}",
+                Label = server == null ? DiscordText.ReplaceLabel : DiscordLimits.Truncate(MediaServerFixText.Button(server), DiscordLimits.ButtonLabelLength),
+                Style = server == null ? ButtonStyle.Danger : ButtonStyle.Primary
+            };
         }
 
         private async Task<(List<InteractionSelectOption> Parts, List<InteractionSelectOption> Pieces)> EpisodeChoicesAsync(LibraryKey show, ReplaceState state)

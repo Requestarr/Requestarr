@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using NLog;
@@ -140,8 +139,8 @@ namespace Requestarr.Core.MediaServers
                 return false;
             }
 
-            var title = TitleOf(pending.ContentType, item);
-            var file = InLibrary(item.Path, newest.Path);
+            var title = MediaServerTitles.Of(pending.ContentType, item);
+            var file = MediaServerTitles.InLibrary(item.Path, newest.Path);
 
             if (file == null)
             {
@@ -176,22 +175,5 @@ namespace Requestarr.Core.MediaServers
         }
 
         private IEnumerable<MediaServerDefinition> Servers() => _servers.All().Where(d => d.Enable);
-
-        private static MediaServerTitle TitleOf(ContentType type, MediaLookupResult item) => new(
-            type,
-            item.Title,
-            item.Year,
-            new (string Site, string Id)[] { ("tvdb", item.TvdbId?.ToString()), ("tmdb", item.TmdbId?.ToString()), ("imdb", item.ImdbId), ("mbid", item.MusicBrainzId) }
-                .Where(known => !string.IsNullOrEmpty(known.Id)).Select(known => $"{known.Site}://{known.Id}").ToList());
-
-        // From the title's own folder down: the server can have the library at another place. Null for a file that isn't in
-        // it: the app was told of another folder and the file not moved yet.
-        private static string InLibrary(string titleFolder, string file)
-        {
-            var folder = titleFolder.Replace('\\', '/').TrimEnd('/');
-            var path = file.Replace('\\', '/');
-
-            return path.StartsWith($"{folder}/", StringComparison.Ordinal) ? $"{Path.GetFileName(folder)}{path[folder.Length..]}" : null;
-        }
     }
 }

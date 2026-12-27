@@ -151,7 +151,18 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<Requestarr.Core.BadEpisodes.MusicReplaceTarget>()
             });
             Mocker.SetConstant<IArrivalCheck>(Mocker.Resolve<ArrivalCheck>());
+            Mocker.SetConstant<IMediaServerFixRepository>(Mocker.Resolve<MediaServerFixRepository>());
+            var fixes = Mocker.Resolve<MediaServerFixes>();
+            fixes.Background = work => work();
+            Mocker.SetConstant<IMediaServerFixes>(fixes);
             Mocker.SetConstant<Requestarr.Core.BadEpisodes.IEpisodeFlagService>(Mocker.Resolve<Requestarr.Core.BadEpisodes.EpisodeFlagService>());
+            Mocker.SetConstant<Requestarr.Core.Library.ISavedLibraryRepository>(Mocker.Resolve<Requestarr.Core.Library.SavedLibraryRepository>());
+
+            // A minute passes between one step of a scenario and the next, so a title sent as typed is looked for again.
+            var titles = Mocker.Resolve<Requestarr.Core.Library.LibraryTitles>();
+            var now = System.DateTime.UtcNow;
+            titles.Clock = () => now += Requestarr.Core.Library.LibraryTitles.FreshFor;
+            Mocker.SetConstant<Requestarr.Core.Library.ILibraryTitles>(titles);
             Mocker.SetConstant<Requestarr.Core.Library.ILibraryPicker>(Mocker.Resolve<Requestarr.Core.Library.LibraryPicker>());
             Mocker.SetConstant<Requestarr.Core.Upgrades.ITitleUpgradeService>(Mocker.Resolve<Requestarr.Core.Upgrades.TitleUpgradeService>());
             Mocker.SetConstant<Requestarr.Core.Upgrades.IUpgradeService>(Mocker.Resolve<Requestarr.Core.Upgrades.UpgradeService>());

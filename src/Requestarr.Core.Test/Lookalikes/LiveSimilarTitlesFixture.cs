@@ -6,11 +6,9 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
-using NzbDrone.Common.Http;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Lookalikes;
 using Requestarr.Core.MediaServers;
-using Requestarr.Core.Provisioning;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Users;
@@ -27,14 +25,11 @@ namespace Requestarr.Core.Test.Lookalikes
     //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LiveSimilarTitlesFixture" --logger "console;verbosity=detailed"
     [TestFixture]
     [ManualTest]
-    public class LiveSimilarTitlesFixture : FeedScenario
+    public class LiveSimilarTitlesFixture : LivePlexScenario
     {
-        private const string Script = "test-similar-titles.py";
         private const string Good = "1080p.WEB-DL.H264-FAKE";
         private const string Better = "1080p.BluRay.x264-FAKE";
         private const string Plain = "/data/similar-plain";
-        private const int MovieLibrary = 1;
-        private const int ShowLibrary = 2;
         private const int PlainLibrary = 3;
         private const int Kingdom = 469578;
         private const int TheKingdom = 462015;
@@ -49,53 +44,9 @@ namespace Requestarr.Core.Test.Lookalikes
         private static readonly Movie[] Movies = { Runner, TheRunner, GoodPerson, AGoodPerson, Monster2022, Monster2023, Heat };
         private static readonly TimeSpan ImportWithin = TimeSpan.FromMinutes(3);
         private static readonly TimeSpan ScanWithin = TimeSpan.FromMinutes(3);
-        private static readonly TimeSpan LookAgain = TimeSpan.FromSeconds(3);
 
         // The test Radarr's own naming, put back when the check is done with it.
         private JObject _namingBefore;
-
-        private static JObject Apps { get; set; }
-
-        private IHttpClient Http => Mocker.Resolve<IHttpClient>();
-
-        private IRadarrApi RadarrLive => Mocker.Resolve<IRadarrApi>();
-
-        private BackendInstance RadarrInstance => Mocker.Resolve<IBackendService>().Default(ContentType.Movie);
-
-        private BackendInstance SonarrInstance => Mocker.Resolve<IBackendService>().Default(ContentType.Tv);
-
-        [OneTimeSetUp]
-        public void StartApps()
-        {
-            if (string.IsNullOrWhiteSpace(LiveDev.RadarrKey) || string.IsNullOrWhiteSpace(LiveDev.SonarrKey))
-            {
-                Assert.Ignore("RADARR_TEST_API_KEY / SONARR_TEST_API_KEY not set");
-            }
-
-            Apps = JObject.Parse(LiveStackScript.Run(Script, "up"));
-        }
-
-        [OneTimeTearDown]
-        public void StopApps()
-        {
-            if (Apps != null)
-            {
-                LiveStackScript.Run(Script, "down");
-            }
-        }
-
-        protected override void UseBackends()
-        {
-            UseRealHttp();
-            Mocker.SetConstant<IRadarrApi>(Mocker.Resolve<RadarrApi>());
-            Mocker.SetConstant<ISonarrApi>(Mocker.Resolve<SonarrApi>());
-            Mocker.SetConstant<IBackendService>(Mocker.Resolve<BackendService>());
-            Mocker.Resolve<IBackendService>().SyncFromProvisioning(new BackendsProvisioning
-            {
-                Radarr = new() { new() { Name = "Radarr (test)", Url = LiveDev.RadarrUrl, ApiKey = LiveDev.RadarrKey, DefaultAccess = "auto", QualityProfile = "HD-1080p", RootFolder = "/data/movies", Default = true } },
-                Sonarr = new() { new() { Name = "Sonarr (test)", Url = LiveDev.SonarrUrl, ApiKey = LiveDev.SonarrKey, DefaultAccess = "auto", QualityProfile = "HD-1080p", RootFolder = "/data/tv", Default = true } }
-            });
-        }
 
         [SetUp]
         public async Task StartClean()
@@ -103,12 +54,7 @@ namespace Requestarr.Core.Test.Lookalikes
             Now = DateTime.UtcNow;
             await SetAccess(Alice, "movie", "auto");
             await SetAccess(Alice, "tv", "auto");
-            var plex = new MediaServerDefinition { Id = 1, Name = "Plex", Implementation = "Plex", Enable = true, Settings = new PlexSettings { AuthToken = "none", ServerId = "check", Url = (string)Apps["plex"] } };
-            Mocker.SetConstant<IPlexServerApi>(Mocker.Resolve<PlexServerApi>());
-            var server = Mocker.Resolve<Plex>();
-            server.Definition = plex;
-            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition> { plex });
-            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.GetInstance(plex)).Returns(server);
+            ConnectPlex((string)Apps["plex"]);
             await RemoveTitlesAsync();
         }
 
@@ -313,8 +259,6 @@ namespace Requestarr.Core.Test.Lookalikes
 
         private static string Id(Movie movie) => $"tmdb://{movie.TmdbId}";
 
-        private Task OfferAsync(params object[] releases) => SendAsync(HttpMethod.Post, $"{Apps["standIn"]}/stand-in/offer", JArray.FromObject(releases));
-
         private async Task<Request> RequestedAsync(string part, Movie movie)
         {
             await PendingMovie(Alice, movie.TmdbId);
@@ -418,19 +362,6 @@ namespace Requestarr.Core.Test.Lookalikes
             await RemoveOwnAsync(SonarrInstance);
         }
 
-        private static async Task RemoveAsync(IBackendApi api, BackendInstance instance, Func<LibraryTitle, bool> ours)
-        {
-            foreach (var queued in await api.GetDownloadsAsync(instance.Config))
-            {
-                await api.BlockQueuedAsync(instance.Config, queued.QueueId);
-            }
-
-            foreach (var title in (await api.GetLibraryAsync(instance.Config)).Where(ours))
-            {
-                await api.DeleteItemAsync(instance.Config, title.Id);
-            }
-        }
-
         // Requestarr's release profiles and tags for these titles.
         private async Task RemoveOwnAsync(BackendInstance app)
         {
@@ -450,58 +381,6 @@ namespace Requestarr.Core.Test.Lookalikes
 
         private Task<JToken> RadarrAsync(HttpMethod method, string resource, JToken body = null) =>
             SendAsync(method, $"{RadarrInstance.Config.Url.TrimEnd('/')}/api/v3/{resource}", body, RadarrInstance.Config.ApiKey);
-
-        private Task<JToken> PlexAsync(HttpMethod method, string path) => SendAsync(method, $"{Apps["plex"]}{path}", null);
-
-        private Task ScanAsync(int library) => PlexAsync(HttpMethod.Get, $"/library/sections/{library}/refresh");
-
-        private async Task<List<JToken>> ShownAsync(int library) => ((await PlexAsync(HttpMethod.Get, $"/library/sections/{library}/all?includeGuids=1"))["MediaContainer"]["Metadata"] ?? new JArray()).ToList();
-
-        private static bool IsShown(IEnumerable<JToken> entries, string id) => entries.Any(e => IdsOf(e).Contains(id));
-
-        private static List<string> IdsOf(JToken entry) => (entry["Guid"] ?? new JArray()).Select(g => (string)g["id"]).ToList();
-
-        private static List<string> PathsOf(JToken entry) => (entry["Media"] ?? new JArray()).SelectMany(m => m["Part"]).Select(p => (string)p["file"]).ToList();
-
-        private static string Describe(JToken entry) => $"{entry["title"]} ({entry["year"]}) {string.Join(" ", IdsOf(entry).Where(i => i.StartsWith("tmdb") || i.StartsWith("tvdb")))} [{string.Join(", ", PathsOf(entry))}]";
-
-        private static async Task<T> UntilAsync<T>(Func<Task<T>> read, Func<T, bool> isThere, TimeSpan within)
-        {
-            var until = DateTime.UtcNow + within;
-            var found = await read();
-
-            while (!isThere(found) && DateTime.UtcNow < until)
-            {
-                await Task.Delay(LookAgain);
-                found = await read();
-            }
-
-            return found;
-        }
-
-        private async Task<JToken> SendAsync(HttpMethod method, string url, JToken body, string key = null)
-        {
-            var request = new HttpRequestBuilder(url).Accept(HttpAccept.Json).Build();
-            request.Method = method;
-            request.RequestTimeout = TimeSpan.FromMinutes(2);
-
-            if (key != null)
-            {
-                request.Headers.Add("X-Api-Key", key);
-            }
-
-            if (body != null)
-            {
-                request.Headers.ContentType = "application/json";
-                request.SetContent(body.ToString());
-            }
-
-            var answer = (await Http.ExecuteAsync(request)).Content;
-
-            return string.IsNullOrWhiteSpace(answer) ? null : JToken.Parse(answer);
-        }
-
-        private static void Log(string line) => TestContext.Progress.WriteLine(line);
 
         private sealed record Movie(int TmdbId, string ImdbId, string Title, int Year);
     }

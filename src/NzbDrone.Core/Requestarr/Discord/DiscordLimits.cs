@@ -9,6 +9,7 @@ namespace Requestarr.Core.Discord
         public const int EmbedTitleLength = 256;
         public const int ChoicesPerMenu = 25;
         public const int OptionLabelLength = 100;
+        public const int ButtonLabelLength = 80;
         public const int ModalTitleLength = 45;
         public const int ChannelNameLength = 100;
         public const int CustomIdLength = 100;

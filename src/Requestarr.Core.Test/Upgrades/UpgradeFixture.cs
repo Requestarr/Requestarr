@@ -81,7 +81,7 @@ namespace Requestarr.Core.Test.Upgrades
             var card = await Card(FullHdWeb);
 
             card.Ephemeral.Should().BeTrue("only the member sees the card");
-            card.Content.Should().Be("**Upgrade Dune (2021)**\nYou have: 1080p WEB-DL (streaming copy)");
+            card.Content.Should().Be("**Upgrade Dune (2021) · movie**\nYou have: 1080p WEB-DL (streaming copy)");
             Labels(card.SelectMenu).Should().Equal("Keep 1080p", "4K (an admin will need to OK it)");
             Labels(card.MoreMenus.Single()).Should().Equal("Keep WEB-DL (streaming copy)", "Remux (untouched disc copy, best)");
             Picked(card.SelectMenu).Should().Be("Keep 1080p");
@@ -268,11 +268,11 @@ namespace Requestarr.Core.Test.Upgrades
             var qualities = new[] { new { id = 10, name = "MP3-192" }, new { id = 11, name = "MP3-320" }, new { id = 20, name = "FLAC" } };
             JObject Profile(int id, int cutoff) => JObject.FromObject(new { id, name = $"P{id}", cutoff, items = qualities.Select(q => new { allowed = true, quality = q }) });
             var profiles = QualityTiers.Sort(BackendImplementations.Lidarr, new List<JObject> { Profile(1, 10), Profile(2, 11), Profile(3, 20) });
-            var view = new UpgradeView(new BackendInstance { Id = 9 }, 1, "Kid A", null, UpgradeMenus.Menu(profiles, profiles[0], null), null);
+            var view = new UpgradeView(new BackendInstance { Id = 9, Implementation = BackendImplementations.Lidarr }, 1, "Kid A", null, UpgradeMenus.Menu(profiles, profiles[0], null), null);
 
             var card = UpgradeCards.Card(view, music: true, null, null);
 
-            card.Content.Should().Be("**Upgrade Kid A**\nYou have: MP3 192 (compressed)");
+            card.Content.Should().Be("**Upgrade Kid A · music**\nYou have: MP3 192 (compressed)");
             card.MoreMenus.Should().BeEmpty();
             Labels(card.SelectMenu).Should().Equal("FLAC (CD quality, lossless)", "MP3 320 (compressed, better)");
             Picked(card.SelectMenu).Should().Be("FLAC (CD quality, lossless)");

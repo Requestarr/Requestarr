@@ -150,8 +150,9 @@ namespace Requestarr.Core.Discord.Help
                 Title = "Replacing a bad copy",
                 Summary = "Wrong version, picture or sound",
                 Visible = v => v.Types.Any(),
-                Intro = _ => "If an episode, a movie or a song is the wrong version (a different cut or edition) or its picture or sound is broken, `/replace` in your channel replaces it: pick the title, then on the card only you see, the season and episode for TV or the album and track for music, and what's wrong. " +
+                Intro = v => "If an episode, a movie or a song is the wrong version (a different cut or edition) or its picture or sound is broken, `/replace` in your channel replaces it: pick the title, then on the card only you see, the season and episode for TV or the album and track for music, and what's wrong. " +
                              "The bad file goes at once, the release it came from is blocked so it isn't picked again, and a search for another version starts. Your channel says when the new version is in, or that none was found.\n" +
+                             (v.PlexServer ? $"If it's missing in Plex or Plex shows something else, pick **{MediaServers.MediaServerFixText.Reason("Plex")}**: nothing is removed, and your channel says when it's right.\n" : "") +
                              $"If someone requested the title and you don't follow it yet, you start following it; **{DiscordText.UnfollowLabel}** on that message undoes it.",
                 Commands = new[] { BadEpisodes.ReplaceRoutes.Command }
             },

@@ -140,6 +140,7 @@ CHECKS = {
     "live subtitles": Check("live", "LiveSubtitlesFixture", "requests", ("[connection]", "[default]", "[language]", "[another]", "[sdh]", "[forced]", "[all]", "[none]", "[episode]", "[season]", "[off]")),
     "live versions": Check("live", "LiveEditionsFixture", "requests", ("[editions off]", "[movie card]", "[grabbed]", "[movie]", "[show card]", "[replace standard]", "[separate show]")),
     "live similar titles": Check("live", "LiveSimilarTitlesFixture", "requests", ("[the pair]", "[only one]", "[A, and the year]", "[ordinary]", "[shows]", "[caught]", "[stuck]", "[can't tell]", "[plex]")),
+    "live fix in plex": Check("live", "LiveFixInPlexFixture", "requests", ("[list]", "[sent]", "[missing]", "[wrong information]", "[damaged file]", "[new copy]", "[unreachable]")),
     "live deleted movie": Check("live", "LiveDeletedTitleFixture", "requests", ("[gone]",)),
     "live anime language": Check("live", "LiveBackendFixture", "requests", ("[default]", "[ask]", "[approve]", "[deny]", "[switch]", "[choice]")),
     "live music requests": Check("live", "LiveMusicFixture", "requests", ("[all]", "[albums]", "[approved]", "[denied]", "[follower]")),
@@ -191,8 +192,8 @@ LIVE_LANES = [
     # Only the last sets up a lane's layout in the dev server.
     ["LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
      "LiveReplaceEpisodeFixture", "LiveMusicFixture"],  # 50, 30, 20, 55, 50, 75, 125
-    # Starts a second Sonarr and Radarr beside its lane's own.
-    ["LiveEditionsFixture"],  # 270
+    # The first starts a second Sonarr and Radarr beside its lane's own, the second a Plex.
+    ["LiveEditionsFixture", "LiveFixInPlexFixture"],  # 270, 165
     # Starts a Plex beside its lane's test apps.
     ["LiveSimilarTitlesFixture"],  # 420
 ]
@@ -205,7 +206,8 @@ NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFix
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
                "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
-               "LiveReplaceEpisodeFixture", "LiveDeletedTitleFixture", "LiveSubtitlesFixture", "LiveEditionsFixture", "LiveSimilarTitlesFixture"}
+               "LiveReplaceEpisodeFixture", "LiveDeletedTitleFixture", "LiveSubtitlesFixture", "LiveEditionsFixture", "LiveSimilarTitlesFixture",
+               "LiveFixInPlexFixture"}
 LANE_PREFIX = "lane%d-"
 LANE_PROJECT = "requestarr-dev-lane%d"
 # Lane N's test Radarr, Sonarr and Lidarr are on these ports plus N (the dev stack's are 37878, 38989 and 38686).
@@ -226,7 +228,7 @@ NO_SIGN_IN = {"LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture"
 MAX_BOTS = 5
 LAYOUT_APART_SECONDS = 25
 # Signed in with a bot of their own that makes no layout: hidden channels of their own.
-NO_LAYOUT = NO_SIGN_IN | {"LiveImportAlertsFixture", "LiveImportHistoryFixture", "LiveImportRoleFixture"}
+NO_LAYOUT = NO_SIGN_IN | {"LiveImportAlertsFixture", "LiveImportHistoryFixture", "LiveImportRoleFixture", "LiveFixInPlexFixture"}
 # Checks that wait for the web checks to end: renaming the test member makes the dev stack's Requestarr, there for the
 # web checks, rename them in its own data, which the web checks show; the Plex checks need the dev stack's test Plex, which
 # the web checks bring up again at the commit.

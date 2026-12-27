@@ -4,6 +4,7 @@ another name, and a Plex of its own that matches files itself.
     test-similar-titles.py up     lets the stack's test Radarr and Sonarr find and download from stand-in-downloads.py, and
                                   starts a Plex with the test media; prints the stand-in's and Plex's addresses as JSON
     test-similar-titles.py down   removes what up made, from the test apps too
+    test-similar-titles.py damage "<path>"   turns one file of the test media into one no player can read
 
 The Plex has no account (nobody signs in to it) and answers this computer alone. Only ever touches one local dev stack or
 lane (compose project from REQUESTARR_COMPOSE_PROJECT): the containers it makes itself, the stack's test Sonarr and Radarr
@@ -12,6 +13,7 @@ and the test media. Needs Python 3 and Docker.
 import importlib.util
 import json
 import os
+import shlex
 import sys
 import urllib.parse
 import urllib.request
@@ -97,11 +99,18 @@ def down():
     stack.media(f"rm -rf {DOWNLOADS} {PLAIN}", user="0")
 
 
-COMMANDS = {"up": up, "down": down}
+def damage(path):
+    if not path.startswith("/data/") or ".." in path:
+        stack.fail(f"{path} isn't in the test media.")
+    stack.media(f"test -f {shlex.quote(path)} && head -c 4096 /dev/urandom > {shlex.quote(path)}", user="0")
+
+
+COMMANDS = {"up": (up, 0), "down": (down, 0), "damage": (damage, 1)}
 
 if __name__ == "__main__":
     if not stack.ALLOWED.fullmatch(stack.PROJECT):
         stack.fail(f"{stack.PROJECT} isn't the local dev stack or one of its lanes.")
-    if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
+    command, arguments = COMMANDS.get(sys.argv[1] if len(sys.argv) > 1 else None, (None, 0))
+    if command is None or len(sys.argv) != 2 + arguments:
         stack.fail(f"use one of: {', '.join(COMMANDS)}")
-    COMMANDS[sys.argv[1]]()
+    command(*sys.argv[2:])

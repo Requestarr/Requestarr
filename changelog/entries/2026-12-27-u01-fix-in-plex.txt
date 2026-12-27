@@ -1,0 +1,3 @@
+audience: users
+kind: new
+line: **Missing or wrong in Plex:** when something downloaded doesn't show in Plex, or shows as something else, pick that reason in /replace and press Fix in Plex. Nothing is deleted or downloaded, and your channel says when it's right.

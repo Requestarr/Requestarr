@@ -37,10 +37,10 @@ namespace Requestarr.Core.BadEpisodes
     public record ReplaceView(string Title, ContentType Type, IReadOnlyList<InteractionSelectOption> Parts, IReadOnlyList<InteractionSelectOption> Pieces);
 
     // The member's /replace card, seen only by them: TV asks the season, then the episode; music the album, then the
-    // whole album or one track; a movie nothing. Then the reason, then Replace and Cancel.
+    // whole album or one track; a movie nothing. Then the reason, then the button for it (go) and Cancel.
     public static class ReplaceCards
     {
-        public static InteractionReply Card(ReplaceView view, ReplaceState state, IReadOnlyList<(string Value, string Label)> reasons)
+        public static InteractionReply Card(ReplaceView view, ReplaceState state, IReadOnlyList<(string Value, string Label)> reasons, InteractionButton go)
         {
             var menus = new List<InteractionSelectMenu>();
 
@@ -65,7 +65,7 @@ namespace Requestarr.Core.BadEpisodes
                 MoreMenus = menus.Skip(1).ToList(),
                 Buttons = new List<InteractionButton>
                 {
-                    new() { CustomId = $"{ReplaceRoutes.Go}:{state.Id}", Label = DiscordText.ReplaceLabel, Style = ButtonStyle.Danger },
+                    go,
                     new() { CustomId = ReplaceRoutes.Cancel, Label = DiscordText.CancelLabel, Style = ButtonStyle.Secondary }
                 }
             };

@@ -384,8 +384,9 @@ namespace Requestarr.Core.Backends
         };
 
         // The events that can change a request: grabbed, imported, upgraded, and a download that
-        // needs a person ("manual interaction required"). Flags an instance's version lacks are skipped.
-        private static readonly string[] DownloadEvents = { "onGrab", "onDownload", "onUpgrade", "onImportComplete", "onManualInteractionRequired" };
+        // needs a person ("manual interaction required"); and a title deleted, which goes from the title lists. Flags an
+        // instance's version lacks are skipped.
+        private static readonly string[] DownloadEvents = { "onGrab", "onDownload", "onUpgrade", "onImportComplete", "onManualInteractionRequired", "onSeriesDelete", "onMovieDelete" };
 
         protected virtual string ApiVersion => "v3";
 

@@ -13,12 +13,11 @@ namespace Requestarr.Core.Discord.Handlers
     // as a music quality switch's are.
     public class UpgradeHandler : IInteractionHandler
     {
-        public const string TitleOption = "title";
-
         private readonly ICallerResolver _callers;
         private readonly IUpgradeService _upgrades;
         private readonly ILibraryPicker _picker;
         private readonly Users.IUserManagementService _users;
+        private readonly LibraryTitleOption _title;
 
         public UpgradeHandler(ICallerResolver callers, IUpgradeService upgrades, ILibraryPicker picker, Users.IUserManagementService users)
         {
@@ -26,6 +25,7 @@ namespace Requestarr.Core.Discord.Handlers
             _upgrades = upgrades;
             _picker = picker;
             _users = users;
+            _title = new LibraryTitleOption(picker) { WhichRoute = UpgradeRoutes.Title, CancelRoute = UpgradeRoutes.Cancel, WithFiles = false };
         }
 
         public IEnumerable<(InteractionKind Kind, string Route)> Routes => new[]
@@ -34,6 +34,7 @@ namespace Requestarr.Core.Discord.Handlers
             (InteractionKind.Autocomplete, UpgradeRoutes.Command),
             (InteractionKind.Button, UpgradeRoutes.Approve),
             (InteractionKind.Button, UpgradeRoutes.Deny),
+            (InteractionKind.SelectMenu, UpgradeRoutes.Title),
             (InteractionKind.SelectMenu, UpgradeRoutes.Tier),
             (InteractionKind.SelectMenu, UpgradeRoutes.Quality),
             (InteractionKind.Button, UpgradeRoutes.Go),
@@ -52,9 +53,7 @@ namespace Requestarr.Core.Discord.Handlers
 
             if (interaction.Kind == InteractionKind.Autocomplete)
             {
-                await responder.SuggestAsync(caller.UserDenial is { } denied
-                    ? HandlerSupport.Denied(denied)
-                    : await _picker.TitleChoicesAsync(caller.User, caller.IsAdmin, interaction.GetOption<string>(TitleOption), withFiles: false));
+                await _title.SuggestAsync(interaction, responder, caller, caller.UserDenial);
                 return;
             }
 
@@ -74,31 +73,13 @@ namespace Requestarr.Core.Discord.Handlers
                     await UpgradeAsync(interaction, responder, caller);
                     return;
                 case UpgradeRoutes.Command:
-                    await OpenAsync(interaction, responder, caller);
+                case UpgradeRoutes.Title:
+                    await _title.OpenAsync(interaction, responder, caller, key => CardAsync(key, null, null));
                     return;
                 default:
                     await PickAsync(interaction, responder, caller);
                     return;
             }
-        }
-
-        private async Task OpenAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller)
-        {
-            if (_picker.TitleOf(interaction.GetOption<string>(TitleOption)) is not { } key)
-            {
-                await responder.Ephemeral(UpgradeText.TitleNotFound);
-                return;
-            }
-
-            if (!_picker.CanUse(caller.User, caller.IsAdmin, key.Type))
-            {
-                await responder.Ephemeral(DiscordText.AccessOff(key.Type));
-                return;
-            }
-
-            // The app is asked for the title and its profiles, longer than Discord waits for an answer.
-            await responder.DeferAsync(ephemeral: true);
-            await responder.EditAsync(await CardAsync(key, null, null));
         }
 
         // A resolution or quality picked on the card: the card again, with the pick.

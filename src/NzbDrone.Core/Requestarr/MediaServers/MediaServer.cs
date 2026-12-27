@@ -70,6 +70,9 @@ namespace Requestarr.Core.MediaServers
         // title's IDs is matched to this one's; anything else is left as it is.
         MatchState CheckMatch(MediaServerTitle title, string file);
 
+        // Looks at a title someone says is missing or wrong, and does the next thing that puts it right.
+        MediaServerFixStep Fix(MediaServerFixOrder order);
+
         // Whether it lists a title's editions (cuts) apart, and the admin turned that on.
         bool ShowsEditions { get; }
 
@@ -121,6 +124,8 @@ namespace Requestarr.Core.MediaServers
         public abstract bool Refresh(MediaServerTitle title);
 
         public abstract MatchState CheckMatch(MediaServerTitle title, string file);
+
+        public abstract MediaServerFixStep Fix(MediaServerFixOrder order);
 
         // A test that failed, under the field it's about.
         protected static ValidationResult Failed(string field, string problem) =>

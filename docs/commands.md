@@ -128,23 +128,34 @@ Posts your imported requests (what you asked for before Requestarr, when the adm
 
 Replaces a copy that's the wrong version (a commentary track, a different cut) or has picture or sound problems: an episode, a movie, a whole album or one track. It works in your own channel, for the kinds you can request, on any title in the library.
 
-Start typing the title: the list has every downloaded title of the kinds you can request, each marked movie, show or music. A card only you see then asks the rest:
+Start typing the title: the list has every downloaded title of the kinds you can request, each marked movie, show or music, with exact matches first. You can also send what you typed without picking: one match opens its card, several ask **Which one?** A card only you see then asks the rest:
 
 | Menu | What to pick |
 |---|---|
 | Season, Episode | TV: the show's seasons with downloaded episodes, then that season's episodes, by number and title. |
 | Album, Track | Music: the artist's albums with downloaded tracks, then **The whole album** or one track. |
-| What's wrong | Wrong version, picture problem, audio problem, or other. Other asks you to say what. |
+| What's wrong | Wrong version, picture problem, audio problem, or other. Other asks you to say what. While Plex is connected, also **Missing or wrong in Plex**. |
 
 A movie asks only what's wrong. **Replace** starts it; **Cancel** closes the card. There's no admin step. The app that has it drops the file (every file of the album for a whole album) and marks the download it came from as failed, which blocks that release so it isn't picked again; then it searches for another version (music searches the album). The app blocks one post of a release, so when it picks the same release from another indexer, Requestarr blocks that one too and the search goes on. When it has no record of which release the file came from, the file still goes and the search still runs, and the message says nothing was blocked.
 
 The answer is a message in your channel. It's replaced at the bottom of your channel, mentioning you, when the new version is downloading and when it's in, or when no other version was found, the search failed, or nothing came in within 7 days (the title then stays missing). `#requestarr-admin` gets a card with who replaced it, the title, the reason and the outcome, and the audit log records it.
 
+**Missing or wrong in Plex** turns the button into **Fix in Plex**. No file is removed or downloaded. Requestarr has Plex scan the title's folder, corrects it by its own ID when Plex shows another title or none, and refreshes its information. Your channel then says one of these:
+
+- it's showing correctly in Plex now
+- Plex is still working on it, and you'll hear when it's done
+- Plex can't show it because the file looks bad: use `/replace` with another reason to get a new copy
+- it shows now, except for files that look bad: the same
+- Plex can't show it yet, and the admins have been told why
+- Plex can't be reached, so nothing changed
+
+A new copy `/replace` brings in is scanned into Plex without anyone asking.
+
 If someone else requested the title and you don't follow it yet, replacing makes you a follower, as **Follow** does; the message says so and has **Unfollow**. A title nobody requested is recorded with no requester, and you follow it.
 
 ### `/upgrade {title}`
 
-Asks for a better-quality copy of a title in the library, for the kinds you can request. Start typing the title, as for `/replace`. A card only you see says what you have ("You have: 1080p WEB-DL (streaming copy)") and offers only what's better:
+Asks for a better-quality copy of a title in the library, for the kinds you can request. Start typing the title, as for `/replace`, or send its name without picking. A card only you see says what you have ("You have: 1080p WEB-DL (streaming copy)") and offers only what's better:
 
 - **Resolution** (TV and movies): **Keep** yours, or a higher one the server allows, such as 4K.
 - **Quality:** **Keep** yours, or a better version at the picked resolution, each with what it means, such as "Remux (untouched disc copy, best)". Music has this menu only, with no Keep.
@@ -153,7 +164,7 @@ The best one allowed is picked to start with. A choice that needs an admin says 
 
 ### `/subtitles {title}`
 
-Gets subtitles for a movie or a show in the library, in any language, for the kinds you can request. It's there only while the admin has a Bazarr connected. Start typing the title, as for `/replace` (music isn't listed). A card only you see asks the rest, and starts on the server's defaults, so **Get subtitles** alone is enough:
+Gets subtitles for a movie or a show in the library, in any language, for the kinds you can request. It's there only while the admin has a Bazarr connected. Start typing the title, as for `/replace` (music isn't listed), or send its name without picking. A card only you see asks the rest, and starts on the server's defaults, so **Get subtitles** alone is enough:
 
 | Menu | What to pick |
 |---|---|

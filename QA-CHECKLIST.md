@@ -32,6 +32,32 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - A friend keeps the libraries they had before linking.
     - Someone Requestarr invited loses access.
   - Checked automatically: the live plex users check.
+- **Finding a title as you type**
+  - Steps:
+    1. Type /replace and a name a show and movies share.
+    2. Pick the show.
+    3. Type /replace and the name again; send it without picking.
+  - Expect:
+    - The list shows at once, the show first, each marked show or movie.
+    - The card's heading says which kind it is.
+    - Sent without picking, it asks Which one?
+  - Checked automatically: the live fix in plex check.
+- **Missing or wrong in Plex**
+  - Steps:
+    1. Type /replace and a title that's missing or wrong in Plex.
+    2. Pick Missing or wrong in Plex; press Fix in Plex.
+  - Expect:
+    - Your channel says it's showing correctly in Plex now.
+    - Plex shows it, with its own information.
+    - A damaged file is said to look bad; the admin channel says why.
+  - Checked automatically: the live fix in plex check.
+- **A new copy shows in Plex**
+  - Steps:
+    1. Replace an episode with /replace.
+    2. Wait until your channel says the new version is in.
+  - Expect:
+    - Plex shows the new copy without anyone asking.
+  - Checked automatically: the live fix in plex check.
 
 ## 0.7.0060 (2026-12-26)
 - **Connecting Bazarr**

@@ -2,26 +2,40 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
+using System.Text;
 using Newtonsoft.Json.Linq;
 using NzbDrone.Common.Http;
 
 namespace Requestarr.Core.MediaServers
 {
     // One library on a Plex server: its key there, its name and Plex's kind for it (movie, show, artist, photo).
-    public record PlexSection(string Key, string Title, string Kind);
+    public record PlexSection(string Key, string Title, string Kind)
+    {
+        // Where its files are, as the server sees them.
+        public IReadOnlyList<string> Folders { get; init; } = Array.Empty<string>();
+    }
+
+    // A file of a title there, with "/" between folders, and the key of the movie, episode or track it is. IsReadable:
+    // Plex found something in it to play.
+    public record PlexFile(string Key, string Path, bool IsReadable);
 
     // A movie or show on a Plex server: its key there, name and year, and its IDs elsewhere ("tvdb://81189").
     public record PlexItem(string Key, string Title, int? Year, IReadOnlyList<string> Ids)
     {
+        // Plex found no information for it.
+        public bool IsUnmatched { get; init; }
+
         // By an ID both have; by name and year when Plex has none for it.
         public bool Is(MediaServerTitle title) =>
             Ids.Count > 0 && title.Ids.Count > 0
-                ? Ids.Intersect(title.Ids, StringComparer.OrdinalIgnoreCase).Any()
+                ? IsKnownBy(title.Ids)
                 : string.Equals(Title, title.Title, StringComparison.OrdinalIgnoreCase) && Year == title.Year;
+
+        public bool IsKnownBy(IReadOnlyList<string> ids) => Ids.Intersect(ids, StringComparer.OrdinalIgnoreCase).Any();
 
         // Plainly another title: it has an ID from this site, and shares none.
         public bool IsAnother(IReadOnlyList<string> ids, string site) =>
-            Ids.Any(id => id.StartsWith(site, StringComparison.OrdinalIgnoreCase)) && !Ids.Intersect(ids, StringComparer.OrdinalIgnoreCase).Any();
+            Ids.Any(id => id.StartsWith(site, StringComparison.OrdinalIgnoreCase)) && !IsKnownBy(ids);
     }
 
     // The Plex server itself, at its own address: which server answers there, and its libraries.
@@ -37,11 +51,20 @@ namespace Requestarr.Core.MediaServers
         // Has Plex look at a title's files again, a show's episodes included.
         void Refresh(string url, string token, string itemKey);
 
-        // The movie, show or artist a file is under, by the end of its path; null when the library doesn't have it.
+        // The movie, show or artist a file is under, by its path or the end of it; null when the library doesn't have it.
         PlexItem FindFile(string url, string token, PlexSection library, string file);
 
-        // Every file a title has there, with "/" between folders.
-        IReadOnlyList<string> Files(string url, string token, PlexItem item);
+        // Every file a title has there.
+        IReadOnlyList<PlexFile> Files(string url, string token, PlexItem item);
+
+        // The folders and files the server sees in a folder; none when it isn't there.
+        IReadOnlyList<string> Browse(string url, string token, string folder);
+
+        // Has Plex look for new, changed and gone files in one folder of a library.
+        void Scan(string url, string token, string section, string folder);
+
+        // Whether it's reading a library or a title's information right now.
+        bool IsBusy(string url, string token);
 
         // Takes a title that holds several titles' files apart: one each.
         void Split(string url, string token, string itemKey);
@@ -52,6 +75,9 @@ namespace Requestarr.Core.MediaServers
 
     public class PlexServerApi : IPlexServerApi
     {
+        // Where Plex rightly puts soundtracks and samplers, whichever artist's folder they're in. It's nobody's own entry.
+        private const string VariousArtists = "mbid://89ad4ac3-39f7-470e-963a-56509c546377";
+
         // Plex's numbers for what a library's files are: a movie, an episode, a track.
         private static readonly Dictionary<string, int> FileKinds = new() { ["movie"] = 1, ["show"] = 4, ["artist"] = 10 };
 
@@ -66,7 +92,10 @@ namespace Requestarr.Core.MediaServers
 
         public IReadOnlyList<PlexSection> Sections(string url, string token) =>
             (Read(url, "library/sections", token)["Directory"] ?? new JArray())
-                .Select(d => new PlexSection((string)d["key"], (string)d["title"], (string)d["type"]))
+                .Select(d => new PlexSection((string)d["key"], (string)d["title"], (string)d["type"])
+                {
+                    Folders = (d["Location"] ?? new JArray()).Select(l => (string)l["path"]).ToList()
+                })
                 .ToList();
 
         public IReadOnlyList<PlexItem> Find(string url, string token, string section, string name = null) =>
@@ -78,7 +107,7 @@ namespace Requestarr.Core.MediaServers
         {
             var name = Uri.EscapeDataString(file.Split('/')[^1]);
             var holder = Entries(url, $"library/sections/{library.Key}/all?type={FileKinds[library.Kind]}&file={name}", token)
-                .FirstOrDefault(e => PathsOf(e).Any(p => p.EndsWith($"/{file}", StringComparison.OrdinalIgnoreCase)));
+                .FirstOrDefault(e => PathsOf(e).Any(p => string.Equals(p, file, StringComparison.OrdinalIgnoreCase) || p.EndsWith($"/{file}", StringComparison.OrdinalIgnoreCase)));
 
             // An episode or a track is under its show or artist.
             var key = (string)(holder?["grandparentRatingKey"] ?? holder?["ratingKey"]);
@@ -86,12 +115,27 @@ namespace Requestarr.Core.MediaServers
             return key == null ? null : Entries(url, $"library/metadata/{key}?includeGuids=1", token).Select(ItemOf).FirstOrDefault();
         }
 
-        public IReadOnlyList<string> Files(string url, string token, PlexItem item)
+        public IReadOnlyList<PlexFile> Files(string url, string token, PlexItem item)
         {
-            var title = Entries(url, $"library/metadata/{item.Key}", token).SelectMany(PathsOf).ToList();
+            var title = Entries(url, $"library/metadata/{item.Key}", token).SelectMany(FilesOf).ToList();
 
-            return title.Count > 0 ? title : Entries(url, $"library/metadata/{item.Key}/allLeaves", token).SelectMany(PathsOf).ToList();
+            return title.Count > 0 ? title : Entries(url, $"library/metadata/{item.Key}/allLeaves", token).SelectMany(FilesOf).ToList();
         }
+
+        // Plex takes the folder as one word: its Base64.
+        public IReadOnlyList<string> Browse(string url, string token, string folder)
+        {
+            var word = Uri.EscapeDataString(Convert.ToBase64String(Encoding.UTF8.GetBytes(folder)));
+            var listing = Read(url, $"services/browse/{word}?includeFiles=1", token);
+
+            return (listing["Path"] ?? new JArray()).Concat(listing["File"] ?? new JArray()).Select(f => (string)f["path"]).ToList();
+        }
+
+        public void Scan(string url, string token, string section, string folder) =>
+            Send(url, $"library/sections/{section}/refresh?path={Uri.EscapeDataString(folder)}", token, HttpMethod.Get);
+
+        public bool IsBusy(string url, string token) =>
+            (Read(url, "activities", token)["Activity"] ?? new JArray()).Any(a => ((string)a["type"])?.StartsWith("library.update", StringComparison.Ordinal) == true);
 
         public void Split(string url, string token, string itemKey) => Send(url, $"library/metadata/{itemKey}/split", token, HttpMethod.Put);
 
@@ -111,11 +155,29 @@ namespace Requestarr.Core.MediaServers
 
         private IEnumerable<JToken> Entries(string url, string resource, string token) => Read(url, resource, token)["Metadata"] ?? new JArray();
 
-        private static PlexItem ItemOf(JToken entry) =>
-            new((string)entry["ratingKey"], (string)entry["title"], (int?)entry["year"], (entry["Guid"] ?? new JArray()).Select(g => (string)g["id"]).ToList());
+        private static PlexItem ItemOf(JToken entry)
+        {
+            var own = (string)entry["guid"] ?? string.Empty;
+            var ids = (entry["Guid"] ?? new JArray()).Select(g => (string)g["id"]).ToList();
+
+            // An artist matched by its ID can have it here only.
+            if (ids.Count == 0 && own.StartsWith("mbid://", StringComparison.Ordinal) && own != VariousArtists)
+            {
+                ids.Add(own);
+            }
+
+            return new PlexItem((string)entry["ratingKey"], (string)entry["title"], (int?)entry["year"], ids) { IsUnmatched = own.StartsWith("local://", StringComparison.Ordinal) };
+        }
+
+        // Plex lists a file it can't play too, with nothing about what's in it.
+        private static IEnumerable<PlexFile> FilesOf(JToken entry) =>
+            (entry["Media"] ?? new JArray()).SelectMany(m => (m["Part"] ?? new JArray())
+                .Select(p => new PlexFile((string)entry["ratingKey"], PathOf(p), m["duration"] != null || m["videoCodec"] != null || m["audioCodec"] != null)));
+
+        private static string PathOf(JToken part) => ((string)part["file"] ?? string.Empty).Replace('\\', '/');
 
         private static IEnumerable<string> PathsOf(JToken entry) =>
-            (entry["Media"] ?? new JArray()).SelectMany(m => m["Part"] ?? new JArray()).Select(p => ((string)p["file"] ?? string.Empty).Replace('\\', '/'));
+            (entry["Media"] ?? new JArray()).SelectMany(m => m["Part"] ?? new JArray()).Select(PathOf);
 
         // The MediaContainer Plex answers with.
         private JToken Read(string url, string resource, string token)

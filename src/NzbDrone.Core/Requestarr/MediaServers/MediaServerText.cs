@@ -33,5 +33,24 @@ namespace Requestarr.Core.MediaServers
         public static string PlexServerUnreachable(string url, string reason) => $"Requestarr couldn't reach Plex at {url}: {reason}";
 
         public static string PlexAnsweredOddly(string url) => $"Something answered at {url}, but it isn't a Plex server.";
+
+        // Why a title someone reported isn't put right.
+        public static string FolderNotThere(string folder) => $"none of Plex's libraries has the folder \"{folder}\", or it's empty there. Check that Plex can reach the same files.";
+
+        public static string FileGone(string file) => $"the folder Plex looks in doesn't have the file \"{file}\".";
+
+        public static string FileNotTaken(string file) => $"Plex sees the file \"{file}\" but doesn't add it. It may be empty or damaged.";
+
+        public static string TwoFolders(string file, string folder) => $"Plex has the file \"{file}\" in more than one folder named \"{folder}\", and Requestarr can't tell which is the title's.";
+
+        public static string UnsureFolder(string folder, string shown) => $"Plex shows the folder \"{folder}\" as \"{shown}\", and Requestarr can't tell if it's this title's folder. If it is, use Fix Match on it in Plex.";
+
+        public static string AndMore(string problem, int more) => $"{problem} {(more == 1 ? "There's one more problem with it." : $"There are {more} more problems with it.")}";
+
+        public static string FileUnreadable(string file) => $"Plex can't play the file \"{file}\". It looks damaged.";
+
+        public static string StillAnother(string shown) => $"Plex keeps showing it as \"{shown}\". Use Fix Match on it in Plex.";
+
+        public static string UnknownId(string id) => $"Plex doesn't know the title by its ID ({id}). Use Fix Match on it in Plex.";
     }
 }
