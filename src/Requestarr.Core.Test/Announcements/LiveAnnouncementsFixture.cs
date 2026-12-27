@@ -316,7 +316,8 @@ namespace Requestarr.Core.Test.Announcements
                 Log($"[qa] and after: {string.Join(" / ", otherAfter)}");
                 qaBefore.Should().HaveCount(2);
                 qaAdmin.Should().ContainSingle().Which.Should().StartWith($"Requestarr {shownAs} · {DiscordText.SinceLastBeta} | ");
-                qaUsers.Should().ContainSingle().Which.Should().StartWith($"Requestarr {shownAs} · {DiscordText.SinceLastBeta} | ");
+                qaUsers.Should().HaveCount(hasUserLines ? 1 : 0, "users only hear about versions with changes for them");
+                qaUsers.Should().OnlyContain(t => t.StartsWith($"Requestarr {shownAs} · {DiscordText.SinceLastBeta} | "));
                 otherBefore.Should().BeSubsetOf(otherAfter, "only version cards go");
 
                 // Back to the dev server's own way for the rest (the build's card stays as QA posted it).
