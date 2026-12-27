@@ -1,0 +1,285 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using FluentAssertions;
+using Moq;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using Requestarr.Core.Audit;
+using Requestarr.Core.Backends;
+using Requestarr.Core.BadEpisodes;
+using Requestarr.Core.Discord;
+using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.MediaServers;
+using Requestarr.Core.Portal;
+using Requestarr.Core.Requests;
+using Requestarr.Core.Test.Discord.Harness;
+using Requestarr.Core.Users;
+
+namespace Requestarr.Core.Test.MediaServers
+{
+    // /replace's "Missing or wrong in Plex": the file is there, and Plex is made to show it, with the title's own information.
+    [TestFixture]
+    public class FixInPlexFixture : RequestMessageScenario
+    {
+        private const string First = $"{FakePlexServer.Tv}/Severance (2022)/Season 1/e1.mkv";
+        private const string Second = $"{FakePlexServer.Tv}/Severance (2022)/Season 1/e2.mkv";
+        private const string OurId = "tvdb://371980";
+
+        private int _series;
+        private DateTime _now;
+        private FakePlexServer _plex;
+
+        private MediaServerFixes Fixes => (MediaServerFixes)Mocker.Resolve<IMediaServerFixes>();
+
+        private string Told => Discord.Channels[ChannelOf(Alice)].Messages[^1].Content;
+
+        private List<string> AdminNotices => Discord.Channels[AdminChannel].Messages.Select(m => m.Content).Where(c => c?.StartsWith("⚠️ **Plex:**") == true).ToList();
+
+        [SetUp]
+        public void SeveranceInTheLibraryAndPlexConnected()
+        {
+            _now = DateTime.UtcNow;
+            _series = Sonarr.AddToLibrary(Severance);
+            Sonarr.Catalog.Single(c => c.TvdbId == Severance).Path = "/data/tv/Severance (2022)";
+            Sonarr.Season(_series, 1, aired: 2, withFiles: 2);
+            Sonarr.FilesOf[_series] = Sonarr.Episodes[_series].Where(e => e.SeasonNumber == 1)
+                .Select(e => new LibraryFile(e.EpisodeFileId.Value, new JObject()) { Path = $"/data/tv/Severance (2022)/Season 1/e{e.EpisodeNumber}.mkv" }).ToList();
+
+            _plex = new FakePlexServer();
+            _plex.Disk[First] = true;
+            _plex.Disk[Second] = true;
+            _plex.Items.Add(new PlexItem("5", "Severance", 2022, new[] { OurId }));
+            _plex.Under[First] = "5";
+            _plex.Under[Second] = "5";
+            _plex.Known["tvdb-371980"] = _plex.Items[0];
+            Connect(new MediaServerDefinition { Id = 3, Name = "Plex", Implementation = "Plex", Enable = true, Settings = new PlexSettings { AuthToken = "token", Url = "http://plex" } });
+
+            Fixes.Clock = () => _now;
+            Fixes.Pause = time =>
+            {
+                _now += time;
+                return Task.CompletedTask;
+            };
+        }
+
+        private void Connect(params MediaServerDefinition[] servers)
+        {
+            var factory = Mocker.GetMock<IMediaServerFactory>();
+            factory.Setup(f => f.All()).Returns(servers.ToList());
+            factory.Setup(f => f.GetInstance(It.IsAny<MediaServerDefinition>()))
+                .Returns((MediaServerDefinition d) => new Plex(Mocker.GetMock<IPlexTv>().Object, _plex, TestLogger) { Definition = d });
+        }
+
+        private async Task<InteractionReply> Send(FakeInteraction interaction) =>
+            (await Harness.SendAsync(interaction.By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)))).LastReply;
+
+        // Episode 1 picked as missing or wrong, and Fix in Plex pressed.
+        private Task<InteractionReply> Fix() => Send(FakeInteraction.Button($"{ReplaceRoutes.Go}:{new ReplaceState(Instance("Sonarr").Id, _series, 1, 1, "server", 0, 0).Id}"));
+
+        [Test]
+        public async Task the_card_offers_it_and_its_button_says_so_only_while_a_server_is_connected()
+        {
+            var card = await Send(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption("title", $"{Instance("Sonarr").Id}:{_series}"));
+            var reasons = card.MoreMenus[^1];
+            reasons.Options[^1].Label.Should().Be("Missing or wrong in Plex");
+            card.Buttons[0].Label.Should().Be(DiscordText.ReplaceLabel);
+
+            var picked = await Send(FakeInteraction.SelectMenu(reasons.CustomId, reasons.Options[^1].Value));
+            picked.Buttons[0].Label.Should().Be("Fix in Plex");
+
+            Connect();
+            var without = await Send(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption("title", $"{Instance("Sonarr").Id}:{_series}"));
+            without.MoreMenus[^1].Options.Should().HaveCount(4);
+        }
+
+        [Test]
+        public async Task a_missing_episode_is_scanned_in_and_refreshed_without_touching_the_file()
+        {
+            _plex.Under.Remove(First);
+
+            (await Fix()).Content.Should().Be("Fixing **Severance (2022) S1E1** in Plex. You'll hear back here.");
+
+            Told.Should().Contain("**Severance (2022) S1E1** is showing correctly in Plex now.").And.Contain($"<@{Alice}>");
+            _plex.Did.Should().Equal($"scan {FakePlexServer.Tv}/Severance (2022)", "refresh 5", "refresh 5-e1.mkv");
+            Sonarr.DeletedFiles.Should().BeEmpty();
+            Sonarr.EpisodeSearches.Should().BeEmpty();
+            AdminNotices.Should().BeEmpty();
+        }
+
+        [TestCase("tvdb://462015")]
+        [TestCase(null)]
+        public async Task another_titles_information_or_none_is_matched_by_the_shows_own_id(string shown)
+        {
+            _plex.Items[0] = new PlexItem("5", "Something Else", 2001, shown == null ? Array.Empty<string>() : new[] { shown });
+
+            await Fix();
+
+            Told.Should().Contain("is showing correctly in Plex now.");
+            _plex.Did.Should().Contain("match 5 tvdb-371980").And.NotContain("split 5");
+        }
+
+        [Test]
+        public async Task another_titles_files_under_the_same_entry_are_split_off_first()
+        {
+            _plex.Under.Remove(Second);
+            _plex.Items[0] = new PlexItem("5", "Something Else", 2001, new[] { "tvdb://462015" });
+            _plex.Under[$"{FakePlexServer.Tv}/Something Else/Season 1/e1.mkv"] = "5";
+            _plex.Disk[$"{FakePlexServer.Tv}/Something Else/Season 1/e1.mkv"] = true;
+
+            await Fix();
+
+            Told.Should().Contain("is showing correctly in Plex now.");
+            _plex.Did.Should().ContainInOrder("split 5", "match 5 tvdb-371980");
+        }
+
+        [Test]
+        public async Task a_file_plex_cannot_play_needs_a_new_copy_and_the_admins_hear_why()
+        {
+            _plex.Disk[First] = false;
+
+            await Fix();
+
+            Told.Should().Contain("Plex can't show **Severance (2022) S1E1**: the file looks bad. Use /replace with another reason to get a new copy.").And.NotContain("e1.mkv");
+            AdminNotices.Should().Equal("⚠️ **Plex:** Severance (2022) S1E1: Plex can't play the file \"e1.mkv\". It looks damaged.");
+        }
+
+        [Test]
+        public async Task a_file_gone_from_the_disk_or_not_taken_needs_a_new_copy()
+        {
+            _plex.Disk.Remove(First);
+            await Fix();
+            Told.Should().Contain("the file looks bad");
+            AdminNotices[^1].Should().Contain("doesn't have the file \"e1.mkv\"");
+
+            _plex.Disk[First] = true;
+            _plex.TakesNothing = true;
+            await Fix();
+            AdminNotices[^1].Should().Contain("sees the file \"e1.mkv\" but doesn't add it");
+        }
+
+        [Test]
+        public async Task a_folder_plex_does_not_have_is_told_to_the_admins()
+        {
+            _plex.Disk.Clear();
+
+            await Fix();
+
+            Told.Should().Contain("Plex can't show **Severance (2022) S1E1** yet. The admins have been told.");
+            AdminNotices.Single().Should().Contain("none of Plex's libraries has the folder \"Severance (2022)\"");
+        }
+
+        [Test]
+        public async Task an_id_plex_does_not_know_is_told_to_the_admins()
+        {
+            _plex.Items[0] = new PlexItem("5", "Something Else", 2001, new[] { "tvdb://462015" });
+            _plex.Known.Clear();
+
+            await Fix();
+
+            Told.Should().Contain("yet. The admins have been told.");
+            AdminNotices.Single().Should().Contain("tvdb://371980");
+        }
+
+        [Test]
+        public async Task an_unreachable_server_changes_nothing()
+        {
+            _plex.IsDown = true;
+
+            await Fix();
+
+            Told.Should().Contain("Plex can't be reached, so nothing changed.");
+            AdminNotices.Should().ContainSingle();
+        }
+
+        [Test]
+        public async Task a_slow_server_is_said_once_and_the_answer_still_comes_after_a_restart()
+        {
+            _plex.Under.Remove(First);
+            _plex.TakesNothing = true;
+            _plex.Busy = true;
+
+            await Fix();
+
+            Told.Should().Contain("Plex is still working on **Severance (2022) S1E1**. You'll hear here when it's done.");
+            var said = Discord.Channels[ChannelOf(Alice)].Messages.Count;
+            await Fixes.CheckAsync();
+            Discord.Channels[ChannelOf(Alice)].Messages.Should().HaveCount(said);
+
+            _plex.Under[First] = "5";
+            _plex.Busy = false;
+            await Fixes.CheckAsync();
+            await Fixes.CheckAsync();
+
+            Told.Should().Contain("is showing correctly in Plex now.");
+        }
+
+        [Test]
+        public async Task an_admin_starts_it_on_a_requests_page_and_reads_the_answer_there()
+        {
+            var requests = Mocker.Resolve<IRequestRepository>();
+            var request = requests.Insert(new Request
+            {
+                ContentType = ContentType.Tv, Title = "Severance", Year = 2022, TvdbId = Severance, BackendId = Instance("Sonarr").Id, ExternalItemId = _series, Status = RequestStatus.Available
+            });
+            var web = Mocker.Resolve<PortalMediaServerFix>();
+            web.StateOf(request.Id).Should().Be(new PortalMediaServerFixState("Plex", false, false, null));
+            _plex.Under.Remove(Second);
+            var said = Discord.Channels[ChannelOf(Alice)].Messages.Count;
+
+            (await web.StartAsync(request.Id, Actor.Web("owner"))).Message.Should().Be("Fixing **Severance (2022)** in Plex. You'll hear back here.");
+
+            web.StateOf(request.Id).Should().Be(new PortalMediaServerFixState("Plex", false, true, "**Severance (2022)** is showing correctly in Plex now."));
+            _plex.Under.Should().ContainKey(Second);
+            Discord.Channels[ChannelOf(Alice)].Messages.Should().HaveCount(said);
+
+            Connect();
+            web.StateOf(request.Id).Server.Should().BeNull("nothing's connected to fix it in");
+        }
+
+        [Test]
+        public async Task a_new_copy_after_replace_is_scanned_in_without_anyone_asking_or_hearing()
+        {
+            _plex.Under.Remove(First);
+            var said = Discord.Channels[ChannelOf(Alice)].Messages.Count;
+
+            Fixes.Follow(new ReplacePick(ContentType.Tv, Instance("Sonarr").Id, _series, 1, 1));
+            _plex.Under.Should().ContainKey(First, "the scan is right away");
+            await Fixes.CheckAsync();
+            await Fixes.CheckAsync();
+
+            Mocker.Resolve<IMediaServerFixRepository>().All().Single().Succeeded.Should().BeTrue();
+            Discord.Channels[ChannelOf(Alice)].Messages.Should().HaveCount(said);
+            AdminNotices.Should().BeEmpty();
+        }
+
+        [Test]
+        public async Task a_new_copy_the_server_sees_late_is_scanned_for_again_and_one_that_never_shows_is_told_to_the_admins()
+        {
+            _plex.Under.Remove(First);
+            _plex.TakesNothing = true;
+
+            Fixes.Follow(new ReplacePick(ContentType.Tv, Instance("Sonarr").Id, _series, 1, 1));
+            await Fixes.CheckAsync();
+            await Fixes.CheckAsync();
+            _plex.Did.Count(d => d.StartsWith("scan")).Should().Be(2);
+            AdminNotices.Should().BeEmpty();
+
+            _now += MediaServerFixes.NewCopySettledAfter;
+            await Fixes.CheckAsync();
+            AdminNotices.Should().ContainSingle();
+        }
+
+        [Test]
+        public async Task finished_ones_are_forgotten_after_a_day()
+        {
+            await Fix();
+            _now += TimeSpan.FromDays(1.1);
+
+            await Fixes.CheckAsync();
+
+            Mocker.Resolve<IMediaServerFixRepository>().All().Should().BeEmpty();
+        }
+    }
+}

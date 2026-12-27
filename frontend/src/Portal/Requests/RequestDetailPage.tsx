@@ -49,6 +49,7 @@ import { releaseText } from './RequestMedia';
 import RequestPoster from './RequestPoster';
 import { requestStatusKind } from './RequestStatusLabel';
 import { languageText, seriesFixText } from './titleSettingsText';
+import useMediaServerFix from './useMediaServerFix';
 import useRequestActions from './useRequestActions';
 import styles from '../Portal.css';
 
@@ -328,6 +329,7 @@ function RequestDetail({
 }: RequestDetailProps & { onDone: () => void }) {
   const { request } = detail;
   const actions = useRequestActions(detail, onDone);
+  const mediaServerFix = useMediaServerFix(request.id);
   const edit = useEditTitle(detail, onDone);
 
   return (
@@ -335,6 +337,7 @@ function RequestDetail({
       <PageToolbar>
         <PageToolbarSection>
           {actions.buttons}
+          {mediaServerFix}
           {openInButton(request.media)}
           {edit.button}
         </PageToolbarSection>

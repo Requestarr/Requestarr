@@ -118,6 +118,13 @@ namespace NzbDrone.Core.Jobs
                         TypeName = typeof(Requestarr.Core.BadEpisodes.EpisodeFlagCheckCommand).FullName
                     },
 
+                    // Requestarr: titles being put right on the media server.
+                    new ScheduledTask
+                    {
+                        Interval = 1,
+                        TypeName = typeof(Requestarr.Core.MediaServers.MediaServerFixCheckCommand).FullName
+                    },
+
                     // Requestarr: every connection's titles, for the lists /replace, /upgrade and /subtitles pick from.
                     new ScheduledTask
                     {

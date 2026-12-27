@@ -151,6 +151,10 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<Requestarr.Core.BadEpisodes.MusicReplaceTarget>()
             });
             Mocker.SetConstant<IArrivalCheck>(Mocker.Resolve<ArrivalCheck>());
+            Mocker.SetConstant<IMediaServerFixRepository>(Mocker.Resolve<MediaServerFixRepository>());
+            var fixes = Mocker.Resolve<MediaServerFixes>();
+            fixes.Background = work => work();
+            Mocker.SetConstant<IMediaServerFixes>(fixes);
             Mocker.SetConstant<Requestarr.Core.BadEpisodes.IEpisodeFlagService>(Mocker.Resolve<Requestarr.Core.BadEpisodes.EpisodeFlagService>());
             Mocker.SetConstant<Requestarr.Core.Library.ISavedLibraryRepository>(Mocker.Resolve<Requestarr.Core.Library.SavedLibraryRepository>());
 

@@ -94,6 +94,8 @@ namespace Requestarr.Core.Portal
             ["subtitleapp.change"] = "Subtitles connection changed",
             ["subtitleapp.disconnect"] = "Subtitles disconnected",
             [Subtitles.SubtitleService.AskAction] = "Subtitles asked for",
+            [MediaServers.MediaServerFixes.AskAction] = "Fix asked for on the media server",
+            [MediaServers.MediaServerFixes.ResultAction] = "Fix on the media server finished",
             ["mediaserver.invite"] = "Media server invite sent",
             ["mediaserver.share"] = "Media server libraries changed",
             ["mediaserver.unshare"] = "Media server libraries unshared",

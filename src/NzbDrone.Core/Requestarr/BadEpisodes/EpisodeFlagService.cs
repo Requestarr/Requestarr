@@ -69,6 +69,7 @@ namespace Requestarr.Core.BadEpisodes
         private readonly Dictionary<ContentType, IReplaceTarget> _targets;
         private readonly IRequestService _requests;
         private readonly MediaServers.IMatchCheck _matches;
+        private readonly MediaServers.IMediaServerFixes _mediaServerFixes;
         private readonly Admin.IAdminCards _adminCards;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IRequestarrUserRepository _users;
@@ -83,6 +84,7 @@ namespace Requestarr.Core.BadEpisodes
                                   IEnumerable<IReplaceTarget> targets,
                                   IRequestService requests,
                                   MediaServers.IMatchCheck matches,
+                                  MediaServers.IMediaServerFixes mediaServerFixes,
                                   Admin.IAdminCards adminCards,
                                   IDiscordGuildGateway gateway,
                                   IRequestarrUserRepository users,
@@ -97,6 +99,7 @@ namespace Requestarr.Core.BadEpisodes
             _targets = targets.ToDictionary(t => t.Type);
             _requests = requests;
             _matches = matches;
+            _mediaServerFixes = mediaServerFixes;
             _adminCards = adminCards;
             _gateway = gateway;
             _users = users;
@@ -400,11 +403,19 @@ namespace Requestarr.Core.BadEpisodes
             if (state == FlagState.Replaced)
             {
                 _matches.Queue(flag.ContentType, flag.BackendId, flag.SeriesId);
+                _mediaServerFixes.Follow(PickOf(flag));
             }
 
             await RepostMemberMessageAsync(flag, instance);
             await PostAdminCardAsync(flag, instance);
         }
+
+        private static ReplacePick PickOf(EpisodeFlag flag) => flag.ContentType switch
+        {
+            ContentType.Tv => new ReplacePick(flag.ContentType, flag.BackendId, flag.SeriesId, Season: flag.SeasonNumber, Episode: flag.EpisodeNumber),
+            ContentType.Music => new ReplacePick(flag.ContentType, flag.BackendId, flag.SeriesId, AlbumId: flag.AlbumId ?? 0, TrackId: flag.EpisodeId),
+            _ => new ReplacePick(flag.ContentType, flag.BackendId, flag.SeriesId)
+        };
 
         // Each change is news for the member: the newest message in their channel, mentioning them, as a request's is.
         private async Task RepostMemberMessageAsync(EpisodeFlag flag, BackendInstance instance)
