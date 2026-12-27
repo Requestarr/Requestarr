@@ -27,30 +27,53 @@ namespace Requestarr.Core.MediaServers
 
         public MediaServerFixStep Step(IReadOnlyList<PlexSection> libraries)
         {
-            var folders = libraries.SelectMany(l => FoldersIn(l).Select(folder => (Library: l, Folder: folder))).ToList();
+            var places = new PlexPlaces(folder => _server.Browse(_url, _token, folder), _order, libraries);
 
-            if (folders.Count == 0)
+            if (places.Folders.Count == 0)
             {
                 return Settled(MediaServerFixState.NotShown, MediaServerText.FolderNotThere(_order.FolderName));
             }
 
+            if (places.Unclear != null)
+            {
+                return Settled(MediaServerFixState.NotShown, MediaServerText.TwoFolders(NameOf(places.Unclear), _order.FolderName));
+            }
+
             if (!_order.Has(MediaServerFixActions.Scanned))
             {
-                folders.ForEach(f => _server.Scan(_url, _token, f.Library.Key, f.Folder));
+                foreach (var folder in places.Folders)
+                {
+                    _server.Scan(_url, _token, folder.Library.Key, folder.Native);
+                }
+
                 return MediaServerFixStep.Doing(MediaServerFixActions.Scanned);
             }
 
-            // One file can be in several of the server's libraries. The ones that don't have it (yet) matter only when none does.
-            var looks = folders.Select(f => f.Library).Distinct().Select(EntriesIn).ToList();
-            var entries = looks.Where(l => l.Missing == null).SelectMany(l => l.Entries).ToList();
-
-            return entries.Count == 0 ? NotThere(looks[0].Missing, folders.Select(f => f.Folder)) : PutRight(entries);
+            return Look(places);
         }
 
-        private MediaServerFixStep PutRight(List<Entry> entries)
+        private MediaServerFixStep Look(PlexPlaces places)
+        {
+            var entries = places.Places.SelectMany(p => p.Folders).Select(f => f.Library).Distinct().SelectMany(l => EntriesIn(l, places)).ToList();
+            var shown = entries.SelectMany(e => e.Files).Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            // Gone from the disk, or Plex won't take them.
+            var bad = places.Gone.Select(f => MediaServerText.FileGone(NameOf(f)))
+                .Concat(places.Places.Where(p => !shown.Contains(p.Path)).Select(p => MediaServerText.FileNotTaken(NameOf(p.Path))))
+                .ToList();
+
+            if (bad.Count > 0 && (entries.Count == 0 || !_order.Has(MediaServerFixActions.LeftOut)))
+            {
+                return Settled(MediaServerFixState.BadFile, Reason(bad)) with { HasRest = entries.Count > 0 };
+            }
+
+            return PutRight(entries, bad);
+        }
+
+        private MediaServerFixStep PutRight(List<Entry> entries, List<string> bad)
         {
             var id = _order.Title.Ids.FirstOrDefault(i => i.StartsWith(_site, StringComparison.Ordinal));
-            var wrong = id == null ? new List<Entry>() : entries.Where(e => !e.Item.IsKnownBy(_order.Title.Ids)).ToList();
+            var wrong = id == null ? new List<Entry>() : entries.Where(e => IsWrong(e.Item)).ToList();
 
             if (wrong.Count > 0)
             {
@@ -70,15 +93,30 @@ namespace Requestarr.Core.MediaServers
                 return MediaServerFixStep.Doing(MediaServerFixActions.Refreshed);
             }
 
-            return entries.SelectMany(e => e.Files).FirstOrDefault(f => !f.IsReadable) is { } unreadable
-                ? Settled(MediaServerFixState.BadFile, MediaServerText.FileUnreadable(NameOf(unreadable.Path)))
-                : Settled(MediaServerFixState.Right);
+            bad.AddRange(entries.SelectMany(e => e.Files).Where(f => !f.IsReadable).Select(f => NameOf(f.Path)).Distinct().Select(MediaServerText.FileUnreadable));
+
+            if (bad.Count == 0)
+            {
+                return Settled(MediaServerFixState.Right);
+            }
+
+            return Settled(bad.Count < _order.Files.Count ? MediaServerFixState.SomeBad : MediaServerFixState.BadFile, Reason(bad));
         }
+
+        // Plainly another title's information, or none. A library whose IDs say nothing either way (one without online
+        // information, or read by a plugin) is left as it is.
+        private bool IsWrong(PlexItem item) => item.IsUnmatched || _order.Title.Ids.Any(id => item.IsAnother(_order.Title.Ids, SiteOf(id)));
 
         // Another title's files under the same entry are split off first, or they would get this one's information.
         private MediaServerFixStep Match(List<Entry> wrong, string id)
         {
             var shared = wrong.Where(e => e.HoldsOthers).ToList();
+
+            // An artist can rightly hold albums from several folders, and splitting it would take them all apart.
+            if (shared.Count > 0 && _order.Title.Type == Users.ContentType.Music)
+            {
+                return Settled(MediaServerFixState.NotShown, MediaServerText.StillAnother(shared[0].Item.Title));
+            }
 
             if (shared.Count > 0 && !_order.Has(MediaServerFixActions.Split))
             {
@@ -96,68 +134,35 @@ namespace Requestarr.Core.MediaServers
                 : Settled(MediaServerFixState.NotShown, MediaServerText.UnknownId(id));
         }
 
-        // Why a file isn't in the library: it's gone from the disk, or Plex won't take it.
-        private MediaServerFixStep NotThere(string file, IEnumerable<string> folders)
+        // Every entry in the library that holds one of the title's files.
+        private List<Entry> EntriesIn(PlexSection library, PlexPlaces places)
         {
-            var inFolder = file[(file.IndexOf('/') + 1)..];
-            var isOnDisk = folders.Any(folder =>
-            {
-                var path = $"{Slashed(folder)}/{inFolder}";
-                return _server.Browse(_url, _token, Native(path[..path.LastIndexOf('/')], folder)).Any(p => string.Equals(Slashed(p), path, StringComparison.OrdinalIgnoreCase));
-            });
-
-            return Settled(MediaServerFixState.BadFile, isOnDisk ? MediaServerText.FileNotTaken(NameOf(file)) : MediaServerText.FileGone(NameOf(file)));
-        }
-
-        // The title's folder as Plex sees it, which can be under another path than the app's: whatever the end of the app's
-        // path is that Plex has in one of the library's own folders.
-        private IEnumerable<string> FoldersIn(PlexSection library)
-        {
-            var parts = _order.Folder.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            var ends = Enumerable.Range(1, parts.Length).Select(n => string.Join('/', parts[^n..])).ToList();
-
-            return library.Folders
-                .Select(root => ends.Select(end => Native($"{Slashed(root).TrimEnd('/')}/{end}", root)).FirstOrDefault(folder => _server.Browse(_url, _token, folder).Count > 0))
-                .Where(folder => folder != null);
-        }
-
-        // Every entry that holds one of the files, or the first file none does.
-        private (List<Entry> Entries, string Missing) EntriesIn(PlexSection library)
-        {
-            var left = _order.Files.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var here = places.Places.Where(p => p.Folders.Any(f => f.Library == library)).Select(p => p.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var left = new Queue<string>(here);
+            var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var entries = new List<Entry>();
 
-            while (left.Count > 0)
+            while (left.TryDequeue(out var path))
             {
-                var file = left.First();
-
-                if (_server.FindFile(_url, _token, library, file) is not { } item)
+                if (found.Contains(path) || _server.FindFile(_url, _token, library, path) is not { } item)
                 {
-                    return (entries, file);
+                    continue;
                 }
 
-                var files = _server.Files(_url, _token, item).Select(f => (File: f, End: EndOf(f.Path))).ToList();
-                entries.Add(new Entry(item, files.Where(f => left.Contains(f.End)).Select(f => f.File).ToList(), files.Exists(f => f.End == null)));
-                left.ExceptWith(files.Select(f => f.End));
-                left.Remove(file);
+                var files = _server.Files(_url, _token, item);
+                var own = files.Where(f => here.Contains(f.Path)).ToList();
+                entries.Add(new Entry(item, own, files.Any(f => !places.Folders.Any(o => f.Path.StartsWith($"{o.Path}/", StringComparison.OrdinalIgnoreCase)))));
+                found.UnionWith(own.Select(f => f.Path));
             }
 
-            return (entries, null);
-        }
-
-        // A path from the title's own folder down, or null when it isn't in it.
-        private string EndOf(string path)
-        {
-            var at = path.IndexOf($"/{_order.FolderName}/", StringComparison.OrdinalIgnoreCase);
-            return at < 0 ? null : path[(at + 1)..];
+            return entries;
         }
 
         private MediaServerFixStep Settled(MediaServerFixState state, string problem = null) => new(state, problem) { IsBusy = _server.IsBusy(_url, _token) };
 
-        private static string Slashed(string path) => path.Replace('\\', '/');
+        private static string Reason(List<string> bad) => bad.Count == 1 ? bad[0] : MediaServerText.AndMore(bad[0], bad.Count - 1);
 
-        // Written as the server writes its own folders (Windows or not).
-        private static string Native(string path, string like) => like.Contains('\\') ? path.Replace('/', '\\') : path;
+        private static string SiteOf(string id) => id[..(id.IndexOf("://", StringComparison.Ordinal) + "://".Length)];
 
         private static string NameOf(string path) => path[(path.LastIndexOf('/') + 1)..];
 

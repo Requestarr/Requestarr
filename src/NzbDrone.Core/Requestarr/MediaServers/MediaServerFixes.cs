@@ -249,18 +249,18 @@ namespace Requestarr.Core.MediaServers
 
             try
             {
-                // It may have ended since the check read it.
-                if (_fixes.Find(fix.Id) is not { IsOpen: true })
+                // It may have gone on, or ended, since the check read it.
+                if (_fixes.Find(fix.Id) is not { IsOpen: true } current)
                 {
                     return;
                 }
 
-                await LookAsync(fix);
+                await LookAsync(current);
 
-                while (fix.IsOpen && !fix.Told && fix.For != MediaServerFixFor.Replacement)
+                while (current.IsOpen && !current.Told && current.For != MediaServerFixFor.Replacement)
                 {
                     await Pause(LookEvery);
-                    await LookAsync(fix);
+                    await LookAsync(current);
                 }
             }
             catch (Exception ex)
@@ -281,43 +281,58 @@ namespace Requestarr.Core.MediaServers
                 return;
             }
 
+            MediaServerFixStep step;
+
             try
             {
-                var step = _servers.GetInstance(server).Fix(fix.Order);
-
-                if (step.Did != MediaServerFixActions.None)
-                {
-                    fix.Done |= step.Did;
-                    fix.Changed = Clock();
-                    _fixes.Update(fix);
-                }
-                else if (IsSettled(fix, step))
-                {
-                    await FinishAsync(fix, Answer(fix, step, server.Name), step.State == MediaServerFixState.Right ? null : step.Problem);
-                    return;
-                }
-                else if (fix.For == MediaServerFixFor.Replacement && step.State != MediaServerFixState.Right)
-                {
-                    // The scan may have come before the server could see the new file.
-                    fix.Done &= ~MediaServerFixActions.Scanned;
-                    _fixes.Update(fix);
-                }
+                step = _servers.GetInstance(server).Fix(fix.Order);
             }
             catch (MediaServerException ex) when (fix.Done == MediaServerFixActions.None && fix.For != MediaServerFixFor.Replacement)
             {
                 await FinishAsync(fix, MediaServerFixText.Unreachable(server.Name), ex.Message);
                 return;
             }
-            catch (MediaServerException ex)
+            catch (Exception ex)
             {
-                _logger.Debug(ex, "{0} couldn't be asked about {1}; the next look tries again", server.Name, fix.Label);
+                _logger.Log(ex is MediaServerException ? LogLevel.Debug : LogLevel.Warn, ex, "{0} couldn't be asked about {1}; the next look tries again", server.Name, fix.Label);
+                await TellSlowAsync(fix, server.Name);
+                return;
             }
 
+            if (IsSettled(fix, step) && !step.HasRest)
+            {
+                await FinishAsync(fix, Answer(fix, step, server.Name), step.State == MediaServerFixState.Right ? null : step.Problem);
+                return;
+            }
+
+            Note(fix, step);
             await TellSlowAsync(fix, server.Name);
+        }
+
+        // What was done, so the next look goes on from there.
+        private void Note(MediaServerFix fix, MediaServerFixStep step)
+        {
+            if (step.Did != MediaServerFixActions.None || IsSettled(fix, step))
+            {
+                fix.Done |= step.Did == MediaServerFixActions.None ? MediaServerFixActions.LeftOut : step.Did;
+                fix.Changed = Clock();
+                _fixes.Update(fix);
+            }
+            else if (fix.For == MediaServerFixFor.Replacement && step.State != MediaServerFixState.Right)
+            {
+                // The scan may have come before the server could see the new file.
+                fix.Done &= ~MediaServerFixActions.Scanned;
+                _fixes.Update(fix);
+            }
         }
 
         private bool IsSettled(MediaServerFix fix, MediaServerFixStep step)
         {
+            if (step.State == MediaServerFixState.Working)
+            {
+                return false;
+            }
+
             var isQuiet = fix.For == MediaServerFixFor.Replacement
                 ? Clock() - fix.Asked >= NewCopySettledAfter
                 : Clock() - fix.Changed >= SettledAfter;
@@ -345,6 +360,7 @@ namespace Requestarr.Core.MediaServers
         {
             MediaServerFixState.Right => MediaServerFixText.Right(fix.Label, server),
             MediaServerFixState.BadFile => MediaServerFixText.BadFile(fix.Label, server),
+            MediaServerFixState.SomeBad => MediaServerFixText.SomeBad(fix.Label, server),
             _ => MediaServerFixText.NotShown(fix.Label, server)
         };
 
@@ -414,6 +430,8 @@ namespace Requestarr.Core.MediaServers
         public static string Slow(string title, string server) => $"{server} is still working on **{title}**. You'll hear here when it's done.";
 
         public static string BadFile(string title, string server) => $"{server} can't show **{title}**: the file looks bad. Use /replace with another reason to get a new copy.";
+
+        public static string SomeBad(string title, string server) => $"{server} shows **{title}** now, except for files that look bad. Use /replace with another reason to get new copies.";
 
         public static string NotShown(string title, string server) => $"{server} can't show **{title}** yet. The admins have been told.";
 

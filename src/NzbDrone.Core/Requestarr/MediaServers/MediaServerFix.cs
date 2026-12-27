@@ -17,7 +17,10 @@ namespace Requestarr.Core.MediaServers
         Scanned = 1,
         Split = 2,
         Matched = 4,
-        Refreshed = 8
+        Refreshed = 8,
+
+        // Files that are gone or not taken aren't waited for any more: the others are put right.
+        LeftOut = 16
     }
 
     public enum MediaServerFixState
@@ -31,6 +34,9 @@ namespace Requestarr.Core.MediaServers
         // A file is gone, can't be read, or isn't taken.
         BadFile,
 
+        // The same for some of its files; the others are right.
+        SomeBad,
+
         // The server doesn't have the title's folder, or won't show its information.
         NotShown
     }
@@ -42,6 +48,9 @@ namespace Requestarr.Core.MediaServers
 
         // The server is still reading its libraries, so what it shows can change by itself.
         public bool IsBusy { get; init; }
+
+        // A bad file isn't all there is: the others can still be put right.
+        public bool HasRest { get; init; }
 
         public static MediaServerFixStep Doing(MediaServerFixActions action) => new(MediaServerFixState.Working) { Did = action };
     }

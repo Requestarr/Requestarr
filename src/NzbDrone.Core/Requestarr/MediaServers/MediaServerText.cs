@@ -41,6 +41,10 @@ namespace Requestarr.Core.MediaServers
 
         public static string FileNotTaken(string file) => $"Plex sees the file \"{file}\" but doesn't add it. It may be empty or damaged.";
 
+        public static string TwoFolders(string file, string folder) => $"Plex has the file \"{file}\" in more than one folder named \"{folder}\", and Requestarr can't tell which is the title's.";
+
+        public static string AndMore(string problem, int more) => $"{problem} {(more == 1 ? "Another file isn't right either." : $"{more} more files aren't right either.")}";
+
         public static string FileUnreadable(string file) => $"Plex can't play the file \"{file}\". It looks damaged.";
 
         public static string StillAnother(string shown) => $"Plex keeps showing it as \"{shown}\". Use Fix Match on it in Plex.";

@@ -97,8 +97,8 @@ namespace Requestarr.Core.Backends
         private const int RefreshWaitMilliseconds = 1000;
 
         // Lidarr's webhook events that can change a request: grabbed, imported, upgraded, and a download or import that
-        // failed. Lidarr has no "manual interaction required" event.
-        private static readonly string[] Events = { "onGrab", "onReleaseImport", "onUpgrade", "onDownloadFailure", "onImportFailure" };
+        // failed; and an artist deleted, which goes from the title lists. Lidarr has no "manual interaction required" event.
+        private static readonly string[] Events = { "onGrab", "onReleaseImport", "onUpgrade", "onDownloadFailure", "onImportFailure", "onArtistDelete" };
 
         private readonly IHttpClient _http;
 

@@ -27,6 +27,8 @@ function useFixState(path: string, round: number) {
   useEffect(() => {
     let isOver = false;
     let isAwaited = round > 0;
+    // The same answer as last time is still this press's answer.
+    said.current = undefined;
     let timer: ReturnType<typeof setTimeout> | undefined = undefined;
     const askAgain = () => {
       timer = setTimeout(ask, ASK_EVERY_MS);

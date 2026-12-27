@@ -78,6 +78,14 @@ namespace Requestarr.Core.Test.MediaServers
         // Episode 1 picked as missing or wrong, and Fix in Plex pressed.
         private Task<InteractionReply> Fix() => Send(FakeInteraction.Button($"{ReplaceRoutes.Go}:{new ReplaceState(Instance("Sonarr").Id, _series, 1, 1, "server", 0, 0).Id}"));
 
+        // Fix in Plex on a request's page.
+        private async Task<MediaServerFix> FixEverythingAsync(ContentType type, int backend, int item)
+        {
+            (await Fixes.AskAsync(Actor.Web("owner"), type, backend, item)).Success.Should().BeTrue();
+
+            return Fixes.LatestFor(backend, item);
+        }
+
         [Test]
         public async Task the_card_offers_it_and_its_button_says_so_only_while_a_server_is_connected()
         {
@@ -112,7 +120,7 @@ namespace Requestarr.Core.Test.MediaServers
         [TestCase(null)]
         public async Task another_titles_information_or_none_is_matched_by_the_shows_own_id(string shown)
         {
-            _plex.Items[0] = new PlexItem("5", "Something Else", 2001, shown == null ? Array.Empty<string>() : new[] { shown });
+            _plex.Items[0] = new PlexItem("5", "Something Else", 2001, shown == null ? Array.Empty<string>() : new[] { shown }) { IsUnmatched = shown == null };
 
             await Fix();
 
@@ -157,6 +165,108 @@ namespace Requestarr.Core.Test.MediaServers
             _plex.TakesNothing = true;
             await Fix();
             AdminNotices[^1].Should().Contain("sees the file \"e1.mkv\" but doesn't add it");
+        }
+
+        [Test]
+        public async Task a_library_that_names_no_ids_is_left_as_it_is()
+        {
+            _plex.Items[0] = new PlexItem("5", "Severance", 2022, Array.Empty<string>());
+            _plex.Under[$"{FakePlexServer.Tv}/Something Else/Season 1/e1.mkv"] = "5";
+
+            await Fix();
+
+            Told.Should().Contain("is showing correctly in Plex now.");
+            _plex.Did.Should().NotContain(d => d.StartsWith("match") || d.StartsWith("split"));
+        }
+
+        [Test]
+        public async Task another_shows_folder_of_the_same_name_is_never_touched()
+        {
+            const string OursAsPlexSeesIt = "/disk/tv/Severance (2022)/Season 1/e1.mkv";
+            _plex.TvFolders.Add("/disk/tv");
+            _plex.Items.Add(new PlexItem("6", "Something Else", 2001, new[] { "tvdb://462015" }));
+            _plex.Items[0] = new PlexItem("5", "Another Severance", 1999, new[] { "tvdb://1" });
+            _plex.Disk[OursAsPlexSeesIt] = true;
+            _plex.Under[OursAsPlexSeesIt] = "6";
+
+            await Fix();
+
+            Told.Should().Contain("is showing correctly in Plex now.");
+            _plex.Did.Should().Contain("match 6 tvdb-371980").And.NotContain(d => d.Contains(" 5"));
+        }
+
+        [Test]
+        public async Task two_folders_nothing_tells_apart_are_told_to_the_admins()
+        {
+            _plex.TvFolders.Add("/plex/more");
+            _plex.Disk["/plex/more/Severance (2022)/Season 1/e1.mkv"] = true;
+
+            await Fix();
+
+            Told.Should().Contain("yet. The admins have been told.");
+            AdminNotices.Single().Should().Contain("in more than one folder named \"Severance (2022)\"");
+            _plex.Did.Should().BeEmpty();
+        }
+
+        [Test]
+        public async Task one_bad_file_does_not_keep_the_others_wrong()
+        {
+            _plex.Items[0] = new PlexItem("5", "Something Else", 2001, new[] { "tvdb://462015" });
+            _plex.Disk.Remove(Second);
+            var fix = await FixEverythingAsync(ContentType.Tv, Instance("Sonarr").Id, _series);
+
+            fix.Message.Should().Be("Plex shows **Severance (2022)** now, except for files that look bad. Use /replace with another reason to get new copies.");
+            _plex.Did.Should().ContainInOrder("match 5 tvdb-371980", "refresh 5");
+            AdminNotices.Single().Should().Contain("e2.mkv");
+        }
+
+        [Test]
+        public async Task a_movie_missing_or_wrong_is_put_right_and_one_whose_folder_is_gone_needs_a_new_copy()
+        {
+            const int Movie = 77;
+            var dune = Radarr.Catalog.Single(c => c.TmdbId == Dune);
+            dune.LibraryId = Movie;
+            dune.HasFile = true;
+            dune.Path = "/data/films/Dune (2021)";
+            Radarr.FilesOf[Movie] = new List<LibraryFile> { new(1, new JObject()) { Path = "/data/films/Dune (2021)/Dune.mkv" } };
+            const string File = $"{FakePlexServer.Movies}/Dune (2021)/Dune.mkv";
+            _plex.Disk[File] = true;
+            _plex.Items.Add(new PlexItem("8", "Dune", 1984, new[] { "tmdb://841" }));
+            _plex.Under[File] = "8";
+            _plex.Known[$"tmdb-{Dune}"] = new PlexItem("8", "Dune", 2021, new[] { $"tmdb://{Dune}" });
+
+            (await FixEverythingAsync(ContentType.Movie, Instance("Radarr").Id, Movie)).Succeeded.Should().BeTrue();
+            _plex.Did.Should().Contain($"match 8 tmdb-{Dune}");
+
+            _plex.Disk.Remove(File);
+            _plex.Disk[$"{FakePlexServer.Movies}/Other (2020)/Other.mkv"] = true;
+            var gone = await FixEverythingAsync(ContentType.Movie, Instance("Radarr").Id, Movie);
+
+            gone.Message.Should().Contain("the file looks bad");
+            _plex.Under.Should().NotContainKey(File, "the scan lets go of it");
+        }
+
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        public void an_artist_is_matched_by_its_id_but_one_holding_other_folders_is_left_whole(bool holdsOthers, bool isPutRight)
+        {
+            const string Track = $"{FakePlexServer.Music}/Radiohead/OK Computer/01.flac";
+            const string ArtistId = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
+            _plex.Disk[Track] = true;
+            _plex.Items.Add(new PlexItem("9", "Somebody", null, new[] { "mbid://other" }));
+            _plex.Under[Track] = "9";
+            _plex.Known[$"mbid-{ArtistId}"] = new PlexItem("9", "Radiohead", null, new[] { $"mbid://{ArtistId}" });
+
+            if (holdsOthers)
+            {
+                _plex.Under[$"{FakePlexServer.Music}/Somebody/Album/01.flac"] = "9";
+            }
+
+            var order = new MediaServerFixOrder(new MediaServerTitle(ContentType.Music, "Radiohead", null, new[] { $"mbid://{ArtistId}" }), "/data/music/Radiohead", new[] { "Radiohead/OK Computer/01.flac" }, MediaServerFixActions.Scanned);
+            var step = new PlexFix(_plex, "http://plex", "token", order, "mbid://").Step(_plex.Sections(null, null).Where(l => l.Kind == "artist").ToList());
+
+            step.Did.Should().Be(isPutRight ? MediaServerFixActions.Matched : MediaServerFixActions.None);
+            _plex.Did.Should().NotContain("split 9");
         }
 
         [Test]

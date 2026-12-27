@@ -11,6 +11,10 @@ namespace Requestarr.Core.Test.Discord.Harness
     {
         public const string Tv = "/plex/shows";
         public const string Movies = "/plex/films";
+        public const string Music = "/plex/music";
+
+        // The TV library's folders.
+        public List<string> TvFolders { get; } = new() { Tv };
 
         // The files on the server's disk, and whether Plex can play each.
         public Dictionary<string, bool> Disk { get; } = new();
@@ -36,8 +40,9 @@ namespace Requestarr.Core.Test.Discord.Harness
             ? throw new MediaServerException("Requestarr couldn't reach Plex")
             : new[]
             {
-                new PlexSection("1", "TV", "show") { Folders = new[] { Tv } },
-                new PlexSection("2", "Films", "movie") { Folders = new[] { Movies } }
+                new PlexSection("1", "TV", "show") { Folders = TvFolders },
+                new PlexSection("2", "Films", "movie") { Folders = new[] { Movies } },
+                new PlexSection("3", "Music", "artist") { Folders = new[] { Music } }
             };
 
         public IReadOnlyList<PlexItem> Find(string url, string token, string section, string name = null) => Items;
@@ -45,7 +50,7 @@ namespace Requestarr.Core.Test.Discord.Harness
         public void Refresh(string url, string token, string itemKey) => Did.Add($"refresh {itemKey}");
 
         public PlexItem FindFile(string url, string token, PlexSection library, string file) =>
-            Under.FirstOrDefault(u => u.Key.EndsWith($"/{file}", StringComparison.OrdinalIgnoreCase)).Value is { } key ? Items.Single(i => i.Key == key) : null;
+            Under.FirstOrDefault(u => $"/{u.Key}".EndsWith($"/{file}", StringComparison.OrdinalIgnoreCase)).Value is { } key ? Items.Single(i => i.Key == key) : null;
 
         public IReadOnlyList<PlexFile> Files(string url, string token, PlexItem item) =>
             Under.Where(u => u.Value == item.Key).Select(u => new PlexFile($"{item.Key}-{u.Key.Split('/')[^1]}", u.Key, Disk.GetValueOrDefault(u.Key))).ToList();

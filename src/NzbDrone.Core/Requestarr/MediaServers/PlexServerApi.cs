@@ -22,6 +22,9 @@ namespace Requestarr.Core.MediaServers
     // A movie or show on a Plex server: its key there, name and year, and its IDs elsewhere ("tvdb://81189").
     public record PlexItem(string Key, string Title, int? Year, IReadOnlyList<string> Ids)
     {
+        // Plex found no information for it.
+        public bool IsUnmatched { get; init; }
+
         // By an ID both have; by name and year when Plex has none for it.
         public bool Is(MediaServerTitle title) =>
             Ids.Count > 0 && title.Ids.Count > 0
@@ -48,7 +51,7 @@ namespace Requestarr.Core.MediaServers
         // Has Plex look at a title's files again, a show's episodes included.
         void Refresh(string url, string token, string itemKey);
 
-        // The movie, show or artist a file is under, by the end of its path; null when the library doesn't have it.
+        // The movie, show or artist a file is under, by its path or the end of it; null when the library doesn't have it.
         PlexItem FindFile(string url, string token, PlexSection library, string file);
 
         // Every file a title has there.
@@ -72,6 +75,9 @@ namespace Requestarr.Core.MediaServers
 
     public class PlexServerApi : IPlexServerApi
     {
+        // Where Plex rightly puts soundtracks and samplers, whichever artist's folder they're in. It's nobody's own entry.
+        private const string VariousArtists = "mbid://89ad4ac3-39f7-470e-963a-56509c546377";
+
         // Plex's numbers for what a library's files are: a movie, an episode, a track.
         private static readonly Dictionary<string, int> FileKinds = new() { ["movie"] = 1, ["show"] = 4, ["artist"] = 10 };
 
@@ -101,7 +107,7 @@ namespace Requestarr.Core.MediaServers
         {
             var name = Uri.EscapeDataString(file.Split('/')[^1]);
             var holder = Entries(url, $"library/sections/{library.Key}/all?type={FileKinds[library.Kind]}&file={name}", token)
-                .FirstOrDefault(e => PathsOf(e).Any(p => p.EndsWith($"/{file}", StringComparison.OrdinalIgnoreCase)));
+                .FirstOrDefault(e => PathsOf(e).Any(p => string.Equals(p, file, StringComparison.OrdinalIgnoreCase) || p.EndsWith($"/{file}", StringComparison.OrdinalIgnoreCase)));
 
             // An episode or a track is under its show or artist.
             var key = (string)(holder?["grandparentRatingKey"] ?? holder?["ratingKey"]);
@@ -149,8 +155,19 @@ namespace Requestarr.Core.MediaServers
 
         private IEnumerable<JToken> Entries(string url, string resource, string token) => Read(url, resource, token)["Metadata"] ?? new JArray();
 
-        private static PlexItem ItemOf(JToken entry) =>
-            new((string)entry["ratingKey"], (string)entry["title"], (int?)entry["year"], (entry["Guid"] ?? new JArray()).Select(g => (string)g["id"]).ToList());
+        private static PlexItem ItemOf(JToken entry)
+        {
+            var own = (string)entry["guid"] ?? string.Empty;
+            var ids = (entry["Guid"] ?? new JArray()).Select(g => (string)g["id"]).ToList();
+
+            // An artist matched by its ID can have it here only.
+            if (ids.Count == 0 && own.StartsWith("mbid://", StringComparison.Ordinal) && own != VariousArtists)
+            {
+                ids.Add(own);
+            }
+
+            return new PlexItem((string)entry["ratingKey"], (string)entry["title"], (int?)entry["year"], ids) { IsUnmatched = own.StartsWith("local://", StringComparison.Ordinal) };
+        }
 
         // Plex lists a file it can't play too, with nothing about what's in it.
         private static IEnumerable<PlexFile> FilesOf(JToken entry) =>
