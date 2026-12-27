@@ -61,7 +61,11 @@ namespace Requestarr.Core.MediaServers
             {
                 // The show or artist, and the one episode or track that was picked.
                 var pieces = _order.IsOnePiece ? entries.SelectMany(e => e.Files).Select(f => f.Key) : Array.Empty<string>();
-                entries.Select(e => e.Item.Key).Concat(pieces).Distinct().ToList().ForEach(key => _server.Refresh(_url, _token, key));
+
+                foreach (var key in entries.Select(e => e.Item.Key).Concat(pieces).Distinct())
+                {
+                    _server.Refresh(_url, _token, key);
+                }
 
                 return MediaServerFixStep.Doing(MediaServerFixActions.Refreshed);
             }

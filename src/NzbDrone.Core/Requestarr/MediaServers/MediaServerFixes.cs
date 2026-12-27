@@ -61,6 +61,7 @@ namespace Requestarr.Core.MediaServers
         private static readonly TimeSpan KeptFor = TimeSpan.FromDays(1);
 
         private readonly ConcurrentDictionary<int, bool> _followed = new();
+        private readonly object _adding = new();
         private readonly IMediaServerFixRepository _fixes;
         private readonly IMediaServerFactory _servers;
         private readonly IBackendService _backends;
@@ -161,13 +162,8 @@ namespace Requestarr.Core.MediaServers
                 return ServiceResult.Fail(Upgrades.UpgradeText.AppUnavailable(instance.Name));
             }
 
-            // Pressed twice: the one going on answers.
-            if (!_fixes.All().Any(f => f.IsOpen && f.For == fix.For && f.UserId == fix.UserId && f.BackendId == backendId && f.Files.SequenceEqual(fix.Files)))
+            if (Added(fix, server.Name))
             {
-                fix.Asked = fix.Changed = Clock();
-                fix.Message = MediaServerFixText.Started(fix.Label, server.Name);
-                _fixes.Insert(fix);
-
                 if (fix.For != MediaServerFixFor.Replacement)
                 {
                     _audit.Record(actor, AskAction, "title", $"{backendId}:{itemId}", $"{fix.Label} on {server.Name}");
@@ -177,6 +173,32 @@ namespace Requestarr.Core.MediaServers
             }
 
             return ServiceResult.Ok(MediaServerFixText.Started(fix.Label, server.Name));
+        }
+
+        // Pressed twice: the one going on answers.
+        private bool Added(MediaServerFix fix, string server)
+        {
+            lock (_adding)
+            {
+                var going = _fixes.All().Where(f => f.IsOpen && f.For == fix.For && f.UserId == fix.UserId && f.BackendId == fix.BackendId && f.ItemId == fix.ItemId).ToList();
+
+                if (going.Any(f => f.Files.SequenceEqual(fix.Files)))
+                {
+                    return false;
+                }
+
+                // Replaced again: the copy before this one isn't coming.
+                if (fix.For == MediaServerFixFor.Replacement)
+                {
+                    _fixes.DeleteMany(going.Where(f => f.Label == fix.Label).ToList());
+                }
+
+                fix.Asked = fix.Changed = Clock();
+                fix.Message = MediaServerFixText.Started(fix.Label, server);
+                _fixes.Insert(fix);
+
+                return true;
+            }
         }
 
         // Fills in the title and where the app has its files, or says why there's nothing to put right.
@@ -227,6 +249,12 @@ namespace Requestarr.Core.MediaServers
 
             try
             {
+                // It may have ended since the check read it.
+                if (_fixes.Find(fix.Id) is not { IsOpen: true })
+                {
+                    return;
+                }
+
                 await LookAsync(fix);
 
                 while (fix.IsOpen && !fix.Told && fix.For != MediaServerFixFor.Replacement)
@@ -249,7 +277,7 @@ namespace Requestarr.Core.MediaServers
         {
             if (_servers.All().FirstOrDefault(d => d.Id == fix.ServerId && d.Enable) is not { } server)
             {
-                await FinishAsync(fix, MediaServerFixText.NotConnected, null);
+                await FinishAsync(fix, MediaServerFixText.NotConnected, MediaServerFixText.NotConnected);
                 return;
             }
 
@@ -290,10 +318,12 @@ namespace Requestarr.Core.MediaServers
 
         private bool IsSettled(MediaServerFix fix, MediaServerFixStep step)
         {
-            var isNewCopy = fix.For == MediaServerFixFor.Replacement;
-            var isQuiet = Clock() - (isNewCopy ? fix.Asked : fix.Changed) >= (isNewCopy ? NewCopySettledAfter : SettledAfter);
+            var isQuiet = fix.For == MediaServerFixFor.Replacement
+                ? Clock() - fix.Asked >= NewCopySettledAfter
+                : Clock() - fix.Changed >= SettledAfter;
 
-            return step.State == MediaServerFixState.Right ? !step.IsBusy || isQuiet : !step.IsBusy && isQuiet;
+            // A busy server holds up a right title only until it's quiet; one that isn't right may still come right, so it needs both.
+            return step.State == MediaServerFixState.Right ? isQuiet || !step.IsBusy : isQuiet && !step.IsBusy;
         }
 
         private async Task TellSlowAsync(MediaServerFix fix, string server)
@@ -322,7 +352,7 @@ namespace Requestarr.Core.MediaServers
         private async Task FinishAsync(MediaServerFix fix, string answer, string problem)
         {
             fix.Finished = Clock();
-            fix.Succeeded = problem == null && answer != MediaServerFixText.NotConnected;
+            fix.Succeeded = problem == null;
             await SayAsync(fix, answer);
             _audit.Record(Actor.System, ResultAction, "title", $"{fix.BackendId}:{fix.ItemId}", $"{fix.Label}: {problem ?? "right"}");
 
@@ -345,14 +375,15 @@ namespace Requestarr.Core.MediaServers
 
         private async Task TellAdminsAsync(string problem)
         {
-            if (!ulong.TryParse(_guildSetup.GetConfig()?.AdminChannelId, out var channel))
+            // No server any more: an admin took it away, and there's nothing to look at.
+            if (ServerName is not { } server || !ulong.TryParse(_guildSetup.GetConfig()?.AdminChannelId, out var channel))
             {
                 return;
             }
 
             try
             {
-                await _gateway.SendMessageAsync(channel, new InteractionReply { Content = MediaServerFixText.AdminNotice(ServerName, problem) });
+                await _gateway.SendMessageAsync(channel, new InteractionReply { Content = MediaServerFixText.AdminNotice(server, problem) });
             }
             catch (Exception ex)
             {

@@ -17,7 +17,7 @@ namespace Requestarr.Core.Library
 
         public LibraryKey Key => new(Type, Instance.Id, Title.Id);
 
-        // As lists and cards name it: "Harry Potter (2026) · show".
+        // As lists and cards name it: "Harry Potter (2026) Â· show".
         public string Label => DiscordText.TitleAndKind(Titles.WithYear(Title.Title, Title.Year), Type);
     }
 
@@ -94,7 +94,14 @@ namespace Requestarr.Core.Library
             // The same kind of title can be on two connections: then each says which.
             var several = picks.GroupBy(p => p.Type).Any(g => g.Select(p => p.Instance.Id).Distinct().Count() > 1);
 
-            return picks.Select(p => new InteractionChoice(DiscordLimits.Truncate(several ? p.Label + DiscordText.Dot + p.Instance.Name : p.Label, DiscordLimits.OptionLabelLength), $"{p.Instance.Id}:{p.Title.Id}")).ToList();
+            return picks.Select(p => new InteractionChoice(NameOf(p, several), $"{p.Instance.Id}:{p.Title.Id}")).ToList();
+        }
+
+        private static string NameOf(LibraryPick pick, bool withInstance)
+        {
+            var name = withInstance ? $"{pick.Label}{DiscordText.Dot}{pick.Instance.Name}" : pick.Label;
+
+            return DiscordLimits.Truncate(name, DiscordLimits.OptionLabelLength);
         }
 
         // Exactly what was typed, then what starts with it, then the rest.

@@ -273,13 +273,13 @@ namespace Requestarr.Core.Discord.Handlers
 
         private InteractionButton GoButton(ReplaceState state)
         {
-            var isFix = state.Reason == ServerReason && _mediaServerFixes.ServerName != null;
+            var server = state.Reason == ServerReason ? _mediaServerFixes.ServerName : null;
 
             return new InteractionButton
             {
                 CustomId = $"{ReplaceRoutes.Go}:{state.Id}",
-                Label = isFix ? DiscordLimits.Truncate(MediaServerFixText.Button(_mediaServerFixes.ServerName), DiscordLimits.ButtonLabelLength) : DiscordText.ReplaceLabel,
-                Style = isFix ? ButtonStyle.Primary : ButtonStyle.Danger
+                Label = server == null ? DiscordText.ReplaceLabel : DiscordLimits.Truncate(MediaServerFixText.Button(server), DiscordLimits.ButtonLabelLength),
+                Style = server == null ? ButtonStyle.Danger : ButtonStyle.Primary
             };
         }
 

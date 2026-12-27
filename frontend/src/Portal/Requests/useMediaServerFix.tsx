@@ -1,10 +1,10 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import PageToolbarButton from 'Components/Page/Toolbar/PageToolbarButton';
 import { icons } from 'Helpers/Props';
+import { callApi } from 'Settings/Requestarr/requestarrApi';
 import translate from 'Utilities/String/translate';
 import showOutcome from '../showOutcome';
-import usePortal from '../usePortal';
 import usePortalAction from '../usePortalAction';
 
 const ASK_EVERY_MS = 3000;
@@ -17,56 +17,71 @@ interface MediaServerFixState {
   message?: string | null;
 }
 
-// "Fix in Plex": a title missing or wrong on the media server is put right there. The server takes its time, so the page
-// asks how it's going until it's done, and each new answer shows in the sidebar's messages. An element rather than a
-// component: the toolbar section lays out its buttons by their own props.
-function useMediaServerFix(requestId: number) {
-  const path = `requests/${requestId}/media-server-fix`;
+// How the title's fix is going: asked when the page opens and after each press (round), then again every few seconds
+// until it's over. Each new answer to a fix going on shows in the sidebar's messages; a read that fails is tried again.
+function useFixState(path: string, round: number) {
   const dispatch = useDispatch();
-  const { data, reload } = usePortal<MediaServerFixState>(path);
-  const isAwaited = useRef(false);
+  const [state, setState] = useState<MediaServerFixState>();
   const said = useRef<string | null>();
 
   useEffect(() => {
-    if (!data) {
-      return undefined;
+    let isOver = false;
+    let isAwaited = round > 0;
+    let timer: ReturnType<typeof setTimeout> | undefined = undefined;
+    const askAgain = () => {
+      timer = setTimeout(ask, ASK_EVERY_MS);
+    };
+    const show = (answer: MediaServerFixState) => {
+      if (isAwaited && answer.message && answer.message !== said.current) {
+        showOutcome(dispatch, 'portalAction', {
+          isDone: answer.isRunning || answer.succeeded,
+          message: answer.message,
+        });
+      }
+
+      said.current = answer.message;
+      isAwaited = answer.isRunning;
+      setState(answer);
+
+      if (answer.isRunning) {
+        askAgain();
+      }
+    };
+
+    function ask() {
+      callApi<MediaServerFixState>(`/portal/${path}`).then(
+        (answer) => !isOver && show(answer),
+        () => !isOver && isAwaited && askAgain()
+      );
     }
 
-    if (isAwaited.current && data.message && data.message !== said.current) {
-      showOutcome(dispatch, 'portalAction', {
-        isDone: data.isRunning || data.succeeded,
-        message: data.message,
-      });
-    }
+    ask();
 
-    said.current = data.message;
-    isAwaited.current = data.isRunning;
+    return () => {
+      isOver = true;
+      clearTimeout(timer);
+    };
+  }, [path, round, dispatch]);
 
-    if (!data.isRunning) {
-      return undefined;
-    }
+  return state;
+}
 
-    const timer = setTimeout(reload, ASK_EVERY_MS);
-
-    return () => clearTimeout(timer);
-  }, [data, dispatch, reload]);
-
-  const onAsked = useCallback(
-    (isDone: boolean) => {
-      isAwaited.current = isDone;
-      reload();
-    },
-    [reload]
-  );
+// "Fix in Plex": a title missing or wrong on the media server is put right there. An element rather than a component: the
+// toolbar section lays out its buttons by their own props.
+function useMediaServerFix(requestId: number) {
+  const path = `requests/${requestId}/media-server-fix`;
+  const [round, setRound] = useState(0);
+  const state = useFixState(path, round);
+  const onAsked = useCallback(() => setRound((current) => current + 1), []);
   const { act, isBusy } = usePortalAction(onAsked);
   const start = useCallback(() => act(path), [act, path]);
 
-  return data?.server ? (
+  return state?.server ? (
     <PageToolbarButton
       key="mediaServerFix"
-      label={translate('PortalFixIn', { server: data.server })}
+      label={translate('PortalFixIn', { server: state.server })}
       iconName={icons.REFRESH}
-      isSpinning={isBusy || data.isRunning}
+      isSpinning={isBusy || state.isRunning}
       onPress={start}
     />
   ) : null;

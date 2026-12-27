@@ -272,6 +272,46 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public async Task a_copy_replaced_again_is_no_longer_waited_for()
+        {
+            _plex.TakesNothing = true;
+            _plex.Under.Remove(First);
+            var pick = new ReplacePick(ContentType.Tv, Instance("Sonarr").Id, _series, 1, 1);
+            Fixes.Follow(pick);
+            var second = First.Replace("e1.mkv", "e1-again.mkv");
+            _plex.Disk.Remove(First);
+            _plex.Disk[second] = true;
+            _plex.TakesNothing = false;
+            Sonarr.FilesOf[_series][0] = Sonarr.FilesOf[_series][0] with { Path = "/data/tv/Severance (2022)/Season 1/e1-again.mkv" };
+
+            Fixes.Follow(pick);
+            _now += MediaServerFixes.NewCopySettledAfter;
+            await Fixes.CheckAsync();
+            await Fixes.CheckAsync();
+
+            Mocker.Resolve<IMediaServerFixRepository>().All().Single().Succeeded.Should().BeTrue();
+            AdminNotices.Should().BeEmpty();
+        }
+
+        [Test]
+        public async Task the_server_taken_away_meanwhile_ends_it_without_saying_it_worked()
+        {
+            _plex.Under.Remove(First);
+            _plex.TakesNothing = true;
+            _plex.Busy = true;
+            await Fix();
+            Connect();
+
+            await Fixes.CheckAsync();
+
+            var ended = Mocker.Resolve<IMediaServerFixRepository>().All().Single();
+            ended.IsOpen.Should().BeFalse();
+            ended.Succeeded.Should().BeFalse();
+            Told.Should().Contain("No media server is connected.");
+            AuditTrail.Last(a => a.Action == MediaServerFixes.ResultAction).Detail.Should().NotContain("right");
+        }
+
+        [Test]
         public async Task finished_ones_are_forgotten_after_a_day()
         {
             await Fix();

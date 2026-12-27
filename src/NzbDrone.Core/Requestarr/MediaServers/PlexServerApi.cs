@@ -25,14 +25,14 @@ namespace Requestarr.Core.MediaServers
         // By an ID both have; by name and year when Plex has none for it.
         public bool Is(MediaServerTitle title) =>
             Ids.Count > 0 && title.Ids.Count > 0
-                ? Ids.Intersect(title.Ids, StringComparer.OrdinalIgnoreCase).Any()
+                ? IsKnownBy(title.Ids)
                 : string.Equals(Title, title.Title, StringComparison.OrdinalIgnoreCase) && Year == title.Year;
 
         public bool IsKnownBy(IReadOnlyList<string> ids) => Ids.Intersect(ids, StringComparer.OrdinalIgnoreCase).Any();
 
         // Plainly another title: it has an ID from this site, and shares none.
         public bool IsAnother(IReadOnlyList<string> ids, string site) =>
-            Ids.Any(id => id.StartsWith(site, StringComparison.OrdinalIgnoreCase)) && !Ids.Intersect(ids, StringComparer.OrdinalIgnoreCase).Any();
+            Ids.Any(id => id.StartsWith(site, StringComparison.OrdinalIgnoreCase)) && !IsKnownBy(ids);
     }
 
     // The Plex server itself, at its own address: which server answers there, and its libraries.
