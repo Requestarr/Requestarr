@@ -417,7 +417,8 @@ Plex may see your library under another path than your apps do (`/tv` instead of
 | Plex can't play the file. It looks damaged. | Use `/replace` with another reason to get a new copy. |
 | Plex sees the file but doesn't add it | The same. Plex skips files it can't read. |
 | two folders in Plex could be this title's | Rename one of the folders, or correct the match in Plex. |
-| Plex keeps the artist's folder together with others | Correct the match in Plex. Requestarr never splits an artist. |
+| Requestarr can't tell if the folder is this title's | Another title's folder may have the same name. Use Fix Match in Plex if it's the right one. |
+| Plex keeps showing it as another title | Use Fix Match on it in Plex. Requestarr never splits an artist's albums apart. |
 
 ## 5. Admin setup in Discord
 

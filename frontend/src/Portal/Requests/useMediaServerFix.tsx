@@ -27,10 +27,11 @@ function useFixState(path: string, round: number) {
   useEffect(() => {
     let isOver = false;
     let isAwaited = round > 0;
+    let timer: ReturnType<typeof setTimeout> | undefined = undefined;
 
     // The same answer as last time is still this press's answer.
     said.current = undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined = undefined;
+
     const show = (answer: MediaServerFixState) => {
       if (isAwaited && answer.message && answer.message !== said.current) {
         showOutcome(dispatch, 'portalAction', {
@@ -73,7 +74,11 @@ function useMediaServerFix(requestId: number) {
   const path = `requests/${requestId}/media-server-fix`;
   const [round, setRound] = useState(0);
   const state = useFixState(path, round);
-  const onAsked = useCallback(() => setRound((current) => current + 1), []);
+  // A refused press started nothing: the refusal stays on screen, not the last fix's answer.
+  const onAsked = useCallback(
+    (isStarted: boolean) => isStarted && setRound((current) => current + 1),
+    []
+  );
   const { act, isBusy } = usePortalAction(onAsked);
   const start = useCallback(() => act(path), [act, path]);
 

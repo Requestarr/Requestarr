@@ -314,6 +314,7 @@ namespace Requestarr.Core.MediaServers
         {
             if (step.Did != MediaServerFixActions.None || IsSettled(fix, step))
             {
+                // Settled with nothing done: only what's bad is waited for, so it's left out from here on.
                 fix.Done |= step.Did == MediaServerFixActions.None ? MediaServerFixActions.LeftOut : step.Did;
                 fix.Changed = Clock();
                 _fixes.Update(fix);

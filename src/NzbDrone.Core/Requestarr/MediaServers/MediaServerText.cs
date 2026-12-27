@@ -43,7 +43,9 @@ namespace Requestarr.Core.MediaServers
 
         public static string TwoFolders(string file, string folder) => $"Plex has the file \"{file}\" in more than one folder named \"{folder}\", and Requestarr can't tell which is the title's.";
 
-        public static string AndMore(string problem, int more) => $"{problem} {(more == 1 ? "Another file isn't right either." : $"{more} more files aren't right either.")}";
+        public static string UnsureFolder(string folder, string shown) => $"Plex shows the folder \"{folder}\" as \"{shown}\", and Requestarr can't tell if it's this title's folder. If it is, use Fix Match on it in Plex.";
+
+        public static string AndMore(string problem, int more) => $"{problem} {(more == 1 ? "There's one more problem with it." : $"There are {more} more problems with it.")}";
 
         public static string FileUnreadable(string file) => $"Plex can't play the file \"{file}\". It looks damaged.";
 

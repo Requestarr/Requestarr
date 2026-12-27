@@ -26,6 +26,7 @@ namespace Requestarr.Core.Test.MediaServers
         private const string First = $"{FakePlexServer.Tv}/Severance (2022)/Season 1/e1.mkv";
         private const string Second = $"{FakePlexServer.Tv}/Severance (2022)/Season 1/e2.mkv";
         private const string OurId = "tvdb://371980";
+        private const string ArtistId = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
 
         private int _series;
         private DateTime _now;
@@ -85,6 +86,13 @@ namespace Requestarr.Core.Test.MediaServers
 
             return Fixes.LatestFor(backend, item);
         }
+
+        // An artist whose folder Plex was already asked to scan.
+        private static MediaServerFixOrder ScannedArtist(params string[] files) =>
+            new MediaServerFixOrder(new MediaServerTitle(ContentType.Music, "Radiohead", null, new[] { $"mbid://{ArtistId}" }), "/data/music/Radiohead", files, MediaServerFixActions.Scanned);
+
+        private MediaServerFixStep LookAtArtist(MediaServerFixOrder order) =>
+            new PlexFix(_plex, "http://plex", "token", order, "mbid://").Step(_plex.Sections(null, null).Where(l => l.Kind == "artist").ToList());
 
         [Test]
         public async Task the_card_offers_it_and_its_button_says_so_only_while_a_server_is_connected()
@@ -195,6 +203,48 @@ namespace Requestarr.Core.Test.MediaServers
             _plex.Did.Should().Contain("match 6 tvdb-371980").And.NotContain(d => d.Contains(" 5"));
         }
 
+        // The episode is gone from the show's own folder, or the folder is gone, and another show has one named the same.
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task another_show_is_never_given_this_ones_information_when_its_own_file_is_gone(bool hasItsFolder)
+        {
+            const string Ours = "/disk/tv/Severance (2022)/Season 1/e2.mkv";
+            _plex.TvFolders.Add("/disk/tv");
+            _plex.Items[0] = new PlexItem("5", "Another Severance", 1999, new[] { "tvdb://1" });
+            _plex.Disk[hasItsFolder ? Ours : "/disk/tv/Something Else/e1.mkv"] = true;
+
+            await Fix();
+
+            Told.Should().Contain("yet. The admins have been told.");
+            AdminNotices.Single().Should().Contain("can't tell if it's this title's folder");
+            _plex.Did.Should().NotContain(d => d.StartsWith("match") || d.StartsWith("split") || d.StartsWith("refresh"));
+        }
+
+        [Test]
+        public async Task a_whole_shows_missing_file_is_not_looked_for_in_another_shows_folder()
+        {
+            _plex.TvFolders.Add("/disk/tv");
+            _plex.Items[0] = new PlexItem("5", "Another Severance", 1999, new[] { "tvdb://1" });
+            _plex.Items.Add(new PlexItem("6", "Severance", 2022, new[] { OurId }));
+            _plex.Disk["/disk/tv/Severance (2022)/Season 1/e2.mkv"] = true;
+            _plex.Under["/disk/tv/Severance (2022)/Season 1/e2.mkv"] = "6";
+
+            (await FixEverythingAsync(ContentType.Tv, Instance("Sonarr").Id, _series)).Message.Should().Contain("except for files that look bad");
+
+            _plex.Did.Should().Contain("refresh 6").And.NotContain(d => d.Contains(" 5"));
+        }
+
+        [Test]
+        public async Task a_stray_copy_in_another_folder_does_not_hold_up_the_rest()
+        {
+            _plex.TvFolders.Add("/plex/more");
+            _plex.Disk["/plex/more/Severance (2022)/Season 1/e1.mkv"] = true;
+
+            (await FixEverythingAsync(ContentType.Tv, Instance("Sonarr").Id, _series)).Succeeded.Should().BeTrue();
+
+            _plex.Did.Should().Equal($"scan {FakePlexServer.Tv}/Severance (2022)", "refresh 5");
+        }
+
         [Test]
         public async Task two_folders_nothing_tells_apart_are_told_to_the_admins()
         {
@@ -213,6 +263,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             _plex.Items[0] = new PlexItem("5", "Something Else", 2001, new[] { "tvdb://462015" });
             _plex.Disk.Remove(Second);
+
             var fix = await FixEverythingAsync(ContentType.Tv, Instance("Sonarr").Id, _series);
 
             fix.Message.Should().Be("Plex shows **Severance (2022)** now, except for files that look bad. Use /replace with another reason to get new copies.");
@@ -251,7 +302,6 @@ namespace Requestarr.Core.Test.MediaServers
         public void an_artist_is_matched_by_its_id_but_one_holding_other_folders_is_left_whole(bool holdsOthers, bool isPutRight)
         {
             const string Track = $"{FakePlexServer.Music}/Radiohead/OK Computer/01.flac";
-            const string ArtistId = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
             _plex.Disk[Track] = true;
             _plex.Items.Add(new PlexItem("9", "Somebody", null, new[] { "mbid://other" }));
             _plex.Under[Track] = "9";
@@ -262,11 +312,31 @@ namespace Requestarr.Core.Test.MediaServers
                 _plex.Under[$"{FakePlexServer.Music}/Somebody/Album/01.flac"] = "9";
             }
 
-            var order = new MediaServerFixOrder(new MediaServerTitle(ContentType.Music, "Radiohead", null, new[] { $"mbid://{ArtistId}" }), "/data/music/Radiohead", new[] { "Radiohead/OK Computer/01.flac" }, MediaServerFixActions.Scanned);
-            var step = new PlexFix(_plex, "http://plex", "token", order, "mbid://").Step(_plex.Sections(null, null).Where(l => l.Kind == "artist").ToList());
+            var step = LookAtArtist(ScannedArtist("Radiohead/OK Computer/01.flac"));
 
             step.Did.Should().Be(isPutRight ? MediaServerFixActions.Matched : MediaServerFixActions.None);
             _plex.Did.Should().NotContain("split 9");
+        }
+
+        [Test]
+        public void an_artists_own_entry_is_put_right_beside_one_that_holds_other_folders()
+        {
+            var files = new[] { "Radiohead/OK Computer/01.flac", "Radiohead/Kid A/01.flac" };
+            _plex.Items.Add(new PlexItem("9", "Radiohead", null, Array.Empty<string>()) { IsUnmatched = true });
+            _plex.Items.Add(new PlexItem("10", "Somebody", null, new[] { "mbid://other" }));
+            _plex.Known[$"mbid-{ArtistId}"] = new PlexItem("9", "Radiohead", null, new[] { $"mbid://{ArtistId}" });
+            _plex.Disk[$"{FakePlexServer.Music}/{files[0]}"] = true;
+            _plex.Disk[$"{FakePlexServer.Music}/{files[1]}"] = true;
+            _plex.Under[$"{FakePlexServer.Music}/{files[0]}"] = "9";
+            _plex.Under[$"{FakePlexServer.Music}/{files[1]}"] = "10";
+            _plex.Under[$"{FakePlexServer.Music}/Somebody/Album/01.flac"] = "10";
+            var order = ScannedArtist(files);
+
+            LookAtArtist(order).Did.Should().Be(MediaServerFixActions.Matched);
+            order = order with { Done = order.Done | MediaServerFixActions.Matched | MediaServerFixActions.Refreshed };
+
+            LookAtArtist(order).Should().BeEquivalentTo(new { State = MediaServerFixState.NotShown, Problem = MediaServerText.StillAnother("Somebody") });
+            _plex.Did.Should().Equal($"match 9 mbid-{ArtistId}");
         }
 
         [Test]

@@ -11,19 +11,23 @@ namespace Requestarr.Core.MediaServers
         // Written as the server writes its own folders.
         public string Native => ToNative(Path, IsWindows);
 
+        public bool Contains(string file) => file.StartsWith($"{Path}/", StringComparison.OrdinalIgnoreCase);
+
         public static string ToNative(string path, bool isWindows) => isWindows ? path.Replace('/', '\\') : path;
     }
 
-    // One of the title's files on Plex's disk, and the libraries whose folders it's in.
-    public sealed record PlexPlace(string Path, IReadOnlyList<PlexFolder> Folders);
-
     // Where a title's folder and files are on Plex's own disk. Plex can see the library under another path than the app does,
-    // and other titles' folders can have the same name, so each file is looked for where the path is most like the app's.
+    // and other titles' folders can have the same name, so the files are looked for where the path is most like the app's.
     public class PlexPlaces
     {
         private readonly Func<string, IReadOnlyList<string>> _browse;
         private readonly MediaServerFixOrder _order;
         private readonly string[] _parts;
+        private readonly List<PlexFolder> _named;
+        private readonly Lazy<List<PlexFolder>> _expected;
+
+        // How many of the title's files each folder named like it has.
+        private readonly Dictionary<PlexFolder, int> _held;
         private readonly Dictionary<string, HashSet<string>> _seen = new(StringComparer.OrdinalIgnoreCase);
 
         public PlexPlaces(Func<string, IReadOnlyList<string>> browse, MediaServerFixOrder order, IReadOnlyList<PlexSection> libraries)
@@ -32,25 +36,31 @@ namespace Requestarr.Core.MediaServers
             _order = order;
             _parts = order.Folder.Split('/', StringSplitOptions.RemoveEmptyEntries);
 
-            var folders = libraries.SelectMany(FoldersIn).ToList();
-            var found = order.Files.Select(file => PlacesOf(file, folders)).ToList();
+            _named = libraries.SelectMany(FoldersIn).ToList();
+            _expected = new Lazy<List<PlexFolder>>(() => libraries.SelectMany(ExpectedIn).ToList());
 
-            Places = found.Where(f => f.Count == 1).Select(f => f[0]).ToList();
-            Unclear = order.Files.Zip(found).FirstOrDefault(f => f.Second.Count > 1).First;
-            Gone = order.Files.Zip(found).Where(f => f.Second.Count == 0).Select(f => f.First).ToList();
-            Folders = Places.Count > 0 ? Places.SelectMany(p => p.Folders).Distinct().ToList() : MostAlike(folders);
+            _held = _named.Distinct().ToDictionary(f => f, f => order.Files.Count(file => Holds(f, file)));
 
-            // Nothing left of it, in a library that is there: its place is still scanned, so Plex lets go of it.
+            var holders = MostAlike(_held.Where(h => h.Value > 0).Select(h => h.Key).ToList());
+            var found = order.Files.Select(file => (File: file, Paths: FullestWith(file, holders))).ToList();
+
+            Files = found.Where(f => f.Paths.Count == 1).Select(f => f.Paths[0]).ToList();
+            Unclear = found.FirstOrDefault(f => f.Paths.Count > 1).File;
+            Gone = found.Where(f => f.Paths.Count == 0).Select(f => f.File).ToList();
+            Folders = holders.Where(h => Files.Any(h.Contains)).ToList();
+
+            // Nothing left of it: its place is still scanned, so Plex lets go of it.
             if (Folders.Count == 0)
             {
-                Folders = libraries.SelectMany(EmptyPlacesIn).ToList();
+                Folders = _named.Count > 0 ? MostAlike(_named) : _expected.Value;
             }
         }
 
         // The title's own folders; none when no library has the place it would be in.
         public IReadOnlyList<PlexFolder> Folders { get; }
 
-        public IReadOnlyList<PlexPlace> Places { get; }
+        // The title's files, by their full path on Plex's disk.
+        public IReadOnlyList<string> Files { get; }
 
         // Files that aren't on Plex's disk.
         public IReadOnlyList<string> Gone { get; }
@@ -58,21 +68,34 @@ namespace Requestarr.Core.MediaServers
         // A file two folders have, with nothing to tell which is the title's.
         public string Unclear { get; }
 
+        // Another title's folder can have the same name, and even a file named the same: this one is only surely the title's
+        // when no other is as much like the app's path, and there's no better place the folder is missing from.
+        public bool IsSurelyOurs(string file)
+        {
+            var folder = Folders.First(f => f.Contains(file));
+
+            return !_named.Exists(o => !IsSamePath(o, folder) && o.Alike >= folder.Alike) && !_expected.Value.Exists(o => o.Alike > folder.Alike);
+        }
+
         // Whatever the end of the app's path is that Plex has in one of the library's own folders.
         private IEnumerable<PlexFolder> FoldersIn(PlexSection library) =>
-            library.Folders.SelectMany(root => EndsOf(_parts).Select(end => FolderAt(library, root, end))).Where(f => Look(f.Path, f.IsWindows).Count > 0);
+            library.Folders.SelectMany(root => EndsOf(_parts).Select(end => FolderAt(library, root, end))).Where(IsThere);
 
-        private IEnumerable<PlexFolder> EmptyPlacesIn(PlexSection library)
+        // Where the library would have it, whether it does or not.
+        private IEnumerable<PlexFolder> ExpectedIn(PlexSection library)
         {
             var parents = _parts[..^1];
 
-            return parents.Length == 0
-                ? Array.Empty<PlexFolder>()
-                : library.Folders.SelectMany(root => EndsOf(parents).Select(end => FolderAt(library, root, end))
-                    .Append(FolderAt(library, root, null))
-                    .Where(parent => parent.Path.EndsWith($"/{parents[^1]}", StringComparison.OrdinalIgnoreCase) && Look(parent.Path, parent.IsWindows).Count > 0)
-                    .Take(1)
-                    .Select(parent => parent with { Path = $"{parent.Path}/{_order.FolderName}" }));
+            if (parents.Length == 0)
+            {
+                return Array.Empty<PlexFolder>();
+            }
+
+            return library.Folders.SelectMany(root => EndsOf(parents).Select(end => FolderAt(library, root, end))
+                .Append(FolderAt(library, root, null))
+                .Where(parent => parent.Path.EndsWith($"/{parents[^1]}", StringComparison.OrdinalIgnoreCase) && IsThere(parent))
+                .Take(1)
+                .Select(parent => FolderAt(library, parent.Native, _order.FolderName)));
         }
 
         private PlexFolder FolderAt(PlexSection library, string root, string end)
@@ -83,19 +106,27 @@ namespace Requestarr.Core.MediaServers
             return new PlexFolder(library, path, AlikeTo(path), root.Contains('\\'));
         }
 
-        // The places on the disk that can be this file's: more than one only when nothing tells them apart.
-        private List<PlexPlace> PlacesOf(string file, IReadOnlyList<PlexFolder> folders)
+        // Where this file is, in the folder with the most of the title's files: more than one only when nothing tells them apart.
+        private List<string> FullestWith(string file, IReadOnlyList<PlexFolder> holders)
         {
-            var below = file[_order.FolderName.Length..];
-            var holders = folders.Where(f => IsOnDisk($"{f.Path}{below}", f.IsWindows)).ToList();
+            var with = holders.Where(h => Holds(h, file)).ToList();
+            var most = with.Select(h => _held[h]).DefaultIfEmpty().Max();
 
-            return MostAlike(holders).GroupBy(f => $"{f.Path}{below}", StringComparer.OrdinalIgnoreCase).Select(g => new PlexPlace(g.Key, g.ToList())).ToList();
+            return with.Where(h => _held[h] == most).Select(h => PathIn(h, file)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
+
+        private string PathIn(PlexFolder folder, string file) => $"{folder.Path}{file[_order.FolderName.Length..]}";
+
+        private bool Holds(PlexFolder folder, string file) => IsOnDisk(PathIn(folder, file), folder.IsWindows);
+
+        private static bool IsSamePath(PlexFolder one, PlexFolder other) => string.Equals(one.Path, other.Path, StringComparison.OrdinalIgnoreCase);
 
         private static List<PlexFolder> MostAlike(IReadOnlyList<PlexFolder> folders) => folders.Where(f => f.Alike == folders.Max(o => o.Alike)).ToList();
 
         private int AlikeTo(string path) =>
             path.Split('/').Reverse().Zip(_parts.Reverse()).TakeWhile(p => string.Equals(p.First, p.Second, StringComparison.OrdinalIgnoreCase)).Count();
+
+        private bool IsThere(PlexFolder folder) => Look(folder.Path, folder.IsWindows).Count > 0;
 
         private bool IsOnDisk(string path, bool isWindows) => Look(path[..path.LastIndexOf('/')], isWindows).Contains(path);
 
