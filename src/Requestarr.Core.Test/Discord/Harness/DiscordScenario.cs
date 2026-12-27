@@ -153,6 +153,10 @@ namespace Requestarr.Core.Test.Discord.Harness
             var fixes = Mocker.Resolve<MediaServerFixes>();
             fixes.Background = work => work();
             Mocker.SetConstant<IMediaServerFixes>(fixes);
+            Mocker.SetConstant<IMediaServerProblemRepository>(Mocker.Resolve<MediaServerProblemRepository>());
+            var problems = Mocker.Resolve<MediaServerProblems>();
+            problems.Background = work => work();
+            Mocker.SetConstant<IMediaServerProblems>(problems);
             Mocker.SetConstant<IMatchCheck>(Mocker.Resolve<MatchCheck>());
             Mocker.SetConstant<IArrivalCheck>(Mocker.Resolve<ArrivalCheck>());
             Mocker.SetConstant<Requestarr.Core.BadEpisodes.IEpisodeFlagService>(Mocker.Resolve<Requestarr.Core.BadEpisodes.EpisodeFlagService>());
@@ -188,6 +192,7 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<SeasonsHandler>(),
                 Mocker.Resolve<AdminRequestsHandler>(),
                 Mocker.Resolve<OutageHandler>(),
+                Mocker.Resolve<MediaServerProblemHandler>(),
                 Mocker.Resolve<RemovalHandler>(),
                 Mocker.Resolve<WelcomeHandler>(),
                 Mocker.Resolve<MemberWelcomeHandler>(),

@@ -1,0 +1,451 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using NLog;
+using NzbDrone.Core.Messaging.Commands;
+using Requestarr.Core.Audit;
+using Requestarr.Core.Backends;
+using Requestarr.Core.Discord;
+using Requestarr.Core.Discord.Gateway;
+using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Requests;
+using Requestarr.Core.Users;
+
+namespace Requestarr.Core.MediaServers
+{
+    // Every minute: how each title being put right on a media server is getting on.
+    public class MediaServerFixCheckCommand : Command
+    {
+        public override bool SendUpdatesToClient => false;
+    }
+
+    // Once a day, or with Check now: what the apps have, next to what the media server shows.
+    public class MediaServerLibraryCheckCommand : Command
+    {
+        public override bool SendUpdatesToClient => true;
+    }
+
+    // What's wrong on the media server, found by comparing it with the apps. Titles someone requested are put right without
+    // asking; the rest waits for an admin.
+    public interface IMediaServerProblems
+    {
+        IReadOnlyList<MediaServerProblem> All();
+
+        // Compares now. What's to be put right by itself goes on behind it.
+        Task CheckAsync();
+
+        ServiceResult Fix(int id, Actor admin);
+
+        ServiceResult FixAll(Actor admin);
+    }
+
+    public class MediaServerProblems : IMediaServerProblems, IExecute<MediaServerLibraryCheckCommand>, IExecute<MediaServerFixCheckCommand>
+    {
+        // The rows are read and changed by a check, the repairs behind it and whoever presses Fix.
+        private readonly object _changing = new();
+        private readonly IMediaServerProblemRepository _problems;
+        private readonly IMediaServerFactory _servers;
+        private readonly IMediaServerFixes _fixes;
+        private readonly IBackendService _backends;
+        private readonly IRequestRepository _requests;
+        private readonly IGuildSetupService _guildSetup;
+        private readonly IDiscordGuildGateway _gateway;
+        private readonly IAuditService _audit;
+        private readonly Logger _logger;
+
+        // The row being put right now; null while none is.
+        private int? _current;
+
+        public MediaServerProblems(IMediaServerProblemRepository problems,
+                                   IMediaServerFactory servers,
+                                   IMediaServerFixes fixes,
+                                   IBackendService backends,
+                                   IRequestRepository requests,
+                                   IGuildSetupService guildSetup,
+                                   IDiscordGuildGateway gateway,
+                                   IAuditService audit,
+                                   Logger logger)
+        {
+            _problems = problems;
+            _servers = servers;
+            _fixes = fixes;
+            _backends = backends;
+            _requests = requests;
+            _guildSetup = guildSetup;
+            _gateway = gateway;
+            _audit = audit;
+            _logger = logger;
+        }
+
+        public Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
+
+        // Repairs outlast the check and the button press. Tests run them in line.
+        public Func<Func<Task>, Task> Background { get; set; } = work => Task.Run(work);
+
+        public void Execute(MediaServerLibraryCheckCommand message)
+        {
+            try
+            {
+                CheckAsync().GetAwaiter().GetResult();
+            }
+            catch (MediaServerException ex)
+            {
+                throw new CommandFailedException(ex.Message, ex);
+            }
+        }
+
+        public void Execute(MediaServerFixCheckCommand message)
+        {
+            _fixes.CheckAsync().GetAwaiter().GetResult();
+            Settle();
+            _ = Background(RepairAsync);
+        }
+
+        public IReadOnlyList<MediaServerProblem> All() => _problems.All().Where(p => p.State != MediaServerProblemState.Fixed).OrderBy(p => p.Title, StringComparer.OrdinalIgnoreCase).ToList();
+
+        public async Task CheckAsync()
+        {
+            var server = _servers.All().FirstOrDefault(d => d.Enable);
+            var types = _backends.All().Where(b => b.Enable).Select(DiscordText.TypeOf).Distinct().ToList();
+
+            lock (_changing)
+            {
+                _problems.DeleteMany(_problems.All().Where(p => p.ServerId != server?.Id || !types.Contains(p.ContentType)).ToList());
+            }
+
+            if (server == null)
+            {
+                return;
+            }
+
+            foreach (var type in types)
+            {
+                // An app that can't be asked would make all its titles look like nobody's.
+                if (await TitlesAsync(type) is { } titles)
+                {
+                    Keep(server, type, _servers.GetInstance(server).Compare(type, titles));
+                }
+            }
+
+            _ = Background(RepairAsync);
+        }
+
+        public ServiceResult Fix(int id, Actor admin)
+        {
+            ServiceResult result;
+
+            lock (_changing)
+            {
+                if (_problems.Find(id) is not { State: MediaServerProblemState.Open } problem)
+                {
+                    return ServiceResult.Fail(MediaServerProblemText.NotThereAnyMore);
+                }
+
+                Queue(problem, admin);
+                result = ServiceResult.Ok(MediaServerProblemText.Fixing(problem.Title));
+            }
+
+            _ = Background(RepairAsync);
+
+            return result;
+        }
+
+        public ServiceResult FixAll(Actor admin)
+        {
+            ServiceResult result;
+
+            lock (_changing)
+            {
+                var open = _problems.All().Where(p => p.State == MediaServerProblemState.Open).ToList();
+
+                if (open.Count == 0)
+                {
+                    return ServiceResult.Fail(MediaServerProblemText.NothingToFix);
+                }
+
+                open.ForEach(p => Queue(p, admin));
+                result = ServiceResult.Ok(MediaServerProblemText.FixingAll(open.Count));
+            }
+
+            _ = Background(RepairAsync);
+
+            return result;
+        }
+
+        private void Queue(MediaServerProblem problem, Actor admin)
+        {
+            problem.State = MediaServerProblemState.Queued;
+            problem.ByItself = false;
+            _problems.Update(problem);
+            _audit.Record(admin, MediaServerFixes.AskAction, "title", $"{problem.BackendId}:{problem.ItemId}", $"{problem.Title} on {_fixes.ServerName}");
+        }
+
+        // Every title the apps for this type have files of; null when one of them can't be asked now.
+        private async Task<IReadOnlyList<KnownTitle>> TitlesAsync(ContentType type)
+        {
+            var titles = new List<KnownTitle>();
+
+            foreach (var instance in _backends.All().Where(b => b.Enable && DiscordText.TypeOf(b) == type))
+            {
+                try
+                {
+                    var places = await _backends.ApiFor(instance).GetPlacesAsync(instance.Config);
+                    titles.AddRange(places.Where(p => p.FileCount > 0 && p.Path != null).Select(p => TitleOf(type, instance, p)));
+                }
+                catch (BackendException ex)
+                {
+                    _logger.Warn(ex, "{0} can't be asked for its titles, so they aren't compared this time", instance.Name);
+                    return null;
+                }
+            }
+
+            return titles;
+        }
+
+        private KnownTitle TitleOf(ContentType type, BackendInstance instance, LibraryPlace place) =>
+            new(instance.Id, place.Title.Id, MediaServerTitles.Of(type, place.Title), place.Path.Replace('\\', '/').TrimEnd('/'), place.FileCount, place.Size) { Files = () => FilesOf(instance, place) };
+
+        private List<KnownFile> FilesOf(BackendInstance instance, LibraryPlace place)
+        {
+            try
+            {
+                var files = place.OnlyFile != null
+                    ? new List<LibraryFile> { place.OnlyFile }
+                    : _backends.ApiFor(instance).GetFilesAsync(instance.Config, place.Title.Id).GetAwaiter().GetResult();
+
+                return files.Where(f => f.Path != null).Select(f => new KnownFile(MediaServerTitles.InLibrary(place.Path, f.Path), f.Size, f.Added)).Where(f => f.Path != null).ToList();
+            }
+            catch (BackendException ex)
+            {
+                _logger.Debug(ex, "The files of '{0}' can't be read, so it isn't compared this time", place.Title.Title);
+                return null;
+            }
+        }
+
+        // The rows become what was found: new ones added, ones that came right taken away.
+        private void Keep(MediaServerDefinition server, ContentType type, IReadOnlyList<LibraryProblem> found)
+        {
+            var requested = _requests.WithStatus(RequestStatus.Approved).Concat(_requests.WithStatus(RequestStatus.Available))
+                .Where(r => r.HasRequester && r.BackendId > 0 && r.ExternalItemId > 0).Select(r => (r.BackendId.Value, r.ExternalItemId.Value)).ToHashSet();
+
+            lock (_changing)
+            {
+                var rows = _problems.All().Where(p => p.ContentType == type).ToDictionary(p => p.Key);
+                var now = found.Select(f => RowOf(server, f)).DistinctBy(p => p.Key).ToList();
+                var keys = now.Select(p => p.Key).ToHashSet();
+
+                _problems.DeleteMany(rows.Values.Where(p => !keys.Contains(p.Key) && p.State is MediaServerProblemState.Open or MediaServerProblemState.Queued).ToList());
+
+                foreach (var problem in now)
+                {
+                    var row = rows.GetValueOrDefault(problem.Key);
+                    var isKnown = row?.State == MediaServerProblemState.Open && row.Problem == problem.Problem && row.Title == problem.Title;
+                    problem.ByItself = requested.Contains((problem.BackendId, problem.ItemId));
+
+                    if (row?.IsWaiting == true || (isKnown && (row.ByItself || !problem.ByItself)))
+                    {
+                        continue;
+                    }
+
+                    problem.Id = row?.Id ?? 0;
+                    problem.Told = isKnown && row.Told;
+                    problem.State = problem.ByItself ? MediaServerProblemState.Queued : MediaServerProblemState.Open;
+                    _problems.Upsert(problem);
+                }
+            }
+        }
+
+        private MediaServerProblem RowOf(MediaServerDefinition server, LibraryProblem found) => new()
+        {
+            ServerId = server.Id,
+            ContentType = found.Type,
+            BackendId = found.BackendId,
+            ItemId = found.ItemId,
+            Library = found.Library,
+            Entries = found.Entries.ToList(),
+            Title = found.Title,
+            Problem = found.Problem,
+            Found = Clock()
+        };
+
+        // One title at a time, so the server can go on with its own work. The admins hear once it's through.
+        private async Task RepairAsync()
+        {
+            while (Next() is { } problem)
+            {
+                MediaServerFix fix = null;
+
+                try
+                {
+                    fix = await _fixes.RepairAsync(problem);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn(ex, "Putting {0} right on the media server failed", problem.Title);
+                }
+
+                lock (_changing)
+                {
+                    if (_problems.Find(problem.Id) is { } row)
+                    {
+                        Settle(row, fix);
+                    }
+
+                    _current = null;
+                }
+            }
+
+            await TellAdminsAsync();
+        }
+
+        // Null when nothing's left, or another run is at it.
+        private MediaServerProblem Next()
+        {
+            lock (_changing)
+            {
+                if (_current != null || _problems.All().Where(p => p.State == MediaServerProblemState.Queued).MinBy(p => p.Id) is not { } next)
+                {
+                    return null;
+                }
+
+                _current = next.Id;
+                next.State = MediaServerProblemState.Working;
+                _problems.Update(next);
+
+                return next;
+            }
+        }
+
+        // The ones a slow server was still at, and any a restart cut off.
+        private void Settle()
+        {
+            lock (_changing)
+            {
+                foreach (var row in _problems.All().Where(p => p.State == MediaServerProblemState.Working && p.Id != _current).ToList())
+                {
+                    if (row.FixId is { } id && _fixes.Find(id) is { } fix)
+                    {
+                        Settle(row, fix);
+                    }
+                    else
+                    {
+                        row.State = MediaServerProblemState.Queued;
+                        _problems.Update(row);
+                    }
+                }
+            }
+        }
+
+        private void Settle(MediaServerProblem row, MediaServerFix fix)
+        {
+            if (fix is { IsOpen: true })
+            {
+                row.FixId = fix.Id;
+            }
+            else if (fix is { Succeeded: true } && !row.ByItself)
+            {
+                _problems.Delete(row.Id);
+                return;
+            }
+            else
+            {
+                row.State = fix is { Succeeded: true } ? MediaServerProblemState.Fixed : MediaServerProblemState.Open;
+                row.Reason = fix?.Reason;
+            }
+
+            _problems.Update(row);
+        }
+
+        // Nothing is posted about what they've heard of before.
+        private async Task TellAdminsAsync()
+        {
+            int fixedCount;
+            int left;
+
+            lock (_changing)
+            {
+                var rows = _problems.All().ToList();
+                var open = rows.Where(p => p.State == MediaServerProblemState.Open).ToList();
+                var done = rows.Where(p => p.State == MediaServerProblemState.Fixed).ToList();
+
+                if (rows.Exists(p => p.IsWaiting) || (done.Count == 0 && open.TrueForAll(p => p.Told)))
+                {
+                    return;
+                }
+
+                _problems.DeleteMany(done);
+                open.ForEach(p => p.Told = true);
+                _problems.UpdateMany(open);
+                fixedCount = done.Count;
+                left = open.Count;
+            }
+
+            if (_fixes.ServerName is not { } server || !ulong.TryParse(_guildSetup.GetConfig()?.AdminChannelId, out var channel))
+            {
+                return;
+            }
+
+            try
+            {
+                await _gateway.SendMessageAsync(channel, MediaServerProblemText.Summary(server, fixedCount, left));
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "Could not tell the admins what the media server shows wrong");
+            }
+        }
+    }
+
+    // Custom IDs of the check's message and its private list.
+    public static class MediaServerProblemRoutes
+    {
+        public const string Show = "msp-show";
+        public const string Page = "msp-page";      // msp-page:{page}
+        public const string Fix = "msp-fix";        // msp-fix:{page}:{problem}
+        public const string FixAll = "msp-fix-all"; // msp-fix-all:{page}
+    }
+
+    public static class MediaServerProblemText
+    {
+        public const string NotThereAnyMore = "That one is already handled.";
+        public const string NothingToFix = "There's nothing to fix.";
+        public const string ShowLabel = "Show them";
+        public const string FixLabel = "Fix";
+        public const string FixAllLabel = "Fix all";
+        public const string FixingNow = "Fixing…";
+        public const string NextLabel = "Next";
+
+        public static string Fixing(string title) => $"Fixing **{title}**.";
+
+        public static string FixingAll(int count) => $"Fixing {Titles(count)}, one at a time.";
+
+        public static string NothingWrong(string server) => $"Nothing is wrong in {server}.";
+
+        // "Plex check: fixed 2 titles. 2 more need a look."
+        public static InteractionReply Summary(string server, int fixedCount, int left)
+        {
+            var done = fixedCount == 0 ? null : $" fixed {Titles(fixedCount)}.";
+
+            if (left == 0)
+            {
+                return new InteractionReply { Content = $"**{server} check:**{done}" };
+            }
+
+            var subject = fixedCount == 0 ? Titles(left) : $"{left} more";
+            var need = left == 1 ? "needs" : "need";
+
+            return new InteractionReply
+            {
+                Content = $"**{server} check:**{done} {subject} {need} a look.",
+                Buttons = new List<InteractionButton> { new() { CustomId = MediaServerProblemRoutes.Show, Label = ShowLabel, Style = ButtonStyle.Primary } }
+            };
+        }
+
+        public static string Line(MediaServerProblem problem) => $"**{problem.Title}**\n{problem.Problem}{(problem.Reason == null ? null : $"\n-# {problem.Reason}")}";
+
+        public static string Range(int first, int last, int all) => $"{first} to {last} of {all}";
+
+        private static string Titles(int count) => count == 1 ? "1 title" : $"{count} titles";
+    }
+}

@@ -21,7 +21,6 @@ namespace NzbDrone.Core.Datastore.Migration
                 .WithColumn("Found").AsDateTimeOffset()
                 .WithColumn("State").AsInt32()
                 .WithColumn("ByItself").AsBoolean()
-                .WithColumn("Tried").AsBoolean()
                 .WithColumn("Told").AsBoolean()
                 .WithColumn("Reason").AsString().Nullable()
                 .WithColumn("FixId").AsInt32().Nullable();

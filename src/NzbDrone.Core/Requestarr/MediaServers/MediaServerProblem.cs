@@ -39,9 +39,8 @@ namespace Requestarr.Core.MediaServers
 
         public MediaServerProblemState State { get; set; }
 
-        // Requestarr put it right on its own, once: after that it waits for an admin.
+        // Put right without anyone asking, once: if that doesn't work it waits for an admin.
         public bool ByItself { get; set; }
-        public bool Tried { get; set; }
 
         // The admin channel has heard of it.
         public bool Told { get; set; }

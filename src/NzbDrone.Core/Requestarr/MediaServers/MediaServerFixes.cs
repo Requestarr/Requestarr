@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using NLog;
-using NzbDrone.Core.Messaging.Commands;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.BadEpisodes;
@@ -16,12 +15,6 @@ using Requestarr.Core.Users;
 
 namespace Requestarr.Core.MediaServers
 {
-    // Every minute: how each title being put right on a media server is getting on.
-    public class MediaServerFixCheckCommand : Command
-    {
-        public override bool SendUpdatesToClient => false;
-    }
-
     // Titles missing or wrong on the media server though the app has their files: put right there, never by touching a file.
     public interface IMediaServerFixes
     {
@@ -134,7 +127,16 @@ namespace Requestarr.Core.MediaServers
 
         public async Task<MediaServerFix> RepairAsync(MediaServerProblem problem)
         {
-            var fix = new MediaServerFix { For = MediaServerFixFor.Problem, ContentType = problem.ContentType, Label = problem.Title, Title = problem.Title, Library = problem.Library, Entries = problem.Entries };
+            var fix = new MediaServerFix
+            {
+                For = MediaServerFixFor.Problem,
+                ContentType = problem.ContentType,
+                Label = problem.Title,
+                Title = problem.Title,
+                Folder = string.Empty,
+                Library = problem.Library,
+                Entries = problem.Entries
+            };
             var why = await ReadyAsync(fix, problem.ContentType, problem.BackendId, problem.ItemId, null);
 
             if (why != null)
@@ -425,7 +427,7 @@ namespace Requestarr.Core.MediaServers
             // Most titles that are only looked over have nothing to clear.
             if (fix.For != MediaServerFixFor.Tidy || problem != null || fix.Found.Count > 0)
             {
-                _audit.Record(Actor.System, ResultAction, "title", $"{fix.BackendId}:{fix.ItemId}", $"{fix.Label}: {problem ?? "right"}{MediaServerFixText.Cleared(fix.Found)}");
+                _audit.Record(Actor.System, ResultAction, "title", $"{fix.BackendId}:{fix.ItemId}", $"{fix.Label}: {problem ?? "right."}{MediaServerFixText.Cleared(fix.Found)}");
             }
 
             // The admins read a problem's outcome on its row.
