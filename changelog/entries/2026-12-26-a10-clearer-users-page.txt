@@ -1,3 +1,4 @@
 audience: admins
 kind: changed
+build: 0.7.0065
 line: **A clearer users page:** the page listing your media server's users now says what it's for, and its button says how many accounts it will link. Only exact name matches start ticked, so a guess is yours to confirm.

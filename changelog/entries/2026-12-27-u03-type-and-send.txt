@@ -1,3 +1,4 @@
 audience: users
 kind: changed
+build: 0.7.0065
 line: **Type a name and send it:** /replace, /upgrade and /subtitles no longer need you to pick from the list. One match opens straight away; several ask which one you mean.
