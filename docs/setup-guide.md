@@ -405,7 +405,9 @@ A file can be downloaded and still not show in Plex, or show as something else. 
 2. corrects the title by its own ID if Plex shows another one, or none
 3. refreshes its information, and reads the result back
 
-Nothing is removed or downloaded. A new copy `/replace` brings in is scanned the same way, and checked for 10 minutes.
+Nothing is removed or downloaded. Only the title's own files are touched. If Plex lists other files with it, they are split off first. That also separates versions of a movie you merged by hand.
+
+A new copy `/replace` brings in is scanned the same way, and checked for 10 minutes.
 
 Plex may see your library under another path than your apps do (`/tv` instead of `/data/tv`). Requestarr finds the folder by looking in Plex's own library folders, so there's nothing to set. The admin channel gets one line when Plex can't show a title:
 
@@ -414,6 +416,8 @@ Plex may see your library under another path than your apps do (`/tv` instead of
 | none of Plex's libraries has the folder | Add the folder to a Plex library, or check the drive Plex sees. |
 | Plex can't play the file. It looks damaged. | Use `/replace` with another reason to get a new copy. |
 | Plex sees the file but doesn't add it | The same. Plex skips files it can't read. |
+| two folders in Plex could be this title's | Rename one of the folders, or correct the match in Plex. |
+| Plex keeps the artist's folder together with others | Correct the match in Plex. Requestarr never splits an artist. |
 
 ## 5. Admin setup in Discord
 

@@ -27,12 +27,10 @@ function useFixState(path: string, round: number) {
   useEffect(() => {
     let isOver = false;
     let isAwaited = round > 0;
+
     // The same answer as last time is still this press's answer.
     said.current = undefined;
     let timer: ReturnType<typeof setTimeout> | undefined = undefined;
-    const askAgain = () => {
-      timer = setTimeout(ask, ASK_EVERY_MS);
-    };
     const show = (answer: MediaServerFixState) => {
       if (isAwaited && answer.message && answer.message !== said.current) {
         showOutcome(dispatch, 'portalAction', {
@@ -44,17 +42,18 @@ function useFixState(path: string, round: number) {
       said.current = answer.message;
       isAwaited = answer.isRunning;
       setState(answer);
-
-      if (answer.isRunning) {
-        askAgain();
-      }
     };
 
     function ask() {
-      callApi<MediaServerFixState>(`/portal/${path}`).then(
-        (answer) => !isOver && show(answer),
-        () => !isOver && isAwaited && askAgain()
-      );
+      const askAgainIfAwaited = () => {
+        if (isAwaited && !isOver) {
+          timer = setTimeout(ask, ASK_EVERY_MS);
+        }
+      };
+
+      callApi<MediaServerFixState>(`/portal/${path}`)
+        .then((answer) => !isOver && show(answer))
+        .then(askAgainIfAwaited, askAgainIfAwaited);
     }
 
     ask();

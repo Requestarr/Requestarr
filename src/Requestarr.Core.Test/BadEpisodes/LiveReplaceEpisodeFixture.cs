@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -74,6 +75,7 @@ namespace Requestarr.Core.Test.BadEpisodes
         // How many of the member's newest messages are read for the notice that a show was removed.
         private const int RecentMessages = 5;
         private static readonly TimeSpan CheckEvery = TimeSpan.FromSeconds(2);
+        private static readonly TimeSpan OfferedWithin = TimeSpan.FromSeconds(75);
 
         [Test]
         public async Task a_flagged_episode_is_dropped_searched_for_and_told()
@@ -267,7 +269,26 @@ namespace Requestarr.Core.Test.BadEpisodes
                 return responder;
             }
 
-            var show = (await Send(FakeInteraction.Autocomplete(ReplaceRoutes.Command, LibraryTitleOption.Name, title))).Suggestions.Single();
+            // A show that just arrived is offered within a minute or so.
+            async Task<InteractionChoice> OfferedAsync()
+            {
+                var typing = Stopwatch.StartNew();
+
+                while (true)
+                {
+                    var offered = (await Send(FakeInteraction.Autocomplete(ReplaceRoutes.Command, LibraryTitleOption.Name, title))).Suggestions;
+
+                    if (offered.Count > 0 || typing.Elapsed > OfferedWithin)
+                    {
+                        Log($"[list] \"{title}\" offered after {typing.Elapsed.TotalSeconds:0} s");
+                        return offered.Single();
+                    }
+
+                    await Task.Delay(CheckEvery);
+                }
+            }
+
+            var show = await OfferedAsync();
             var card = (await Send(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption(LibraryTitleOption.Name, show.Value))).LastReply;
             card = (await Send(FakeInteraction.SelectMenu(card.SelectMenu.CustomId, Season.ToString()))).LastReply;
             card = (await Send(FakeInteraction.SelectMenu(card.MoreMenus[0].CustomId, episode.ToString()))).LastReply;
