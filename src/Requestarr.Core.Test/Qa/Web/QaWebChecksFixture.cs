@@ -67,6 +67,10 @@ namespace Requestarr.Core.Test.Qa.Web
             document.body.innerHTML = strip('light', '#f1f3f4') + strip('dark', '#35363a');
         })()";
 
+        // The setup guide's steps for a forgotten sign-in, and whether the page opened at them.
+        private const string ResetStepsHeading = "[...document.querySelectorAll('h3')].find(h => h.innerText.includes(\"Can't sign in\"))";
+        private const string ResetStepsInView = $"(h => h && h.getBoundingClientRect().top >= 0 && h.getBoundingClientRect().bottom <= innerHeight)({ResetStepsHeading})";
+
         // The Connections settings page: its section headings, its connection cards, and an open modal's words.
         private const string Legends = "[...document.querySelectorAll('legend')].map(l => l.innerText.trim())";
         private const string Cards = "[...document.querySelectorAll('[class*=\"ConnectionCard-connection\"]:not([class*=\"ConnectionCard-addConnection\"])')]";
@@ -1079,9 +1083,14 @@ namespace Requestarr.Core.Test.Qa.Web
                 })()");
                 check.Saw($"{theme}: logo {page.GetProperty("src").GetString()} on {page.GetProperty("panel").GetString()}.");
                 page.GetProperty("src").GetString().Should().Contain("/dark/", "the gray box takes the light-arrow logo in both themes");
-                (await browser.EvalAsync<string>("document.querySelector('a.forgot-password').href")).Should().EndWith("/docs/setup-guide.md#36-cant-sign-in");
                 await check.ShotAsync(browser, theme);
             }
+
+            // Pressed for real, on GitHub's copy of the guide: a guide or a heading that moved fails here.
+            await browser.LeaveAsync("document.querySelector('a.forgot-password').click()");
+            await browser.WaitForAsync(ResetStepsInView);
+            check.Saw($"Forgot your password? opens {await browser.EvalAsync<string>("location.href")} at \"{await browser.EvalAsync<string>($"{ResetStepsHeading}.innerText.trim()")}\".");
+            await check.ShotAsync(browser, "forgot-password");
         });
 
         [Test]
