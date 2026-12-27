@@ -1089,7 +1089,9 @@ namespace Requestarr.Core.Test.Qa.Web
             // Pressed for real, on GitHub's copy of the guide: a guide or a heading that moved fails here.
             await browser.LeaveAsync("document.querySelector('a.forgot-password').click()");
             await browser.WaitForAsync(ResetStepsInView);
-            check.Saw($"Forgot your password? opens {await browser.EvalAsync<string>("location.href")} at \"{await browser.EvalAsync<string>($"{ResetStepsHeading}.innerText.trim()")}\".");
+            var address = await browser.EvalAsync<string>("location.href");
+            var heading = await browser.EvalAsync<string>($"{ResetStepsHeading}.innerText.trim()");
+            check.Saw($"Forgot your password? opens {address} at \"{heading}\".");
             await check.ShotAsync(browser, "forgot-password");
         });
 
