@@ -439,6 +439,7 @@ An entry is only cleared while the other titles beside it can be read, so a driv
 | --- | --- |
 | Plex keeps it in its trash | Empty that library's trash in Plex, or turn on **Empty trash automatically after every scan** there. |
 | its files may only be on a disk that's away | Bring the drive back, or delete the entry in Plex if it's really gone. |
+| Files are missing. Is a disk away? | Many files of that library can't be found at once. Nothing there is cleared until they're back. If they're really gone, empty the library's trash in Plex. |
 | Plex keeps it there twice | Use Merge on the two in Plex. |
 
 ## 5. Admin setup in Discord

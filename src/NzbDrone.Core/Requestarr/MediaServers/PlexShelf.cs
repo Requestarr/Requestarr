@@ -33,8 +33,9 @@ namespace Requestarr.Core.MediaServers
     // several disks still has the others' titles while one is away.
     public class PlexShelf
     {
-        // More titles gone than this, and more than one in so many.
+        // A few gone titles are gone; many are on a disk that's away, or more than a few where that's one in so many.
         private const int FewGone = 5;
+        private const int ManyGone = 20;
         private const int OneInMany = 20;
 
         private readonly Func<string, IReadOnlyList<string>> _browse;
@@ -65,6 +66,9 @@ namespace Requestarr.Core.MediaServers
 
         public bool IsPartlyAway { get; private set; }
 
+        // Libraries whose files aren't all there: a disk may be away.
+        public List<PlexSection> Thinned { get; } = new();
+
         public IReadOnlyList<string> FoldersNamed(string name) => _byName[name].ToList();
 
         public IReadOnlyList<ShelfFile> FilesIn(string folder) => _byFolder[folder];
@@ -85,9 +89,15 @@ namespace Requestarr.Core.MediaServers
 
             var here = roots.Where(r => Look(r.Path, r.IsWindows).Count > 0).ToList();
             var thinned = here.Where(r => LostMany(r.Path, r.IsWindows, entries)).ToList();
-            IsPartlyAway |= here.Count < roots.Count || thinned.Count > 0;
+            var away = roots.Except(here).ToList();
+            IsPartlyAway |= away.Count > 0 || thinned.Count > 0;
 
-            foreach (var entry in entries.Where(e => e.Files.All(IsSurelyKnown)))
+            if (thinned.Count > 0 || entries.Any(e => e.Files.Any(f => away.Exists(r => IsUnder(f.Path, r.Path)))))
+            {
+                Thinned.Add(library);
+            }
+
+            foreach (var entry in entries.Where(IsSurelyKnown))
             {
                 var kept = new ShelfEntry(library, entry.Item);
                 Entries.Add(kept);
@@ -99,9 +109,10 @@ namespace Requestarr.Core.MediaServers
                 }
             }
 
-            // On the disk, or gone from one that's there.
-            bool IsSurelyKnown(PlexFile file) =>
-                here.Exists(r => IsUnder(file.Path, r.Path)) && !thinned.Exists(r => IsUnder(file.Path, r.Path) && !IsThere(file, r.Path, r.IsWindows));
+            // It has a file on the disk, or all of them are gone from one that's there.
+            bool IsSurelyKnown(PlexEntry entry) =>
+                entry.Files.All(f => here.Exists(r => IsUnder(f.Path, r.Path))) &&
+                (entry.Files.Any(f => here.Exists(r => IsUnder(f.Path, r.Path) && IsThere(f, r.Path, r.IsWindows))) || !entry.Files.Any(f => thinned.Exists(r => IsUnder(f.Path, r.Path))));
         }
 
         private bool LostMany(string root, bool isWindows, IReadOnlyList<PlexEntry> entries)
@@ -109,7 +120,7 @@ namespace Requestarr.Core.MediaServers
             var titles = entries.SelectMany(e => e.Files).Where(f => IsUnder(f.Path, root)).Select(f => TopOf(f.Path, root)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var gone = titles.Count(t => !Look(root, isWindows).Contains(t));
 
-            return gone > FewGone && gone * OneInMany > titles.Count;
+            return gone > ManyGone || (gone > FewGone && gone * OneInMany > titles.Count);
         }
 
         // The title's folder is, in the library's own.

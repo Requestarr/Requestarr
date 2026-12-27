@@ -457,8 +457,15 @@ namespace Requestarr.Core.MediaServers
             fix.Reason = problem;
             await SayAsync(fix, answer);
 
-            // Most titles that are only looked over have nothing to clear.
-            if (fix.For != MediaServerFixFor.Tidy || problem != null || fix.Found.Count > 0)
+            // Most titles that are only looked over have nothing to clear, and a problem whose server is away is tried again.
+            var isNothing = fix.For switch
+            {
+                MediaServerFixFor.Tidy => problem == null && fix.Found.Count == 0,
+                MediaServerFixFor.Problem => fix.Unreached,
+                _ => false
+            };
+
+            if (!isNothing)
             {
                 _audit.Record(Actor.System, ResultAction, "title", $"{fix.BackendId}:{fix.ItemId}", $"{fix.Label}: {problem ?? "right."}{MediaServerFixText.Cleared(fix.Found)}");
             }

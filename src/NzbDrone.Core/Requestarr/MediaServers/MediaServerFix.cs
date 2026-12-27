@@ -95,7 +95,7 @@ namespace Requestarr.Core.MediaServers
         // The title's other files, when only some of them were picked.
         public IReadOnlyList<string> Rest { get; init; } = Array.Empty<string>();
 
-        // Nobody said it's wrong.
+        // Nobody said it's wrong: the server's own look at it is all there is to go by.
         public bool IsUnasked { get; init; }
 
         // What was found on the way so far.
@@ -190,7 +190,7 @@ namespace Requestarr.Core.MediaServers
         {
             IsOnePiece = IsOnePiece,
             Rest = Rest,
-            IsUnasked = IsUnasked,
+            IsUnasked = IsUnasked || For == MediaServerFixFor.Problem,
             Found = Found,
             Library = Library,
             Entries = Entries

@@ -22,7 +22,9 @@ namespace Requestarr.Core.MediaServers
         private readonly DateTime _now;
         private readonly Dictionary<string, bool> _covered = new(StringComparer.OrdinalIgnoreCase);
         private List<Look> _looks;
-        private ILookup<ShelfEntry, Look> _byEntry;
+
+        // Every title by its folder's name, those without files too.
+        private ILookup<string, MediaServerTitle> _byFolder;
 
         // Server: its name, as problems call it.
         public PlexCompare(PlexShelf shelf, string server, ContentType type, DateTime now)
@@ -35,14 +37,14 @@ namespace Requestarr.Core.MediaServers
 
         public IReadOnlyList<LibraryProblem> Compare(IReadOnlyList<KnownTitle> titles)
         {
+            _byFolder = titles.Where(t => t.Folder != null).ToLookup(t => t.FolderName, t => t.Title, StringComparer.OrdinalIgnoreCase);
             _looks = titles.Where(t => t.FileCount > 0 && t.Folder != null).Select(LookFor).ToList();
             LeaveToTheirOwn(_looks);
             _looks.Where(l => l.Folders.Count > 0).ToList().ForEach(Read);
-            _byEntry = _looks.SelectMany(l => l.Files.Select(f => f.Entry).Distinct().Select(e => (Entry: e, Look: l))).ToLookup(p => p.Entry, p => p.Look);
 
             var problems = _looks.Where(l => !l.IsUnread).Select(l => ShownWrong(l) ?? LeftBehind(l) ?? ThereTwice(l) ?? Missing(l)).Where(p => p != null);
 
-            return problems.Concat(NoAppsOwn()).ToList();
+            return problems.Concat(NoAppsOwn()).Concat(_shelf.Thinned.Select(l => new LibraryProblem(_type, l.Title, LibraryProblemText.DiskAway) { Library = l.Key })).ToList();
         }
 
         // The folders named as the title's, where the path is most like the app's.
@@ -119,7 +121,8 @@ namespace Requestarr.Core.MediaServers
 
             if (isWhole)
             {
-                return Of(look, LibraryProblemText.ShownAs(entry.Item.Name));
+                // An album made with others can be all an artist has.
+                return Of(look, LibraryProblemText.ShownAs(entry.Item.Name)) with { IsCertain = _type != ContentType.Music };
             }
 
             return Of(look, files.Count == 1
@@ -146,12 +149,13 @@ namespace Requestarr.Core.MediaServers
         private LibraryProblem ThereTwice(Look look)
         {
             var isTwice = look.Files.Select(f => f.Entry).Distinct()
-                .Any(e => !e.IsWrongFor(look.Title.Title) && _shelf.TwinsOf(e).Any(twin => twin != e && !IsWronglyThisOne(twin)));
+                .Any(e => !e.IsWrongFor(look.Title.Title) && _shelf.TwinsOf(e).Any(twin => twin != e && !HoldsAnothers(twin)));
 
             return isTwice ? Of(look, LibraryProblemText.Twice(_server)) : null;
 
             // Another title's files, shown as this one: that's the other's to put right.
-            bool IsWronglyThisOne(ShelfEntry twin) => _byEntry[twin].Any(other => twin.IsWrongFor(other.Title.Title));
+            bool HoldsAnothers(ShelfEntry twin) =>
+                twin.Files.Except(look.Files).Any(f => !f.IsGone && f.Path.Split('/').Any(name => _byFolder[name].Any(t => !t.Ids.Intersect(look.Title.Title.Ids).Any())));
         }
 
         private LibraryProblem Missing(Look look)

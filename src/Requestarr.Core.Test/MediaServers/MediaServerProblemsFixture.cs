@@ -219,6 +219,35 @@ namespace Requestarr.Core.Test.MediaServers
 
             Problems.All().Single(p => p.Title == "Gone Show (2001)").Reason.Should().Contain("may only be on a disk that's away");
             _plex.Did.Should().BeEmpty();
+
+            // The library has a row of its own meanwhile, which goes once the disk is back.
+            var library = Problems.All().Single(p => p.Title == "TV");
+            problems.Fix(library.Id, Actor.Web("owner"));
+            Problems.All().Single(p => p.Title == "TV").Reason.Should().StartWith("Bring the disk back.");
+
+            Enumerable.Range(10, 6).ToList().ForEach(id => _plex.Disk[$"{FakePlexServer.Tv}/Show {id}/Season 1/e1.mkv"] = true);
+            problems.Fix(library.Id, Actor.Web("owner"));
+            Problems.All().Should().NotContain(p => p.Title == "TV");
+        }
+
+        [Test]
+        public async Task a_title_does_not_wait_for_ever_and_is_tried_again_by_the_next_check()
+        {
+            Requested();
+            var problems = (MediaServerProblems)Problems;
+            problems.Background = _ => Task.CompletedTask;
+            await problems.CheckAsync();
+            problems.Background = work => work();
+            _plex.IsDown = true;
+            problems.Clock = () => DateTime.UtcNow.AddHours(2);
+
+            problems.Execute(new MediaServerFixCheckCommand());
+            Problems.All().Single().Should().BeEquivalentTo(new { State = MediaServerProblemState.Open, Reason = "Requestarr couldn't reach Plex" });
+            AuditTrail.Should().NotContain(a => a.Action == MediaServerFixes.ResultAction);
+
+            _plex.IsDown = false;
+            await problems.CheckAsync();
+            _plex.Under[First].Should().Be("5");
         }
 
         [Test]

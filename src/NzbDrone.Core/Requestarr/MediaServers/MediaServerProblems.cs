@@ -48,6 +48,9 @@ namespace Requestarr.Core.MediaServers
         private static readonly TimeSpan FreshFor = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan TellAgainAfter = TimeSpan.FromHours(1);
 
+        // How long a title waits for an app or a server that can't be asked. Then the next check that can queues it again.
+        private static readonly TimeSpan WaitFor = TimeSpan.FromHours(1);
+
         // The rows are read and changed by a check, the repairs behind it and whoever presses Fix.
         private readonly object _changing = new();
         private readonly IMediaServerProblemRepository _problems;
@@ -218,7 +221,7 @@ namespace Requestarr.Core.MediaServers
             _audit.Record(admin, MediaServerFixes.AskAction, "title", $"{problem.BackendId}:{problem.ItemId}", $"{problem.Title} on {_fixes.ServerName}");
         }
 
-        // Every title the apps for this type have files of; null when one of them can't be asked now.
+        // Every title the apps for this type have; null when one of them can't be asked now.
         private async Task<IReadOnlyList<KnownTitle>> TitlesAsync(ContentType type)
         {
             var titles = new List<KnownTitle>();
@@ -228,7 +231,7 @@ namespace Requestarr.Core.MediaServers
                 try
                 {
                     var places = await _backends.ApiFor(instance).GetPlacesAsync(instance.Config);
-                    titles.AddRange(places.Where(p => p.FileCount > 0 && p.Path != null).Select(p => TitleOf(type, instance, p)));
+                    titles.AddRange(places.Where(p => p.Path != null).Select(p => TitleOf(type, instance, p)));
                 }
                 catch (BackendException ex)
                 {
@@ -280,7 +283,7 @@ namespace Requestarr.Core.MediaServers
                 {
                     var row = rows.GetValueOrDefault(problem.Key);
                     var isKnown = row?.State == MediaServerProblemState.Open && row.Problem == problem.Problem && row.Title == problem.Title;
-                    problem.ByItself = requested.Contains((problem.BackendId, problem.ItemId));
+                    problem.ByItself &= requested.Contains((problem.BackendId, problem.ItemId));
 
                     if (row?.IsWaiting == true || (isKnown && (row.ByItself || !problem.ByItself)))
                     {
@@ -305,6 +308,7 @@ namespace Requestarr.Core.MediaServers
             Entries = found.Entries.ToList(),
             Title = found.Title,
             Problem = found.Problem,
+            ByItself = found.IsCertain,
             Found = Clock()
         };
 
@@ -347,7 +351,13 @@ namespace Requestarr.Core.MediaServers
         {
             try
             {
-                if (problem.Entries.Count == 1 && !await IsStillGoneAsync(problem))
+                if (problem.BackendId == 0 && problem.Entries.Count == 0)
+                {
+                    var isStillAway = await IsFoundAgainAsync(problem);
+                    return new MediaServerFix { Finished = Clock(), Succeeded = !isStillAway, Reason = isStillAway ? MediaServerText.DiskAway : null };
+                }
+
+                if (problem.Entries.Count == 1 && !IsFresh(problem.ContentType) && !await IsFoundAgainAsync(problem))
                 {
                     return new MediaServerFix { Finished = Clock(), Reason = MediaServerText.NotSurelyGone(problem.Title) };
                 }
@@ -365,18 +375,16 @@ namespace Requestarr.Core.MediaServers
             }
         }
 
-        private async Task<bool> IsStillGoneAsync(MediaServerProblem problem)
+        private bool IsFresh(ContentType type)
         {
             lock (_changing)
             {
-                if (_compared.TryGetValue(problem.ContentType, out var compared) && Clock() - compared < FreshFor)
-                {
-                    return true;
-                }
+                return _compared.TryGetValue(type, out var compared) && Clock() - compared < FreshFor;
             }
-
-            return _servers.All().FirstOrDefault(d => d.Enable) is { } server && await CompareAsync(server, problem.ContentType) is { } found && found.Any(p => p.Key == problem.Key);
         }
+
+        private async Task<bool> IsFoundAgainAsync(MediaServerProblem problem) =>
+            _servers.All().FirstOrDefault(d => d.Enable) is { } server && await CompareAsync(server, problem.ContentType) is { } found && found.Any(p => p.Key == problem.Key);
 
         // Null when nothing's left, or another run is at it.
         private MediaServerProblem Next(HashSet<int> waiting)
@@ -429,8 +437,10 @@ namespace Requestarr.Core.MediaServers
             }
             else if (fix is { Unreached: true } && row.ByItself)
             {
-                // Nobody waits for it, and nothing was tried: its turn comes again.
-                row.State = MediaServerProblemState.Queued;
+                // Nothing was tried, so its turn comes again.
+                row.ByItself = Clock() - row.Found < WaitFor;
+                row.State = row.ByItself ? MediaServerProblemState.Queued : MediaServerProblemState.Open;
+                row.Reason = row.ByItself ? null : fix.Reason?.FirstCharToUpper();
                 row.FixId = null;
             }
             else if (fix is { Succeeded: true } && !row.ByItself)

@@ -60,6 +60,8 @@ namespace Requestarr.Core.MediaServers
 
         public static string NotSurelyGone(string shown) => $"the files of \"{shown}\" may only be on a disk that's away, so it stays.";
 
+        public const string DiskAway = "Bring the disk back. If the files are really gone, empty the library's trash in Plex.";
+
         public static string StillTwice(string shown) => $"Plex keeps \"{shown}\" there twice. Use Merge on them in Plex.";
 
         public static string UnknownId(string id) => $"Plex doesn't know the title by its ID ({id}). Use Fix Match on it in Plex.";

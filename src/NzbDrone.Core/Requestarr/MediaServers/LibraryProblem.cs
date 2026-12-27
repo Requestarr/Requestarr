@@ -26,7 +26,10 @@ namespace Requestarr.Core.MediaServers
         public int BackendId { get; init; }
         public int ItemId { get; init; }
 
-        // Entries that are no app's title: their library and their keys on the server.
+        // What's wrong is certain, so it can be put right without anyone asking.
+        public bool IsCertain { get; init; } = true;
+
+        // Entries that are no app's title: their library and their keys on the server; none when it's the library itself.
         public string Library { get; init; }
         public IReadOnlyList<string> Entries { get; init; } = Array.Empty<string>();
     }
@@ -35,6 +38,7 @@ namespace Requestarr.Core.MediaServers
     public static class LibraryProblemText
     {
         public const string NoDetails = "Shown without any details";
+        public const string DiskAway = "Files are missing. Is a disk away?";
 
         public static string ShownAs(string entry) => $"Shown as {entry}";
 

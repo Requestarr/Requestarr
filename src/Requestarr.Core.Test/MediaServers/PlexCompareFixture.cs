@@ -16,6 +16,8 @@ namespace Requestarr.Core.Test.MediaServers
     {
         private const string Tv = FakePlexServer.Tv;
 
+        private const string DiskAway = "TV: Files are missing. Is a disk away?";
+
         private DateTime _now;
         private FakePlexServer _plex;
         private List<KnownTitle> _titles;
@@ -133,7 +135,7 @@ namespace Requestarr.Core.Test.MediaServers
             _plex.Under["/plex/away/Beta/Season 1/e1.mkv"] = "2";
             Know(3, "Gamma", _now.AddDays(-1), "Season 1/e1.mkv");
 
-            Compare().Should().BeEmpty();
+            Compare().Should().Equal(DiskAway);
         }
 
         // An app whose folder is in none of Plex's libraries.
@@ -164,10 +166,14 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         // A library folder made of several disks, one of them away: the others' titles are still there.
-        [TestCase(5, 5)]
-        [TestCase(6, 0)]
-        public void many_titles_gone_at_once_are_on_a_disk_that_is_away(int gone, int found)
+        [TestCase(0, 5, false)]
+        [TestCase(0, 6, true)]
+        [TestCase(500, 20, false)]
+        [TestCase(500, 21, true)]
+        public void many_titles_gone_at_once_are_on_a_disk_that_is_away(int others, int gone, bool isAway)
         {
+            Enumerable.Range(1000, others).ToList().ForEach(id => Add(id, $"Show {id}", "Season 1/e1.mkv"));
+
             foreach (var id in Enumerable.Range(10, gone))
             {
                 _plex.Items.Add(new PlexItem($"{id}", $"Show {id}", 2000, new[] { $"tvdb://{id}" }));
@@ -176,7 +182,42 @@ namespace Requestarr.Core.Test.MediaServers
 
             Know(2, "Beta", _now.AddDays(-1), "Season 1/e1.mkv");
 
-            Compare().Should().HaveCount(found == 0 ? 0 : found + 1);
+            var found = Compare();
+
+            if (isAway)
+            {
+                found.Should().Equal(DiskAway);
+            }
+            else
+            {
+                found.Should().HaveCount(gone + 1);
+            }
+        }
+
+        // The other show's own files are among the many gone, and it wrongly has one of this show's.
+        [Test]
+        public void an_episode_under_another_show_is_found_while_a_disk_is_away()
+        {
+            foreach (var id in Enumerable.Range(10, 6))
+            {
+                _plex.Items.Add(new PlexItem($"{id}", $"Show {id}", 2000, new[] { $"tvdb://{id}" }));
+                _plex.Under[$"{Tv}/Show {id}/Season 1/e1.mkv"] = $"{id}";
+            }
+
+            _plex.Under[$"{Tv}/Alpha/Season 1/e1.mkv"] = "10";
+
+            Compare().Should().Equal("Alpha (2000): Episode 1 is under Show 10 (2000)", DiskAway);
+        }
+
+        // An app has another title, without a file yet, whose folder has one that's shown as this title.
+        [Test]
+        public void a_twin_in_the_folder_of_a_title_without_files_is_not_this_one_twice()
+        {
+            Add(2, "The Alpha", "Season 1/e1.mkv");
+            _plex.Items[1] = _plex.Items[0] with { Key = "2" };
+            _titles[1] = _titles[1] with { FileCount = 0 };
+
+            Compare().Should().BeEmpty();
         }
 
         // Another show's file is wrongly shown as this one: that isn't this one there twice.
