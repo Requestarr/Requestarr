@@ -1022,7 +1022,7 @@ def copy_database_in(local, folder, container):
 
 
 def run(args):
-    commit = git("rev-parse", option(args, "--commit") or "origin/qa")
+    commit = git("rev-parse", option(args, "--commit") or "origin/dev")
     if git("rev-parse", "HEAD") != commit:
         sys.exit("The checkout is at %s, not %s: the checks are built from the checkout. Run git switch --detach %s first."
                  % (git("rev-parse", "--short", "HEAD"), commit[:7], commit[:7]))

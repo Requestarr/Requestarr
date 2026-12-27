@@ -130,6 +130,7 @@ namespace Requestarr.Core.Test.Admin
             Mocker.SetConstant<IConnectionMonitor>(Mocker.Resolve<ConnectionMonitor>());
             panels = Mocker.Resolve<PanelService>();
             Mocker.SetConstant(panels);
+            Mocker.SetConstant<IMediaServerDirectory>(Mocker.Resolve<MediaServerDirectory>());
             users = Mocker.Resolve<UserManagementService>();
             Mocker.SetConstant(users);
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition>());
