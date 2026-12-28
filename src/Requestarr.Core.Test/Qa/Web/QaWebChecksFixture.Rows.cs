@@ -7,7 +7,7 @@ namespace Requestarr.Core.Test.Qa.Web
     public partial class QaWebChecksFixture
     {
         // A row of Members and Requests opens its page wherever it's pressed, here on its status; so does a row of a
-        // member's own requests. In select mode the press ticks the row and stays on the list.
+        // member's own requests. In select mode the press ticks the row and stays on the list, and with Shift every row up to it.
         [Test]
         public Task rows_open_their_page() => CheckAsync(nameof(rows_open_their_page), async (browser, check) =>
         {
@@ -29,7 +29,8 @@ namespace Requestarr.Core.Test.Qa.Web
         private static async Task PressARowAsync(HeadlessBrowser browser, WebCheck check, string page, string cell, string selectMode)
         {
             // The first row with requests to open, on Members; any row, on Requests.
-            var row = $"[...document.querySelectorAll('[class*=\"IndexTable-row\"]')].find(r => r.querySelector('[class*=\"MembersTableRow-requests\"]')?.innerText.trim() !== '0')";
+            const string Rows = "[...document.querySelectorAll('[class*=\"IndexTable-row\"]')]";
+            var row = $"{Rows}.find(r => r.querySelector('[class*=\"MembersTableRow-requests\"]')?.innerText.trim() !== '0')";
             var press = $"{row}.querySelector('[class*=\"{cell}\"]').click()";
             await browser.WaitForAsync($"!!{row}");
 
@@ -39,6 +40,10 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.WaitForAsync($"{row}.querySelector('input[type=checkbox]').checked");
             (await PathAsync(browser)).Should().EndWith("/" + page, "a press while picking ticks the row and stays on the list");
             check.Saw($"{page}, {selectMode}: a press on the row's status ticked it");
+
+            await browser.ShiftPressAsync($"{Rows}[{Rows}.indexOf({row}) + 2].querySelector('[class*=\"{cell}\"]')");
+            await browser.WaitForAsync($"{Rows}.filter(r => r.querySelector('input[type=checkbox]').checked).length === 3");
+            check.Saw($"{page}, {selectMode}: Shift and a press two rows down ticked all three");
             await check.ShotAsync(browser, $"{page}-picked");
             await PressToolbarAsync(browser, "Stop Selecting");
             await browser.WaitForAsync($"!{row}.querySelector('input[type=checkbox]')");

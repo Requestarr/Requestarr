@@ -42,7 +42,7 @@ function PressableRow(props: PressableRowProps) {
   return (
     <Link
       component="div"
-      className={styles.row}
+      className={isSelectMode ? styles.picking : styles.row}
       style={{ display: 'flex', justifyContent: 'space-between', ...style }}
       onPress={useRowPress(page, isSelectMode ? onPick : undefined)}
     >

@@ -49,9 +49,10 @@ function LinkedRow(props: LinkedRowProps) {
     () => onUnlinkPress(link),
     [link, onUnlinkPress]
   );
+  const page = `/members/${link.memberId}`;
 
   return (
-    <PageRow page={`/members/${link.memberId}`}>
+    <PageRow page={page}>
       <TableRowCell>
         {link.owner ? (
           <ServerAccount {...link.owner} ownsServer={true} />
@@ -60,7 +61,7 @@ function LinkedRow(props: LinkedRowProps) {
         )}
       </TableRowCell>
       <TableRowCell>
-        <Link to={`/members/${link.memberId}`}>{link.member}</Link>
+        <Link to={page}>{link.member}</Link>
       </TableRowCell>
       <TableRowCell className={styles.actions}>
         <Button size={sizes.SMALL} isDisabled={isBusy} onPress={onChange}>

@@ -35,11 +35,12 @@ function MemberRow({ member, server, onLinkPress }: MemberRowProps) {
     () => onLinkPress(member.id),
     [member, onLinkPress]
   );
+  const page = `/members/${member.id}`;
 
   return (
-    <PageRow page={`/members/${member.id}`}>
+    <PageRow page={page}>
       <TableRowCell>
-        <Link to={`/members/${member.id}`}>{member.name}</Link>
+        <Link to={page}>{member.name}</Link>
       </TableRowCell>
       <TableRowCell className={styles.actions}>
         <Button size={sizes.SMALL} onPress={onPress}>
