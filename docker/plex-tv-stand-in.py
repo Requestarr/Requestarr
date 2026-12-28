@@ -213,8 +213,12 @@ class StandIn(BaseHTTPRequestHandler):
         print("%s %s" % (self.command, self.path), flush=True)
 
     def answer(self, status, body=None, content_type="application/json"):
-        data = (json.dumps(body) if content_type == "application/json" else body or "").encode("utf-8")
+        # An answer with no content has none, and each connection is for one call: a client that kept it for its next call
+        # would lose that one.
+        text = json.dumps(body) if content_type == "application/json" else body or ""
+        data = b"" if status == 204 else text.encode("utf-8")
         self.send_response(status)
+        self.send_header("Connection", "close")
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
