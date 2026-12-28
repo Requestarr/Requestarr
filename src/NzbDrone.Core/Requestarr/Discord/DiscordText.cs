@@ -41,7 +41,6 @@ namespace Requestarr.Core.Discord
         public const string NotOnboarded = "That member was only imported from the old request bot and isn't onboarded yet. Add them first with /user add.";
         public const string NotInServer = "That member isn't in the server right now, so they can't be restored yet.";
         public const string TypeNotOffered = "That content type isn't available yet.";
-        public const string NoChannel = "Only users with a request channel can link a media server account.";
 
         // Media server
         public const string AccessRequestAlreadyPending = "You already have a media server access request waiting for the admin.";
@@ -108,19 +107,33 @@ namespace Requestarr.Core.Discord
             stillShared ? $"`{account}` is unlinked and back in the list to match." : $"`{account}` is unlinked.";
 
         public static string ConfirmUnlink(string server, MediaServerLink link) =>
-            $"Unlink `{link.Account}` from {link.Member}? " +
-            (link.LosesLibraries ? $"They lose access to your {server} libraries." : $"They keep the {server} libraries they had before linking.");
+            $"Unlink `{link.Account}` from {link.Member}? {AfterUnlinking(server, link)}";
+
+        private static string AfterUnlinking(string server, MediaServerLink link)
+        {
+            if (link.Owner != null)
+            {
+                return $"They own this server, so nothing changes in {server}.";
+            }
+
+            return link.LosesLibraries ? $"They lose access to your {server} libraries." : $"They keep the {server} libraries they had before linking.";
+        }
+
+        // The tag of the account the media server belongs to.
+        public const string OwnsServer = "Owns this server";
+
+        private static string AccountName(string account, bool ownsServer) => ownsServer ? $"`{account}` ({OwnsServer})" : $"`{account}`";
 
         public static string AccessRequestSent(MediaServerProvider provider) => $"Thanks! Your {provider} access request was sent to the admin.";
 
-        public static string AccessRequestCard(string name, ulong discordUserId, MediaServerProvider provider, string username) =>
-            $"**Media server access request**\n<@{discordUserId}> ({name}) asks for {provider} access as `{username}`.";
+        public static string AccessRequestCard(string name, ulong discordUserId, MediaServerProvider provider, string username, bool ownsServer = false) =>
+            $"**Media server access request**\n<@{discordUserId}> ({name}) asks for {provider} access as {AccountName(username, ownsServer)}.";
 
-        public static string AccessRequestApproved(string name, MediaServerProvider provider, string username, string admin) =>
-            $"**Media server access request: approved** by {admin}\n{name}'s {provider} account `{username}` is linked.";
+        public static string AccessRequestApproved(string name, MediaServerProvider provider, string username, string admin, bool ownsServer = false) =>
+            $"**Media server access request: approved** by {admin}\n{name}'s {provider} account {AccountName(username, ownsServer)} is linked.";
 
-        public static string AccessRequestDenied(string name, MediaServerProvider provider, string username, string admin) =>
-            $"**Media server access request: denied** by {admin}\n{name} asked for {provider} access as `{username}`.";
+        public static string AccessRequestDenied(string name, MediaServerProvider provider, string username, string admin, bool ownsServer = false) =>
+            $"**Media server access request: denied** by {admin}\n{name} asked for {provider} access as {AccountName(username, ownsServer)}.";
 
         public static string AccessRequestApprovedUser(MediaServerProvider provider, string username) =>
             $"Your {provider} access request for `{username}` was approved, and your account is linked.";
@@ -1351,8 +1364,8 @@ namespace Requestarr.Core.Discord
         // The member card's button for their account on the media server.
         public static string MediaAccountLabel(string server, bool isLinked) => isLinked ? $"{server}…" : $"Link {server}…";
 
-        public static string MediaAccountLine(string server, string account) =>
-            account == null ? $"{server} account: not linked" : $"{server} account: `{account}`";
+        public static string MediaAccountLine(string server, MediaServerLink link) =>
+            link == null ? $"{server} account: not linked" : $"{server} account: {AccountName(link.Account, link.Owner != null)}";
 
         public static string InviteAccountNote(string server) => $"{server} will send them an invite.";
 
@@ -1362,7 +1375,8 @@ namespace Requestarr.Core.Discord
         public static string ConfirmRemove(string name) =>
             $"Remove **{name}**? Their channel is archived and their role deleted; their request history is kept.";
 
-        public static string PendingLink(MediaServers.MediaServerProvider provider, string username) => $"Waiting for you: a {provider} link request as `{username}`.";
+        public static string PendingLink(MediaServers.MediaServerProvider provider, string username, bool ownsServer = false) =>
+            $"Waiting for you: a {provider} link request as {AccountName(username, ownsServer)}.";
 
         public static string LimitOption(ContentType type, UserMediaAccess access) =>
             $"{Label(type)} limit (now {(access?.QuotaLimit is { } limit ? $"{limit} per {(int)(access.QuotaWindow ?? TimeSpan.FromDays(7)).TotalDays} days" : "none")})";
@@ -1698,8 +1712,8 @@ namespace Requestarr.Core.Discord
             return $"The download for request #{request.Id} ({request.Label}) is stuck{Because(request.ProgressDetail)}. **{SearchAgainLabel}** asks {instance} for another release (the stuck download stays in your download client until you remove it there); **{CancelLabel}** stops the search (nothing is deleted); **{AlreadyAvailableLabel}** closes it if you have the title another way.";
         }
 
-        public static string PlexLinkWaiting(string name, string discordId, MediaServers.MediaServerProvider provider, string username, DateTime since) =>
-            $"**{name}** (<@{discordId}>) asks for {provider} access as `{username}`, since <t:{Unix(since)}:R>.";
+        public static string PlexLinkWaiting(string name, string discordId, MediaServers.MediaServerProvider provider, string username, DateTime since, bool ownsServer = false) =>
+            $"**{name}** (<@{discordId}>) asks for {provider} access as {AccountName(username, ownsServer)}, since <t:{Unix(since)}:R>.";
 
         public static string InstanceWaiting(Backends.BackendInstance instance) =>
             InstanceDownAlert(instance) + $"\nNothing to decide: this stays here until it's back. **{CheckNowLabel}** tries it again now.";

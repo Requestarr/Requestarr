@@ -20,6 +20,9 @@ namespace Requestarr.Core.MediaServers
     // One of the admin's own Plex servers, as Plex's account service lists it. Address: where Requestarr should reach it.
     public record PlexServerChoice(string Id, string Name, string Address);
 
+    // A Plex account: its ID, username and email.
+    public record PlexAccount(string Id, string Username, string Email);
+
     // Plex's account service (plex.tv), which signs the admin in and knows their servers: the calls Plex's own sign-in uses
     // for apps (a PIN the admin approves in their browser, as Sonarr's PlexTvService and Overseerr do). Its address can be
     // changed only by the server's environment (REQUESTARR_PLEX_TV_URL, REQUESTARR_PLEX_SIGN_IN_URL), so the dev stack's
@@ -32,6 +35,9 @@ namespace Requestarr.Core.MediaServers
         // The token once the admin finished signing in; null until then.
         string TokenFor(int pinId);
         IReadOnlyList<PlexServerChoice> Servers(string token);
+
+        // The account signed in.
+        PlexAccount Account(string token);
 
         // Whether the signed-in account has Plex Pass now.
         bool HasPlexPass(string token);
@@ -101,6 +107,10 @@ namespace Requestarr.Core.MediaServers
                 .Select(r => new PlexServerChoice((string)r["clientIdentifier"], (string)r["name"], AddressOf(r)))
                 .ToList());
         }
+
+        public PlexAccount Account(string token) =>
+            Read(Builder("api/v2/user", token).Build(), user =>
+                new PlexAccount((string)user["id"], (string)user["username"] ?? string.Empty, (string)user["email"] ?? string.Empty));
 
         public bool HasPlexPass(string token) =>
             Read(Builder("api/v2/user", token).Build(), user => (bool?)user["subscription"]?["active"] == true);
@@ -172,10 +182,46 @@ namespace Requestarr.Core.MediaServers
         }
 
         // Each share with the libraries it holds, by plex.tv's own section numbers (allLibraries: every one).
-        public IReadOnlyList<MediaServerShare> Shares(string token, string serverId) =>
-            ReadXml(XmlRequest($"api/servers/{serverId}/shared_servers", token), xml => xml.Descendants("SharedServer")
-                .Select(s => new MediaServerShare((string)s.Attribute("id"), (string)s.Attribute("username") ?? string.Empty, (string)s.Attribute("email") ?? string.Empty, SharedSections(s)))
+        public IReadOnlyList<MediaServerShare> Shares(string token, string serverId)
+        {
+            var listed = ReadXml(XmlRequest($"api/servers/{serverId}/shared_servers", token), xml => xml.Descendants("SharedServer")
+                .Select(s => (Share: ShareOf(s), UserId: (string)s.Attribute("userID"), IsAccepted: IsSet(s.Attribute("acceptedAt"))))
                 .ToList());
+
+            if (listed.All(s => !string.IsNullOrEmpty(s.Share.Account)))
+            {
+                return listed.Select(s => s.Share).ToList();
+            }
+
+            var names = HomeNames(token);
+
+            return listed.Select(s => string.IsNullOrEmpty(s.Share.Account) ? s.Share with { Unnamed = Known(s.UserId, s.IsAccepted) } : s.Share).ToList();
+
+            string Known(string userId, bool isAccepted) =>
+                names.GetValueOrDefault(userId ?? string.Empty) ?? (isAccepted ? MediaServerText.NoNameFromPlex : MediaServerText.InviteNotAccepted);
+        }
+
+        private static MediaServerShare ShareOf(XElement share) =>
+            new((string)share.Attribute("id"), (string)share.Attribute("username") ?? string.Empty, (string)share.Attribute("email") ?? string.Empty, SharedSections(share));
+
+        private static bool IsSet(XAttribute time) => (string)time is { Length: > 0 } and not "0";
+
+        // What the admin called each member of their Plex Home who has no account of their own. Without the list, the rows
+        // that need it still say what they are.
+        private Dictionary<string, string> HomeNames(string token)
+        {
+            try
+            {
+                return ReadXml(XmlRequest("api/users", token), xml => xml.Descendants("User")
+                    .Where(u => !string.IsNullOrEmpty((string)u.Attribute("title")))
+                    .GroupBy(u => (string)u.Attribute("id") ?? string.Empty)
+                    .ToDictionary(g => g.Key, g => (string)g.First().Attribute("title")));
+            }
+            catch (MediaServerException)
+            {
+                return new Dictionary<string, string>();
+            }
+        }
 
         private static IReadOnlyList<string> SharedSections(XElement share)
         {

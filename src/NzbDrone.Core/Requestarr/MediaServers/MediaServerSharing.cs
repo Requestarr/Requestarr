@@ -50,8 +50,9 @@ namespace Requestarr.Core.MediaServers
     // Keeps each linked member's share on the media server in step with them: every library of a type their access allows
     // (needs approval or automatic) while they're active, nothing while they're suspended or removed. It follows every
     // change to a member, their access, their link or the library mapping. An unlinked account's share is let go: it
-    // goes back to the libraries it had before Requestarr, or ends when Requestarr made it. A failed update never holds
-    // up the change that caused it: it's logged, kept on the account and tried again by the scheduled check.
+    // goes back to the libraries it had before Requestarr, or ends when Requestarr made it. The account that owns the
+    // server has every library and no share: nothing is ever sent about it. A failed update never holds up the change that
+    // caused it: it's logged, kept on the account and tried again by the scheduled check.
     public interface IMediaServerSharing
     {
         Task SyncAsync(int userId);
@@ -238,7 +239,10 @@ namespace Requestarr.Core.MediaServers
             var wanted = Wanted(user, server);
             var keys = wanted.Select(l => l.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
 
-            if (IsUpToDate(account, keys))
+            var isUpToDate = IsUpToDate(account, keys);
+
+            // One nothing is shared with is still asked about: if it owns the server, that's known before it's renamed.
+            if (isUpToDate && account.SharedWith != null)
             {
                 return;
             }
@@ -248,11 +252,16 @@ namespace Requestarr.Core.MediaServers
 
             try
             {
+                if (LeftToItsOwner(server, user, account) || isUpToDate)
+                {
+                    return;
+                }
+
                 invited = Apply(server, account, keys);
             }
             catch (MediaServerException ex)
             {
-                await FailedAsync(user, account, ex);
+                await FailedAsync(user, account, ex, isTold: !isUpToDate);
                 return;
             }
 
@@ -261,6 +270,60 @@ namespace Requestarr.Core.MediaServers
             if (invited)
             {
                 await ToldInvitedAsync(user, account, wanted);
+            }
+        }
+
+        // Whether the account is the server's owner's, who is never invited or shared with. One that was is let be while
+        // that can't be told, and an admin decides when the server names someone who may be them under a new name.
+        private bool LeftToItsOwner(IMediaServer server, RequestarrUser user, MediaServerAccount account)
+        {
+            MediaServerShare owner;
+
+            try
+            {
+                owner = server.Owner();
+            }
+            catch (MediaServerException) when (account.WasOwner())
+            {
+                return true;
+            }
+
+            if (owner == null)
+            {
+                return account.WasOwner();
+            }
+
+            if (owner.IsOf(account))
+            {
+                LeaveOwner(server, owner, user, account);
+                return true;
+            }
+
+            return owner.MayBeRenamed(account)
+                ? throw new MediaServerException(MediaServerText.OwnerUnclear(account.Username))
+                : false;
+        }
+
+        // Linked to the server's owner: only the share of the account they were linked to before ends, as on any change.
+        private void LeaveOwner(IMediaServer server, MediaServerShare owner, RequestarrUser user, MediaServerAccount account)
+        {
+            var before = account.RemoteShareId == null || owner.IsFor(account.SharedWith) ? null : account.SharedWith;
+
+            if (account.RemoteShareId != null)
+            {
+                Release(server, account);
+            }
+
+            account.OwnerId = owner.IdFor(account);
+            account.SharedWith = account.Username;
+            account.SharedLibraries = new List<string>();
+            account.ShareError = null;
+            account.ShareStatus = ShareStatus.Active;
+            SaveShare(account);
+
+            if (before != null)
+            {
+                _audit.Record(Actor.System, UnshareAction, "user", user.Id.ToString(), $"{account.Provider} {before}");
             }
         }
 
@@ -334,6 +397,7 @@ namespace Requestarr.Core.MediaServers
 
             account.RemoteShareId = shareId;
             account.SharedWith = shareId == null ? null : account.Username;
+            account.OwnerId = null;
             account.SharedLibraries = Target(account, keys);
             account.ShareError = null;
             account.ShareStatus = StatusAfter(account.ShareStatus, invited, takenOver, ended);
@@ -386,9 +450,21 @@ namespace Requestarr.Core.MediaServers
         private static string Adopt(IMediaServer server, string shareId, bool justTakenOver, List<string> target, List<string> kept) =>
             justTakenOver && target.All(kept.Contains) ? shareId : server.Adopt(shareId, target);
 
-        // The account's share is let go: a taken-over one goes back to the friend's own libraries, one Requestarr made ends.
-        // One Requestarr never added to is as the admin set it already. One another member is linked to as well stays theirs.
+        // The account's share is let go, on the server unless the account owns it by now.
         private void Release(IMediaServer server, MediaServerAccount account)
+        {
+            if (server.Owner()?.IsFor(account.SharedWith) != true)
+            {
+                EndShare(server, account);
+            }
+
+            account.RemoteShareId = null;
+            account.KeptLibraries = new List<string>();
+        }
+
+        // A taken-over share goes back to the friend's own libraries, one Requestarr made ends. One Requestarr never added to
+        // is as the admin set it already. One another member is linked to as well stays theirs.
+        private void EndShare(IMediaServer server, MediaServerAccount account)
         {
             if (_accounts.Linked().FirstOrDefault(a => a.Id != account.Id && a.RemoteShareId == account.RemoteShareId) is { } other)
             {
@@ -402,9 +478,6 @@ namespace Requestarr.Core.MediaServers
             {
                 server.Adopt(account.RemoteShareId, account.KeptLibraries);
             }
-
-            account.RemoteShareId = null;
-            account.KeptLibraries = new List<string>();
         }
 
         // Two members linked to one account before Requestarr refused that: the share is the other one's alone now. Each
@@ -418,8 +491,9 @@ namespace Requestarr.Core.MediaServers
             SaveShare(other);
         }
 
-        // The admins hear about the first failure in a row only; the scheduled check keeps trying.
-        private async Task FailedAsync(RequestarrUser user, MediaServerAccount account, MediaServerException ex)
+        // The admins hear about the first failure in a row only, and not of one that kept nothing from the member; the
+        // scheduled check keeps trying.
+        private async Task FailedAsync(RequestarrUser user, MediaServerAccount account, MediaServerException ex, bool isTold)
         {
             _logger.Warn(ex, "Could not update {0}'s {1} share; trying again later", user.DisplayName, account.Provider);
 
@@ -427,7 +501,7 @@ namespace Requestarr.Core.MediaServers
             account.ShareError = ex.Message;
             SaveShare(account);
 
-            if (first)
+            if (first && isTold)
             {
                 _audit.Record(Actor.System, FailedAction, "user", user.Id.ToString(), $"{account.Provider} {account.Username}: {ex.Message}");
                 await PostAsync(_guildSetup.GetConfig()?.AdminChannelId, DiscordText.MediaServerShareFailedAdminNotice(user.DisplayName, account.Provider, ex.Message));
@@ -462,7 +536,7 @@ namespace Requestarr.Core.MediaServers
 
         // Only the share's fields: an admin may be relinking the account meanwhile, and its name is theirs to save.
         private void SaveShare(MediaServerAccount account) =>
-            _accounts.SetFields(account, a => a.RemoteShareId, a => a.SharedWith, a => a.SharedLibraries, a => a.KeptLibraries, a => a.ShareError, a => a.ShareStatus);
+            _accounts.SetFields(account, a => a.RemoteShareId, a => a.SharedWith, a => a.SharedLibraries, a => a.KeptLibraries, a => a.OwnerId, a => a.ShareError, a => a.ShareStatus);
 
         private static string AuditAction(bool invited, bool unshared)
         {

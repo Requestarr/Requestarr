@@ -298,11 +298,15 @@ export interface PortalSearchResults {
 // Why a member is suggested for one of the media server's users.
 type ServerUserMatch = 'same' | 'close' | 'none';
 
-// Someone the media server is shared with who isn't linked to a member yet, with the member suggested.
+// Someone the media server is shared with, or who owns it, who isn't linked to a member yet, with the member suggested.
 export interface PortalServerUser {
   id: string;
   username: string;
   email: string;
+  ownsServer: boolean;
+
+  // What's known of someone with neither name nor email, who can't be linked.
+  unnamed: string | null;
   memberId: number | null;
   match: ServerUserMatch;
 }
@@ -314,6 +318,9 @@ export interface MediaServerLink {
   member: string;
   account: string;
   losesLibraries: boolean;
+
+  // The account as the server has it when it owns the server; null for any other.
+  owner: { username: string; email: string } | null;
 }
 
 // One member's link and the accounts it can be changed to, for the window on their page.
@@ -322,7 +329,7 @@ export interface MemberLinkChoices {
   error: string | null;
   server: string;
   link: MediaServerLink | null;
-  accounts: { id: string; account: string }[];
+  accounts: { id: string; account: string; ownsServer: boolean }[];
 }
 
 // The connected media server's unlinked users, the members they can be linked to, and everyone linked.
@@ -330,6 +337,7 @@ export interface PortalServerUsers {
   // Why the server's list couldn't be read.
   error?: string;
   server: string;
+  ownerKnown: boolean;
   users: PortalServerUser[];
   members: { id: number; name: string }[];
   linked: MediaServerLink[];

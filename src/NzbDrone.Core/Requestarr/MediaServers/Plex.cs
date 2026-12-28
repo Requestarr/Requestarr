@@ -160,6 +160,27 @@ namespace Requestarr.Core.MediaServers
                 .ToList();
         }
 
+        // Plex's account service has the owner's name and email when it's the account signed in. Otherwise the server itself
+        // says whose it is, by one of the two.
+        public override MediaServerShare Owner()
+        {
+            if (_plexTv.Servers(Settings.AuthToken).Any(s => s.Id == Settings.ServerId))
+            {
+                var account = _plexTv.Account(Settings.AuthToken);
+
+                return MediaServerShare.OwnedBy(account.Id, account.Username, account.Email);
+            }
+
+            var name = _server.Owner(AddressOf(Settings), Settings.AuthToken);
+
+            if (string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+
+            return name.Contains('@') ? MediaServerShare.OwnedBy(null, string.Empty, name) : MediaServerShare.OwnedBy(null, name, string.Empty);
+        }
+
         // The new files show up at once instead of when Plex next scans, or when someone happens to open the title. Every
         // library of its kind is looked in, shared through Requestarr or not.
         public override bool Refresh(MediaServerTitle title)

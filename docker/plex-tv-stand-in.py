@@ -7,7 +7,8 @@ answers only the calls Requestarr makes, in plex.tv's shapes:
     POST /api/v2/pins              a sign-in PIN for an app
     GET  /api/v2/pins/<id>         the PIN, with its token once the sign-in page approved it
     GET  /auth#?code=..&forwardUrl=..   the sign-in page: approves the PIN and sends the browser back
-    GET  /api/v2/user              the signed-in account: whether it has Plex Pass
+    GET  /api/v2/user              the signed-in account (OWNER): its names and whether it has Plex Pass
+    GET  /api/users                the names of the accounts with none of their own, such as a child's in a Plex Home (XML)
     GET  /api/v2/resources         the signed-in account's servers: the test Plex, at its address on the stack
     GET  /api/servers/<id>         the test Plex's libraries, numbered for sharing (XML, as plex.tv answers)
     GET  /api/servers/<id>/shared_servers          who the test Plex is shared with, and which libraries (XML)
@@ -19,6 +20,8 @@ answers only the calls Requestarr makes, in plex.tv's shapes:
 what Requestarr did; DELETE on it ends one account's shares (?username=), one share (?id=), or with neither every share.
 The dev stack's own setup shares the test Plex with the test member (test-member.py), so a check ends only its own.
 Shares are kept in SHARES_FILE (on the stand-in's own volume), so a restart doesn't lose the share Requestarr made.
+POST /stand-in/nameless shares the test Plex with an account plex.tv gives no name or email for: ?title=Kids as one in a
+Plex Home, without it as an invite nobody accepted. It answers with the share ({"id"}); end it with DELETE ?id=.
 POST /stand-in/plex-pass?active=true|false says whether the account has Plex Pass; it does after every start.
 /stand-in/ready answers once the test Plex is up and has its libraries. At start it gives the test Plex its libraries,
 one per test media folder, unless they're there (the test Plex lets the stack's containers in by address, claimed or
@@ -63,6 +66,9 @@ START_WAIT_SECONDS = 3
 SECTION_ID_BASE = 1000
 
 TOKEN_START = "stand-in-"
+
+# The made-up account everyone here signs in as, which owns the test Plex.
+OWNER = {"id": 7000001, "username": "stand-in-owner", "email": "owner@stand-in.invalid"}
 
 # Where the shares are kept between starts (compose.yaml's plex-tv-test-shares volume).
 SHARES_FILE = os.environ.get("PLEX_TV_STAND_IN_SHARES", "/data/shares.json")
@@ -158,9 +164,12 @@ def ending(share, asked):
 
 
 def share_xml(container, share):
-    # As plex.tv lists a share: when it was invited (never accepted here), and each library it shares.
+    # As plex.tv lists a share: when it was invited (accepted here only by one in a Plex Home), and each library it shares.
     shared = ElementTree.SubElement(container, "SharedServer", id=share["id"], username=share["username"],
                                     email=share["email"], invitedAt=str(share["invited"]))
+    if share.get("title"):
+        shared.set("userID", share["id"])
+        shared.set("acceptedAt", str(share["invited"]))
     for section_id in share["sections"]:
         ElementTree.SubElement(shared, "Section", id=str(section_id), shared="1")
 
@@ -170,6 +179,23 @@ def shares_xml():
     for share in shares.values():
         share_xml(container, share)
     return xml_answer(container)
+
+
+def users_xml():
+    container = ElementTree.Element("MediaContainer")
+    for share in shares.values():
+        if share.get("title"):
+            ElementTree.SubElement(container, "User", id=share["id"], title=share["title"], username="", email="")
+    return xml_answer(container)
+
+
+def add_share(**fields):
+    """A new share, kept; called with the lock held."""
+    state["shares_made"] += 1
+    share = {"id": str(state["shares_made"]), "username": "", "email": "", "invited": int(time.time()), "sections": [], **fields}
+    shares[share["id"]] = share
+    save_shares()
+    return share
 
 
 SIGN_IN_PAGE = """<!DOCTYPE html>
@@ -187,8 +213,12 @@ class StandIn(BaseHTTPRequestHandler):
         print("%s %s" % (self.command, self.path), flush=True)
 
     def answer(self, status, body=None, content_type="application/json"):
-        data = (json.dumps(body) if content_type == "application/json" else body or "").encode("utf-8")
+        # An answer with no content has none, and each connection is for one call: a client that kept it for its next call
+        # would lose that one.
+        text = json.dumps(body) if content_type == "application/json" else body or ""
+        data = b"" if status == 204 else text.encode("utf-8")
         self.send_response(status)
+        self.send_header("Connection", "close")
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -259,6 +289,10 @@ class StandIn(BaseHTTPRequestHandler):
                 if pin:
                     pin["authToken"] = TOKEN_START + secrets.token_hex(8)
             return self.answer(204 if pin else 404, {})
+        if path.path == "/stand-in/nameless":
+            with lock:
+                share = add_share(title=urllib.parse.parse_qs(path.query).get("title", [""])[0])
+            return self.answer(201, {"id": share["id"]})
         if path.path == "/stand-in/plex-pass":
             state["plex_pass"] = urllib.parse.parse_qs(path.query).get("active") == ["true"]
             return self.answer(204, {})
@@ -274,14 +308,8 @@ class StandIn(BaseHTTPRequestHandler):
         settings = body.get("sharing_settings") or {}
         invited = shared.get("invited_email", "")
         with lock:
-            state["shares_made"] += 1
-            share_id = str(state["shares_made"])
-            share = {"id": share_id, "username": "" if "@" in invited else invited,
-                     "email": invited if "@" in invited else "", "invited": int(time.time()),
-                     "sections": [int(i) for i in shared.get("library_section_ids", [])],
-                     "settings": dict(settings)}
-            shares[share_id] = share
-            save_shares()
+            share = add_share(username="" if "@" in invited else invited, email=invited if "@" in invited else "",
+                              sections=[int(i) for i in shared.get("library_section_ids", [])], settings=dict(settings))
         print("Shared the test Plex with %s" % invited, flush=True)
         # plex.tv answers an invite with the new share.
         container = ElementTree.Element("MediaContainer")
@@ -313,7 +341,12 @@ class StandIn(BaseHTTPRequestHandler):
                 with lock:
                     return self.answer(200, shares_xml(), "application/xml")
         if path == "/api/v2/user":
-            return self.answer(200, {"subscription": {"active": state["plex_pass"]}}) if self.signed_in() else self.answer(401, {})
+            return self.answer(200, {**OWNER, "subscription": {"active": state["plex_pass"]}}) if self.signed_in() else self.answer(401, {})
+        if path == "/api/users":
+            if not self.signed_in():
+                return self.answer(401, {})
+            with lock:
+                return self.answer(200, users_xml(), "application/xml")
         if path == "/api/v2/resources":
             if not self.signed_in():
                 return self.answer(401, {})

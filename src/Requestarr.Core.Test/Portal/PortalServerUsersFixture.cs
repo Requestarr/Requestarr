@@ -50,7 +50,7 @@ namespace Requestarr.Core.Test.Portal
                 Member(10, "Chad", UserStatus.Active),
                 Member(20, "Linked", UserStatus.Active),
                 Member(30, "Gone", UserStatus.Removed),
-                new() { Id = 40, DisplayName = "Imported only", Status = UserStatus.Active },
+                new() { Id = 40, DisplayName = "Imported only", Status = UserStatus.Imported },
                 Member(50, "Paused", UserStatus.Suspended)
             });
             Mocker.GetMock<IRequestarrUserRepository>().Setup(r => r.Find(20)).Returns(Member(20, "Linked", UserStatus.Active));
@@ -71,6 +71,55 @@ namespace Requestarr.Core.Test.Portal
                 new PortalServerUser("3", "stranger", "stranger@example.com", null, ServerUserMatch.None));
             list.Members.Select(m => m.Name).Should().Equal("Chad", "Paused");
             list.Linked.Should().Equal(new MediaServerLink(20, "Linked", "LINKED@example.com", false));
+        }
+
+        [Test]
+        public void the_owner_is_first_with_the_member_who_may_be_them()
+        {
+            _server.Setup(s => s.Owner()).Returns(MediaServerShare.OwnedBy("7", "paused", "boss@example.com"));
+
+            var list = Subject.List();
+
+            list.OwnerKnown.Should().BeTrue();
+            list.Users[0].Should().Be(new PortalServerUser("owner-7", "paused", "boss@example.com", 50, ServerUserMatch.Same, OwnsServer: true));
+            list.Users.Skip(1).Should().OnlyContain(u => !u.OwnsServer);
+        }
+
+        [Test]
+        public void a_friend_who_matches_a_member_as_well_as_the_owner_keeps_the_suggestion()
+        {
+            _server.Setup(s => s.Owner()).Returns(MediaServerShare.OwnedBy("7", "OneRadChad", "boss@example.com"));
+
+            Subject.List().Users.Select(u => (u.Username, u.MemberId)).Should().StartWith(new (string, int?)[] { ("OneRadChad", null), ("oneradchad", 10) });
+        }
+
+        [Test]
+        public void a_linked_owner_is_listed_with_their_member_and_their_account_as_plex_has_it()
+        {
+            var owner = MediaServerShare.OwnedBy("7", "boss", "linked@example.com");
+            _server.Setup(s => s.Owner()).Returns(owner);
+
+            var list = Subject.List();
+
+            list.Linked.Should().Equal(new MediaServerLink(20, "Linked", "LINKED@example.com", false, owner));
+            list.Users.Should().OnlyContain(u => !u.OwnsServer);
+        }
+
+        [Test]
+        public void a_server_that_doesnt_say_who_owns_it_has_that_said()
+        {
+            Subject.List().OwnerKnown.Should().BeFalse();
+
+            _server.Setup(s => s.Owner()).Throws(new MediaServerException("away"));
+            Subject.List().OwnerKnown.Should().BeFalse();
+        }
+
+        [Test]
+        public void someone_plex_gives_no_name_for_is_last_with_whats_known_of_them()
+        {
+            _shares.Add(new("4", "", "") { Unnamed = "Invite not accepted yet" });
+
+            Subject.List().Users[^1].Should().Be(new PortalServerUser("4", "", "", null, ServerUserMatch.None, Unnamed: "Invite not accepted yet"));
         }
 
         [Test]

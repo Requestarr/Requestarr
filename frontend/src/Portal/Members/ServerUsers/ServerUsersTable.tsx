@@ -11,6 +11,7 @@ import { kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import SelectCell from '../../Components/Select/SelectCell';
 import { PortalServerUser, PortalServerUsers } from '../../PortalTypes';
+import ServerAccount from './ServerAccount';
 import styles from './ServerUsersTable.css';
 
 // One of the server's users as a row: Servarr's select state keys rows by a number.
@@ -62,14 +63,12 @@ function UserRow({ row, picked, choices, onPick }: RowProps) {
     <TableRow>
       <SelectCell id={row.id} />
       <TableRowCell>
-        {row.username || row.email}
-        {row.username && row.email ? <div>{row.email}</div> : null}
-        {/* About the suggestion: the admin's own pick needs none. */}
-        {picked === (row.memberId ?? null) && (
-          <div className={styles.tag}>
+        <ServerAccount {...row}>
+          {/* About the suggestion: the admin's own pick needs none. */}
+          {picked === (row.memberId ?? null) && (
             <Label kind={tag.kind}>{translate(tag.label)}</Label>
-          </div>
-        )}
+          )}
+        </ServerAccount>
       </TableRowCell>
       <TableRowCell className={styles.member}>
         <SelectInput
@@ -79,6 +78,17 @@ function UserRow({ row, picked, choices, onPick }: RowProps) {
           onChange={onChange}
         />
       </TableRowCell>
+    </TableRow>
+  );
+}
+
+// Someone the server gives no name for: what's known of them, and nothing to link.
+function UnnamedRow({ row }: { row: Row }) {
+  return (
+    <TableRow>
+      <SelectCell id={row.id} isDisabled={true} />
+      <TableRowCell>{row.unnamed}</TableRowCell>
+      <TableRowCell />
     </TableRow>
   );
 }
@@ -117,15 +127,19 @@ function ServerUsersTable({
       onSelectAllChange={onSelectAllChange}
     >
       <TableBody>
-        {rows.map((row) => (
-          <UserRow
-            key={row.id}
-            row={row}
-            picked={picks[row.id] ?? null}
-            choices={choices}
-            onPick={onPick}
-          />
-        ))}
+        {rows.map((row) =>
+          row.unnamed ? (
+            <UnnamedRow key={row.id} row={row} />
+          ) : (
+            <UserRow
+              key={row.id}
+              row={row}
+              picked={picks[row.id] ?? null}
+              choices={choices}
+              onPick={onPick}
+            />
+          )
+        )}
       </TableBody>
     </Table>
   );

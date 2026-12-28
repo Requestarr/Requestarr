@@ -4,10 +4,12 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
+using Requestarr.Core.Audit;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Handlers;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.MediaServers;
+using Requestarr.Core.Portal;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Users;
@@ -187,6 +189,66 @@ namespace Requestarr.Core.Test.Admin
 
             linked.LastReply.Content.Should().Be("`alice_plex` is now linked to alice.");
             Labels(linked.Responder.Replies.First()).Should().Contain("Plex…").And.NotContain("Link Plex…");
+        }
+
+        [Test]
+        public async Task the_servers_owner_is_linked_and_unlinked_from_the_card_like_anyone()
+        {
+            ConnectPlex(new MediaServerShare("41", "alice_plex", "alice@example.com")).Setup(s => s.Owner()).Returns(MediaServerShare.OwnedBy("7", "boss", "boss@example.com"));
+
+            var owner = (await MemberButton(Alice, AdminRoutes.Plex)).LastReply.SelectMenu.Options.First();
+            owner.Label.Should().Be("boss");
+            owner.Description.Should().Be("Owns this server · boss@example.com");
+
+            (await MemberMenu(Alice, AdminRoutes.PlexPick, owner.Value)).LastReply.Content.Should().Be("`boss` is now linked to alice.");
+            (await MemberButton(Alice, AdminRoutes.Plex)).LastReply.Content.Should().Contain("Plex account: `boss` (Owns this server)");
+            (await MemberButton(Alice, AdminRoutes.PlexUnlink)).LastReply.Content.Should().Be("Unlink `boss` from alice? They own this server, so nothing changes in Plex.");
+            (await MemberButton(Alice, AdminRoutes.PlexUnlinkConfirm)).LastReply.Content.Should().Be("`boss` is unlinked and back in the list to match.");
+        }
+
+        // The Discord server's owner, an admin: added as a member, or only ever here as an admin.
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task the_discord_servers_owner_can_be_picked_for_an_account(bool isAdded)
+        {
+            ConnectPlex(new MediaServerShare("41", "alice_plex", "alice@example.com"));
+            var members = Mocker.Resolve<IUserManagementService>();
+            members.EnsureAdminUser(FakeDiscordGuild.Owner, "owner", "The boss");
+
+            if (isAdded)
+            {
+                await AddUser(FakeDiscordGuild.Owner);
+            }
+
+            var boss = UserFor(FakeDiscordGuild.Owner);
+            (boss.PrivateChannelId != null).Should().Be(isAdded);
+            var page = Mocker.Resolve<PortalServerUsersService>();
+
+            page.List().Members.Select(m => m.Id).Should().Contain(boss.Id);
+            Mocker.Resolve<IMediaServerLinks>().ChoicesFor(boss.Id).Accounts.Select(a => a.Account).Should().Equal("alice_plex");
+            page.Link(boss.Id, "alice_plex", Actor.System).Success.Should().BeTrue();
+            page.List().Linked.Single().MemberId.Should().Be(boss.Id);
+
+            Labels(await CardNow(FakeDiscordGuild.Owner)).Should().Contain("Plex…");
+            (await MemberButton(FakeDiscordGuild.Owner, AdminRoutes.PlexUnlinkConfirm)).LastReply.Content.Should().StartWith("`alice_plex` is unlinked");
+            Labels(await CardNow(FakeDiscordGuild.Owner)).Should().Contain("Link Plex…");
+        }
+
+        [Test]
+        public async Task asking_for_the_owners_account_says_so_everywhere_an_admin_decides_it()
+        {
+            ConnectPlex(new MediaServerShare("41", "alice_plex", "alice@example.com")).Setup(s => s.Owner()).Returns(MediaServerShare.OwnedBy("7", "boss", "boss@example.com"));
+
+            await Harness.SendAsync(PlexForm(Alice, "BOSS"));
+
+            Discord.Channels[AdminChannel].Messages.Last(m => m.Content?.Contains("BOSS") == true).Content.Should().EndWith("asks for Plex access as `BOSS` (Owns this server).");
+            (await CardNow(Alice)).Content.Should().Contain("a Plex link request as `BOSS` (Owns this server).");
+            var request = Mocker.Resolve<IMediaServerAccessRequestRepository>().Get(1);
+            request.OwnsServer.Should().BeTrue();
+
+            await MemberButton(Alice, AdminRoutes.Link, "1:a");
+
+            Mocker.Resolve<IMediaServerAccountRepository>().GetForUser(UserFor(Alice).Id).Single().Username.Should().Be("BOSS");
         }
 
         [Test]

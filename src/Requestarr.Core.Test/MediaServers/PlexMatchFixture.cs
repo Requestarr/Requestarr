@@ -49,6 +49,14 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void the_server_names_its_owner()
+        {
+            _answers["/"] = "{\"MediaContainer\":{\"machineIdentifier\":\"abc\",\"myPlexUsername\":\"boss\"}}";
+
+            Mocker.Resolve<IPlexServerApi>().Owner(Address, "token").Should().Be("boss");
+        }
+
+        [Test]
         public void the_right_title_is_left_alone()
         {
             Shows("tmdb://1377237", "/movies/" + File);

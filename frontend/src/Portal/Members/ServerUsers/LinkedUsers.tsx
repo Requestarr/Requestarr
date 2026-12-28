@@ -13,6 +13,7 @@ import { MediaServerLink, PortalServerUsers } from '../../PortalTypes';
 import { PortalAction } from '../../usePortalAction';
 import UnlinkModal from '../MediaAccount/UnlinkModal';
 import ChangeLinkModal from './ChangeLinkModal';
+import ServerAccount from './ServerAccount';
 import styles from './ServerUsersTable.css';
 
 function columns(server: string): Column[] {
@@ -51,7 +52,13 @@ function LinkedRow(props: LinkedRowProps) {
 
   return (
     <TableRow>
-      <TableRowCell>{link.account}</TableRowCell>
+      <TableRowCell>
+        {link.owner ? (
+          <ServerAccount {...link.owner} ownsServer={true} />
+        ) : (
+          link.account
+        )}
+      </TableRowCell>
       <TableRowCell>
         <Link to={`/members/${link.memberId}`}>{link.member}</Link>
       </TableRowCell>

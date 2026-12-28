@@ -16,6 +16,17 @@ written then; the versions after it, 0.4.0 to 0.6.0, never reached the testers a
 0.7.0004 on, every finished goal's build takes the next number, the beta and the release carry the number of the build
 promoted to them, and a beta heading names the goals' builds it includes.
 
+## Unreleased
+
+### For admins
+
+#### New
+- **Link the account that owns your Plex server:** it now shows on the Plex users page and in each member's Plex window, tagged Owns this server. You choose whose it is. Linking, changing or unlinking it never changes anything in Plex.
+- **Members with no Plex account:** the Plex users page now lists them, admins included, each with a Link Plex button. Every member is now somewhere on that page.
+
+#### Fixed
+- **Blank rows on the Plex users page:** an account Plex gives no name for now says what's known, such as Invite not accepted yet.
+
 ## 0.7.0065 (2026-12-27), with 0.7.0061 to 0.7.0065
 
 ### For users

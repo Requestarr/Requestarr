@@ -81,7 +81,7 @@ namespace Requestarr.Core.Test.Discord
 
             var run = await Harness.SendAsync(FakeInteraction.Button("msreq-approve:1").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
 
-            run.Responder.Responses.Single().Kind.Should().Be(ResponseKind.MessageUpdate);
+            run.Responder.Responses[0].Kind.Should().Be(ResponseKind.Deferred, "Plex may answer later than Discord waits");
             run.LastReply.Content.Should().Contain("approved").And.Contain("alice_plex");
             run.LastReply.Buttons.Should().BeEmpty();
             Account(Alice).Username.Should().Be("alice_plex");

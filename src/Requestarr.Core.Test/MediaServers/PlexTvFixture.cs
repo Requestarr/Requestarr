@@ -133,6 +133,36 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void a_share_without_a_name_says_whats_known_of_it()
+        {
+            Answers(
+                (HttpMethod.Get, "/shared_servers", HttpStatusCode.OK,
+                    "<MediaContainer><SharedServer id=\"41\" username=\"Alice\" userID=\"1\" acceptedAt=\"9\" /><SharedServer id=\"42\" username=\"\" userID=\"2\" acceptedAt=\"9\" />" +
+                    "<SharedServer id=\"43\" userID=\"3\" acceptedAt=\"9\" /><SharedServer id=\"44\" /></MediaContainer>"),
+                (HttpMethod.Get, "/api/users", HttpStatusCode.OK, "<MediaContainer><User id=\"1\" title=\"Alice\" /><User id=\"2\" title=\"Kids\" username=\"\" email=\"\" home=\"1\" /></MediaContainer>"));
+
+            Subject.Shares("token", "abc").Select(s => s.Unnamed).Should().Equal(null, "Kids", "No name from Plex", "Invite not accepted yet");
+        }
+
+        [Test]
+        public void names_that_cant_be_read_leave_the_shares_listed()
+        {
+            Answers(
+                (HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, "<MediaContainer><SharedServer id=\"43\" userID=\"3\" acceptedAt=\"9\" /></MediaContainer>"),
+                (HttpMethod.Get, "/api/users", HttpStatusCode.OK, "<html>Down for maintenance"));
+
+            Subject.Shares("token", "abc").Single().Unnamed.Should().Be("No name from Plex");
+        }
+
+        [Test]
+        public void the_account_signed_in_is_read_with_both_its_names()
+        {
+            Answer("""{"id":7,"username":"boss","email":"boss@example.com","subscription":{"active":true}}""");
+
+            Subject.Account("tok").Should().Be(new PlexAccount("7", "boss", "boss@example.com"));
+        }
+
+        [Test]
         public void a_share_the_member_left_is_reported_gone_and_ending_it_again_is_fine()
         {
             Answers((HttpMethod.Put, "/shared_servers/41", HttpStatusCode.NotFound, ""), (HttpMethod.Delete, "/shared_servers/41", HttpStatusCode.NotFound, ""));

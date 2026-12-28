@@ -75,6 +75,9 @@ namespace Requestarr.Core.MediaServers
     {
         // Plex's identifier for the server answering at url (needs no sign-in).
         string Identity(string url);
+
+        // Whose server it is, by their username or their email (it depends on the server's version); null when it doesn't say.
+        string Owner(string url, string token);
         IReadOnlyList<PlexSection> Sections(string url, string token);
 
         // The titles in a library whose name has this in it; all of them without one.
@@ -145,6 +148,8 @@ namespace Requestarr.Core.MediaServers
         }
 
         public string Identity(string url) => (string)Read(url, "identity", null)["machineIdentifier"];
+
+        public string Owner(string url, string token) => (string)Read(url, string.Empty, token)["myPlexUsername"];
 
         public IReadOnlyList<PlexSection> Sections(string url, string token) =>
             (Read(url, "library/sections", token)["Directory"] ?? new JArray())

@@ -16,7 +16,7 @@ namespace Requestarr.Core.Discord
 
         public static InteractionReply Picker(ulong member, string name, MemberLinkChoices choices, int page)
         {
-            var lines = new List<string> { $"**{name}**", DiscordText.MediaAccountLine(choices.Server, choices.Link?.Account) };
+            var lines = new List<string> { $"**{name}**", DiscordText.MediaAccountLine(choices.Server, choices.Link) };
 
             if (choices.Error != null)
             {
@@ -56,7 +56,7 @@ namespace Requestarr.Core.Discord
 
         private static List<InteractionSelectOption> Options(MemberLinkChoices choices)
         {
-            var options = choices.Accounts.Select(a => new InteractionSelectOption(Label(a.Account), a.Id, a.Account == a.Email ? null : Label(a.Email))).ToList();
+            var options = choices.Accounts.Select(a => new InteractionSelectOption(Label(a.Account), a.Id, Label(Note(a)))).ToList();
 
             if (choices.Link != null)
             {
@@ -66,6 +66,14 @@ namespace Requestarr.Core.Discord
             options.Add(new InteractionSelectOption(DiscordText.InviteAccountChoice, Invite, DiscordText.InviteAccountNote(choices.Server)));
 
             return options;
+        }
+
+        // Under an account's name: that it owns the server, and its email.
+        private static string Note(MediaServerShare account)
+        {
+            var notes = new[] { account.OwnsServer ? DiscordText.OwnsServer : null, account.Account == account.Email ? null : account.Email };
+
+            return string.Join(" · ", notes.Where(n => !string.IsNullOrEmpty(n)));
         }
 
         private static List<InteractionButton> Buttons(ulong member, bool isLinked)

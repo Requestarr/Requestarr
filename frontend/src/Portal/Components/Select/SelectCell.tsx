@@ -5,6 +5,7 @@ import VirtualTableSelectCell from 'Components/Table/Cells/VirtualTableSelectCel
 
 interface SelectCellProps {
   id: number;
+  isDisabled?: boolean;
 }
 
 interface SelectedChange {
@@ -32,9 +33,18 @@ function useRowSelect(id: number) {
   return { isSelected: !!selectState.selectedState[id], onSelectedChange };
 }
 
-// A row's box in select mode, in a table.
-function SelectCell({ id }: SelectCellProps) {
-  return <TableSelectCell id={id} {...useRowSelect(id)} />;
+// A row's box in select mode, in a table. One that can't be ticked stays unticked when all are.
+function SelectCell({ id, isDisabled = false }: SelectCellProps) {
+  const { isSelected, onSelectedChange } = useRowSelect(id);
+
+  return (
+    <TableSelectCell
+      id={id}
+      isDisabled={isDisabled}
+      isSelected={isSelected && !isDisabled}
+      onSelectedChange={onSelectedChange}
+    />
+  );
 }
 
 // A row's box in select mode, in a table that draws only the rows on screen.

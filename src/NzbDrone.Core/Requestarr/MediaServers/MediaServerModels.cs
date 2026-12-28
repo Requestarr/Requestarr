@@ -48,12 +48,18 @@ namespace Requestarr.Core.MediaServers
         // whatever the member's access, so Requestarr only ever removes libraries it added itself.
         public List<string> KeptLibraries { get; set; } = new();
 
+        // The account's own ID while it owns the server: renamed there, it's still the owner's and never invited.
+        public string OwnerId { get; set; }
+
         // Why the last update of the share failed; set until one goes through (MediaServerSharing tries again).
         public string ShareError { get; set; }
 
         // What letting its share go does: one Requestarr made ends, and the account loses every library with it; one it
         // took over goes back to the libraries that were the account's own.
         public bool LosesLibraries() => RemoteShareId != null && KeptLibraries is not { Count: > 0 };
+
+        // It owned the server when that was last asked, and nobody has changed the account since.
+        public bool WasOwner() => OwnerId != null && SharedWith == Username;
 
         // Whether its share went to the account it names: not while a change to another account is still to reach the
         // server, when the share is the old account's.
@@ -65,6 +71,9 @@ namespace Requestarr.Core.MediaServers
         public int UserId { get; set; }
         public MediaServerProvider Provider { get; set; }
         public string Username { get; set; }
+
+        // The account asked for owned the server when they asked.
+        public bool OwnsServer { get; set; }
         public AccessRequestStatus Status { get; set; }
         public int? DecidedByUserId { get; set; }
         public DateTime Requested { get; set; }

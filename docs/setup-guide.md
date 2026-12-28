@@ -699,6 +699,8 @@ If Requestarr can't reach the server at the address Plex gives, turn on **Show A
 
 **Linked the wrong person?** On the same page, under **Linked**, press **Change** to pick another member, or **Unlink**. Unlinking gives a friend back exactly the libraries they had before. Someone Requestarr invited loses access.
 
+**The account that owns the server** is on the same page, tagged **Owns this server**. Link it to whichever member it belongs to, or to nobody. Nothing changes in Plex when you do, or when you change, suspend, remove or unlink that member.
+
 If Plex can't be reached, the admin channel is told once, and Requestarr tries again every 15 minutes.
 
 **Editions.** Turn on **Editions** in the Plex window to let members pick a version of a movie or show ([4.11](#411-movie-and-show-versions)). It needs Plex Pass on the account that owns the server.

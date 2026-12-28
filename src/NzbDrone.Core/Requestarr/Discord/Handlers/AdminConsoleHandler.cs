@@ -256,12 +256,15 @@ namespace Requestarr.Core.Discord.Handlers
             }
         }
 
+        // What unlinking does is read from the server: acknowledge first.
         private async Task AskUnlinkAsync(IInteractionResponder responder, ulong member)
         {
+            await responder.DeferAsync();
+
             // Unlinked meanwhile, from the web app or another copy of the card: the card as it is now.
             var link = _users.FindByDiscordId(member) is { } user ? _links.Of(user.Id) : null;
 
-            await responder.UpdateMessageAsync(link == null
+            await responder.EditAsync(link == null
                 ? await MemberCard(member)
                 : MediaAccountCards.ConfirmUnlink(member, _links.ServerFor(link.MemberId), link));
         }
@@ -409,7 +412,7 @@ namespace Requestarr.Core.Discord.Handlers
 
             foreach (var link in pending)
             {
-                lines.Add(DiscordText.PendingLink(link.Provider, link.Username));
+                lines.Add(DiscordText.PendingLink(link.Provider, link.Username, link.OwnsServer));
             }
 
             if (confirmRemove)
@@ -447,6 +450,12 @@ namespace Requestarr.Core.Discord.Handlers
             var blockedLine = blocked.HasValue ? DiscordText.BlockedLine(blocked.Value) + "\n" : string.Empty;
             var buttons = new List<InteractionButton> { new() { CustomId = $"{AdminRoutes.Add}:{member}", Label = DiscordText.AddMemberLabel, Style = ButtonStyle.Success } };
 
+            // An admin who never needed a channel of their own can still have an account.
+            if (user != null && MediaServerLinks.CanBeLinked(user))
+            {
+                buttons.AddRange(MediaAccountButtons(member, user));
+            }
+
             if (blocked.HasValue)
             {
                 buttons.Add(UnblockButton(member));
@@ -481,14 +490,7 @@ namespace Requestarr.Core.Discord.Handlers
 
         private List<InteractionButton> CardButtons(ulong member, RequestarrUser user, DateTime? blocked, List<MediaServerAccessRequest> pending)
         {
-            var buttons = new List<InteractionButton>();
-
-            // With no media server connected there's nothing to link them on.
-            if (_links.ServerFor(user.Id) is { } server)
-            {
-                buttons.Add(new InteractionButton { CustomId = $"{AdminRoutes.Plex}:{member}", Label = DiscordText.MediaAccountLabel(server, _links.Of(user.Id) != null), Style = ButtonStyle.Secondary });
-            }
-
+            var buttons = MediaAccountButtons(member, user).ToList();
             buttons.Add(user.Status == UserStatus.Suspended
                 ? new InteractionButton { CustomId = $"{AdminRoutes.Unsuspend}:{member}", Label = DiscordText.UnsuspendLabel, Style = ButtonStyle.Success }
                 : new InteractionButton { CustomId = $"{AdminRoutes.Suspend}:{member}", Label = DiscordText.SuspendLabel, Style = ButtonStyle.Secondary });
@@ -506,6 +508,15 @@ namespace Requestarr.Core.Discord.Handlers
             }
 
             return buttons;
+        }
+
+        // None with no media server connected: there's nothing to link them on.
+        private IEnumerable<InteractionButton> MediaAccountButtons(ulong member, RequestarrUser user)
+        {
+            if (_links.ServerFor(user.Id) is { } server)
+            {
+                yield return new InteractionButton { CustomId = $"{AdminRoutes.Plex}:{member}", Label = DiscordText.MediaAccountLabel(server, _links.IsLinked(user.Id)), Style = ButtonStyle.Secondary };
+            }
         }
 
         private static InteractionButton UnblockButton(ulong member) =>
