@@ -129,6 +129,7 @@ CHECKS = {
     "live import alerts": Check("live", "LiveImportAlertsFixture", "requests", ("[import]", "[later]")),
     "web app connection windows": Check("web", "connection_windows", "web-app"),
     "web app Plex editions": Check("web", "plex_editions", "web-app"),
+    "web app rows": Check("web", "rows_open_their_page", "web-app"),
     "web app server cards": Check("web", "server_cards", "web-app"),
     "web app post history": Check("web", "post_history", "web-app"),
     "live request messages": Check("live", "LiveRequestMessageFixture", "requests", ("[all seasons]",)),

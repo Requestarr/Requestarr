@@ -3,9 +3,9 @@ import Link from 'Components/Link/Link';
 import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import Column from 'Components/Table/Column';
-import TableRow from 'Components/Table/TableRow';
 import FollowerStack from '../Components/FollowerStack';
 import MemberLink from '../Components/MemberLink';
+import PageRow from '../Components/PageRow';
 import {
   contentTypeText,
   requesterText,
@@ -101,11 +101,11 @@ interface RequestTableRowProps {
 // A request in a list read a page at a time (a member's requests), in the columns Table Options shows.
 export function RequestTableRow({ request, columns }: RequestTableRowProps) {
   return (
-    <TableRow>
+    <PageRow page={`/requests/${request.id}`}>
       {columns
         .filter((column) => column.isVisible)
         .map((column) => requestCell(column.name, request, TableRowCell))}
-    </TableRow>
+    </PageRow>
   );
 }
 

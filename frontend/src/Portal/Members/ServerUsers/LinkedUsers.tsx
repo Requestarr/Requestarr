@@ -6,9 +6,9 @@ import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
-import TableRow from 'Components/Table/TableRow';
 import { kinds, sizes } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
+import PageRow from '../../Components/PageRow';
 import { MediaServerLink, PortalServerUsers } from '../../PortalTypes';
 import { PortalAction } from '../../usePortalAction';
 import UnlinkModal from '../MediaAccount/UnlinkModal';
@@ -49,9 +49,10 @@ function LinkedRow(props: LinkedRowProps) {
     () => onUnlinkPress(link),
     [link, onUnlinkPress]
   );
+  const page = `/members/${link.memberId}`;
 
   return (
-    <TableRow>
+    <PageRow page={page}>
       <TableRowCell>
         {link.owner ? (
           <ServerAccount {...link.owner} ownsServer={true} />
@@ -60,7 +61,7 @@ function LinkedRow(props: LinkedRowProps) {
         )}
       </TableRowCell>
       <TableRowCell>
-        <Link to={`/members/${link.memberId}`}>{link.member}</Link>
+        <Link to={page}>{link.member}</Link>
       </TableRowCell>
       <TableRowCell className={styles.actions}>
         <Button size={sizes.SMALL} isDisabled={isBusy} onPress={onChange}>
@@ -76,7 +77,7 @@ function LinkedRow(props: LinkedRowProps) {
           {translate('PortalUnlink')}
         </Button>
       </TableRowCell>
-    </TableRow>
+    </PageRow>
   );
 }
 

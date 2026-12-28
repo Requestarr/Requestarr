@@ -87,6 +87,19 @@ namespace Requestarr.Core.Test.Qa.Web
             await SendAsync("Input.dispatchMouseEvent", new { type = "mouseMoved", x = middle[0], y = middle[1] });
         }
 
+        // Presses an element in its middle with a real mouse, Shift held down, so the browser does all it does then
+        // (selecting text up to there included).
+        public async Task ShiftPressAsync(string element)
+        {
+            const int Shift = 8;
+            var middle = await EvalAsync<double[]>($"(() => {{ const r = {element}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()");
+
+            foreach (var type in new[] { "mousePressed", "mouseReleased" })
+            {
+                await SendAsync("Input.dispatchMouseEvent", new { type, x = middle[0], y = middle[1], button = "left", clickCount = 1, modifiers = Shift });
+            }
+        }
+
         // Draws the page at this width, as a phone or a narrow window would (Sonarr's small-screen layout below 768).
         public Task SetWidthAsync(int width, int height = 900) =>
             SendAsync("Emulation.setDeviceMetricsOverride", new { width, height, deviceScaleFactor = 1, mobile = false });

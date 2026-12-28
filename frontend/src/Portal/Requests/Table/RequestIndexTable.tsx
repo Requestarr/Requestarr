@@ -12,6 +12,10 @@ import headerStyles from './RequestIndexTableHeader.css';
 const ROW_HEIGHT = 38;
 const POSTER_ROW_HEIGHT = 60;
 
+function pageOf(request: PortalRequest) {
+  return `/requests/${request.id}`;
+}
+
 // Every request in the Table view, its columns from Table Options, as Sonarr main's Series/Index/Table/SeriesIndexTable
 // lists the series.
 function RequestIndexTable(props: RequestIndexViewProps) {
@@ -45,6 +49,7 @@ function RequestIndexTable(props: RequestIndexViewProps) {
       texts={texts}
       rowHeight={hasPosters ? POSTER_ROW_HEIGHT : ROW_HEIGHT}
       renderRow={renderRow}
+      pageOf={pageOf}
       onSortPress={onSortPress}
     />
   );

@@ -16,6 +16,13 @@ written then; the versions after it, 0.4.0 to 0.6.0, never reached the testers a
 0.7.0004 on, every finished goal's build takes the next number, the beta and the release carry the number of the build
 promoted to them, and a beta heading names the goals' builds it includes.
 
+## Unreleased
+
+### For admins
+
+#### Changed
+- **Rows open wherever you press:** pressing anywhere on a member's row now opens them, not just their name. Requests, the Queue and the other lists of members and requests do the same. While you're selecting, a press ticks the row.
+
 ## 0.7.0066 (2026-12-28)
 
 ### For admins

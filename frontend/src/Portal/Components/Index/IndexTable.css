@@ -10,3 +10,10 @@
     background-color: var(--tableRowHoverBackgroundColor);
   }
 }
+
+/* In select mode Shift and a press pick a range of rows, not their text. */
+.picking {
+  composes: row;
+
+  user-select: none;
+}
