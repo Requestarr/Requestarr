@@ -7,6 +7,7 @@ import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import Column from 'Components/Table/Column';
 import TableRow from 'Components/Table/TableRow';
 import translate from 'Utilities/String/translate';
+import PageRow from '../Components/PageRow';
 import Person from '../Components/Person';
 import PortalList, { visibleCells } from '../Components/PortalList';
 import PortalListToolbar from '../Components/PortalListToolbar';
@@ -26,13 +27,15 @@ const PAGES: Record<string, string> = {
   noAllOther: '/settings/connections',
 };
 
-// The item's title opens the page that acts on it: its request, or the access requests, outages or connections; a
-// member's name opens the member.
+// The page that acts on the item: its request, or the access requests, outages or connections. Some have none.
+function pageOf(item: PortalQueueItem): string | undefined {
+  return item.requestId ? `/requests/${item.requestId}` : PAGES[item.kind];
+}
+
+// The item's title opens the page that acts on it, as the rest of its row does; a member's name opens the member.
 function TitleCell({ item }: { item: PortalQueueItem }) {
   const title = item.title ?? '';
-  const page = item.requestId
-    ? `/requests/${item.requestId}`
-    : PAGES[item.kind];
+  const page = pageOf(item);
 
   return (
     <TableRowCell>{page ? <Link to={page}>{title}</Link> : title}</TableRowCell>
@@ -115,17 +118,22 @@ function QueuePage() {
   const onDone = useCallback(() => setRound((current) => current + 1), []);
   const action = usePortalAction(onDone);
   const itemRow = useCallback(
-    (item: PortalQueueItem, columns: Column[]) => (
-      <TableRow>
-        {visibleCells(columns, {
-          since: <RelativeDateCell date={item.since} />,
-          kind: <TableRowCell>{queueKindText(item.kind)}</TableRowCell>,
-          title: <TitleCell item={item} />,
-          who: <WhoCell item={item} />,
-          actions: <ItemActions item={item} action={action} />,
-        })}
-      </TableRow>
-    ),
+    (item: PortalQueueItem, columns: Column[]) => {
+      const page = pageOf(item);
+      const cells = visibleCells(columns, {
+        since: <RelativeDateCell date={item.since} />,
+        kind: <TableRowCell>{queueKindText(item.kind)}</TableRowCell>,
+        title: <TitleCell item={item} />,
+        who: <WhoCell item={item} />,
+        actions: <ItemActions item={item} action={action} />,
+      });
+
+      return page ? (
+        <PageRow page={page}>{cells}</PageRow>
+      ) : (
+        <TableRow>{cells}</TableRow>
+      );
+    },
     [action]
   );
 

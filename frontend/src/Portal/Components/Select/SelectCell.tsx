@@ -16,7 +16,7 @@ interface SelectedChange {
 
 // Whether the row is picked, and what ticking its box does, kept in the page's SelectProvider, as Sonarr main's
 // SeriesIndexRow does it.
-function useRowSelect(id: number) {
+export function useRowSelect(id: number) {
   const [selectState, selectDispatch] = useSelect();
   const onSelectedChange = useCallback(
     ({ value, shiftKey = false }: SelectedChange) => {

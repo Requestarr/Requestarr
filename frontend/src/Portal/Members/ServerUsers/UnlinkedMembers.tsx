@@ -6,9 +6,9 @@ import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
-import TableRow from 'Components/Table/TableRow';
 import { sizes } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
+import PageRow from '../../Components/PageRow';
 import { PortalServerUsers } from '../../PortalTypes';
 import MediaAccountModal from '../MediaAccount/MediaAccountModal';
 import styles from './ServerUsersTable.css';
@@ -37,7 +37,7 @@ function MemberRow({ member, server, onLinkPress }: MemberRowProps) {
   );
 
   return (
-    <TableRow>
+    <PageRow page={`/members/${member.id}`}>
       <TableRowCell>
         <Link to={`/members/${member.id}`}>{member.name}</Link>
       </TableRowCell>
@@ -46,7 +46,7 @@ function MemberRow({ member, server, onLinkPress }: MemberRowProps) {
           {translate('PortalLinkServer', { server })}
         </Button>
       </TableRowCell>
-    </TableRow>
+    </PageRow>
   );
 }
 

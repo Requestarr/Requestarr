@@ -74,6 +74,8 @@ A member's own requests have no Requester column (every row would name them). Re
 
 Each person then gets the member card's onboarding, as `/admin user` gives it: their private channel, which names them directly, with their panel, and the welcome. People are onboarded one after another, a couple of seconds apart, to stay within Discord's limits on creating channels, and the window shows each one as it goes. One failure doesn't stop the rest: the end says who was added and who failed and why, with **Retry** for those who failed. Someone imported who's in the server, or removed, has **Onboard** on their page and in the Members list, which opens the same window for them. Near Discord's limit of 500 channels (every member has one), a warning above the Onboard list shows the server's channels in use, such as "Channels: 483 / 500".
 
+Pressing anywhere on a row opens its page, as in Sonarr's Events log: Members, Requests (Table view), a member's requests, a request's followers, the Queue, and the two member lists on the Plex users page. Links, buttons and boxes in the row keep their own press, and in select mode the press ticks the row instead.
+
 The Members list has the same picking as Requests: a box on every row, the bar with **Suspend**, **Unsuspend** and **Change access** for everyone picked (only those everyone picked can have), and each row's own actions beside its status: Onboard, Change access, Suspend or Unsuspend, and Remove, through the same services as the member card.
 
 ### The media server's users

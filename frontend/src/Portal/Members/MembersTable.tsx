@@ -32,6 +32,10 @@ function cellClass(name: string) {
   return classOf(styles, name) ?? styles.cell;
 }
 
+function pageOf(member: PortalMember) {
+  return `/members/${member.id}`;
+}
+
 // What a column shows for a member, apart from its dates.
 function contentOf(name: string, member: PortalMember): ReactNode {
   if (name.startsWith(ACCESS_PREFIX)) {
@@ -45,7 +49,7 @@ function contentOf(name: string, member: PortalMember): ReactNode {
   switch (name) {
     case 'name':
       return (
-        <Link to={`/members/${member.id}`}>
+        <Link to={pageOf(member)}>
           <Person
             name={member.name}
             handle={member.discordName}
@@ -132,6 +136,7 @@ function MembersTable(props: MembersTableProps) {
       texts={texts}
       rowHeight={ROW_HEIGHT}
       renderRow={renderRow}
+      pageOf={pageOf}
     />
   );
 }
