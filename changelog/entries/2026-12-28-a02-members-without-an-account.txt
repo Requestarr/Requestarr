@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Members with no Plex account:** the Plex users page now lists them, admins included, each with a Link Plex button. Every member is now somewhere on that page.

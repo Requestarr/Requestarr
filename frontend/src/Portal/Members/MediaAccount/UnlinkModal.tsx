@@ -13,6 +13,14 @@ interface UnlinkModalProps {
   onCancel: () => void;
 }
 
+function questionFor(link: MediaServerLink) {
+  if (link.owner) {
+    return 'PortalUnlinkOwner';
+  }
+
+  return link.losesLibraries ? 'PortalUnlinkLoses' : 'PortalUnlinkKeeps';
+}
+
 // Asks before an account is unlinked, saying what happens to the libraries it's shared.
 function UnlinkModal({ server, link, onConfirm, onCancel }: UnlinkModalProps) {
   return (
@@ -22,10 +30,11 @@ function UnlinkModal({ server, link, onConfirm, onCancel }: UnlinkModalProps) {
       title={translate('PortalUnlink')}
       message={
         link &&
-        translate(
-          link.losesLibraries ? 'PortalUnlinkLoses' : 'PortalUnlinkKeeps',
-          { account: link.account, member: link.member, server }
-        )
+        translate(questionFor(link), {
+          account: link.account,
+          member: link.member,
+          server,
+        })
       }
       confirmLabel={translate('PortalUnlink')}
       onConfirm={onConfirm}

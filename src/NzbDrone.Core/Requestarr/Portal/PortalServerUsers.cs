@@ -15,15 +15,16 @@ namespace Requestarr.Core.Portal
         Same
     }
 
-    // Someone the media server is shared with who isn't linked to a member: their account, and the member suggested.
-    public record PortalServerUser(string Id, string Username, string Email, int? MemberId, ServerUserMatch Match);
+    // Someone the media server is shared with, or who owns it, who isn't linked to a member: their account, and the member
+    // suggested. Unnamed: what's known of one with no name or email, who can't be linked; null for any other.
+    public record PortalServerUser(string Id, string Username, string Email, int? MemberId, ServerUserMatch Match, bool OwnsServer = false, string Unnamed = null);
 
-    // A member who can be linked: onboarded, not removed, with no account on the server yet.
+    // A member who can be linked and has no account on the server yet.
     public record PortalLinkableMember(int Id, string Name);
 
     // The connected server's name (as its provider is called), its unlinked users with the members to pick from, and
-    // everyone linked. Error: why the server's list couldn't be read (its users then empty).
-    public record PortalServerUsers(string Server, IReadOnlyList<PortalServerUser> Users, IReadOnlyList<PortalLinkableMember> Members,
+    // everyone linked. OwnerKnown: whether the server said who owns it. Error: why the server's list couldn't be read.
+    public record PortalServerUsers(string Server, bool OwnerKnown, IReadOnlyList<PortalServerUser> Users, IReadOnlyList<PortalLinkableMember> Members,
                                     IReadOnlyList<MediaServerLink> Linked, string Error = null);
 
     public interface IPortalServerUsers
@@ -35,8 +36,9 @@ namespace Requestarr.Core.Portal
         ServiceResult Link(int memberId, string username, Actor admin);
     }
 
-    // The media server's users page: everyone shared on the server who isn't a member's account yet, each with the
-    // member whose name matches, to link in one go without inviting anyone again; and below them, everyone linked.
+    // The media server's users page: its owner and everyone it's shared with who isn't a member's account yet, each with the
+    // member whose name matches, to link in one go without inviting anyone again; the members without an account; and
+    // everyone linked.
     public class PortalServerUsersService : IPortalServerUsers
     {
         private readonly IMediaServerLinks _links;
@@ -60,22 +62,23 @@ namespace Requestarr.Core.Portal
             var members = Linkable(all.Linked);
             var suggested = ServerUserMatching.Suggest(all.Unlinked, members.Select(m => (m.Member.Id, m.Names)).ToList());
 
-            // In the server's order (by name) within each kind of match.
+            // The owner first; the rest in the server's order (by name) within each kind of match.
             var users = all.Unlinked
                 .Select(s => suggested.TryGetValue(s.Id, out var pick)
-                    ? new PortalServerUser(s.Id, s.Username, s.Email, pick.MemberId, pick.Match)
-                    : new PortalServerUser(s.Id, s.Username, s.Email, null, ServerUserMatch.None))
-                .OrderByDescending(u => u.Match)
+                    ? new PortalServerUser(s.Id, s.Username, s.Email, pick.MemberId, pick.Match, s.OwnsServer)
+                    : new PortalServerUser(s.Id, s.Username, s.Email, null, ServerUserMatch.None, s.OwnsServer, s.Unnamed))
+                .OrderByDescending(u => u.OwnsServer)
+                .ThenByDescending(u => u.Match)
                 .ToList();
 
             var linkable = members.Select(m => new PortalLinkableMember(m.Member.Id, m.Member.DisplayName)).ToList();
 
-            return new PortalServerUsers(all.Server, users, linkable, all.Linked, all.Error);
+            return new PortalServerUsers(all.Server, all.Owner != null || all.Linked.Any(l => l.Owner != null), users, linkable, all.Linked, all.Error);
         }
 
         // A link made here never replaces one: that's what changing it is for.
         public ServiceResult Link(int memberId, string username, Actor admin) =>
-            _links.Of(memberId) == null ? _links.Link(memberId, username, admin) : ServiceResult.Fail(MediaServerLinks.AlreadyLinked);
+            _links.IsLinked(memberId) ? ServiceResult.Fail(MediaServerLinks.AlreadyLinked) : _links.Link(memberId, username, admin);
 
         // Members who can be linked and aren't, and the names they're known by.
         private List<(RequestarrUser Member, IReadOnlyList<string> Names)> Linkable(IReadOnlyList<MediaServerLink> linked)

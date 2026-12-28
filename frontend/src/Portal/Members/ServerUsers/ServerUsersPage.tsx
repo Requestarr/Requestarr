@@ -12,6 +12,7 @@ import usePortalAction, { PortalAction } from '../../usePortalAction';
 import LinkedUsers from './LinkedUsers';
 import ServerUsersTable, { Row } from './ServerUsersTable';
 import ServerUsersToolbar from './ServerUsersToolbar';
+import UnlinkedMembers from './UnlinkedMembers';
 import { LinkOutcome, useLink, usePicks } from './useServerUserLinks';
 
 interface UsersProps {
@@ -21,32 +22,54 @@ interface UsersProps {
   reload: () => void;
   linking: ReturnType<typeof useLink>;
   linkAction: PortalAction;
+  onLinkChanged: () => void;
 }
 
-// The accounts to match, or why there are none.
+// The accounts to match, or that there are none.
 function ToMatch({
   list,
   rows,
   picks,
   onPick,
 }: { list: PortalServerUsers; rows: Row[] } & ReturnType<typeof usePicks>) {
-  if (list.error) {
-    return <Alert kind={kinds.DANGER}>{list.error}</Alert>;
+  const { error, server } = list;
+
+  if (rows.length) {
+    return (
+      <>
+        <Alert kind={kinds.INFO}>
+          {translate('PortalMatchAccounts', { server })}
+        </Alert>
+        <ServerUsersTable
+          list={list}
+          rows={rows}
+          picks={picks}
+          onPick={onPick}
+        />
+      </>
+    );
   }
 
-  const { server } = list;
-
-  return rows.length ? (
-    <>
-      <Alert kind={kinds.INFO}>
-        {translate('PortalMatchAccounts', { server })}
-      </Alert>
-      <ServerUsersTable list={list} rows={rows} picks={picks} onPick={onPick} />
-    </>
-  ) : (
+  return error ? null : (
     <Alert kind={kinds.INFO}>
       {translate('PortalEveryoneLinked', { server })}
     </Alert>
+  );
+}
+
+// What the server couldn't be asked, or didn't say.
+function Unread({ list }: { list: PortalServerUsers }) {
+  const { error, ownerKnown, server } = list;
+
+  return (
+    <>
+      {error && <Alert kind={kinds.DANGER}>{error}</Alert>}
+      {!ownerKnown && (
+        <Alert kind={kinds.WARNING}>
+          {translate('PortalOwnerUnknown', { server })}
+        </Alert>
+      )}
+    </>
   );
 }
 
@@ -60,6 +83,7 @@ function Outcome({ outcome }: { outcome?: LinkOutcome }) {
 
 function Users(props: UsersProps) {
   const { list, rows, isRefreshing, reload, linking, linkAction } = props;
+  const { onLinkChanged } = props;
   const [{ selectedState }] = useSelect();
   const { picks, onPick } = usePicks(rows);
   const { isLinking, outcome, link } = linking;
@@ -92,16 +116,18 @@ function Users(props: UsersProps) {
       />
       <PageContentBody>
         <Outcome outcome={outcome} />
+        <Unread list={list} />
         <ToMatch list={list} rows={rows} picks={picks} onPick={onPick} />
+        <UnlinkedMembers list={list} picks={picks} onLinked={onLinkChanged} />
         <LinkedUsers list={list} action={linkAction} />
       </PageContentBody>
     </PageContent>
   );
 }
 
-// Members, then the media server's users: everyone it's shared with who isn't a member's account yet, each with the
-// member whose name matches, linked together without inviting anyone again; and below them everyone linked, to change
-// or undo.
+// Members, then the media server's users: its owner and everyone it's shared with who isn't a member's account yet, each
+// with the member whose name matches, linked together without inviting anyone again; below them the members without an
+// account, and everyone linked, to change or undo.
 function ServerUsersPage() {
   const { data, isLoading, hasError, reload } =
     usePortal<PortalServerUsers>('server-users');
@@ -152,6 +178,7 @@ function ServerUsersPage() {
         reload={reload}
         linking={linking}
         linkAction={linkAction}
+        onLinkChanged={onLinkChanged}
       />
     </SelectProvider>
   );

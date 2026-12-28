@@ -24,13 +24,22 @@ import styles from './MediaAccountModal.css';
 const UNPICKED = 'unpicked';
 const INVITE = 'invite';
 
+function ownerHint(ownsServer: boolean) {
+  return ownsServer ? translate('PortalOwnsServer') : undefined;
+}
+
 function choicesOf({ link, accounts }: MemberLinkChoices) {
   return [
     {
       key: UNPICKED,
       value: link?.account ?? translate('PortalPickAccount'),
+      hint: ownerHint(!!link?.owner),
     },
-    ...accounts.map((a) => ({ key: a.id, value: a.account })),
+    ...accounts.map((a) => ({
+      key: a.id,
+      value: a.account,
+      hint: ownerHint(a.ownsServer),
+    })),
     { key: INVITE, value: translate('PortalInviteNew') },
   ];
 }

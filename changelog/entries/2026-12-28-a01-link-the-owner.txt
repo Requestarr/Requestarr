@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Link the account that owns your Plex server:** it now shows on the Plex users page and in each member's Plex window, tagged Owns this server. You choose whose it is. Linking, changing or unlinking it never changes anything in Plex.

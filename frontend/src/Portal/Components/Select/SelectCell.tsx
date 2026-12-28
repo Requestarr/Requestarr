@@ -5,6 +5,7 @@ import VirtualTableSelectCell from 'Components/Table/Cells/VirtualTableSelectCel
 
 interface SelectCellProps {
   id: number;
+  isDisabled?: boolean;
 }
 
 interface SelectedChange {
@@ -33,8 +34,10 @@ function useRowSelect(id: number) {
 }
 
 // A row's box in select mode, in a table.
-function SelectCell({ id }: SelectCellProps) {
-  return <TableSelectCell id={id} {...useRowSelect(id)} />;
+function SelectCell({ id, isDisabled = false }: SelectCellProps) {
+  return (
+    <TableSelectCell id={id} isDisabled={isDisabled} {...useRowSelect(id)} />
+  );
 }
 
 // A row's box in select mode, in a table that draws only the rows on screen.

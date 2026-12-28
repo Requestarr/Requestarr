@@ -80,6 +80,36 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void the_owner_is_the_account_signed_in_when_the_server_is_theirs()
+        {
+            Mocker.GetMock<IPlexTv>().Setup(t => t.Account("token")).Returns(new PlexAccount("7", "boss", "boss@example.com"));
+
+            Subject.Owner().Should().Be(MediaServerShare.OwnedBy("7", "boss", "boss@example.com"));
+        }
+
+        // An older server gives the email, a newer one the username.
+        [TestCase("boss", "boss", "")]
+        [TestCase("boss@example.com", "", "boss@example.com")]
+        public void the_server_says_who_owns_it_when_the_account_signed_in_doesnt(string said, string username, string email)
+        {
+            _settings.Url = Address;
+            _settings.ServerId = "someone-elses";
+            Mocker.GetMock<IPlexServerApi>().Setup(s => s.Owner(Address, "token")).Returns(said);
+
+            Subject.Owner().Should().Be(MediaServerShare.OwnedBy(null, username, email));
+            Mocker.GetMock<IPlexTv>().Verify(t => t.Account(It.IsAny<string>()), Times.Never());
+        }
+
+        [Test]
+        public void a_server_that_names_nobody_has_no_known_owner()
+        {
+            _settings.Url = Address;
+            _settings.ServerId = "someone-elses";
+
+            Subject.Owner().Should().BeNull();
+        }
+
+        [Test]
         public void test_asks_for_the_sign_in_first()
         {
             _settings.AuthToken = null;

@@ -425,7 +425,7 @@ namespace Requestarr.Core.Discord.Handlers
             var link = _accessRequests.Find(id);
             var discordId = _identities.GetForUser(link.UserId).FirstOrDefault(i => i.Provider == UserIdentity.DiscordProvider)?.ExternalId;
 
-            lines.Add(DiscordText.PlexLinkWaiting(_userStore.Find(link.UserId)?.DisplayName ?? $"user {link.UserId}", discordId, link.Provider, link.Username, link.Requested));
+            lines.Add(DiscordText.PlexLinkWaiting(_userStore.Find(link.UserId)?.DisplayName ?? $"user {link.UserId}", discordId, link.Provider, link.Username, link.Requested, link.OwnsServer));
             lines.Add(DiscordText.FormatAccess(_access.GetForUser(link.UserId)));
             reply.Buttons.Add(ActionButton("link-a", at, DiscordText.ApproveLinkLabel, ButtonStyle.Success));
             reply.Buttons.Add(ActionButton("link-d", at, DiscordText.DenyLinkLabel, ButtonStyle.Danger));

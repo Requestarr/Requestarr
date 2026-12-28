@@ -35,7 +35,7 @@ function doneText(count: number) {
 }
 
 // The member picked for each row: the suggestion until the admin picks another. Only a suggestion with the same name
-// starts ticked: a close one is a guess to check first. Picking a member ticks the row, and a member picked on one row
+// starts ticked: a close one is a guess to check first, and who the server's owner is, the admin always says. Picking a member ticks the row, and a member picked on one row
 // leaves any other, so linking never links one member twice. The page starts afresh when the list itself changes.
 export function usePicks(rows: Row[]) {
   const [overrides, setOverrides] = useState<Record<number, number | null>>({});
@@ -56,8 +56,8 @@ export function usePicks(rows: Row[]) {
   useEffect(() => {
     if (tickedFor.current === null) {
       tickedFor.current = rows;
-      rows.forEach(({ id, match }) =>
-        tick(selectDispatch, id, match === 'same')
+      rows.forEach(({ id, match, ownsServer }) =>
+        tick(selectDispatch, id, match === 'same' && !ownsServer)
       );
     }
   }, [rows, selectDispatch]);

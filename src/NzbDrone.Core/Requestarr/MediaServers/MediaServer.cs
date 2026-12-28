@@ -29,6 +29,16 @@ namespace Requestarr.Core.MediaServers
     // it holds now.
     public record MediaServerShare(string Id, string Username, string Email, IReadOnlyList<string> Libraries = null)
     {
+        // The owner's Id while the server says only their name.
+        private const string NamelessOwnerId = "owner";
+
+        // It owns the server: it isn't shared with, has every library, and can't be changed or ended. Its Id is its own
+        // account's instead of a share's.
+        public bool OwnsServer { get; init; }
+
+        // What's known of an account the server gives no name or email for; null for any other. It can't be linked.
+        public string Unnamed { get; init; }
+
         // The account as people see it: its name, or the email an invite not accepted yet went to.
         public string Account => string.IsNullOrEmpty(Username) ? Email : Username;
 
@@ -37,8 +47,15 @@ namespace Requestarr.Core.MediaServers
             !string.IsNullOrEmpty(account) &&
             (string.Equals(Username, account, StringComparison.OrdinalIgnoreCase) || string.Equals(Email, account, StringComparison.OrdinalIgnoreCase));
 
-        // Whether it's this link's share: by name or email, or by the share itself (its account renamed on the server since).
-        public bool IsOf(MediaServerAccount account) => IsFor(account.Username) || Id == account.RemoteShareId;
+        // Whether it's this link's: by name or email, or by the share itself (its account renamed on the server since). The
+        // owner has no share, so theirs is known by the account they had when it was linked.
+        public bool IsOf(MediaServerAccount account) =>
+            IsFor(account.Username) ||
+            (OwnsServer ? Id != NamelessOwnerId && Id == account.OwnerId && account.WasOwner() : Id == account.RemoteShareId);
+
+        // AccountId: null when only their name is known.
+        public static MediaServerShare OwnedBy(string accountId, string username, string email) =>
+            new(accountId == null ? NamelessOwnerId : $"{NamelessOwnerId}-{accountId}", username, email) { OwnsServer = true };
     }
 
     // A media server members are shared libraries on: Plex now, Jellyfin later, as Servarr providers. Everything
@@ -60,8 +77,11 @@ namespace Requestarr.Core.MediaServers
         // share's id, or null when the server no longer has it.
         string Adopt(string shareId, IReadOnlyCollection<string> libraries);
 
-        // Everyone the server is shared with, as the server lists them.
+        // Everyone the server is shared with, as the server lists them. Its owner isn't one of them.
         IReadOnlyList<MediaServerShare> Shares();
+
+        // The account that owns the server, whoever is signed in; null when the server doesn't say.
+        MediaServerShare Owner();
 
         // Has the server look at a title's files again. False when it isn't in any of its libraries.
         bool Refresh(MediaServerTitle title);
@@ -124,6 +144,8 @@ namespace Requestarr.Core.MediaServers
         public abstract string Adopt(string shareId, IReadOnlyCollection<string> libraries);
 
         public abstract IReadOnlyList<MediaServerShare> Shares();
+
+        public abstract MediaServerShare Owner();
 
         public abstract bool Refresh(MediaServerTitle title);
 

@@ -256,12 +256,15 @@ namespace Requestarr.Core.Discord.Handlers
             }
         }
 
+        // What unlinking does is read from the server: acknowledge first.
         private async Task AskUnlinkAsync(IInteractionResponder responder, ulong member)
         {
+            await responder.DeferAsync();
+
             // Unlinked meanwhile, from the web app or another copy of the card: the card as it is now.
             var link = _users.FindByDiscordId(member) is { } user ? _links.Of(user.Id) : null;
 
-            await responder.UpdateMessageAsync(link == null
+            await responder.EditAsync(link == null
                 ? await MemberCard(member)
                 : MediaAccountCards.ConfirmUnlink(member, _links.ServerFor(link.MemberId), link));
         }
@@ -409,7 +412,7 @@ namespace Requestarr.Core.Discord.Handlers
 
             foreach (var link in pending)
             {
-                lines.Add(DiscordText.PendingLink(link.Provider, link.Username));
+                lines.Add(DiscordText.PendingLink(link.Provider, link.Username, link.OwnsServer));
             }
 
             if (confirmRemove)
@@ -486,7 +489,7 @@ namespace Requestarr.Core.Discord.Handlers
             // With no media server connected there's nothing to link them on.
             if (_links.ServerFor(user.Id) is { } server)
             {
-                buttons.Add(new InteractionButton { CustomId = $"{AdminRoutes.Plex}:{member}", Label = DiscordText.MediaAccountLabel(server, _links.Of(user.Id) != null), Style = ButtonStyle.Secondary });
+                buttons.Add(new InteractionButton { CustomId = $"{AdminRoutes.Plex}:{member}", Label = DiscordText.MediaAccountLabel(server, _links.IsLinked(user.Id)), Style = ButtonStyle.Secondary });
             }
 
             buttons.Add(user.Status == UserStatus.Suspended

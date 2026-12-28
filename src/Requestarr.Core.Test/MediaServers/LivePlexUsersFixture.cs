@@ -24,7 +24,9 @@ namespace Requestarr.Core.Test.MediaServers
     // made no share and sent no invite, nobody was told of one, and both members read back as linked to that share.
     // Then links are changed and undone, each share read back from the stand-in: an account linked to the wrong member
     // goes to the right one on the same share, unlinked it holds what it held before, and one Requestarr invited has no
-    // share left. The check's shares end afterwards, pass or fail. Never runs in CI (ManualTest). Needs the dev stack's
+    // share left. The server's owner, who isn't anyone here, is listed first and linked to an admin's member and to an
+    // ordinary one; access off, suspended, removed and unlinked, everything the stand-in shares reads back unchanged.
+    // Accounts without a name say what's known of them. The check's shares end afterwards, pass or fail. Never runs in CI (ManualTest). Needs the dev stack's
     // Plex up (docker\dev.ps1 -Stack dev up); Discord isn't used.
     //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LivePlexUsersFixture" --logger "console;verbosity=detailed"
     [TestFixture]
@@ -115,6 +117,115 @@ namespace Requestarr.Core.Test.MediaServers
 
                 Log("[cleanup] the check's shares are gone from the stand-in");
             }
+        }
+
+        [Test]
+        public async Task the_servers_owner_is_linked_and_unlinked_and_nothing_on_the_server_changes()
+        {
+            if (!await LivePlexSharingFixture.StandInReadyAsync())
+            {
+                Assert.Ignore("the dev stack's test Plex isn't up (docker\\dev.ps1 -Stack dev up)");
+            }
+
+            var nameless = new List<string>();
+
+            try
+            {
+                var plexTv = ConnectPlex(out var token, out var serverId);
+                Share(plexTv, token, serverId);
+                nameless.Add(await NamelessAsync("?title=Kids"));
+                nameless.Add(await NamelessAsync(string.Empty));
+                var members = AddMembers();
+                var page = Mocker.Resolve<PortalServerUsersService>();
+                var owner = Listed(page.List(), nameless);
+                var before = await SharesAsync();
+
+                await OwnerStaysAsAsync(members["Chad"], owner.Username, before);
+                await OwnerStaysAsAsync(members["Pat"], owner.Email, before);
+
+                page.List().Users[0].Should().Be(owner, "back in the list, first, and nobody's");
+            }
+            finally
+            {
+                foreach (var id in nameless)
+                {
+                    await LivePlexSharingFixture.EndStandInSharesAsync("id", id);
+                }
+
+                foreach (var account in new[] { Same, Near, Nobody })
+                {
+                    await LivePlexSharingFixture.EndStandInSharesAsync("username", account);
+                }
+
+                Log("[cleanup] the check's shares are gone from the stand-in");
+            }
+        }
+
+        // The owner, first in the list and nobody's; the accounts without a name last, each saying what's known.
+        private static PortalServerUser Listed(PortalServerUsers list, List<string> nameless)
+        {
+            var owner = list.Users[0];
+            var unnamed = list.Users.Where(u => nameless.Contains(u.Id)).Select(u => u.Unnamed).ToList();
+            Log($"[owner] {owner.Username}, {owner.Email}: owns the server {owner.OwnsServer}, member suggested {owner.MemberId?.ToString() ?? "none"}");
+            Log($"[no name] {string.Join("; ", unnamed)}");
+
+            list.OwnerKnown.Should().BeTrue();
+            owner.Should().Match<PortalServerUser>(u => u.OwnsServer && u.Username != "" && u.Email != "" && u.MemberId == null);
+            unnamed.Should().Equal("Kids", MediaServerText.InviteNotAccepted);
+
+            return owner;
+        }
+
+        // Linked to this member by that name, then everything that changes a share for anyone else.
+        private async Task OwnerStaysAsAsync(int member, string name, string before)
+        {
+            var links = Mocker.Resolve<IMediaServerLinks>();
+            Do("[owner linked]", links.Link(member, name, Admin));
+            links.Of(member).Owner.Should().NotBeNull();
+            await UnchangedAsync("[owner linked]", before);
+
+            AllowMovies(member, AccessState.Off);
+            await FollowedAsync("[owner access off]", member, before);
+            AllowMovies(member, AccessState.AutoApprove);
+            await FollowedAsync("[owner access on]", member, before);
+            SetStatus(member, UserStatus.Suspended);
+            await FollowedAsync("[owner suspended]", member, before);
+            SetStatus(member, UserStatus.Removed);
+            await FollowedAsync("[owner removed]", member, before);
+
+            Do("[owner unlinked]", links.Unlink(member, Admin));
+            await UnchangedAsync("[owner unlinked]", before);
+        }
+
+        private async Task FollowedAsync(string step, int member, string before)
+        {
+            await Mocker.Resolve<MediaServerSharing>().SyncAsync(member);
+            await UnchangedAsync(step, before);
+        }
+
+        private static async Task UnchangedAsync(string step, string before)
+        {
+            var now = await SharesAsync();
+            Log($"{step} everything shared on the server: {(now == before ? "unchanged" : "CHANGED")}");
+            now.Should().Be(before);
+        }
+
+        private static Task<string> SharesAsync() => LivePlexSharingFixture.StandIn.GetStringAsync("/stand-in/shares");
+
+        private static async Task<string> NamelessAsync(string query)
+        {
+            using var made = await LivePlexSharingFixture.StandIn.PostAsync("/stand-in/nameless" + query, null);
+            using var answer = JsonDocument.Parse(await made.Content.ReadAsStringAsync());
+
+            return answer.RootElement.GetProperty("id").GetString();
+        }
+
+        private void SetStatus(int memberId, UserStatus status)
+        {
+            var users = Mocker.Resolve<IRequestarrUserRepository>();
+            var user = users.Get(memberId);
+            user.Status = status;
+            users.Update(user);
         }
 
         private static void Do(string step, ServiceResult result)

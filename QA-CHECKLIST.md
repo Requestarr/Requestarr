@@ -4,6 +4,29 @@ What the owner tests on the QA server, in Discord, before a build goes to stagin
 
 Every pull request adds its items under Unreleased, the way it adds its changelog lines. Each item is a bold name, numbered Steps (at most 5, one short action each), Expect bullets (at most 4, one thing to see each) and a line saying who checks it: the automated checks, naming the check that verifies it (run before every promotion to QA), or the owner, with the reason a person has to (it needs human eyes, the behavior wanted isn't settled, or the automated checks couldn't verify it). No sentence over 20 words and no item over 80; a longer item is two items. Unreleased is what to test since the last build the beta testers got: a change to something an Unreleased item already tests rewrites that item instead of adding another. The promotion to staging gives them the build's number. See docs/development.md#qa-checklist.
 
+## Unreleased
+- **Link the server's owner**
+  - Steps:
+    1. Open Members, then Plex users.
+    2. Find the account tagged Owns this server.
+    3. Pick a member, tick it and press Link accounts.
+    4. Under Linked, press Unlink.
+  - Expect:
+    - The owner is first and doesn't start ticked.
+    - Once linked, the tag stays beside their name.
+    - Unlink says nothing changes in Plex.
+  - Checked automatically: the live plex users check.
+- **Members with no Plex account**
+  - Steps:
+    1. Open Members, then Plex users.
+    2. Find Discord members with no Plex account.
+    3. Press Link Plex beside a member.
+  - Expect:
+    - Every member not linked or picked is listed, admins included.
+    - Their Plex window opens.
+    - Accounts without a name say why.
+  - Checked automatically: the live plex users check.
+
 ## 0.7.0065 (2026-12-27)
 - **Forgot your password**
   - Steps:

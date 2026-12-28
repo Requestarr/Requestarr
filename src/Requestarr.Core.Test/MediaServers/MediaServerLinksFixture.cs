@@ -22,6 +22,10 @@ namespace Requestarr.Core.Test.MediaServers
         private static readonly Actor Admin = Actor.Web("admin");
 
         private Dictionary<string, MediaServerShare> _shares;
+        private MediaServerShare _owner;
+
+        // Shares changed, ended or made on the server.
+        private int _changes;
         private bool _isDown;
         private int _invites;
         private MediaServerSharing _sharing;
@@ -30,6 +34,8 @@ namespace Requestarr.Core.Test.MediaServers
         public void Setup()
         {
             _shares = new Dictionary<string, MediaServerShare>();
+            _owner = null;
+            _changes = 0;
             _isDown = false;
             _invites = 0;
 
@@ -272,11 +278,11 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
-        public void a_link_only_goes_to_a_member_with_a_channel_and_no_link()
+        public void a_link_only_goes_to_an_onboarded_member_with_no_link()
         {
             var linked = Member("Bob", ContentType.Movie);
             var taken = Member("Alice", ContentType.Movie);
-            var importedOnly = Mocker.Resolve<IRequestarrUserRepository>().Insert(new RequestarrUser { DisplayName = "Imported", Status = UserStatus.Active, Added = DateTime.UtcNow }).Id;
+            var importedOnly = Mocker.Resolve<IRequestarrUserRepository>().Insert(new RequestarrUser { DisplayName = "Imported", Status = UserStatus.Imported, Added = DateTime.UtcNow }).Id;
             Subject.Link(linked, "bob", Admin);
             Subject.Link(taken, "alice", Admin);
 
@@ -299,6 +305,186 @@ namespace Requestarr.Core.Test.MediaServers
             all.Error.Should().Be("down");
             all.Unlinked.Should().BeEmpty();
             all.Linked.Should().Equal(new MediaServerLink(member, "Bob", "bob", true));
+        }
+
+        // Whoever the member is, and by whichever of the owner's names.
+        [TestCase("boss")]
+        [TestCase("Boss@Example.com")]
+        public void nothing_done_to_the_owners_member_changes_anything_on_the_server(string name)
+        {
+            AdminShared("41", "bob", "9");
+            _owner = MediaServerShare.OwnedBy("7", "boss", "boss@example.com");
+            var member = Member("Alice", ContentType.Movie, ContentType.Tv);
+
+            Subject.Link(member, name, Admin).Message.Should().Be($"`{name}` is now linked to Alice.");
+            var link = Subject.Of(member);
+            link.Owner.Should().Be(_owner);
+            link.LosesLibraries.Should().BeFalse();
+
+            Allow(member, AccessState.Off);
+            Follow(member);
+            Allow(member, AccessState.AutoApprove);
+            Follow(member);
+            SetStatus(member, UserStatus.Suspended);
+            Follow(member);
+            SetStatus(member, UserStatus.Active);
+            Follow(member);
+            SetStatus(member, UserStatus.Removed);
+            Follow(member);
+            _sharing.Execute(new MediaServerShareCheckCommand());
+            Subject.Unlink(member, Admin).Message.Should().Be($"`{name}` is unlinked and back in the list to match.");
+
+            _changes.Should().Be(0);
+            _invites.Should().Be(0);
+            _shares.Values.Should().ContainSingle().Which.Libraries.Should().Equal("9");
+            AllStoredModels.Should().BeEmpty();
+            Audited(member).Select(a => a.Action).Should().Equal("mediaserver.link", MediaServerLinks.UnlinkAction);
+        }
+
+        [Test]
+        public void the_owner_is_first_to_match_until_linked_and_then_only_one_members()
+        {
+            AdminShared("41", "anna", "9");
+            _owner = MediaServerShare.OwnedBy("7", "boss", "boss@example.com");
+            var first = Member("Alice", ContentType.Movie);
+            var second = Member("Bob", ContentType.Movie);
+            Subject.ChoicesFor(first).Accounts.Select(a => (a.Account, a.OwnsServer)).Should().Equal(("boss", true), ("anna", false));
+
+            Subject.Link(first, "boss", Admin);
+
+            Subject.All().Unlinked.Select(a => a.Account).Should().Equal("anna");
+            Subject.Link(second, "boss@example.com", Admin).Message.Should().Be("`boss` is already linked to Alice.");
+            Subject.Move(first, second, Admin).Success.Should().BeTrue();
+            Subject.Of(second).Owner.Should().Be(_owner);
+            _changes.Should().Be(0);
+        }
+
+        [Test]
+        public void a_member_changed_to_the_owners_account_and_back_only_moves_their_other_accounts_share()
+        {
+            AdminShared("41", "bob", "9");
+            _owner = MediaServerShare.OwnedBy("7", "boss", "boss@example.com");
+            var member = Member("Bob", ContentType.Movie);
+            Subject.Link(member, "bob", Admin);
+
+            Subject.Link(member, "boss", Admin);
+            _shares["41"].Libraries.Should().Equal("9");
+            Audited(member).Should().Contain((MediaServerSharing.UnshareAction, "Plex bob"));
+
+            Subject.Link(member, "bob", Admin);
+            _shares["41"].Libraries.Should().Equal("1", "9");
+            _invites.Should().Be(0);
+        }
+
+        [Test]
+        public void an_owner_who_renames_their_account_is_never_invited_by_the_old_name()
+        {
+            _owner = MediaServerShare.OwnedBy("7", "boss", "boss@example.com");
+            var member = Member("Alice", ContentType.Movie);
+            Subject.Link(member, "boss", Admin);
+            _owner = MediaServerShare.OwnedBy("7", "chief", "chief@example.com");
+
+            Allow(member, AccessState.AutoApprove);
+            Follow(member);
+
+            _changes.Should().Be(0);
+            _invites.Should().Be(0);
+            Subject.Of(member).Owner.Username.Should().Be("chief");
+            Subject.All().Unlinked.Should().BeEmpty();
+        }
+
+        // The account keeps its link, and is what it is now: nobody's owner, so shared with like any other.
+        [Test]
+        public void a_server_with_another_owner_keeps_the_links_and_treats_them_as_they_are_now()
+        {
+            _owner = MediaServerShare.OwnedBy("7", "boss", "boss@example.com");
+            var member = Member("Alice", ContentType.Movie);
+            Subject.Link(member, "boss", Admin);
+
+            _owner = MediaServerShare.OwnedBy("8", "heir", "heir@example.com");
+            Follow(member);
+
+            Subject.Of(member).Owner.Should().BeNull();
+            Subject.All().Unlinked.Select(a => a.Account).Should().Equal("heir");
+            _shares.Values.Should().ContainSingle().Which.Username.Should().Be("boss");
+        }
+
+        [Test]
+        public void an_account_that_comes_to_own_the_server_is_let_be_from_then_on()
+        {
+            AdminShared("41", "bob", "9");
+            var member = Member("Bob", ContentType.Movie);
+            Subject.Link(member, "bob", Admin);
+            _owner = MediaServerShare.OwnedBy("7", "bob", "bob@example.com");
+            _changes = 0;
+
+            Allow(member, AccessState.Off);
+            Follow(member);
+            Subject.Unlink(member, Admin);
+
+            _changes.Should().Be(0);
+        }
+
+        [Test]
+        public void the_owners_link_is_told_as_it_is_while_the_server_cant_be_reached()
+        {
+            _owner = MediaServerShare.OwnedBy("7", "boss", "boss@example.com");
+            var member = Member("Alice", ContentType.Movie);
+            Subject.Link(member, "boss", Admin);
+            _isDown = true;
+
+            Subject.Of(member).Owner.Username.Should().Be("boss");
+            Subject.Unlink(member, Admin).Message.Should().Be("`boss` is unlinked and back in the list to match.");
+        }
+
+        // Without knowing whose server it is, nothing is sent about the account: it's asked again until it answers.
+        [Test]
+        public void an_account_isnt_shared_with_until_its_known_whether_it_owns_the_server()
+        {
+            _owner = MediaServerShare.OwnedBy("7", "boss", "boss@example.com");
+            var member = Member("Alice", ContentType.Movie);
+            _isDown = true;
+            Subject.Link(member, "boss", Admin);
+            AllStoredModels.Single().ShareError.Should().Be("down");
+
+            _isDown = false;
+            _sharing.Execute(new MediaServerShareCheckCommand());
+
+            AllStoredModels.Single().ShareError.Should().BeNull();
+            _changes.Should().Be(0);
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void someone_without_a_name_is_listed_last_and_cant_be_picked_for_a_member()
+        {
+            _shares["41"] = new MediaServerShare("41", "", "") { Unnamed = "No name from Plex" };
+            AdminShared("42", "zed", "9");
+
+            Subject.All().Unlinked.Select(a => a.Id).Should().Equal("42", "41");
+            Subject.ChoicesFor(Member("Alice", ContentType.Movie)).Accounts.Select(a => a.Id).Should().Equal("42");
+        }
+
+        private void Follow(int memberId) => _sharing.SyncAsync(memberId).GetAwaiter().GetResult();
+
+        private static void Allow(IUserMediaAccessRepository repository, UserMediaAccess access, AccessState state)
+        {
+            access.State = state;
+            repository.Update(access);
+        }
+
+        private void Allow(int memberId, AccessState state)
+        {
+            var repository = Mocker.Resolve<IUserMediaAccessRepository>();
+            repository.GetForUser(memberId).ForEach(a => Allow(repository, a, state));
+        }
+
+        private void SetStatus(int memberId, UserStatus status)
+        {
+            var users = Mocker.Resolve<IRequestarrUserRepository>();
+            var user = users.Get(memberId);
+            user.Status = status;
+            users.Update(user);
         }
 
         // A second link to an account, as an install from before could have it.
@@ -327,6 +513,7 @@ namespace Requestarr.Core.Test.MediaServers
                 new[] { (Type: ContentType.Movie, Library: new MediaServerLibrary("1", "Movies")), (Type: ContentType.Tv, Library: new MediaServerLibrary("2", "TV Shows")) }
                     .Where(l => types.Contains(l.Type)).Select(l => l.Library).ToList());
             server.Setup(s => s.Shares()).Returns(() => Answer(() => _shares.Values.ToList()));
+            server.Setup(s => s.Owner()).Returns(() => Answer(() => _owner));
             server.Setup(s => s.Adopt(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>())).Returns<string, IReadOnlyCollection<string>>((id, libraries) => Answer(() => Hold(id, libraries)));
             server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()))
                 .Returns<string, string, IReadOnlyCollection<string>>((account, id, libraries) => Answer(() => Share(account, id, libraries)));
@@ -341,6 +528,8 @@ namespace Requestarr.Core.Test.MediaServers
 
         private string Hold(string id, IReadOnlyCollection<string> libraries)
         {
+            _changes++;
+
             if (!_shares.TryGetValue(id, out var share))
             {
                 return null;
@@ -355,6 +544,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             if (libraries.Count == 0)
             {
+                _changes++;
                 _shares.Remove(id ?? string.Empty);
 
                 return null;

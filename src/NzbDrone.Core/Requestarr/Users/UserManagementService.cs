@@ -524,11 +524,6 @@ namespace Requestarr.Core.Users
                 return ServiceResult.Fail(error);
             }
 
-            if (user.PrivateChannelId == null)
-            {
-                return ServiceResult.Fail(DiscordText.NoChannel);
-            }
-
             var before = _accounts.Find(user.Id, provider)?.Username;
             var account = username.Trim();
 
@@ -571,6 +566,7 @@ namespace Requestarr.Core.Users
                 UserId = user.Id,
                 Provider = provider,
                 Username = username.Trim(),
+                OwnsServer = _directory.OwnerOf(provider)?.IsFor(username.Trim()) == true,
                 Status = AccessRequestStatus.Pending,
                 Requested = DateTime.UtcNow
             });
@@ -635,15 +631,15 @@ namespace Requestarr.Core.Users
             }
 
             return ServiceResult.Ok(approve
-                ? DiscordText.AccessRequestApproved(user.DisplayName, request.Provider, request.Username, adminName)
-                : DiscordText.AccessRequestDenied(user.DisplayName, request.Provider, request.Username, adminName));
+                ? DiscordText.AccessRequestApproved(user.DisplayName, request.Provider, request.Username, adminName, request.OwnsServer)
+                : DiscordText.AccessRequestDenied(user.DisplayName, request.Provider, request.Username, adminName, request.OwnsServer));
         }
 
         public static InteractionReply AccessRequestCard(MediaServerAccessRequest request, RequestarrUser user, ulong discordUserId)
         {
             return new InteractionReply
             {
-                Content = DiscordText.AccessRequestCard(user.DisplayName, discordUserId, request.Provider, request.Username),
+                Content = DiscordText.AccessRequestCard(user.DisplayName, discordUserId, request.Provider, request.Username, request.OwnsServer),
                 Buttons = new List<InteractionButton>
                 {
                     new() { CustomId = $"{MediaServerRoutes.Approve}:{request.Id}", Label = DiscordText.ApproveLabel, Style = ButtonStyle.Success },

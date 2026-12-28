@@ -48,6 +48,8 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         public string Identity(string url) => "server";
 
+        public string Owner(string url, string token) => null;
+
         public IReadOnlyList<PlexSection> Sections(string url, string token) => IsDown
             ? throw new MediaServerException("Requestarr couldn't reach Plex")
             : new[]

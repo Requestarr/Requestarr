@@ -373,9 +373,7 @@ namespace Requestarr.Core.Portal
         {
             'r' => RequestItem(item, "request", names),
             't' => RequestItem(item, "trouble", names),
-            'p' => _mediaRequests.Find(item.Id) is { } link
-                ? new PortalQueueItem(item.Key, "mediaServerLink", item.Since, $"{link.Provider}: {link.Username}", names.GetValueOrDefault(link.UserId), null, link.UserId)
-                : null,
+            'p' => _mediaRequests.Find(item.Id) is { } link ? LinkItem(item, link, names) : null,
             'i' => _backends.Find(item.Id) is { } instance ? new PortalQueueItem(item.Key, "instanceDown", item.Since, instance.Name, null, null, null) : null,
             'n' => new PortalQueueItem(item.Key, "noAllOther", item.Since, DiscordText.AllOtherLabel((ContentType)item.Id), null, null, null),
             'x' => _proposals.Find(item.Id) is { } removal ? RemovalItem(item, removal, names, Instances()) : null,
@@ -393,6 +391,13 @@ namespace Requestarr.Core.Portal
                 : null,
             _ => null
         };
+
+        private static PortalQueueItem LinkItem(QueueItem item, MediaServerAccessRequest link, Dictionary<int, string> names)
+        {
+            var tag = link.OwnsServer ? $" · {DiscordText.OwnsServer}" : null;
+
+            return new PortalQueueItem(item.Key, "mediaServerLink", item.Since, $"{link.Provider}: {link.Username}{tag}", names.GetValueOrDefault(link.UserId), null, link.UserId);
+        }
 
         // A removal waits on the admin about its requester's title (their No, a vote they lost); one with no requester
         // names whoever started it. The name and the member page it opens are always the same person. One agreed while
