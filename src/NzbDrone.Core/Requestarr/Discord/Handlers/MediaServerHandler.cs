@@ -41,6 +41,9 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
+            // Approving asks the server whose account it is, which can take longer than Discord waits.
+            await responder.DeferAsync();
+
             var approve = interaction.Route == MediaServerRoutes.Approve;
             var decision = await _users.DecideAccessRequestAsync(requestId, approve, HandlerSupport.ActorFor(interaction, caller), interaction.DisplayName ?? interaction.Username);
 
@@ -51,7 +54,7 @@ namespace Requestarr.Core.Discord.Handlers
             }
 
             // Replace the card so the buttons can't be clicked again.
-            await responder.UpdateMessageAsync(new InteractionReply { Content = decision.Message });
+            await responder.EditAsync(new InteractionReply { Content = decision.Message });
         }
     }
 }

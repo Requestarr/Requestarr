@@ -561,12 +561,13 @@ namespace Requestarr.Core.Users
                 return ServiceResult.Fail(DiscordText.AccessRequestAlreadyPending);
             }
 
+            var account = username.Trim();
             var request = _accessRequests.Insert(new MediaServerAccessRequest
             {
                 UserId = user.Id,
                 Provider = provider,
-                Username = username.Trim(),
-                OwnsServer = _directory.OwnerOf(provider)?.IsFor(username.Trim()) == true,
+                Username = account,
+                OwnsServer = _directory.OwnerOf(provider)?.IsFor(account) == true,
                 Status = AccessRequestStatus.Pending,
                 Requested = DateTime.UtcNow
             });

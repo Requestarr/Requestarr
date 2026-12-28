@@ -26,8 +26,8 @@ namespace Requestarr.Core.Test.MediaServers
     // goes to the right one on the same share, unlinked it holds what it held before, and one Requestarr invited has no
     // share left. The server's owner, who isn't anyone here, is listed first and linked to an admin's member and to an
     // ordinary one; access off, suspended, removed and unlinked, everything the stand-in shares reads back unchanged.
-    // Accounts without a name say what's known of them. The check's shares end afterwards, pass or fail. Never runs in CI (ManualTest). Needs the dev stack's
-    // Plex up (docker\dev.ps1 -Stack dev up); Discord isn't used.
+    // Accounts without a name say what's known of them. The check's shares end afterwards, pass or fail. Never runs in CI
+    // (ManualTest). Needs the dev stack's Plex up (docker\dev.ps1 -Stack dev up); Discord isn't used.
     //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LivePlexUsersFixture" --logger "console;verbosity=detailed"
     [TestFixture]
     [ManualTest]
@@ -171,7 +171,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             list.OwnerKnown.Should().BeTrue();
             owner.Should().Match<PortalServerUser>(u => u.OwnsServer && u.Username != "" && u.Email != "" && u.MemberId == null);
-            unnamed.Should().Equal("Kids", MediaServerText.InviteNotAccepted);
+            unnamed.Should().BeEquivalentTo("Kids", MediaServerText.InviteNotAccepted);
 
             return owner;
         }

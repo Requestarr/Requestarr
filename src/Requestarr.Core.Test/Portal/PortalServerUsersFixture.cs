@@ -86,6 +86,14 @@ namespace Requestarr.Core.Test.Portal
         }
 
         [Test]
+        public void a_friend_who_matches_a_member_as_well_as_the_owner_keeps_the_suggestion()
+        {
+            _server.Setup(s => s.Owner()).Returns(MediaServerShare.OwnedBy("7", "OneRadChad", "boss@example.com"));
+
+            Subject.List().Users.Select(u => (u.Username, u.MemberId)).Should().StartWith(new (string, int?)[] { ("OneRadChad", null), ("oneradchad", 10) });
+        }
+
+        [Test]
         public void a_linked_owner_is_listed_with_their_member_and_their_account_as_plex_has_it()
         {
             var owner = MediaServerShare.OwnedBy("7", "boss", "linked@example.com");

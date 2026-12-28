@@ -393,6 +393,101 @@ namespace Requestarr.Core.Test.MediaServers
             Subject.All().Unlinked.Should().BeEmpty();
         }
 
+        // Nothing was shared with them when they were linked, so nothing else would have asked who they are.
+        [Test]
+        public void an_owner_linked_to_a_member_without_access_is_remembered_before_they_rename()
+        {
+            _owner = MediaServerShare.OwnedBy("7", "boss", "boss@example.com");
+            var member = Member("Alice");
+            Subject.Link(member, "boss", Admin);
+            _owner = MediaServerShare.OwnedBy("7", "chief", "chief@example.com");
+
+            Allow(member, AccessState.AutoApprove);
+            Follow(member);
+
+            _changes.Should().Be(0);
+            Subject.Of(member).Owner.Username.Should().Be("chief");
+            Subject.Link(Member("Bob"), "chief", Admin).Message.Should().Be("`boss` is already linked to Alice.");
+        }
+
+        [Test]
+        public void an_owner_linked_without_access_while_the_server_is_away_is_asked_about_later_and_nobody_is_told()
+        {
+            _owner = MediaServerShare.OwnedBy("7", "boss", "boss@example.com");
+            var member = Member("Alice");
+            _isDown = true;
+            Subject.Link(member, "boss", Admin);
+            Audited(member).Select(a => a.Action).Should().NotContain(MediaServerSharing.FailedAction);
+
+            _isDown = false;
+            _sharing.Execute(new MediaServerShareCheckCommand());
+
+            AllStoredModels.Single().Should().Match<MediaServerAccount>(a => a.OwnerId == "owner-7" && a.ShareError == null);
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        // Signed in with another account, the server gives only its owner's name, if that.
+        [TestCase("boss", false)]
+        [TestCase("chief", true)]
+        [TestCase(null, false)]
+        public void an_owner_known_by_id_is_still_known_after_another_sign_in(string saidMeanwhile, bool isAsked)
+        {
+            _owner = MediaServerShare.OwnedBy("7", "boss", "boss@example.com");
+            var member = Member("Alice", ContentType.Movie);
+            Subject.Link(member, "boss", Admin);
+
+            _owner = saidMeanwhile == null ? null : MediaServerShare.OwnedBy(null, saidMeanwhile, string.Empty);
+            Follow(member);
+            (AllStoredModels.Single().ShareError != null).Should().Be(isAsked);
+            SetStatus(member, UserStatus.Suspended);
+            Follow(member);
+            SetStatus(member, UserStatus.Active);
+
+            _owner = MediaServerShare.OwnedBy("7", "chief", "chief@example.com");
+            Follow(member);
+
+            _changes.Should().Be(0);
+            _invites.Should().Be(0);
+            Subject.Of(member).Owner.Username.Should().Be("chief");
+            AllStoredModels.Single().ShareError.Should().BeNull();
+            ExceptionVerification.IgnoreWarns();
+        }
+
+        [Test]
+        public void an_owner_only_ever_known_by_name_is_asked_about_once_the_name_is_another()
+        {
+            _owner = MediaServerShare.OwnedBy(null, "boss", string.Empty);
+            var member = Member("Alice", ContentType.Movie);
+            Subject.Link(member, "boss", Admin);
+            _owner = MediaServerShare.OwnedBy("7", "chief", "chief@example.com");
+
+            Follow(member);
+
+            _changes.Should().Be(0);
+            AllStoredModels.Single().ShareError.Should().Contain("boss").And.Contain("Unlink");
+            Audited(member).Select(a => a.Action).Should().Contain(MediaServerSharing.FailedAction);
+
+            // The admin's answer: that account is somebody else's.
+            Subject.Unlink(member, Admin);
+            Subject.Link(member, "boss", Admin);
+            _invites.Should().Be(1);
+            ExceptionVerification.IgnoreWarns();
+        }
+
+        [Test]
+        public void changing_the_owners_member_while_the_server_is_away_is_no_failure()
+        {
+            _owner = MediaServerShare.OwnedBy("7", "boss", "boss@example.com");
+            var member = Member("Alice", ContentType.Movie);
+            Subject.Link(member, "boss", Admin);
+            _isDown = true;
+
+            Allow(member, AccessState.AutoApprove);
+            Follow(member);
+
+            AllStoredModels.Single().ShareError.Should().BeNull();
+        }
+
         // The account keeps its link, and is what it is now: nobody's owner, so shared with like any other.
         [Test]
         public void a_server_with_another_owner_keeps_the_links_and_treats_them_as_they_are_now()
@@ -467,16 +562,15 @@ namespace Requestarr.Core.Test.MediaServers
 
         private void Follow(int memberId) => _sharing.SyncAsync(memberId).GetAwaiter().GetResult();
 
-        private static void Allow(IUserMediaAccessRepository repository, UserMediaAccess access, AccessState state)
-        {
-            access.State = state;
-            repository.Update(access);
-        }
-
         private void Allow(int memberId, AccessState state)
         {
             var repository = Mocker.Resolve<IUserMediaAccessRepository>();
-            repository.GetForUser(memberId).ForEach(a => Allow(repository, a, state));
+
+            foreach (var access in repository.GetForUser(memberId))
+            {
+                access.State = state;
+                repository.Update(access);
+            }
         }
 
         private void SetStatus(int memberId, UserStatus status)

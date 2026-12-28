@@ -8,7 +8,8 @@ namespace Requestarr.Core.Portal
 {
     // Which member each of the server's users most likely is, by name: the account's name or its email's first part
     // against the member's name in Requestarr and their Discord username. Each member is suggested once, for the
-    // closest of the users it matches, so linking every suggestion never links one member twice.
+    // closest of the users it matches, so linking every suggestion never links one member twice. The server's owner comes
+    // after a friend who matches as well: a friend's suggestion can start ticked, the owner's never does.
     public static class ServerUserMatching
     {
         // Names shorter than this only match exactly: "al" is close to too many.
@@ -24,7 +25,7 @@ namespace Requestarr.Core.Portal
                         from member in members
                         let score = Score(Names(user), member.Names)
                         where score.Match != ServerUserMatch.None
-                        orderby score.Match descending, score.Distance
+                        orderby score.Match descending, score.Distance, user.OwnsServer
                         select (user.Id, MemberId: member.Id, score.Match);
 
             var suggested = new Dictionary<string, (int, ServerUserMatch)>();

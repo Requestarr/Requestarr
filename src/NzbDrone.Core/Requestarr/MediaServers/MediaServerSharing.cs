@@ -51,7 +51,8 @@ namespace Requestarr.Core.MediaServers
     // (needs approval or automatic) while they're active, nothing while they're suspended or removed. It follows every
     // change to a member, their access, their link or the library mapping. An unlinked account's share is let go: it
     // goes back to the libraries it had before Requestarr, or ends when Requestarr made it. The account that owns the
-    // server has every library and no share: nothing is ever sent about it. A failed update never holds up the change that caused it: it's logged, kept on the account and tried again by the scheduled check.
+    // server has every library and no share: nothing is ever sent about it. A failed update never holds up the change that
+    // caused it: it's logged, kept on the account and tried again by the scheduled check.
     public interface IMediaServerSharing
     {
         Task SyncAsync(int userId);
@@ -238,7 +239,10 @@ namespace Requestarr.Core.MediaServers
             var wanted = Wanted(user, server);
             var keys = wanted.Select(l => l.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
 
-            if (IsUpToDate(account, keys))
+            var isUpToDate = IsUpToDate(account, keys);
+
+            // One nothing is shared with is still asked about: if it owns the server, that's known before it's renamed.
+            if (isUpToDate && account.SharedWith != null)
             {
                 return;
             }
@@ -248,9 +252,8 @@ namespace Requestarr.Core.MediaServers
 
             try
             {
-                if (server.Owner() is { } owner && owner.IsOf(account))
+                if (LeftToItsOwner(server, user, account) || isUpToDate)
                 {
-                    LeaveOwner(server, owner, user, account);
                     return;
                 }
 
@@ -258,7 +261,7 @@ namespace Requestarr.Core.MediaServers
             }
             catch (MediaServerException ex)
             {
-                await FailedAsync(user, account, ex);
+                await FailedAsync(user, account, ex, isTold: !isUpToDate);
                 return;
             }
 
@@ -268,6 +271,37 @@ namespace Requestarr.Core.MediaServers
             {
                 await ToldInvitedAsync(user, account, wanted);
             }
+        }
+
+        // Whether the account is the server's owner's, who is never invited or shared with. One that was is let be while
+        // that can't be told, and an admin decides when the server names someone who may be them under a new name.
+        private bool LeftToItsOwner(IMediaServer server, RequestarrUser user, MediaServerAccount account)
+        {
+            MediaServerShare owner;
+
+            try
+            {
+                owner = server.Owner();
+            }
+            catch (MediaServerException) when (account.WasOwner())
+            {
+                return true;
+            }
+
+            if (owner == null)
+            {
+                return account.WasOwner();
+            }
+
+            if (owner.IsOf(account))
+            {
+                LeaveOwner(server, owner, user, account);
+                return true;
+            }
+
+            return owner.MayBeRenamed(account)
+                ? throw new MediaServerException(MediaServerText.OwnerUnclear(account.Username))
+                : false;
         }
 
         // Linked to the server's owner: only the share of the account they were linked to before ends, as on any change.
@@ -280,8 +314,8 @@ namespace Requestarr.Core.MediaServers
                 Release(server, account);
             }
 
+            account.OwnerId = owner.IdFor(account);
             account.SharedWith = account.Username;
-            account.OwnerId = owner.Id;
             account.SharedLibraries = new List<string>();
             account.ShareError = null;
             account.ShareStatus = ShareStatus.Active;
@@ -457,8 +491,9 @@ namespace Requestarr.Core.MediaServers
             SaveShare(other);
         }
 
-        // The admins hear about the first failure in a row only; the scheduled check keeps trying.
-        private async Task FailedAsync(RequestarrUser user, MediaServerAccount account, MediaServerException ex)
+        // The admins hear about the first failure in a row only, and not of one that kept nothing from the member; the
+        // scheduled check keeps trying.
+        private async Task FailedAsync(RequestarrUser user, MediaServerAccount account, MediaServerException ex, bool isTold)
         {
             _logger.Warn(ex, "Could not update {0}'s {1} share; trying again later", user.DisplayName, account.Provider);
 
@@ -466,7 +501,7 @@ namespace Requestarr.Core.MediaServers
             account.ShareError = ex.Message;
             SaveShare(account);
 
-            if (first)
+            if (first && isTold)
             {
                 _audit.Record(Actor.System, FailedAction, "user", user.Id.ToString(), $"{account.Provider} {account.Username}: {ex.Message}");
                 await PostAsync(_guildSetup.GetConfig()?.AdminChannelId, DiscordText.MediaServerShareFailedAdminNotice(user.DisplayName, account.Provider, ex.Message));

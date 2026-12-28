@@ -164,7 +164,7 @@ def ending(share, asked):
 
 
 def share_xml(container, share):
-    # As plex.tv lists a share: when it was invited (never accepted here), and each library it shares.
+    # As plex.tv lists a share: when it was invited (accepted here only by one in a Plex Home), and each library it shares.
     shared = ElementTree.SubElement(container, "SharedServer", id=share["id"], username=share["username"],
                                     email=share["email"], invitedAt=str(share["invited"]))
     if share.get("title"):

@@ -53,6 +53,15 @@ namespace Requestarr.Core.MediaServers
             IsFor(account.Username) ||
             (OwnsServer ? Id != NamelessOwnerId && Id == account.OwnerId && account.WasOwner() : Id == account.RemoteShareId);
 
+        // For an owner this account isn't by name: whether it may still be them renamed, because one of the two was only
+        // ever known by name. With both IDs known, it's someone else.
+        public bool MayBeRenamed(MediaServerAccount account) =>
+            account.WasOwner() && (Id == NamelessOwnerId || account.OwnerId == NamelessOwnerId);
+
+        // What the owner's link remembers them by: an ID once known isn't forgotten while the server gives only a name.
+        public string IdFor(MediaServerAccount account) =>
+            Id == NamelessOwnerId && account.WasOwner() ? account.OwnerId : Id;
+
         // AccountId: null when only their name is known.
         public static MediaServerShare OwnedBy(string accountId, string username, string email) =>
             new(accountId == null ? NamelessOwnerId : $"{NamelessOwnerId}-{accountId}", username, email) { OwnsServer = true };

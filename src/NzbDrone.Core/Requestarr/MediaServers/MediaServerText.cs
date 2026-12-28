@@ -14,6 +14,9 @@ namespace Requestarr.Core.MediaServers
         public const string InviteNotAccepted = "Invite not accepted yet";
         public const string NoNameFromPlex = "No name from Plex";
 
+        public static string OwnerUnclear(string account) =>
+            $"Plex can't tell whether {account} still owns the server. Unlink that account and link the right one.";
+
         public static string NoAddress(string server) =>
             $"Plex doesn't know an address for {server}. Type the address Requestarr reaches it at.";
 

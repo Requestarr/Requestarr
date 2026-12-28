@@ -82,8 +82,15 @@ function Outcome({ outcome }: { outcome?: LinkOutcome }) {
 }
 
 function Users(props: UsersProps) {
-  const { list, rows, isRefreshing, reload, linking, linkAction } = props;
-  const { onLinkChanged } = props;
+  const {
+    list,
+    rows,
+    isRefreshing,
+    reload,
+    linking,
+    linkAction,
+    onLinkChanged,
+  } = props;
   const [{ selectedState }] = useSelect();
   const { picks, onPick } = usePicks(rows);
   const { isLinking, outcome, link } = linking;

@@ -228,6 +228,10 @@ namespace Requestarr.Core.Test.Admin
             Mocker.Resolve<IMediaServerLinks>().ChoicesFor(boss.Id).Accounts.Select(a => a.Account).Should().Equal("alice_plex");
             page.Link(boss.Id, "alice_plex", Actor.System).Success.Should().BeTrue();
             page.List().Linked.Single().MemberId.Should().Be(boss.Id);
+
+            Labels(await CardNow(FakeDiscordGuild.Owner)).Should().Contain("Plex…");
+            (await MemberButton(FakeDiscordGuild.Owner, AdminRoutes.PlexUnlinkConfirm)).LastReply.Content.Should().StartWith("`alice_plex` is unlinked");
+            Labels(await CardNow(FakeDiscordGuild.Owner)).Should().Contain("Link Plex…");
         }
 
         [Test]
