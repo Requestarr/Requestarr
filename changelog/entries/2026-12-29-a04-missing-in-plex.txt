@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **Missing titles are found again:** one empty Plex library kept them all off the list. Titles in a folder none of your Plex libraries has are now one row that says which folder to add.

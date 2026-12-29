@@ -104,6 +104,10 @@ namespace Requestarr.Core.MediaServers
         // Whether a file on the server is another title's an app has.
         public Func<string, bool> IsAnothers { get; init; } = _ => false;
 
+        // Whether an entry shown as another title may become this one: that title, and this one's files there. Changing it is
+        // only right when the files are this title's.
+        public Func<MediaServerTitle, IReadOnlyList<string>, bool> MayChange { get; init; } = (_, _) => true;
+
         // Entries that are no app's title, to be cleared: their library and their keys there. The title has no files then.
         public string Library { get; init; }
         public IReadOnlyList<string> Entries { get; init; } = Array.Empty<string>();

@@ -57,6 +57,19 @@
   margin-bottom: 15px;
 }
 
+/* Only as wide as what's in it: the rest is for the columns with sentences. */
+.narrow {
+  composes: cell from '~Components/Table/Cells/TableRowCell.css';
+
+  width: 1%;
+  white-space: nowrap;
+}
+
+.rowActions {
+  display: flex;
+  gap: 5px;
+}
+
 .search {
   display: flex;
   gap: 10px;

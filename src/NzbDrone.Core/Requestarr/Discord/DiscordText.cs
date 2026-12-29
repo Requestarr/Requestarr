@@ -981,9 +981,10 @@ namespace Requestarr.Core.Discord
             _ => $"{request.Label}{Dot}New seasons"
         };
 
-        public static string FeedLine(Request request) => $"{FeedType(request.ContentType)}{Dot}{FeedProgress(request)}";
+        public static string FeedLine(Request request) => $"{TypeOfOne(request.ContentType)}{Dot}{FeedProgress(request)}";
 
-        private static string FeedType(ContentType type) => type == ContentType.Movie ? "Movie" : Label(type);
+        // What one title is: "Movie".
+        public static string TypeOfOne(ContentType type) => type == ContentType.Movie ? "Movie" : Label(type);
 
         private static string FeedProgress(Request request)
         {

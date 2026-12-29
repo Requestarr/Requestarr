@@ -15,10 +15,11 @@ function isRowsOwn({ currentTarget, target }: MouseEvent<HTMLElement>) {
   );
 }
 
-// What pressing anywhere on a row does: opens its page or, while picking, ticks it.
-function useRowPress(page: string, onPick?: (shiftKey: boolean) => void) {
-  const history = useHistory();
-
+// What pressing anywhere on a row does: opens it or, while picking, ticks it.
+export function useRowOpen(
+  onOpen: () => void,
+  onPick?: (shiftKey: boolean) => void
+) {
   return useCallback(
     (event: MouseEvent<HTMLElement>) => {
       if (!isRowsOwn(event)) {
@@ -29,11 +30,22 @@ function useRowPress(page: string, onPick?: (shiftKey: boolean) => void) {
         onPick(event.shiftKey);
       } else if (!window.getSelection()?.toString()) {
         // Not the end of selecting the row's text, to copy a name.
-        history.push(getPathWithUrlBase(page));
+        onOpen();
       }
     },
-    [history, page, onPick]
+    [onOpen, onPick]
   );
+}
+
+// The same for a row that has a page of its own.
+function useRowPress(page: string, onPick?: (shiftKey: boolean) => void) {
+  const history = useHistory();
+  const onOpen = useCallback(
+    () => history.push(getPathWithUrlBase(page)),
+    [history, page]
+  );
+
+  return useRowOpen(onOpen, onPick);
 }
 
 export default useRowPress;

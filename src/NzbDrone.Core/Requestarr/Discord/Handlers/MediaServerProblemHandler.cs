@@ -8,7 +8,8 @@ using Requestarr.Core.MediaServers;
 namespace Requestarr.Core.Discord.Handlers
 {
     // "Show them" on the media server check's message in the admin channel: the private list of what's wrong, a page at a
-    // time, with Fix on each. After a press the list shows how it went.
+    // time, with Fix on each it can help. What needs an answer first asks it in the list's place. After a press the list
+    // shows how it went.
     public class MediaServerProblemHandler : IInteractionHandler
     {
         private const int PerPage = 5;
@@ -32,7 +33,9 @@ namespace Requestarr.Core.Discord.Handlers
             (InteractionKind.Button, MediaServerProblemRoutes.Show),
             (InteractionKind.Button, MediaServerProblemRoutes.Page),
             (InteractionKind.Button, MediaServerProblemRoutes.Fix),
-            (InteractionKind.Button, MediaServerProblemRoutes.FixAll)
+            (InteractionKind.Button, MediaServerProblemRoutes.FixAll),
+            (InteractionKind.Button, MediaServerProblemRoutes.Ask),
+            (InteractionKind.Button, MediaServerProblemRoutes.AskAll)
         };
 
         public async Task HandleAsync(DiscordInteraction interaction, IInteractionResponder responder)
@@ -55,6 +58,16 @@ namespace Requestarr.Core.Discord.Handlers
 
                 case MediaServerProblemRoutes.Page:
                     await responder.UpdateMessageAsync(List(page));
+                    return;
+
+                case MediaServerProblemRoutes.Ask:
+                    await responder.UpdateMessageAsync(Question(page, _problems.Find(NumberAt(interaction, 1))));
+                    return;
+
+                case MediaServerProblemRoutes.AskAll:
+                    await responder.UpdateMessageAsync(_problems.FixAllQuestion() is { } question
+                        ? Confirm(question, $"{MediaServerProblemRoutes.FixAll}:{page}", MediaServerProblemText.FixAllLabel, page)
+                        : List(page));
                     return;
 
                 case MediaServerProblemRoutes.Fix:
@@ -105,27 +118,54 @@ namespace Requestarr.Core.Discord.Handlers
             return new InteractionReply { Cards = cards, Ephemeral = true };
         }
 
-        private static InteractionCard CardFor(MediaServerProblem problem, int page) => new()
+        // The list again when it's gone meanwhile, or somebody else pressed first.
+        private InteractionReply Question(int page, MediaServerProblem problem) =>
+            problem is { State: MediaServerProblemState.Open } && MediaServerProblemText.QuestionOf(problem) is { } question
+                ? Confirm($"**{problem.Title}**\n{question}", $"{MediaServerProblemRoutes.Fix}:{page}:{problem.Id}", MediaServerProblemText.ButtonOf(problem, _fixes.ServerName), page)
+                : List(page);
+
+        private static InteractionReply Confirm(string question, string customId, string label, int page) => new()
         {
-            Text = MediaServerProblemText.Line(problem),
-            Color = Requests.RequestCards.PendingColor,
-            Buttons = new List<InteractionButton>
+            Cards = new List<InteractionCard>
             {
                 new()
                 {
-                    CustomId = $"{MediaServerProblemRoutes.Fix}:{page}:{problem.Id}",
-                    Label = problem.IsWaiting ? MediaServerProblemText.FixingNow : MediaServerProblemText.FixLabel,
+                    Text = question,
+                    Color = Requests.RequestCards.PendingColor,
+                    Buttons = new List<InteractionButton>
+                    {
+                        new() { CustomId = customId, Label = label, Style = ButtonStyle.Danger },
+                        new() { CustomId = $"{MediaServerProblemRoutes.Page}:{page}", Label = DiscordText.BackLabel }
+                    }
+                }
+            },
+            Ephemeral = true
+        };
+
+        private InteractionCard CardFor(MediaServerProblem problem, int page)
+        {
+            var card = new InteractionCard { Text = MediaServerProblemText.Line(problem), Color = Requests.RequestCards.PendingColor };
+
+            if (MediaServerProblemText.ButtonOf(problem, _fixes.ServerName) is { } label)
+            {
+                var route = MediaServerProblemText.QuestionOf(problem) == null ? MediaServerProblemRoutes.Fix : MediaServerProblemRoutes.Ask;
+                card.Buttons.Add(new InteractionButton
+                {
+                    CustomId = $"{route}:{page}:{problem.Id}",
+                    Label = problem.IsWaiting ? MediaServerProblemText.FixingNow : label,
                     Style = ButtonStyle.Primary,
                     Disabled = problem.IsWaiting
-                }
+                });
             }
-        };
+
+            return card;
+        }
 
         private static InteractionCard Footer(int page, IReadOnlyList<MediaServerProblem> problems)
         {
             var last = Math.Min((page + 1) * PerPage, problems.Count);
             var card = new InteractionCard { Text = MediaServerProblemText.Range((page * PerPage) + 1, last, problems.Count) };
-            card.Buttons.Add(new InteractionButton { CustomId = $"{MediaServerProblemRoutes.FixAll}:{page}", Label = MediaServerProblemText.FixAllLabel, Disabled = problems.All(p => p.IsWaiting) });
+            card.Buttons.Add(new InteractionButton { CustomId = $"{MediaServerProblemRoutes.AskAll}:{page}", Label = MediaServerProblemText.FixAllLabel, Disabled = MediaServerProblemText.FixAllQuestion(problems) == null });
 
             if (page > 0)
             {

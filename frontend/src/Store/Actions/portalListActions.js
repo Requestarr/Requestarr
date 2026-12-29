@@ -1,6 +1,7 @@
 import { createAction } from 'redux-actions';
 import { batchActions } from 'redux-batched-actions';
 import { filterTypes, sortDirections } from 'Helpers/Props';
+import { contentTypeText } from 'Portal/portalText';
 import { createThunk, handleThunks } from 'Store/thunks';
 import createAjaxRequest from 'Utilities/createAjaxRequest';
 import findSelectedFilters from 'Utilities/Filter/findSelectedFilters';
@@ -13,7 +14,7 @@ import createServerSideCollectionHandlers from './Creators/createServerSideColle
 import createSetTableOptionReducer from './Creators/Reducers/createSetTableOptionReducer';
 import { fetchMembers } from './memberActions';
 import { fetchRequests } from './requestActions';
-import { requestFilters } from './requestStates';
+import { filterOn, requestFilters } from './requestStates';
 
 // The portal's long lists read from the server a page at a time, as Servarr's System, then Events
 // (Store/Actions/systemActions.js system.logs) and Prowlarr's History (historyActions.js): each a section with its page,
@@ -92,6 +93,13 @@ const historyFilters = [
   }
 ];
 
+// What's wrong on the media server, by type, and what the admin said to leave alone.
+const problemFilters = [
+  ...onlyAll,
+  ...['movie', 'tv', 'music'].map((key) => ({ key, label: () => contentTypeText(key), filters: filterOn('contentType', key) })),
+  { key: 'ignored', label: () => translate('PortalIgnored'), filters: filterOn('ignored', true) }
+];
+
 // The lists whose Filter menu pick is remembered, as Sonarr's History remembers its own; the others start unfiltered
 // for each member or request.
 const REMEMBERED_FILTERS = ['audit'];
@@ -151,11 +159,14 @@ const LISTS = {
   mediaServerProblems: {
     url: '/portal/media-server/problems',
     columns: [
-      column('title', 'PortalTitle'),
-      column('problem', 'PortalProblem'),
-      column('found', 'PortalFound'),
+      column('contentType', 'PortalType', true),
+      column('title', 'PortalTitle', true),
+      column('problem', 'PortalProblem', true),
+      column('plan', 'PortalFixPlan', true),
+      column('found', 'PortalFound', true),
       actionsColumn
-    ]
+    ],
+    filters: problemFilters
   }
 };
 

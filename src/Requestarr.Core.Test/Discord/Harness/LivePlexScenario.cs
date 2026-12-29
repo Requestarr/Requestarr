@@ -9,6 +9,7 @@ using NzbDrone.Common.Http;
 using Requestarr.Core.Backends;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Provisioning;
+using Requestarr.Core.Remakes;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Test.Discord.Harness
@@ -20,6 +21,7 @@ namespace Requestarr.Core.Test.Discord.Harness
     {
         protected const int MovieLibrary = 1;
         protected const int ShowLibrary = 2;
+        protected const int MusicLibrary = 4;
         protected const string Script = "test-similar-titles.py";
         private static readonly TimeSpan LookAgain = TimeSpan.FromSeconds(3);
 
@@ -52,6 +54,8 @@ namespace Requestarr.Core.Test.Discord.Harness
                 LiveStackScript.Run(Script, "down");
             }
         }
+
+        protected override ITitleSource TitleSource => Mocker.Resolve<TitleSource>();
 
         protected override void UseBackends()
         {

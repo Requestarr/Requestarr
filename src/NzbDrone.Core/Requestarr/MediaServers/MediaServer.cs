@@ -96,8 +96,8 @@ namespace Requestarr.Core.MediaServers
         bool Refresh(MediaServerTitle title);
 
         // Whether the server shows this title for one of its files, named from the title's own folder down. One with another
-        // title's IDs is matched to this one's; anything else is left as it is.
-        MatchState CheckMatch(MediaServerTitle title, string file);
+        // title's IDs is matched to this one's when mayChange says so of that title; anything else is left as it is.
+        MatchState CheckMatch(MediaServerTitle title, string file, Func<MediaServerTitle, bool> mayChange);
 
         // Looks at a title someone says is missing or wrong, and does the next thing that puts it right.
         MediaServerFixStep Fix(MediaServerFixOrder order);
@@ -105,6 +105,9 @@ namespace Requestarr.Core.MediaServers
         // What's wrong with these titles on the server, or with entries there that are none of them. Titles: everything the
         // apps have of this kind.
         IReadOnlyList<LibraryProblem> Compare(ContentType type, IReadOnlyList<KnownTitle> titles);
+
+        // Where an admin's browser opens one of its entries, by its key there.
+        string PageOf(string key);
 
         // Whether it lists a title's editions (cuts) apart, and the admin turned that on.
         bool ShowsEditions { get; }
@@ -158,11 +161,13 @@ namespace Requestarr.Core.MediaServers
 
         public abstract bool Refresh(MediaServerTitle title);
 
-        public abstract MatchState CheckMatch(MediaServerTitle title, string file);
+        public abstract MatchState CheckMatch(MediaServerTitle title, string file, Func<MediaServerTitle, bool> mayChange);
 
         public abstract MediaServerFixStep Fix(MediaServerFixOrder order);
 
         public abstract IReadOnlyList<LibraryProblem> Compare(ContentType type, IReadOnlyList<KnownTitle> titles);
+
+        public abstract string PageOf(string key);
 
         // A test that failed, under the field it's about.
         protected static ValidationResult Failed(string field, string problem) =>

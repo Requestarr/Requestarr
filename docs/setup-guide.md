@@ -431,7 +431,22 @@ Once a day, and soon after an update, Requestarr compares what your apps have wi
 - a title that's there twice
 - an entry whose files are all gone
 
-A title someone requested is put right without asking. Everything else waits under **Activity → Plex problems**, where **Fix** puts one right and **Fix all** the whole list. **Check now** compares again; so does **System → Tasks**. The admin channel gets one message when something was found, and **Show them** opens the same list there. If a repair doesn't work, the row says why and isn't tried again until you press **Fix**.
+Each row under **Activity → Plex problems** says what the title is, what's wrong, what your app and Plex each say, and what **Fix** will do. Filter by type at the top right. Press a row for its folder, its files and what happened last time. A row without **Fix** says what you can do instead.
+
+A title someone requested is put right without asking, as long as its files say your app is right. Everything else waits for you: **Fix** puts one right and **Fix all** every row it's sure about, after asking. **Ignore** hides a row for good; find it again with the **Ignored** filter. **Check now** compares again; so does **System → Tasks**. The admin channel gets one message when something was found, and **Show them** opens the same list there. If a repair doesn't work, the row says why and isn't tried again until you press **Fix**.
+
+**Two titles by one name.** When your app and Plex say different titles, Requestarr asks the files: the names they came with, how many episodes each season has, and how long they play. The row says which one they are:
+
+| The files are | What you can do |
+| --- | --- |
+| the title in your app | **Fix** changes Plex. |
+| the title in Plex | Nobody requested it: add that one in your app and remove the other. Someone did: **Replace** drops the wrong files and searches again. |
+| some of each | **Replace** drops only the wrong ones and searches again. |
+| not clear | **Change Plex** if your app is right, or **Ignore**. Open the row to see what was found for each. |
+
+To tell two titles apart, Requestarr looks up their episodes and albums where Sonarr and Lidarr get theirs. Only the title's ID is sent.
+
+Titles repaired before 0.7.0068 are checked against their files once. Any that were changed wrongly are listed.
 
 An entry is only cleared while the other titles beside it can be read, so a drive that's away takes nothing out of Plex.
 

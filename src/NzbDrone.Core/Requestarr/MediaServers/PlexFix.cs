@@ -72,7 +72,7 @@ namespace Requestarr.Core.MediaServers
 
         private MediaServerFixStep Look(PlexPlaces places, List<Entry> entries)
         {
-            var shown = entries.SelectMany(e => e.Files).Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var shown = entries.SelectMany(e => e.Files).Select(f => f.Path).ToHashSet(SamePath.Comparer);
             var hasAny = places.Files.Any(shown.Contains);
 
             // Gone from the disk, or Plex won't take them.
@@ -92,11 +92,17 @@ namespace Requestarr.Core.MediaServers
         {
             var id = _order.Title.Ids.FirstOrDefault(i => i.StartsWith(_site, StringComparison.Ordinal));
             var wrong = id == null ? new List<Entry>() : entries.Where(IsWrong).ToList();
+            var unsure = wrong.Where(e => !_order.Has(MediaServerFixActions.Matched) && !MayChange(e, places)).ToList();
             var right = entries.Where(e => !e.IsDead).Except(wrong).ToList();
 
-            if (Match(wrong.Where(e => IsOursToMatch(e, places)).ToList(), id) is { } matching)
+            if (Match(wrong.Except(unsure).Where(e => IsOursToMatch(e, places)).ToList(), id) is { } matching)
             {
                 return matching with { Found = Cleared(wrong) };
+            }
+
+            if (unsure.Count > 0)
+            {
+                return Settled(MediaServerFixState.NotShown, MediaServerText.FilesUnsure(unsure[0].Item.Name));
             }
 
             if (Merge(right, places) is { } merging)
@@ -140,6 +146,14 @@ namespace Requestarr.Core.MediaServers
 
             return MediaServerFixStep.Doing(MediaServerFixActions.Refreshed);
         }
+
+        // A dead entry has no files to be wrong about, and one without details says no other title.
+        private bool MayChange(Entry entry, PlexPlaces places) =>
+            entry.IsDead || entry.Item.IsUnmatched || !IsOursToMatch(entry, places) ||
+            _order.MayChange(entry.Item.TitleOf(_order.Title.Type), entry.Files.Select(f => InTitle(f.Path, places)).ToList());
+
+        // As the app names it: from the title's own folder down.
+        private string InTitle(string path, PlexPlaces places) => $"{_order.FolderName}{path[places.Folders.First(f => f.Contains(path)).Path.Length..]}";
 
         // One that keeps files of its own, and has only gone ones of this title's, is that title's own business. So is another
         // artist some of the albums are under, unless somebody says it's wrong.

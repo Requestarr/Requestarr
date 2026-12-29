@@ -277,11 +277,36 @@ export interface PortalOutages {
 
 export interface PortalMediaServerProblem {
   id: number;
+  contentType: ContentType;
   title: string;
   problem: string;
+
+  // What each side says, and which one the files are.
+  says: string | null;
+  why: string | null;
+
+  // What the button will do, or the admin can do when there's none.
+  plan: string | null;
+  button: string | null;
+
+  // What's asked before the button does it.
+  question: string | null;
   reason: string | null;
   found: string;
   isFixing: boolean;
+  isIgnored: boolean;
+}
+
+export interface PortalMediaServerProblemDetails {
+  row: PortalMediaServerProblem;
+  folder: string | null;
+  files: string[];
+  shownAs: string | null;
+  sides: string[];
+  app: string | null;
+  appUrl: string | null;
+  serverUrl: string | null;
+  tried: string | null;
 }
 
 export interface PortalAuditEntry extends PortalEvent {

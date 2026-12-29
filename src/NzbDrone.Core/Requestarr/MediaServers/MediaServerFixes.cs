@@ -10,6 +10,7 @@ using Requestarr.Core.BadEpisodes;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Remakes;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
 
@@ -67,6 +68,8 @@ namespace Requestarr.Core.MediaServers
         private readonly IMediaServerFactory _servers;
         private readonly IBackendService _backends;
         private readonly Dictionary<ContentType, IReplaceTarget> _targets;
+        private readonly IRemakeCheck _remakes;
+        private readonly IMediaServerProblemRepository _problems;
         private readonly IRequestService _requests;
         private readonly IGuildSetupService _guildSetup;
         private readonly IDiscordGuildGateway _gateway;
@@ -77,6 +80,8 @@ namespace Requestarr.Core.MediaServers
                                 IMediaServerFactory servers,
                                 IBackendService backends,
                                 IEnumerable<IReplaceTarget> targets,
+                                IRemakeCheck remakes,
+                                IMediaServerProblemRepository problems,
                                 IRequestService requests,
                                 IGuildSetupService guildSetup,
                                 IDiscordGuildGateway gateway,
@@ -87,6 +92,8 @@ namespace Requestarr.Core.MediaServers
             _servers = servers;
             _backends = backends;
             _targets = targets.ToDictionary(t => t.Type);
+            _remakes = remakes;
+            _problems = problems;
             _requests = requests;
             _guildSetup = guildSetup;
             _gateway = gateway;
@@ -117,6 +124,11 @@ namespace Requestarr.Core.MediaServers
 
         private void StartUnasked(MediaServerFix fix, ContentType type, int backendId, int itemId, ReplacePick pick) => _ = Background(async () =>
         {
+            if (_problems.IsIgnored(backendId, itemId))
+            {
+                return;
+            }
+
             var result = await StartAsync(fix, Actor.System, type, backendId, itemId, pick);
 
             if (!result.Success)
@@ -337,7 +349,7 @@ namespace Requestarr.Core.MediaServers
 
             try
             {
-                step = _servers.GetInstance(server).Fix(fix.Order with { IsAnothers = AnothersThan(fix) });
+                step = _servers.GetInstance(server).Fix(fix.Order with { IsAnothers = AnothersThan(fix), MayChange = MayChange(fix) });
             }
             catch (MediaServerException ex) when (fix.Done == MediaServerFixActions.None && !fix.IsUnasked)
             {
@@ -367,6 +379,11 @@ namespace Requestarr.Core.MediaServers
             await TellSlowAsync(fix, server.Name);
         }
 
+        // Only when the files say so, or an admin who read what they say.
+        private Func<MediaServerTitle, IReadOnlyList<string>, bool> MayChange(MediaServerFix fix) => (shown, files) =>
+            (fix.For == MediaServerFixFor.Problem && _problems.All().Any(p => p.BackendId == fix.BackendId && p.ItemId == fix.ItemId && p.Fix == ProblemFix.ChangeAnyway)) ||
+            (_backends.Find(fix.BackendId) is { } instance && _remakes.IsAppsAsync(instance, fix.ContentType, fix.ItemId, shown, files).GetAwaiter().GetResult());
+
         // Whether a file on the server is in the folder of another title the apps have. While one can't be asked, it might be.
         private Func<string, bool> AnothersThan(MediaServerFix fix)
         {
@@ -382,7 +399,7 @@ namespace Requestarr.Core.MediaServers
                 return _backends.All().Where(b => b.Enable && DiscordText.TypeOf(b) == fix.ContentType)
                     .SelectMany(b => _backends.ApiFor(b).GetPlacesAsync(b.Config).GetAwaiter().GetResult())
                     .Where(p => p.Path != null && !MediaServerTitles.Of(fix.ContentType, p.Title).Ids.Intersect(fix.Ids).Any())
-                    .Select(p => p.Path.Replace('\\', '/').TrimEnd('/').Split('/')[^1]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    .Select(p => p.Path.Replace('\\', '/').TrimEnd('/').Split('/')[^1]).ToHashSet(SamePath.Comparer);
             }
             catch (BackendException ex)
             {

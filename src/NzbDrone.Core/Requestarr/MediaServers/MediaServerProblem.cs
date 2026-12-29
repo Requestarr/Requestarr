@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Messaging.Events;
+using Requestarr.Core.Remakes;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.MediaServers
@@ -16,7 +17,10 @@ namespace Requestarr.Core.MediaServers
         Working,
 
         // Put right without anyone asking, until the admins have been told.
-        Fixed
+        Fixed,
+
+        // An admin says it's to be left alone: hidden, and never put right without anyone asking.
+        Ignored
     }
 
     // Something the last check found wrong on the media server: a row on its page.
@@ -36,6 +40,30 @@ namespace Requestarr.Core.MediaServers
 
         public string Title { get; set; }
         public string Problem { get; set; }
+
+        // What each side says, or why it's wrong; what the button does, and what it will do or what the admin can do
+        // (LibraryProblem). Empty for a row found before the update that brought them, until the next check.
+        public string Says { get; set; }
+        public ProblemFix Fix { get; set; }
+        public string Plan { get; set; }
+
+        // The title's folder, the files it's about, and the entry on the server they're under now.
+        public string Folder { get; set; }
+        public List<string> Files { get; set; } = new();
+        public string ShownAs { get; set; }
+        public string ShownKey { get; set; }
+
+        // Which title the files are, when the two sides disagree, why, and what was found for each.
+        public FilesAnswer? Answer { get; set; }
+        public string Why { get; set; }
+        public List<string> Sides { get; set; } = new();
+
+        // The files that are another title's, by the app's IDs.
+        public List<int> WrongFiles { get; set; } = new();
+
+        // Put right before the files were asked, and wrongly so.
+        public bool LookedBack { get; set; }
+
         public DateTime Found { get; set; }
 
         public MediaServerProblemState State { get; set; }
@@ -46,7 +74,8 @@ namespace Requestarr.Core.MediaServers
         // The admin channel has heard of it.
         public bool Told { get; set; }
 
-        // Why the last try didn't work.
+        // When Fix was last tried, and why it didn't work.
+        public DateTime? Tried { get; set; }
         public string Reason { get; set; }
 
         // What's putting it right (MediaServerFix).
@@ -54,14 +83,31 @@ namespace Requestarr.Core.MediaServers
 
         public bool IsWaiting => State is MediaServerProblemState.Queued or MediaServerProblemState.Working;
 
-        // One row per title, or per set of entries that are no app's.
-        public string Key => BackendId > 0 ? $"title {BackendId}:{ItemId}" : $"entries {Library}:{string.Join(",", Entries)}";
+        // Fix goes ahead without asking which side is right.
+        public bool IsSure => Fix is not (ProblemFix.None or ProblemFix.ChangeAnyway or ProblemFix.Replace);
+
+        // One row per title, per folder no library has, or per set of entries that are no app's.
+        public string Key
+        {
+            get
+            {
+                if (BackendId > 0)
+                {
+                    return $"title {BackendId}:{ItemId}";
+                }
+
+                return Library == null ? $"folder {ContentType}:{Folder}" : $"entries {Library}:{string.Join(",", Entries)}";
+            }
+        }
     }
 
     public interface IMediaServerProblemRepository : IBasicRepository<MediaServerProblem>
     {
         // Deletes them, and says so to the open page, which Servarr's own delete doesn't.
         void Remove(List<MediaServerProblem> problems);
+
+        // An admin said this title is to be left alone.
+        bool IsIgnored(int backendId, int itemId);
     }
 
     public class MediaServerProblemRepository : BasicRepository<MediaServerProblem>, IMediaServerProblemRepository
@@ -79,5 +125,7 @@ namespace Requestarr.Core.MediaServers
             DeleteMany(problems);
             problems.ForEach(ModelDeleted);
         }
+
+        public bool IsIgnored(int backendId, int itemId) => Query(p => p.BackendId == backendId && p.ItemId == itemId).Exists(p => p.State == MediaServerProblemState.Ignored);
     }
 }

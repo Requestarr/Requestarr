@@ -26,6 +26,9 @@ namespace Requestarr.Core.MediaServers
 
         public override MediaServerProvider Provider => MediaServerProvider.Plex;
 
+        // Plex's own web app finds the server by its ID, wherever the admin is.
+        public override string PageOf(string key) => $"https://app.plex.tv/desktop/#!/server/{Settings.ServerId}/details?key={Uri.EscapeDataString($"/library/metadata/{key}")}";
+
         public override bool ShowsEditions => Settings.Editions && Settings.PlexPass;
 
         public override ValidationResult Test()
@@ -207,17 +210,17 @@ namespace Requestarr.Core.MediaServers
         }
 
         // The same file can be in several of the server's libraries, each with a match of its own.
-        public override MatchState CheckMatch(MediaServerTitle title, string file)
+        public override MatchState CheckMatch(MediaServerTitle title, string file, Func<MediaServerTitle, bool> mayChange)
         {
             var url = AddressOf(Settings);
-            var states = _server.Sections(url, Settings.AuthToken).Where(l => Guess(l.Kind) == title.Type).Select(l => CheckMatch(url, l, title, file)).ToList();
+            var states = _server.Sections(url, Settings.AuthToken).Where(l => Guess(l.Kind) == title.Type).Select(l => CheckMatch(url, l, title, file, mayChange)).ToList();
 
-            return new[] { MatchState.Corrected, MatchState.Wrong, MatchState.Right }.FirstOrDefault(states.Contains, MatchState.NotThere);
+            return new[] { MatchState.Corrected, MatchState.Wrong, MatchState.Unsure, MatchState.Right }.FirstOrDefault(states.Contains, MatchState.NotThere);
         }
 
         // Plex can put two titles' files under one of them: the files are split first, so only this title's is matched anew.
         // Until Plex has split them nothing is matched, or the other title's file would get this one's information.
-        private MatchState CheckMatch(string url, PlexSection library, MediaServerTitle title, string file)
+        private MatchState CheckMatch(string url, PlexSection library, MediaServerTitle title, string file, Func<MediaServerTitle, bool> mayChange)
         {
             var token = Settings.AuthToken;
             var idHere = title.Ids.FirstOrDefault(id => id.StartsWith(SiteFor(title.Type), StringComparison.Ordinal));
@@ -230,6 +233,11 @@ namespace Requestarr.Core.MediaServers
             if (idHere == null || !entry.IsAnother(title.Ids, SiteFor(title.Type)))
             {
                 return MatchState.Right;
+            }
+
+            if (!mayChange(entry.TitleOf(title.Type)))
+            {
+                return MatchState.Unsure;
             }
 
             if (HoldsOthers(entry))

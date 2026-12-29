@@ -14,6 +14,7 @@ using Requestarr.Core.Lookalikes;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Metadata;
 using Requestarr.Core.Provisioning;
+using Requestarr.Core.Remakes;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Subtitles;
 using Requestarr.Core.Test.Framework;
@@ -34,6 +35,12 @@ namespace Requestarr.Core.Test.Discord.Harness
         protected FakeRadarr Radarr { get; private set; }
         protected FakeSonarr Sonarr { get; private set; }
         protected FakeLidarr Lidarr { get; private set; }
+
+        // What's known of titles no app has.
+        protected FakeTitleSource KnownTitles { get; private set; }
+
+        // Where a title's episodes and albums are read.
+        protected virtual ITitleSource TitleSource => KnownTitles;
         protected FakeTmdb Tmdb { get; set; }
         protected TmdbSettingsStore TmdbKey { get; set; }
         protected InteractionHarness Harness { get; private set; }
@@ -54,6 +61,7 @@ namespace Requestarr.Core.Test.Discord.Harness
         [SetUp]
         public void SetUpScenario()
         {
+            KnownTitles = new FakeTitleSource();
             Discord = new FakeDiscordGuild();
             Discord.AddMember(Alice, "alice");
             Discord.AddMember(Bob, "bob");
@@ -149,11 +157,17 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<Requestarr.Core.BadEpisodes.MovieReplaceTarget>(),
                 Mocker.Resolve<Requestarr.Core.BadEpisodes.MusicReplaceTarget>()
             });
+            Mocker.SetConstant(TitleSource);
+            Mocker.SetConstant<IRemakeCheck>(Mocker.Resolve<RemakeCheck>());
+            Mocker.SetConstant<IRemakeJudge>(Mocker.Resolve<RemakeJudge>());
+            Mocker.SetConstant<IWrongFiles>(Mocker.Resolve<WrongFiles>());
+            Mocker.SetConstant<IMediaServerProblemRepository>(Mocker.Resolve<MediaServerProblemRepository>());
+            Mocker.SetConstant<IRepairLookBack>(Mocker.Resolve<RepairLookBack>());
+            Mocker.SetConstant<ILibraryCheck>(Mocker.Resolve<LibraryCheck>());
             Mocker.SetConstant<IMediaServerFixRepository>(Mocker.Resolve<MediaServerFixRepository>());
             var fixes = Mocker.Resolve<MediaServerFixes>();
             fixes.Background = work => work();
             Mocker.SetConstant<IMediaServerFixes>(fixes);
-            Mocker.SetConstant<IMediaServerProblemRepository>(Mocker.Resolve<MediaServerProblemRepository>());
             var problems = Mocker.Resolve<MediaServerProblems>();
             problems.Background = work => work();
             Mocker.SetConstant<IMediaServerProblems>(problems);

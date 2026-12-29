@@ -13,7 +13,9 @@ interface CssExports {
   'found': string;
   'links': string;
   'muted': string;
+  'narrow': string;
   'poster': string;
+  'rowActions': string;
   'search': string;
 }
 export const cssExports: CssExports;

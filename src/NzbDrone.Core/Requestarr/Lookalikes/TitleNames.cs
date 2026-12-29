@@ -53,6 +53,8 @@ namespace Requestarr.Core.Lookalikes
         private static readonly Regex GroupLead = new(@"^\[[^\]]*\]", RegexOptions.Compiled);
         private static readonly Regex YearWord = new(@"^(?:19|20)\d\d$", RegexOptions.Compiled);
 
+        private static readonly Regex EpisodeWord = new(@"^s\d+(?:e\d+)+$", RegexOptions.Compiled);
+
         private static readonly Regex DayOrMonth = new(@"^[0-3]\d$", RegexOptions.Compiled);
 
         // What follows a title's name in a release besides its year: an episode, a season, a resolution or a source.
@@ -98,6 +100,40 @@ namespace Requestarr.Core.Lookalikes
 
             return ownFit == NotIt && (best.Fit == Exact || best.Title.IsInLibrary) ? NameVerdict.Other : NameVerdict.Unsure;
         }
+
+        // Whether a release's name begins with one of these names, and the year it says after it; null when it says none.
+        public static bool IsNamed(string release, IEnumerable<string> names, out int? year)
+        {
+            var words = Words(GroupLead.Replace(release ?? string.Empty, string.Empty));
+            year = null;
+
+            // The longest name first: "Ghosts (US)" before "Ghosts".
+            foreach (var name in names.Select(n => Words(WithoutYear(n))).Where(n => n.Count > 0).OrderByDescending(n => n.Count))
+            {
+                var next = words.ElementAtOrDefault(name.Count);
+
+                if (words.Take(name.Count).SequenceEqual(name) && (next == null || YearWord.IsMatch(next) || AfterTitle.IsMatch(next)))
+                {
+                    year = next != null && YearWord.IsMatch(next) && !IsAirDate(words, name.Count) ? int.Parse(next, CultureInfo.InvariantCulture) : null;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Whether a release or a file has this episode's title right after its number: "S01E03.Thief.of.Budapest.1080p".
+        public static bool SaysEpisode(string release, string episodeTitle)
+        {
+            var title = Words(episodeTitle);
+            var words = Words(release);
+            var number = words.FindIndex(EpisodeWord.IsMatch);
+
+            return title.Count > 0 && number >= 0 && words.Skip(number + 1).Take(title.Count).SequenceEqual(title);
+        }
+
+        // The year a title goes by: the one in its name, else its own.
+        public static int? YearOf(string title, int? year) => YearOf(new NamedTitle(title, year));
 
         // A release profile's term (a pattern) for releases named as the other title; null when its name can't be told
         // from this one's.
@@ -177,10 +213,10 @@ namespace Requestarr.Core.Lookalikes
         private static int? YearOf(NamedTitle title) =>
             EndingYear.Match(title.Title ?? string.Empty) is { Success: true } match ? int.Parse(match.Groups["year"].Value, CultureInfo.InvariantCulture) : title.Year;
 
-        private static string WithoutYear(string title) => EndingYear.Replace(title ?? string.Empty, string.Empty);
+        public static string WithoutYear(string title) => EndingYear.Replace(title ?? string.Empty, string.Empty);
 
         // Its words, without accents, apostrophes or capitals.
-        private static List<string> Words(string text)
+        public static List<string> Words(string text)
         {
             var plain = new StringBuilder();
 
