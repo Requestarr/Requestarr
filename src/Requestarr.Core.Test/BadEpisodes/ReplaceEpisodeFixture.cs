@@ -80,8 +80,9 @@ namespace Requestarr.Core.Test.BadEpisodes
                 .And.Contain("Replacing Severance (2022) S1E2 (Picture problem). The bad copy is removed and blocked, and a new one is on its way.")
                 .And.NotContain(DiscordText.FlagBlockLine(BlockOutcome.Blocked, "Sonarr"));
 
-            Admins.Messages[^1].Content.Should().StartWith(DiscordText.FlagAdminHeader("alice")).And.Contain($"**Blocked:** {Release}").And.Contain("on Sonarr");
-            AuditTrail.Should().Contain(a => a.Action == "episode.flag" && a.Detail.Contains("Picture problem"));
+            AdminFeed.Messages[^1].Content.Should().Be("**alice** asked to replace **Severance (2022) S1E2**\nWhy: picture problem\nResult: searching");
+            AdminFeed.Messages[^1].Quiet.Should().BeTrue();
+            AuditTrail.Should().Contain(a => a.Action == "episode.flag" && a.Detail.Contains("picture problem"));
             FlagStore.All().Single().MessageId.Should().Be(PostedId(Alice).ToString());
         }
 
@@ -98,7 +99,7 @@ namespace Requestarr.Core.Test.BadEpisodes
             FlagStore.All().Single().Block.Should().Be(BlockOutcome.NoRecord);
             Posted(Alice).Content.Should().Contain("The bad copy is removed, and a new one is on its way.")
                 .And.Contain("Sonarr had no record of which release the file came from, so nothing was blocked.");
-            Admins.Messages[^1].Content.Should().Contain("Sonarr had no record of which release the file came from, so nothing was blocked.");
+            AdminFeed.Messages[^1].Content.Should().EndWith("Result: searching. Not blocked: Sonarr has no record of the bad copy's release");
         }
 
         [Test]
@@ -139,9 +140,9 @@ namespace Requestarr.Core.Test.BadEpisodes
             FlagStore.All().Single().State.Should().Be(FlagState.NotFound);
             Latest(Alice).Content.Should().StartWith($"<@{Alice}>\n{DiscordText.FlagHeader(FlagState.NotFound)}")
                 .And.Contain("Sonarr found no other version. It stays missing, and the admins have been told.");
-            Admins.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.NotFound));
+            AdminFeed.Messages.Should().ContainSingle().Which.Content.Should().Contain("Result: Sonarr found no other copy");
             ChannelFor(Alice).Messages.Count(m => m.Content?.Contains("Severance (2022)") == true).Should().Be(1, "the flag's message is reposted, not added to");
-            AuditTrail.Should().Contain(a => a.Action == "episode.flag.result" && a.Detail.EndsWith("NotFound"));
+            AuditTrail.Should().Contain(a => a.Action == "episode.flag.result" && a.Detail.Contains(": Sonarr found no other copy"));
         }
 
         [Test]
@@ -192,7 +193,7 @@ namespace Requestarr.Core.Test.BadEpisodes
 
             FlagStore.All().Single().State.Should().Be(FlagState.SearchFailed);
             Latest(Alice).Content.Should().Contain("Sonarr couldn't search for another version. It stays missing, and the admins have been told.");
-            Admins.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.SearchFailed));
+            AdminFeed.Messages.Should().ContainSingle().Which.Content.Should().Contain("Result: Sonarr couldn't search");
         }
 
         [Test]
@@ -205,7 +206,7 @@ namespace Requestarr.Core.Test.BadEpisodes
             Sonarr.DeletedFiles.Should().HaveCount(1, "the bad file still goes");
             FlagStore.All().Single().State.Should().Be(FlagState.SearchFailed);
             Posted(Alice).Content.Should().StartWith(DiscordText.FlagHeader(FlagState.SearchFailed));
-            Admins.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.SearchFailed));
+            AdminFeed.Messages.Should().ContainSingle().Which.Content.Should().Contain("Result: Sonarr couldn't search");
             ExceptionVerification.ExpectedWarns(1);
         }
 
@@ -223,7 +224,7 @@ namespace Requestarr.Core.Test.BadEpisodes
 
             FlagStore.All().Single().State.Should().Be(FlagState.Replaced);
             Latest(Alice).Content.Should().Contain(DiscordText.FlagHeader(FlagState.Replaced)).And.Contain("The new version is ready.");
-            Admins.Messages[^1].Content.Should().Contain(DiscordText.FlagHeader(FlagState.Replaced));
+            AdminFeed.Messages.Should().ContainSingle().Which.Content.Should().Contain("Result: a new copy is in");
         }
 
         // Another indexer's post of the release that was just blocked, its name written with spaces.

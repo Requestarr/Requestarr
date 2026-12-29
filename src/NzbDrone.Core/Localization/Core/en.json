@@ -842,6 +842,7 @@
   "PortalAndMore": "and {count} more",
   "PortalAnnounced": "Announced",
   "PortalApproveAccessTitle": "Approve {name}",
+  "PortalAskedBy": "Asked by",
   "PortalAskedFor": "Asked for",
   "PortalAuditFilterAction": "Action",
   "PortalAuditFilterFrom": "From",

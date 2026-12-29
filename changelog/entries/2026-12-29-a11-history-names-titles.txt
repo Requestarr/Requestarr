@@ -1,0 +1,3 @@
+audience: admins
+kind: changed
+line: **History names the title:** repairs, replacements and upgrades in History now say which title it was, who asked, why and how it ended, and link to the title's page.

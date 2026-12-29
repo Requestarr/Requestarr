@@ -294,6 +294,9 @@ export interface PortalMediaServerProblem {
 
   // What's asked before the button does it.
   question: string | null;
+
+  // The members who asked for it with /repair, and why.
+  askedBy: string | null;
   reason: string | null;
   found: string;
   isFixing: boolean;
@@ -319,6 +322,7 @@ export interface PortalAuditEntry extends PortalEvent {
   about: string | null;
   requestId: number | null;
   memberId: number | null;
+  library?: PortalLibraryRef;
 }
 
 export interface PortalSearchResults {

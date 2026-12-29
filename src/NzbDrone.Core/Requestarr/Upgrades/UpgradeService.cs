@@ -48,6 +48,7 @@ namespace Requestarr.Core.Upgrades
         private readonly IRequestService _requests;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IGuildSetupService _guildSetup;
+        private readonly Admin.IAdminFeed _feed;
         private readonly IAuditService _audit;
         private readonly IEventAggregator _events;
         private readonly Logger _logger;
@@ -59,6 +60,7 @@ namespace Requestarr.Core.Upgrades
                               IRequestService requests,
                               IDiscordGuildGateway gateway,
                               IGuildSetupService guildSetup,
+                              Admin.IAdminFeed feed,
                               IAuditService audit,
                               IEventAggregator events,
                               Logger logger)
@@ -70,6 +72,7 @@ namespace Requestarr.Core.Upgrades
             _requests = requests;
             _gateway = gateway;
             _guildSetup = guildSetup;
+            _feed = feed;
             _audit = audit;
             _events = events;
             _logger = logger;
@@ -150,7 +153,7 @@ namespace Requestarr.Core.Upgrades
 
             var target = new Target(view.Instance, itemId, view.Title, view.Menu.From, option.To);
 
-            return option.NeedsApproval ? await AskAsync(user, actor, target, option, view.PosterUrl) : await ApplyAsync(target, user.Id, actor);
+            return option.NeedsApproval ? await AskAsync(user, actor, target, option, view.PosterUrl) : await StartAsync(target, user.Id, actor);
         }
 
         private async Task<ServiceResult> AskAsync(RequestarrUser user, Actor actor, Target target, UpgradeOption option, string posterUrl)
@@ -178,7 +181,9 @@ namespace Requestarr.Core.Upgrades
                 Asked = Clock()
             });
 
-            _audit.Record(actor, AskAction, "title", Subject(ask.BackendId, ask.ItemId), $"{ask.Title} on {target.Instance.Name}: asked for {ask.ToLabel}");
+            _audit.Record(actor, AskAction, "title", Subject(ask.BackendId, ask.ItemId), $"{ask.Title} on {target.Instance.Name}: {UpgradeText.FeedWhy(target.From.Label, ask.ToLabel)}");
+            ask.FeedCardId = await _feed.AskedAsync(Admin.AdminFeedKind.Upgrade, user.Id, NewsOf(target, UpgradeText.FeedWaiting));
+            _asks.SetFields(ask, a => a.FeedCardId);
             await PostCardAsync(ask, user.DisplayName, target.Instance.Name);
             _events.PublishEvent(new AdminQueueChangedEvent());
 
@@ -206,6 +211,8 @@ namespace Requestarr.Core.Upgrades
                 return result;
             }
 
+            KeepCard(ask.BackendId, ask.ItemId, ask.FeedCardId);
+            await _feed.ResultAsync(ask.FeedCardId, UpgradeText.FeedApproved(DeciderName(ask)));
             await _requests.NotifyAsync(ask.UserId, UpgradeText.ApprovedNotice(ask));
             await EditCardAsync(ask);
             _events.PublishEvent(new AdminQueueChangedEvent());
@@ -226,6 +233,7 @@ namespace Requestarr.Core.Upgrades
             var asker = AskerName(ask);
 
             _audit.Record(admin, DenyAction, "title", Subject(ask.BackendId, ask.ItemId), $"{ask.Title}: {asker} asked for {ask.ToLabel}");
+            await _feed.ResultAsync(ask.FeedCardId, UpgradeText.FeedDenied(DeciderName(ask)));
             await _requests.NotifyAsync(ask.UserId, UpgradeText.DeniedNotice(ask));
             await EditCardAsync(ask);
             _events.PublishEvent(new AdminQueueChangedEvent());
@@ -244,6 +252,34 @@ namespace Requestarr.Core.Upgrades
             }
 
             return ask.Status == UpgradeAskStatus.Pending ? null : ServiceResult.Fail(UpgradeText.AskAlreadyDecided(ask));
+        }
+
+        private string DeciderName(UpgradeAsk ask) => _requests.DisplayName(ask.DecidedByUserId) ?? ask.DecidedByName;
+
+        private static Admin.AdminFeedNews NewsOf(Target target, string result) => new(target.Title, UpgradeText.FeedWhy(target.From.Label, target.To.Label), result);
+
+        // One that needs nobody's OK. The admins see it too, and why it didn't start.
+        private async Task<ServiceResult> StartAsync(Target target, int userId, Actor actor)
+        {
+            var result = await ApplyAsync(target, userId, actor);
+            var card = await _feed.AskedAsync(Admin.AdminFeedKind.Upgrade, userId, NewsOf(target, result.Success ? UpgradeText.FeedSearching : result.Message));
+
+            if (result.Success)
+            {
+                KeepCard(target.Instance.Id, target.ItemId, card);
+            }
+
+            return result;
+        }
+
+        // How the running upgrade ends goes on this card.
+        private void KeepCard(int backendId, int itemId, int? card)
+        {
+            if (_upgrades.RunningFor(backendId, itemId) is { } upgrade)
+            {
+                upgrade.FeedCardId = card;
+                _upgrades.SetFields(upgrade, u => u.FeedCardId);
+            }
         }
 
         // The upgrade itself, for the member who asked.
@@ -323,8 +359,7 @@ namespace Requestarr.Core.Upgrades
 
             try
             {
-                var by = _requests.DisplayName(ask.DecidedByUserId) ?? ask.DecidedByName;
-                await _gateway.EditMessageAsync(channel, card, new InteractionReply { Content = UpgradeText.AskDecidedCard(ask, AskerName(ask), by), KeepEmbeds = true });
+                await _gateway.EditMessageAsync(channel, card, new InteractionReply { Content = UpgradeText.AskDecidedCard(ask, AskerName(ask), DeciderName(ask)), KeepEmbeds = true });
             }
             catch (Exception ex)
             {

@@ -8,8 +8,8 @@ using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Discord.Handlers
 {
-    // The title option of /replace, /upgrade and /subtitles: the list as it's typed, then the title's card, whether it was
-    // picked from the list, sent as typed, or picked from the menu that asks which of several was meant.
+    // The title option of /replace, /upgrade, /repair and /subtitles: the list as it's typed, then the title's card, whether
+    // it was picked from the list, sent as typed, or picked from the menu that asks which of several was meant.
     public class LibraryTitleOption
     {
         public const string Name = "title";
@@ -34,6 +34,24 @@ namespace Requestarr.Core.Discord.Handlers
             await responder.SuggestAsync(denial != null
                 ? HandlerSupport.Denied(denial)
                 : await _picker.TitleChoicesAsync(caller.User, caller.IsAdmin, interaction.GetOption<string>(Name), WithFiles, Of));
+
+        // What a card is about, when the caller can use its kind; otherwise they're told why not, and it's null.
+        public async Task<LibraryKey> UsableAsync(string title, IInteractionResponder responder, CallerContext caller)
+        {
+            if (title == null || _picker.TitleOf(title) is not { } key)
+            {
+                await responder.Ephemeral(DiscordText.FlagShowNotFound);
+                return null;
+            }
+
+            if (!_picker.CanUse(caller.User, caller.IsAdmin, key.Type))
+            {
+                await responder.Ephemeral(DiscordText.AccessOff(key.Type));
+                return null;
+            }
+
+            return key;
+        }
 
         public async Task OpenAsync(DiscordInteraction interaction, IInteractionResponder responder, CallerContext caller, Func<LibraryKey, Task<InteractionReply>> card)
         {

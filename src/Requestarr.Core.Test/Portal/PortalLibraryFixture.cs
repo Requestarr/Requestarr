@@ -106,7 +106,8 @@ namespace Requestarr.Core.Test.Portal
             (await LookAsync()).Should().Be(new MediaServerLook(ShownState.Right));
 
             _plex.Under.Remove($"{Folder}/e2.mkv");
-            (await LookAsync()).Should().Be(new MediaServerLook(ShownState.SomeMissing, Missing: 1));
+            var partly = await LookAsync();
+            (partly.State, partly.Missing).Should().Be((ShownState.SomeMissing, 1));
 
             _plex.Under.Clear();
             (await LookAsync()).State.Should().Be(ShownState.Missing);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -54,6 +55,9 @@ namespace Requestarr.Core.MediaServers
         ServiceResult Ignore(int id, Actor admin);
 
         ServiceResult StopIgnoring(int id, Actor admin);
+
+        // A member's repair that only an admin can finish: it's on the list, ignored before or not, until the asker is told.
+        void Asked(MediaServerFix repair, RepairAsker asker);
     }
 
     public class MediaServerProblems : IMediaServerProblems, IExecute<MediaServerLibraryCheckCommand>, IExecute<MediaServerFixCheckCommand>
@@ -80,6 +84,7 @@ namespace Requestarr.Core.MediaServers
         private readonly IWrongFiles _wrongFiles;
         private readonly IBackendService _backends;
         private readonly IRequestRepository _requests;
+        private readonly IRepairAskers _askers;
         private readonly IGuildSetupService _guildSetup;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IAuditService _audit;
@@ -88,6 +93,9 @@ namespace Requestarr.Core.MediaServers
         // When each kind was last compared, and when each row's title was put right.
         private readonly Dictionary<ContentType, DateTime> _compared = new();
         private readonly Dictionary<string, DateTime> _putRight = new();
+
+        // What the members who asked are still to be told.
+        private readonly ConcurrentQueue<(List<RepairAsker> Askers, RepairOutcome Outcome)> _answers = new();
 
         // The row being put right now; null while none is.
         private int? _current;
@@ -104,6 +112,7 @@ namespace Requestarr.Core.MediaServers
                                    IWrongFiles wrongFiles,
                                    IBackendService backends,
                                    IRequestRepository requests,
+                                   IRepairAskers askers,
                                    IGuildSetupService guildSetup,
                                    IDiscordGuildGateway gateway,
                                    IAuditService audit,
@@ -116,6 +125,7 @@ namespace Requestarr.Core.MediaServers
             _wrongFiles = wrongFiles;
             _backends = backends;
             _requests = requests;
+            _askers = askers;
             _guildSetup = guildSetup;
             _gateway = gateway;
             _audit = audit;
@@ -161,11 +171,14 @@ namespace Requestarr.Core.MediaServers
 
             lock (_changing)
             {
-                _problems.Remove(_problems.All().Where(p => p.State == MediaServerProblemState.Ignored ? IsGone(p) : p.ServerId != server?.Id || !types.Contains(p.ContentType)).ToList());
+                var gone = _problems.All().Where(p => p.State == MediaServerProblemState.Ignored ? IsGone(p) : p.ServerId != server?.Id || !types.Contains(p.ContentType)).ToList();
+                gone.ForEach(p => Answer(p, RepairText.Dropped(p.Title)));
+                _problems.Remove(gone);
             }
 
             if (server == null)
             {
+                _ = Background(TellAskersAsync);
                 return;
             }
 
@@ -175,7 +188,10 @@ namespace Requestarr.Core.MediaServers
             {
                 foreach (var type in types)
                 {
-                    await CompareAsync(server, type);
+                    if (await CompareAsync(server, type) is { } found)
+                    {
+                        await LookAtAskedAsync(type, found);
+                    }
                 }
             }
             finally
@@ -184,6 +200,115 @@ namespace Requestarr.Core.MediaServers
             }
 
             _ = Background(RepairAsync);
+        }
+
+        // What members asked about and the comparison doesn't show: right by now, gone, or still an admin's to look at.
+        private async Task LookAtAskedAsync(ContentType type, IReadOnlyList<MediaServerProblem> found)
+        {
+            var keys = found.Select(p => p.Key).ToHashSet();
+
+            foreach (var asked in All().Where(p => p.Askers.Count > 0 && p.State == MediaServerProblemState.Open && p.ContentType == type && !keys.Contains(p.Key)))
+            {
+                var now = await _fixes.LookAsync(type, asked.BackendId, asked.ItemId);
+
+                if (now is TitleNow.Unsure or TitleNow.Wrong)
+                {
+                    continue;
+                }
+
+                lock (_changing)
+                {
+                    if (_problems.Find(asked.Id) is { State: MediaServerProblemState.Open } row)
+                    {
+                        Answer(row, now == TitleNow.Right ? RepairText.RightNow(row.Title, _fixes.ServerName) : RepairText.Gone(row.Title));
+                        _problems.Remove(new List<MediaServerProblem> { row });
+                    }
+                }
+            }
+        }
+
+        public void Asked(MediaServerFix repair, RepairAsker asker)
+        {
+            lock (_changing)
+            {
+                var row = new MediaServerProblem
+                {
+                    ServerId = repair.ServerId,
+                    ContentType = repair.ContentType,
+                    BackendId = repair.BackendId,
+                    ItemId = repair.ItemId,
+                    Title = Titles.WithYear(repair.Title, repair.Year),
+                    Problem = repair.Reason?.FirstCharToUpper(),
+                    Plan = RepairText.ByHand,
+                    Folder = repair.Folder,
+                    Files = repair.Files.Take(FilesKept).ToList(),
+                    Found = Clock()
+                };
+
+                // One that was put right just before, and isn't, is a new one.
+                if (_problems.All().FirstOrDefault(p => p.ServerId == row.ServerId && p.Key == row.Key) is { } known)
+                {
+                    if (known.State == MediaServerProblemState.Fixed)
+                    {
+                        row.Id = known.Id;
+                    }
+                    else
+                    {
+                        row = known;
+                        row.Reason = repair.Reason?.FirstCharToUpper();
+                        row.Tried = Clock();
+                    }
+                }
+
+                row.State = row.IsWaiting ? row.State : MediaServerProblemState.Open;
+                row.Askers.Add(asker);
+                row.Told = false;
+                _problems.Upsert(row);
+            }
+
+            _ = Background(() => LookIntoAsync(repair));
+        }
+
+        // The comparison knows more of what's wrong than the repair, and whether anything can be done about it.
+        private async Task LookIntoAsync(MediaServerFix repair)
+        {
+            Interlocked.Increment(ref _checks);
+
+            try
+            {
+                if (_servers.All().FirstOrDefault(d => d.Id == repair.ServerId && d.Enable) is { } server)
+                {
+                    await CompareAsync(server, repair.ContentType);
+                }
+            }
+            catch (MediaServerException ex)
+            {
+                _logger.Debug(ex, "What's wrong with {0} is looked into with the next check", repair.Label);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _checks);
+            }
+
+            await RepairAsync();
+        }
+
+        // Whoever asked about it is told, once the rows are let go of.
+        private void Answer(MediaServerProblem row, RepairOutcome outcome)
+        {
+            if (row.Askers.Count > 0)
+            {
+                _answers.Enqueue((row.Askers, outcome));
+                row.Askers = new List<RepairAsker>();
+            }
+        }
+
+        private async Task TellAskersAsync()
+        {
+            while (_answers.TryDequeue(out var answer))
+            {
+                await _askers.TellAsync(answer.Askers, answer.Outcome);
+            }
         }
 
         // What an admin ignored stays so while its server or its app is only switched off.
@@ -264,8 +389,13 @@ namespace Requestarr.Core.MediaServers
             _audit.Record(admin, MediaServerFixes.AskAction, "title", $"{problem.BackendId}:{problem.ItemId}", $"{problem.Title} on {_fixes.ServerName}");
         }
 
-        public ServiceResult Ignore(int id, Actor admin) =>
-            Move(id, MediaServerProblemState.Open, MediaServerProblemState.Ignored, admin, IgnoreAction);
+        public ServiceResult Ignore(int id, Actor admin)
+        {
+            var result = Move(id, MediaServerProblemState.Open, MediaServerProblemState.Ignored, admin, IgnoreAction);
+            _ = Background(TellAskersAsync);
+
+            return result;
+        }
 
         public ServiceResult StopIgnoring(int id, Actor admin) =>
             Move(id, MediaServerProblemState.Ignored, MediaServerProblemState.Open, admin, StopIgnoringAction);
@@ -283,6 +413,7 @@ namespace Requestarr.Core.MediaServers
                 problem.State = to;
                 problem.ByItself = false;
                 problem.Told = true;
+                Answer(problem, RepairText.LeftAlone(problem.Title));
                 _problems.Update(problem);
                 _audit.Record(admin, action, "title", $"{problem.BackendId}:{problem.ItemId}", $"{problem.Title} on {_fixes.ServerName}");
 
@@ -301,7 +432,8 @@ namespace Requestarr.Core.MediaServers
                 var keys = now.Select(p => p.Key).ToHashSet();
                 _compared[type] = started;
 
-                _problems.Remove(rows.Values.Where(p => !keys.Contains(p.Key) && p.State is MediaServerProblemState.Open or MediaServerProblemState.Queued).ToList());
+                // What a member asked about stays until they're told.
+                _problems.Remove(rows.Values.Where(p => !keys.Contains(p.Key) && p.Askers.Count == 0 && p.State is MediaServerProblemState.Open or MediaServerProblemState.Queued).ToList());
 
                 foreach (var problem in now)
                 {
@@ -322,6 +454,7 @@ namespace Requestarr.Core.MediaServers
             var isKnown = row?.State is MediaServerProblemState.Open or MediaServerProblemState.Ignored && row.Problem == problem.Problem && row.Title == problem.Title;
             var wasTried = isKnown && row.ByItself;
             problem.Id = row?.Id ?? 0;
+            problem.Askers = row?.Askers ?? problem.Askers;
 
             if (isKnown)
             {
@@ -382,6 +515,7 @@ namespace Requestarr.Core.MediaServers
         {
             // Apps whose titles have to wait for the next minute's check: they, or the server, can't be asked now.
             var waiting = new HashSet<int>();
+            await TellAskersAsync();
 
             while (Next(waiting) is { } problem)
             {
@@ -401,6 +535,8 @@ namespace Requestarr.Core.MediaServers
                         _current = null;
                     }
                 }
+
+                await TellAskersAsync();
 
                 if (fix is { Unreached: true })
                 {
@@ -517,6 +653,7 @@ namespace Requestarr.Core.MediaServers
             if (fix is { Succeeded: true })
             {
                 _putRight[row.Key] = Clock();
+                Answer(row, Ended(row));
             }
 
             row.Tried = Clock();
@@ -545,6 +682,16 @@ namespace Requestarr.Core.MediaServers
             }
 
             _problems.Update(row);
+        }
+
+        private RepairOutcome Ended(MediaServerProblem row)
+        {
+            if (row.Fix == ProblemFix.Replace)
+            {
+                return RepairText.GettingNewCopy(row.Title);
+            }
+
+            return row.ByItself ? RepairText.RightNow(row.Title, _fixes.ServerName) : RepairText.FixedByAdmin(row.Title, _fixes.ServerName);
         }
 
         // Nothing is posted about what they've heard of before. What can't be posted now is kept for later.

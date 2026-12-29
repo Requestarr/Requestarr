@@ -1,11 +1,12 @@
 # Requestarr command reference
 
-Requestarr registers six Discord commands, and a seventh, `/subtitles`, while a Bazarr is connected:
+Requestarr registers six Discord commands, plus `/repair` while a media server is connected and `/subtitles` while a Bazarr is:
 
 - **`/request`** for everyone.
 - **`/history`** for everyone.
 - **`/replace`** for everyone; it offers the kinds you can request.
 - **`/upgrade`** for everyone; it offers the kinds you can request.
+- **`/repair`** for everyone, only while a media server (such as Plex) is connected; it offers the kinds you can request.
 - **`/subtitles`** for everyone, only while a Bazarr is connected; it offers the kinds you can request.
 - **`/help`** for everyone.
 - **`/admin`** for admins only: `/admin user`, `/admin requests`, `/admin history` and `/admin help`. It's hidden from members without Manage Server.
@@ -134,24 +135,30 @@ Start typing the title: the list has every downloaded title of the kinds you can
 |---|---|
 | Season, Episode | TV: the show's seasons with downloaded episodes, then that season's episodes, by number and title. |
 | Album, Track | Music: the artist's albums with downloaded tracks, then **The whole album** or one track. |
-| What's wrong | Wrong version, picture problem, audio problem, or other. Other asks you to say what. While Plex is connected, also **Missing or wrong in Plex**. |
+| What's wrong | Wrong version, picture problem, audio problem, or other. Other asks you to say what. |
 
-A movie asks only what's wrong. **Replace** starts it; **Cancel** closes the card. There's no admin step. The app that has it drops the file (every file of the album for a whole album) and marks the download it came from as failed, which blocks that release so it isn't picked again; then it searches for another version (music searches the album). The app blocks one post of a release, so when it picks the same release from another indexer, Requestarr blocks that one too and the search goes on. When it has no record of which release the file came from, the file still goes and the search still runs, and the message says nothing was blocked.
+A movie asks only what's wrong. While Plex is connected, the card also says where to go when the copy is fine but Plex isn't: `/repair`. **Replace** starts it; **Cancel** closes the card. There's no admin step. The app that has it drops the file (every file of the album for a whole album) and marks the download it came from as failed, which blocks that release so it isn't picked again; then it searches for another version (music searches the album). The app blocks one post of a release, so when it picks the same release from another indexer, Requestarr blocks that one too and the search goes on. When it has no record of which release the file came from, the file still goes and the search still runs, and the message says nothing was blocked.
 
-The answer is a message in your channel. It's replaced at the bottom of your channel, mentioning you, when the new version is downloading and when it's in, or when no other version was found, the search failed, or nothing came in within 7 days (the title then stays missing). `#requestarr-admin` gets a card with who replaced it, the title, the reason and the outcome, and the audit log records it.
-
-**Missing or wrong in Plex** turns the button into **Fix in Plex**. No file is removed or downloaded. Requestarr has Plex scan the title's folder, corrects every entry its files are in by its own ID when Plex shows another title or none, and refreshes its information. Your channel then says one of these:
-
-- it's showing correctly in Plex now, and which wrong entry was removed from Plex, if there was one
-- Plex is still working on it, and you'll hear when it's done
-- Plex can't show it because the file looks bad: use `/replace` with another reason to get a new copy
-- it shows now, except for files that look bad: the same
-- Plex can't show it yet, and the admins have been told why
-- Plex can't be reached, so nothing changed
+The answer is a message in your channel. It's replaced at the bottom of your channel, mentioning you, when the new version is downloading and when it's in, or when no other version was found, the search failed, or nothing came in within 7 days (the title then stays missing). `#requestarr-admin-feed` gets a card with who asked, the title, the reason and the outcome, and the audit log records it.
 
 A new copy `/replace` brings in is scanned into Plex without anyone asking.
 
 If someone else requested the title and you don't follow it yet, replacing makes you a follower, as **Follow** does; the message says so and has **Unfollow**. A title nobody requested is recorded with no requester, and you follow it.
+
+### `/repair {title}`
+
+Puts a title right in Plex when it's downloaded but Plex shows it wrong or not at all. It's there only while a media server is connected. It works in your own channel, for the kinds you can request, on any title in the library, picked as for `/replace`. No admin has to approve it, and it never removes or downloads a file. One repair of a title runs at a time.
+
+A card only you see asks **What's wrong in Plex?**: it's missing, it shows as something else, wrong picture or description, or it's there twice. A show also has a season and episode menu, starting at **All episodes**. **Repair** starts it; **Cancel** closes the card.
+
+Requestarr has Plex scan the title's folder, corrects every entry its files are in by its own ID, and refreshes its information. Your channel always says what was done:
+
+- **Repaired:** what was wrong, and that it's right now, such as an episode that was under another show.
+- **Nothing was wrong:** Plex shows it right. If the copy itself is bad, use `/replace`.
+- **The file looks bad:** Plex can't show it, so use `/replace` to get a new copy.
+- **It couldn't be repaired by itself:** the admins have been told, and you hear when one of them settles it. Requestarr also does this when it can't tell from the files which title they are, so a repair never makes a right title wrong.
+
+`#requestarr-admin-feed` gets a card with who asked, why and how it ended.
 
 ### `/upgrade {title}`
 
@@ -254,6 +261,7 @@ Admin help, only you can see it, in `#requestarr-admin` only. Topics:
 - limits
 - anime, sub/dub and the default language: the Sonarr tags and release profiles, `anime.language`, asks to switch a show, and separate sub and dub instances
 - media server requests
+- the admin feed: who asked to repair, replace or upgrade what, and why
 - channel groups and panels
 - the admin role and command visibility
 - **What users see**: the full user help, so you can walk someone through theirs
@@ -280,11 +288,12 @@ Also posted there by themselves:
 
 - a request that gets stuck or fails: one card, changed where it is until that's over
 - every removal, at each step
-- bad copies people replaced, and upgrades nothing better turned up for
 - what an import found stuck or failed, as one silent card
 - account events: new members, access changes, suspensions, Plex links
 
 **A request card's buttons** are only those that apply now: **Approve**, **Deny** and **Already available** while it waits; **Cancel request** until something downloads; **Add seasons** and **Switch to Dub** (or Sub) on TV; **Delete** once it's downloaded; **Force removal** and **Drop removal** while a removal is open; and a link to the title in its app. Open any request's card from `/admin requests`, or from **Their requests** on a member's card.
+
+`#requestarr-admin-feed` is for admins, and nobody writes in it: one silent card for each `/repair`, `/replace` and `/upgrade`, with who asked, why, and how it ended, changed where it is as that changes ("Result: searching", then "Result: a new copy is in"). An upgrade that needs approval has its card with the buttons in `#requestarr-admin`, and its line in the feed says who decided.
 
 `#requestarr-feed` is for every member: one card for each title being added, changed where it is, with how far along it is ("TV · Downloading, 4 of 10 episodes") and **Follow**, which stays on a show that still gets episodes and brings news of each new one. It starts with requests approved after it was made. It never says who asked or who follows, and a title removed later leaves it.
 

@@ -399,7 +399,7 @@ One added to the library by hand later gets the tag and the profile too. Leave b
 
 ### 4.13 Titles missing or wrong in Plex
 
-A file can be downloaded and still not show in Plex, or show as something else. Members pick **Missing or wrong in Plex** in `/replace`. Admins can also press **Fix in Plex** on the request's page in the web app, which covers everything the title has. Requestarr then:
+A file can be downloaded and still not show in Plex, or show as something else. Members use `/repair`. Admins can also press **Fix in Plex** on the request's page in the web app, which covers everything the title has. Requestarr then:
 
 1. finds the title's folder in Plex and scans only that folder
 2. looks for every entry in the library that has, or had, a file from that folder, whatever it's called
@@ -410,12 +410,12 @@ An entry left with nothing is gone from Plex then, and the answer names it: "Rem
 
 A new copy `/replace` brings in is scanned the same way, and checked for 10 minutes.
 
-Plex may see your library under another path than your apps do (`/tv` instead of `/data/tv`). Requestarr finds the folder by looking in Plex's own library folders, so there's nothing to set. The admin channel gets one line when Plex can't show a title:
+Plex may see your library under another path than your apps do (`/tv` instead of `/data/tv`). Requestarr finds the folder by looking in Plex's own library folders, so there's nothing to set. When a member asked, their card in `#requestarr-admin-feed` says why Plex can't show a title; **Fix in Plex** says it on the page:
 
 | Message | What to do |
 | --- | --- |
 | none of Plex's libraries has the folder | Add the folder to a Plex library, or check the drive Plex sees. |
-| Plex can't play the file. It looks damaged. | Use `/replace` with another reason to get a new copy. |
+| Plex can't play the file. It looks damaged. | Use `/replace` to get a new copy. |
 | Plex sees the file but doesn't add it | The same. Plex skips files it can't read. |
 | two folders in Plex could be this title's | Rename one of the folders, or correct the match in Plex. |
 | Requestarr can't tell if the folder is this title's | Another title's folder may have the same name. Use Fix Match in Plex if it's the right one. |
@@ -482,6 +482,7 @@ To use a role you already have, turn on **Show Advanced** in the Discord server'
 | `/history` | everyone | Posts their imported requests in their channel, once (5.15). |
 | `/replace` | everyone | Replaces a bad episode, movie, album or track with a different release. |
 | `/upgrade` | everyone | Asks for a better copy (4.10). |
+| `/repair` | everyone, while a media server is connected | Puts a title right that Plex shows wrong or not at all (4.13). |
 | `/subtitles` | everyone, while a Bazarr is connected | Gets subtitles (section 8). |
 | `/help` | everyone | User help, seen only by whoever asks. |
 | `/admin` | members with **Manage Server** | `/admin user`, `/admin requests`, `/admin history` and `/admin help`. |
@@ -502,6 +503,7 @@ Requestarr creates these on its first start, in three channel groups:
 | Channel | Group | What it's for |
 |---|---|---|
 | `#requestarr-admin` | Requestarr Admin | The admin panel, approvals, anything stuck or being removed, and news about members. Only admins see it. |
+| `#requestarr-admin-feed` | Requestarr Admin | Who asked to repair, replace or upgrade what, why, and how it ended. Only admins see it, and only Requestarr posts there. |
 | `#requestarr-welcome` | Requestarr Info | Where people ask to join (5.12). Everyone sees it. |
 | `#requestarr-announcements` | Requestarr Info | News for members (5.8). |
 | `#requestarr-feed` | Requestarr Info | What's being added, for members: one card a title, with **Follow**. It never says who asked. |

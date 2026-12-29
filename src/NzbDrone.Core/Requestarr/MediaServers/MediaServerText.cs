@@ -63,7 +63,7 @@ namespace Requestarr.Core.MediaServers
 
         public static string StillAnother(string shown) => $"Plex keeps showing it as \"{shown}\". Use Fix Match on it in Plex.";
 
-        public static string FilesUnsure(string shown) => $"the files may really be {shown}. Look at it on the problems page.";
+        public static string FilesUnsure(string shown) => $"the files may really be {shown}.";
 
         public static string LeftOver(string shown) => $"its old entry \"{shown}\" is still in Plex, with no file. Requestarr isn't sure enough to clear it.";
 

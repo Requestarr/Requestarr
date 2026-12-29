@@ -18,11 +18,18 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 ## Unreleased
 
+### For users
+
+#### New
+- **Repair has its own command:** use /repair instead of picking Missing or wrong in Plex in /replace. It also takes wrong pictures and titles that are there twice, and your channel always says what was done, or that nothing was wrong.
+
 ### For admins
 
 #### New
 - **Your files settle which remake it is:** when your app and Plex say different titles, file names, episodes and running times decide. Plex is only changed by itself when the files match your app. Titles repaired before are checked again once.
 - **A page for titles nobody requested:** press one in the header search to see its app, what's downloaded and whether it's right in Plex. Fix it in Plex or remove it from there; the search list itself no longer has removal links.
+- **Who asked for what, and why:** a new admin feed channel, seen only by admins, has a card for every repair, replacement and upgrade: who, why and how it ended. The admin channel keeps only what needs you, so finished replacements and upgrades no longer land there.
+- **Repairs that need you:** members can repair a title in Plex without asking. When the files don't settle which title it is, nothing changes. It's listed under Plex problems with who asked and why, and they hear when you've settled it.
 
 #### Fixed
 - **Fine artists aren't listed as wrong:** this affected artists who only made albums with others, names with accents and folders by another name.
@@ -33,6 +40,8 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### Changed
 - **Plex problems says it plainly:** each row now shows whether it's a movie, a show or music, what's wrong, what your app and Plex each say, and what Fix will do. Filter by type, press a row for details, or ignore it for good.
 - **Importing from Requestrr:** the page now says how many requests are in as soon as they are, while it goes on checking their downloads.
+- **History names the title:** repairs, replacements and upgrades in History now say which title it was, who asked, why and how it ended, and link to the title's page.
+- **Fix in Plex says why:** when Plex can't show a title, the page you pressed it on now gives the reason. It used to say only that the admins had been told.
 
 ## 0.7.0067 (2026-12-29)
 

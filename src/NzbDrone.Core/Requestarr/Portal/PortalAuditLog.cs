@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Requestarr.Core.Access;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
+using Requestarr.Core.Library;
 using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
@@ -11,8 +13,12 @@ using Requestarr.Core.Users;
 namespace Requestarr.Core.Portal
 {
     // One line of Requestarr's audit log as the portal shows it: what happened and who did it, and what it was about,
-    // with the request or member page it opens.
-    public record PortalAuditEntry(DateTime At, string What, string Who, string Detail, string About, int? RequestId, int? MemberId);
+    // with the request, member or library page it opens.
+    public record PortalAuditEntry(DateTime At, string What, string Who, string Detail, string About, int? RequestId, int? MemberId)
+    {
+        // A title nobody requested that's still in the library.
+        public PortalLibraryRef Library { get; init; }
+    }
 
     // Each filter is optional: words the member, the title or the action contains, and when it starts and ends (the
     // web app sends the admin's own days, from midnight to midnight where they are). Kind is History's Filter menu pick:
@@ -50,6 +56,7 @@ namespace Requestarr.Core.Portal
         private readonly IRemovalProposalRepository _removals;
         private readonly IAccessRequestRepository _accessRequests;
         private readonly IBackendRepository _backends;
+        private readonly ILibraryTitles _titles;
         private readonly IPortalQueries _queries;
 
         public PortalAuditLog(IAuditRepository audit,
@@ -59,6 +66,7 @@ namespace Requestarr.Core.Portal
                               IRemovalProposalRepository removals,
                               IAccessRequestRepository accessRequests,
                               IBackendRepository backends,
+                              ILibraryTitles titles,
                               IPortalQueries queries)
         {
             _audit = audit;
@@ -68,13 +76,16 @@ namespace Requestarr.Core.Portal
             _removals = removals;
             _accessRequests = accessRequests;
             _backends = backends;
+            _titles = titles;
             _queries = queries;
         }
 
         public IReadOnlyList<PortalAuditEntry> Find(PortalAuditFilter filter)
         {
             var users = _users.All();
-            var about = new Subjects(_requests.All(), users, _removals.All(), _accessRequests.All(), _backends.Known(), _audit.ForAction(RequestService.DeleteRecordAction));
+            var instances = _backends.Known();
+            var library = _titles.KnownAsync(instances.Where(i => i.Enable).ToList()).GetAwaiter().GetResult();
+            var about = new Subjects(_requests.All(), users, _removals.All(), _accessRequests.All(), instances, library, _audit.ForAction(RequestService.DeleteRecordAction));
             var names = users.ToDictionary(u => u.Id, u => u.DisplayName);
             var discordNames = PortalText.DiscordNames(_identities.All(), names);
 
@@ -115,11 +126,22 @@ namespace Requestarr.Core.Portal
         // What each kind of entry is about, by the target it recorded.
         private sealed class Subjects
         {
+            // What /replace recorded before it named the title it was about.
+            private const string OldReplaceTarget = "episode";
+
+            // "Mission: Impossible (1996)", and not "Radiohead: moved back from another (2020)".
+            private static readonly Regex NameWithYear = new(@"^[^:]+?(: [^:a-z][^:]*?)? \(\d{4}\)");
+            private static readonly Regex NameAlone = new(@"^.+?(?= on |: |$)");
+
             private readonly Dictionary<int, Request> _requests;
             private readonly Dictionary<int, RequestarrUser> _users;
             private readonly Dictionary<int, RemovalProposal> _removals;
             private readonly Dictionary<int, AccessRequest> _accessRequests;
             private readonly Dictionary<int, BackendInstance> _instances;
+            private readonly Dictionary<PortalLibraryRef, Request> _requested;
+
+            // What the library has now, by its name.
+            private readonly Dictionary<PortalLibraryRef, string> _library;
 
             // Someone who isn't a member (a paused person, by their Discord account): the name they last asked to join with.
             private readonly Dictionary<string, string> _askedAs;
@@ -132,10 +154,15 @@ namespace Requestarr.Core.Portal
                 IEnumerable<RemovalProposal> removals,
                 IEnumerable<AccessRequest> accessRequests,
                 IEnumerable<BackendInstance> instances,
+                IEnumerable<KnownLibrary> library,
                 IEnumerable<AuditEntry> deleted)
             {
                 _deleted = deleted.GroupBy(e => e.TargetId).ToDictionary(g => g.Key, g => g.Last().Detail);
                 _requests = requests.ToDictionary(r => r.Id);
+                _requested = _requests.Values.Where(r => PortalLibraryRef.Of(r.BackendId, r.ExternalItemId) != null)
+                    .GroupBy(r => PortalLibraryRef.Of(r.BackendId, r.ExternalItemId)).ToDictionary(g => g.Key, g => g.Last());
+                _library = library.SelectMany(l => l.Titles.Select(t => (Ref: new PortalLibraryRef(l.Instance.Id, t.Id), Name: Titles.WithYear(t.Title, t.Year))))
+                    .DistinctBy(t => t.Ref).ToDictionary(t => t.Ref, t => t.Name);
                 _users = users.ToDictionary(u => u.Id);
                 _removals = removals.ToDictionary(r => r.Id);
                 _accessRequests = accessRequests.ToDictionary(r => r.Id);
@@ -147,9 +174,54 @@ namespace Requestarr.Core.Portal
             public (PortalAuditEntry Entry, bool IsTitle) Line(AuditEntry entry, PortalEvent shown)
             {
                 var id = int.TryParse(entry.TargetId, out var parsed) ? parsed : (int?)null;
-                var (about, requestId, memberId) = About(entry.TargetType, id, entry.TargetId);
+                var isTitle = entry.TargetType is "request" or "removal" or "title" or OldReplaceTarget;
 
-                return (new PortalAuditEntry(shown.At, shown.What, shown.Who, shown.Detail, about, requestId, memberId), entry.TargetType is "request" or "removal" or "title");
+                if (LibraryRefOf(entry, id) is { } title)
+                {
+                    return (AboutTitle(entry, shown, title), isTitle);
+                }
+
+                var (about, requestId, memberId) = entry.TargetType == OldReplaceTarget
+                    ? (NameIn(entry.Detail), null, null)
+                    : About(entry.TargetType, id, entry.TargetId);
+
+                return (new PortalAuditEntry(shown.At, shown.What, shown.Who, shown.Detail, about, requestId, memberId), isTitle);
+            }
+
+            // A title in an app: recorded as "{instance}:{title}", or the title of a removal nobody requested.
+            private PortalLibraryRef LibraryRefOf(AuditEntry entry, int? id)
+            {
+                if (entry.TargetType == "removal" && id.HasValue && _removals.TryGetValue(id.Value, out var removal) && removal.RequestId == null)
+                {
+                    return PortalLibraryRef.Of(removal.BackendId, removal.ExternalItemId);
+                }
+
+                var parts = (entry.TargetId ?? string.Empty).Split(':');
+
+                return entry.TargetType == "title" && parts.Length == 2 && int.TryParse(parts[0], out var instance) && int.TryParse(parts[1], out var item)
+                    ? PortalLibraryRef.Of(instance, item)
+                    : null;
+            }
+
+            private PortalAuditEntry AboutTitle(AuditEntry entry, PortalEvent shown, PortalLibraryRef title)
+            {
+                if (_requested.TryGetValue(title, out var request))
+                {
+                    return new PortalAuditEntry(shown.At, shown.What, shown.Who, shown.Detail, request.Label, request.Id, null);
+                }
+
+                var isThere = _library.TryGetValue(title, out var name);
+                name ??= entry.TargetType == "removal" ? _removals[int.Parse(entry.TargetId)].Label : NameIn(entry.Detail);
+
+                return new PortalAuditEntry(shown.At, shown.What, shown.Who, shown.Detail, name, null, null) { Library = isThere ? title : null };
+            }
+
+            // A title that's gone is still named in what was recorded: "Severance (2022) S1E2 on Sonarr: picture problem".
+            private static string NameIn(string detail)
+            {
+                var recorded = detail ?? string.Empty;
+
+                return NameWithYear.Match(recorded) is { Success: true } withYear ? withYear.Value : NameAlone.Match(recorded).Value;
             }
 
             private (string About, int? RequestId, int? MemberId) About(string type, int? id, string raw) => type switch

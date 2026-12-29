@@ -24,8 +24,8 @@ namespace Requestarr.Core.Test.MediaServers
 {
     // Live: a show and a movie that start with the same name, both in the test Sonarr and Radarr, told apart in /replace's list
     // and when the name is sent without picking. Then the show on a real Plex (LivePlexScenario) with an episode missing,
-    // under another show's information, with a file it can't play, and unreachable: each put right with Fix in Plex, or the
-    // answer says why not; and a new copy /replace brings in shows up without anyone asking. Every card and answer is then
+    // under another show's information, with a file it can't play, and unreachable: each put right with /repair, or the
+    // answer says why not, and read back from the admins' feed; and a new copy /replace brings in shows up without anyone asking. Every card and answer is then
     // posted to a hidden channel of the dev server by the dev bot and read back from Discord. Removes the titles, their
     // files, the channel and what the script made. Never runs in CI (ManualTest).
     //   set -a; . docker/secrets.env; set +a
@@ -139,12 +139,13 @@ namespace Requestarr.Core.Test.MediaServers
             Log($"[missing] before: {string.Join("; ", before)}");
             before.Should().NotContain(e => e.Contains("S1E1"), "that's the fault");
 
-            await FixAsync("missing");
+            await RepairAsync("missing", RepairReason.Missing);
 
             var shown = await EpisodesAsync();
             Log($"[missing] Plex, read back: {string.Join("; ", shown)}");
             shown.Should().Contain(e => e.Contains("S1E1"));
-            Told.Should().Contain($"{Label} is showing correctly in Plex now.");
+            Told.Should().Contain($"Repaired {Label}: it was missing. It's in Plex now.");
+            Fed.Should().EndWith("Why: it's missing\nResult: it was missing, it's in Plex now");
             IsShown(await ShownAsync(ShowLibrary), ShowId).Should().BeTrue();
         }
 
@@ -157,12 +158,13 @@ namespace Requestarr.Core.Test.MediaServers
             Log($"[wrong information] before: {string.Join("; ", wrong.Select(Describe))}");
             IsShown(wrong, ShowId).Should().BeFalse("that's the fault");
 
-            await FixAsync("wrong information");
+            await RepairAsync("wrong information", RepairReason.SomethingElse);
 
             var right = await ShownAsync(ShowLibrary);
             Log($"[wrong information] after: {string.Join("; ", right.Select(Describe))}");
             IsShown(right, ShowId).Should().BeTrue();
-            Told.Should().Contain($"{Label} is showing correctly in Plex now.");
+            Told.Should().Contain($"Repaired {Label}: ").And.Contain("back");
+            Fed.Should().Contain("Why: it shows as something else\nResult: ").And.Contain("moved back from ");
         }
 
         // The new copy /replace brings in is damaged before Plex sees it.
@@ -172,10 +174,10 @@ namespace Requestarr.Core.Test.MediaServers
             LiveStackScript.Run(Script, "damage", bad);
             await Mocker.Resolve<IEpisodeFlagService>().CheckAsync();
 
-            await FixAsync("damaged file");
+            await RepairAsync("damaged file", RepairReason.Missing);
 
-            Told.Should().Contain($"Plex can't show {Label}: the file looks bad. Use /replace with another reason to get a new copy.").And.NotContain("/data/");
-            Keep("damaged file", "the admins", Admins.Messages.Last(m => m.Content?.StartsWith("⚠️ **Plex:**") == true));
+            Told.Should().Contain($"Plex can't show {Label}: the file looks bad. Use /replace to get a new copy.").And.NotContain("/data/");
+            Fed.Should().NotContain("/data/");
 
             var good = await ReplacedByAsync(NewCopy);
             await Mocker.Resolve<IEpisodeFlagService>().CheckAsync();
@@ -193,7 +195,7 @@ namespace Requestarr.Core.Test.MediaServers
             shown.Should().Contain($"S1E1 {good} playable");
         }
 
-        // /replace with another reason, and the copy the test Sonarr then finds: its path.
+        // /replace, and the copy the test Sonarr then finds: its path.
         private async Task<string> ReplacedByAsync(string release)
         {
             await OfferAsync(new { name = release, tvdbid = Show });
@@ -209,12 +211,16 @@ namespace Requestarr.Core.Test.MediaServers
         {
             ConnectPlex("http://127.0.0.1:9");
 
-            await FixAsync("unreachable");
+            var said = await RepairAsync("unreachable", RepairReason.Missing);
 
-            Told.Should().Contain("Plex can't be reached, so nothing changed.");
+            said.Content.Should().Contain("Plex can't be reached, so nothing changed.");
+            Fed.Should().EndWith("Result: nothing changed: Plex can't be reached");
         }
 
         private string Told => Discord.Channels[ChannelOf(Alice)].Messages[^1].Content;
+
+        // The admins' newest card.
+        private string Fed => AdminFeed.Messages[^1].Content;
 
         private FakeInteraction Mine(FakeInteraction interaction) => interaction.By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice));
 
@@ -225,10 +231,12 @@ namespace Requestarr.Core.Test.MediaServers
         // The card with episode 1 picked, and what's wrong with it.
         private string State(string reason) => new ReplaceState(SonarrInstance.Id, _series, 1, 1, reason, 0, 0).Id;
 
-        private async Task FixAsync(string part)
+        // What the card says once Repair is pressed; what was done is the member's newest message.
+        private async Task<InteractionReply> RepairAsync(string part, RepairReason reason)
         {
-            var card = await StepAsync(FakeInteraction.SelectMenu($"{ReplaceRoutes.Reason}:{State(null)}", "server"));
-            card.Buttons[0].Label.Should().Be("Fix in Plex");
+            var state = new RepairState(SonarrInstance.Id, _series, 1, 1, null, 0, 0);
+            var card = await StepAsync(FakeInteraction.SelectMenu($"{RepairRoutes.Reason}:{state.Id}", ((int)reason).ToString()));
+            card.Buttons[0].Label.Should().Be("Repair");
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var started = await StepAsync(FakeInteraction.Button(card.Buttons[0].CustomId));
             await UntilAsync(() => Task.FromResult(Mocker.Resolve<IMediaServerFixRepository>().All().MaxBy(f => f.Id)), f => !f.IsOpen, AnswerWithin);
@@ -236,6 +244,9 @@ namespace Requestarr.Core.Test.MediaServers
             Keep(part, "the card", card);
             Keep(part, "started", started);
             Keep(part, $"the answer ({clock.Elapsed.TotalSeconds:0} s)", Discord.Channels[ChannelOf(Alice)].Messages[^1]);
+            Keep(part, "the admins' feed", AdminFeed.Messages[^1]);
+
+            return started;
         }
 
         private void Keep(string part, string name, InteractionReply reply)

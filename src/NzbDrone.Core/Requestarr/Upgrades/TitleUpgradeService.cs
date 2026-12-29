@@ -9,7 +9,6 @@ using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
-using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
 
@@ -69,7 +68,7 @@ namespace Requestarr.Core.Upgrades
         private readonly ISonarrApi _sonarr;
         private readonly IRequestService _requests;
         private readonly MediaServers.IMatchCheck _matches;
-        private readonly Admin.IAdminCards _adminCards;
+        private readonly Admin.IAdminFeed _feed;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IAuditService _audit;
         private readonly Logger _logger;
@@ -80,7 +79,7 @@ namespace Requestarr.Core.Upgrades
                                    ISonarrApi sonarr,
                                    IRequestService requests,
                                    MediaServers.IMatchCheck matches,
-                                   Admin.IAdminCards adminCards,
+                                   Admin.IAdminFeed feed,
                                    IDiscordGuildGateway gateway,
                                    IAuditService audit,
                                    Logger logger)
@@ -91,7 +90,7 @@ namespace Requestarr.Core.Upgrades
             _sonarr = sonarr;
             _requests = requests;
             _matches = matches;
-            _adminCards = adminCards;
+            _feed = feed;
             _gateway = gateway;
             _audit = audit;
             _logger = logger;
@@ -160,7 +159,7 @@ namespace Requestarr.Core.Upgrades
 
             if (earlier != null)
             {
-                End(earlier, TitleUpgradeStatus.Ended);
+                await EndAsync(earlier, TitleUpgradeStatus.Ended, UpgradeText.FeedReplaced);
             }
 
             return UpgradeStarted.Yes;
@@ -242,7 +241,7 @@ namespace Requestarr.Core.Upgrades
                     left.Add(upgrade.Title);
                 }
 
-                End(upgrade, TitleUpgradeStatus.Ended);
+                await EndAsync(upgrade, TitleUpgradeStatus.Ended, UpgradeText.FeedDisconnected(instance.Name));
             }
 
             await TryAsync(instance, () => CleanUpAsync(instance));
@@ -276,7 +275,7 @@ namespace Requestarr.Core.Upgrades
 
             if (!IsStillOn(upgrade, item, profiles))
             {
-                End(upgrade, TitleUpgradeStatus.Ended);
+                await EndAsync(upgrade, TitleUpgradeStatus.Ended, UpgradeText.FeedLeft(instance.Name));
                 return;
             }
 
@@ -292,9 +291,10 @@ namespace Requestarr.Core.Upgrades
 
             if (better.Count > 0 && (complete || expired))
             {
-                var arrived = UpgradeText.Finished(await NameAsync(upgrade, item, instance, better), QualityOf(instance, better) ?? upgrade.ToLabel);
+                var quality = QualityOf(instance, better) ?? upgrade.ToLabel;
+                var arrived = UpgradeText.Finished(await NameAsync(upgrade, item, instance, better), quality);
                 await api.SetQualityProfileAsync(instance.Config, upgrade.ItemId, await HomeAsync(upgrade, instance, profiles, files));
-                End(upgrade, TitleUpgradeStatus.Finished);
+                await EndAsync(upgrade, TitleUpgradeStatus.Finished, UpgradeText.FeedDone(quality));
                 Record(FinishedAction, upgrade, instance);
                 _matches.Queue(upgrade.ContentType, instance.Id, upgrade.ItemId);
                 await _requests.NotifyAsync(upgrade.UserId, arrived);
@@ -309,14 +309,10 @@ namespace Requestarr.Core.Upgrades
         {
             var days = instance.Config.UpgradeGiveUpDays;
             await _backends.ApiFor(instance).SetQualityProfileAsync(instance.Config, upgrade.ItemId, await HomeAsync(upgrade, instance, profiles, files));
-            End(upgrade, TitleUpgradeStatus.GaveUp);
+            await EndAsync(upgrade, TitleUpgradeStatus.GaveUp, UpgradeText.FeedNothing(days));
             Record(GaveUpAction, upgrade, instance);
 
             await _requests.NotifyAsync(upgrade.UserId, UpgradeText.NothingBetter(upgrade.Title, days, QualityOf(instance, files)));
-            await _adminCards.PostAsync(null, new InteractionReply
-            {
-                Content = UpgradeText.NothingBetterCard(upgrade, days, instance.Name, _requests.DisplayName(upgrade.UserId) ?? $"user {upgrade.UserId}")
-            });
         }
 
         // The quality most of these files have, in plain words; null when there's none to tell.
@@ -462,11 +458,13 @@ namespace Requestarr.Core.Upgrades
             }
         }
 
-        private void End(TitleUpgrade upgrade, TitleUpgradeStatus status)
+        // Result: as the admins read it in their feed.
+        private async Task EndAsync(TitleUpgrade upgrade, TitleUpgradeStatus status, string result)
         {
             upgrade.Status = status;
             upgrade.Finished = Clock();
             _upgrades.Update(upgrade);
+            await _feed.ResultAsync(upgrade.FeedCardId, result);
         }
 
         private void Record(string action, TitleUpgrade upgrade, BackendInstance instance) =>

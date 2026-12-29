@@ -13,6 +13,7 @@ using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.ThingiProvider.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Settings;
 using Requestarr.Core.Subtitles;
@@ -33,7 +34,7 @@ namespace Requestarr.Core.Discord.Gateway
     {
     }
 
-    // The bot registered other commands than it had (/subtitles came or went), and knows their IDs.
+    // The bot registered other commands than it had (OptionalCommands came or went), and knows their IDs.
     public class DiscordCommandsChangedEvent : IEvent
     {
     }
@@ -92,6 +93,9 @@ namespace Requestarr.Core.Discord.Gateway
     // watchdog, and handing interactions to the dispatcher.
     public class DiscordClientHost : IDiscordClientHost,
                                      IHandleAsync<ProvisioningCompletedEvent>,
+                                     IHandleAsync<ProviderAddedEvent<IMediaServer>>,
+                                     IHandleAsync<ProviderUpdatedEvent<IMediaServer>>,
+                                     IHandleAsync<ProviderDeletedEvent<IMediaServer>>,
                                      IHandleAsync<ProviderAddedEvent<ISubtitleApp>>,
                                      IHandleAsync<ProviderUpdatedEvent<ISubtitleApp>>,
                                      IHandleAsync<ProviderDeletedEvent<ISubtitleApp>>,
@@ -112,14 +116,14 @@ namespace Requestarr.Core.Discord.Gateway
         private readonly Lazy<Requestarr.Core.Access.IAccessRequestService> _access;
         private readonly Lazy<IDiscordServerChoice> _serverChoice;
         private readonly Lazy<IDiscordAdmins> _admins;
-        private readonly Lazy<ISubtitleConnection> _subtitles;
+        private readonly Lazy<IOptionalCommandCheck> _optionalCommands;
         private readonly IEventAggregator _eventAggregator;
         private readonly Logger _logger;
         private readonly SemaphoreSlim _startLock = new(1, 1);
         private readonly SemaphoreSlim _readyLock = new(1, 1);
 
-        // Whether the commands registered last had /subtitles; null before the first time.
-        private bool? _registeredSubtitles;
+        // Which of them the commands registered last had; null before the first time.
+        private OptionalCommands _registered;
         private DiscordWatchdog _watchdog;
         private Timer _watchdogTimer;
         private TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -133,7 +137,7 @@ namespace Requestarr.Core.Discord.Gateway
                                  Lazy<Requestarr.Core.Access.IAccessRequestService> access,
                                  Lazy<IDiscordServerChoice> serverChoice,
                                  Lazy<IDiscordAdmins> admins,
-                                 Lazy<ISubtitleConnection> subtitles,
+                                 Lazy<IOptionalCommandCheck> optionalCommands,
                                  IEventAggregator eventAggregator,
                                  Logger logger)
         {
@@ -146,7 +150,7 @@ namespace Requestarr.Core.Discord.Gateway
             _access = access;
             _serverChoice = serverChoice;
             _admins = admins;
-            _subtitles = subtitles;
+            _optionalCommands = optionalCommands;
             _eventAggregator = eventAggregator;
             _logger = logger;
         }
@@ -396,11 +400,11 @@ namespace Requestarr.Core.Discord.Gateway
         // takes that call for a server one at a time.
         private async Task RegisterCommandsAsync(SocketGuild guild)
         {
-            var withSubtitles = _subtitles.Value?.IsConnected ?? false;
+            var optional = _optionalCommands.Value?.Now() ?? OptionalCommands.None;
 
             if (ChannelLayout.CheckLane.Length == 0)
             {
-                var registered = await guild.BulkOverwriteApplicationCommandAsync(DiscordCommandDefinitions.Build(withSubtitles).ToArray());
+                var registered = await guild.BulkOverwriteApplicationCommandAsync(DiscordCommandDefinitions.Build(optional).ToArray());
                 CommandMentions.Learn(registered.Select(c => (c.Name, c.Id)));
             }
             else
@@ -408,24 +412,30 @@ namespace Requestarr.Core.Discord.Gateway
                 CommandMentions.Learn((await guild.GetApplicationCommandsAsync()).Select(c => (c.Name, c.Id)));
             }
 
-            _registeredSubtitles = withSubtitles;
+            _registered = optional;
         }
 
-        // /subtitles comes and goes with the subtitle app's connection.
-        public void HandleAsync(ProviderAddedEvent<ISubtitleApp> message) => SubtitlesChangedAsync().GetAwaiter().GetResult();
+        // A command that needs a connection comes and goes with it.
+        public void HandleAsync(ProviderAddedEvent<IMediaServer> message) => ConnectionsChangedAsync().GetAwaiter().GetResult();
 
-        public void HandleAsync(ProviderUpdatedEvent<ISubtitleApp> message) => SubtitlesChangedAsync().GetAwaiter().GetResult();
+        public void HandleAsync(ProviderUpdatedEvent<IMediaServer> message) => ConnectionsChangedAsync().GetAwaiter().GetResult();
 
-        public void HandleAsync(ProviderDeletedEvent<ISubtitleApp> message) => SubtitlesChangedAsync().GetAwaiter().GetResult();
+        public void HandleAsync(ProviderDeletedEvent<IMediaServer> message) => ConnectionsChangedAsync().GetAwaiter().GetResult();
 
-        private async Task SubtitlesChangedAsync()
+        public void HandleAsync(ProviderAddedEvent<ISubtitleApp> message) => ConnectionsChangedAsync().GetAwaiter().GetResult();
+
+        public void HandleAsync(ProviderUpdatedEvent<ISubtitleApp> message) => ConnectionsChangedAsync().GetAwaiter().GetResult();
+
+        public void HandleAsync(ProviderDeletedEvent<ISubtitleApp> message) => ConnectionsChangedAsync().GetAwaiter().GetResult();
+
+        private async Task ConnectionsChangedAsync()
         {
             await _readyLock.WaitAsync();
 
             try
             {
                 // Not in its server yet: setting it up registers the commands.
-                if (_registeredSubtitles == null || _registeredSubtitles == _subtitles.Value?.IsConnected || Client?.GetGuild(_settings.Current.GuildId) is not { } guild)
+                if (_registered == null || _registered == _optionalCommands.Value?.Now() || Client?.GetGuild(_settings.Current.GuildId) is not { } guild)
                 {
                     return;
                 }

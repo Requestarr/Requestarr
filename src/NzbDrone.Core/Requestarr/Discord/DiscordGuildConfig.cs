@@ -15,7 +15,10 @@ namespace Requestarr.Core.Discord
         public string AdminQueueChannelId { get; set; }
         public string AdminPanelMessageId { get; set; }
 
-        // The Requestarr Admin group (the admin channel), the Requestarr Info group (welcome, announcements, feed, bug
+        // Who asked for what with /repair, /replace and /upgrade: the admins read it, and only Requestarr posts there.
+        public string AdminFeedChannelId { get; set; }
+
+        // The Requestarr Admin group (the admin channel and the admins' feed), the Requestarr Info group (welcome, announcements, feed, bug
         // reports and access blocked) and the Requestarr Users groups (every member's private channel, spilling into
         // "Requestarr Users 2", "3" and on). InfoCategoryId is empty until setup has put the groups in their order.
         public string AdminCategoryId { get; set; }

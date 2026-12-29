@@ -177,6 +177,29 @@ namespace Requestarr.Core.Test.Upgrades
         }
 
         [Test]
+        public async Task the_admins_feed_has_an_upgrade_that_needs_nobody()
+        {
+            await Press(await Card(FullHdWeb));
+
+            AdminFeed.Messages.Single().Content.Should().Be("**alice** asked to upgrade **Dune (2021)**\nWhy: has 1080p WEB-DL, wants 1080p Remux\nResult: searching");
+            Discord.Channels[AdminChannel].Messages.Should().NotContain(m => m.Content != null && m.Content.Contains("Dune"), "nobody has to do anything");
+        }
+
+        // The approval card is in the admin channel; its line in the feed says who decided.
+        [TestCase(true, "approved by owner, searching")]
+        [TestCase(false, "denied by owner")]
+        public async Task the_admins_feed_says_who_decided_an_upgrade(bool isApproved, string result)
+        {
+            await Press(await Pick((await Card(FullHdWeb)).SelectMenu, "4K (an admin will need to OK it)"));
+            AdminFeed.Messages.Single().Content.Should().EndWith("Why: has 1080p WEB-DL, wants 4K Remux\nResult: waiting for an admin");
+            var ask = Discord.Channels[AdminChannel].Messages[^1];
+
+            await Harness.SendAsync(AsAdmin(FakeInteraction.Button((isApproved ? ask.Buttons.First() : ask.Buttons.Last()).CustomId)));
+
+            AdminFeed.Messages.Single().Content.Should().EndWith($"Result: {result}");
+        }
+
+        [Test]
         public async Task at_the_top_it_says_so()
         {
             (await Card(UhdRemux)).Content.Should().Be("Dune (2021) is already the best quality this server keeps.");

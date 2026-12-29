@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Repairs that need you:** members can repair a title in Plex without asking. When the files don't settle which title it is, nothing changes. It's listed under Plex problems with who asked and why, and they hear when you've settled it.

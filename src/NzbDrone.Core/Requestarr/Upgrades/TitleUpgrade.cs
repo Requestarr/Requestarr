@@ -48,6 +48,9 @@ namespace Requestarr.Core.Upgrades
         public TitleUpgradeStatus Status { get; set; }
         public DateTime Started { get; set; }
         public DateTime? Finished { get; set; }
+
+        // Its card in the admins' feed.
+        public int? FeedCardId { get; set; }
     }
 
     // A quality profile Requestarr made in an app. Only these are ever deleted there.

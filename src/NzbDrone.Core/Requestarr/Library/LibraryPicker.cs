@@ -10,7 +10,7 @@ using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Library
 {
-    // A title in a connection's library, as a member picks it for /replace or /upgrade.
+    // A title in a connection's library, as a member picks it for /replace, /upgrade or /repair.
     public record LibraryPick(BackendInstance Instance, LibraryTitle Title)
     {
         public ContentType Type => DiscordText.TypeOf(Instance);
@@ -24,8 +24,8 @@ namespace Requestarr.Core.Library
     // A picked title: its kind, its connection and its ID there.
     public record LibraryKey(ContentType Type, int BackendId, int ItemId);
 
-    // The title option /replace, /upgrade and /subtitles share: titles from the whole library, every kind the caller can use, each
-    // marked with its kind and picked as "{connection}:{title}". Admins use every kind with a connection; members the
+    // The title option /replace, /upgrade, /repair and /subtitles share: titles from the whole library, every kind the caller
+    // can use, each marked with its kind and picked as "{connection}:{title}". Admins use every kind with a connection; members the
     // kinds their access allows.
     public interface ILibraryPicker
     {

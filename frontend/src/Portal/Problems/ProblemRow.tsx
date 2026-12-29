@@ -57,6 +57,7 @@ function ProblemRow({ problem, columns, server, action }: ProblemRowProps) {
             <TableRowCell>
               {problem.problem}
               <Muted text={problem.says} />
+              <Muted text={problem.askedBy} />
             </TableRowCell>
           ),
           plan: (

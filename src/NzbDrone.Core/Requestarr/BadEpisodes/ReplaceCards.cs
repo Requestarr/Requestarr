@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.Discord;
+using Requestarr.Core.Discord.Handlers;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.BadEpisodes
@@ -37,10 +39,11 @@ namespace Requestarr.Core.BadEpisodes
     public record ReplaceView(string Title, ContentType Type, IReadOnlyList<InteractionSelectOption> Parts, IReadOnlyList<InteractionSelectOption> Pieces);
 
     // The member's /replace card, seen only by them: TV asks the season, then the episode; music the album, then the
-    // whole album or one track; a movie nothing. Then the reason, then the button for it (go) and Cancel.
+    // whole album or one track; a movie nothing. Then the reason, Replace and Cancel.
     public static class ReplaceCards
     {
-        public static InteractionReply Card(ReplaceView view, ReplaceState state, IReadOnlyList<(string Value, string Label)> reasons, InteractionButton go)
+        // Server: the connected media server's name, whose own mistakes /repair is for; null without one.
+        public static InteractionReply Card(ReplaceView view, ReplaceState state, string server)
         {
             var menus = new List<InteractionSelectMenu>();
 
@@ -54,18 +57,18 @@ namespace Requestarr.Core.BadEpisodes
                 }
             }
 
-            var reasonOptions = reasons.Select(r => new InteractionSelectOption(r.Label, r.Value, Default: r.Value == state.Reason)).ToList();
+            var reasonOptions = ReplaceHandler.Reasons.Select(r => new InteractionSelectOption(r.Label, r.Value, Default: r.Value == state.Reason)).ToList();
             menus.Add(Menu(ReplaceRoutes.Reason, state, reasonOptions, DiscordText.ReplaceReasonPlaceholder));
 
             return new InteractionReply
             {
-                Content = DiscordText.ReplaceCardText(view.Title),
+                Content = server == null ? DiscordText.ReplaceCardText(view.Title) : $"{DiscordText.ReplaceCardText(view.Title)}\n{RepairText.InsteadOfReplace(server)}",
                 Ephemeral = true,
                 SelectMenu = menus[0],
                 MoreMenus = menus.Skip(1).ToList(),
                 Buttons = new List<InteractionButton>
                 {
-                    go,
+                    new() { CustomId = $"{ReplaceRoutes.Go}:{state.Id}", Label = DiscordText.ReplaceLabel, Style = ButtonStyle.Danger },
                     new() { CustomId = ReplaceRoutes.Cancel, Label = DiscordText.CancelLabel, Style = ButtonStyle.Secondary }
                 }
             };

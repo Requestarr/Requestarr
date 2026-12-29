@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using FluentAssertions;
+using Moq;
 using NUnit.Framework;
 using Requestarr.Core.Access;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
+using Requestarr.Core.Library;
 using Requestarr.Core.Portal;
 using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
@@ -40,6 +43,10 @@ namespace Requestarr.Core.Test.Portal
             Mocker.SetConstant<Requestarr.Core.Anime.ILanguageSwitchRepository>(Mocker.Resolve<Requestarr.Core.Anime.LanguageSwitchRepository>());
             Mocker.SetConstant<Requestarr.Core.Music.IQualitySwitchRepository>(Mocker.Resolve<Requestarr.Core.Music.QualitySwitchRepository>());
             Mocker.SetConstant<Requestarr.Core.MediaServers.IMediaServerAccountRepository>(Mocker.Resolve<Requestarr.Core.MediaServers.MediaServerAccountRepository>());
+            Mocker.GetMock<ILibraryTitles>().Setup(t => t.KnownAsync(It.IsAny<IReadOnlyCollection<BackendInstance>>())).ReturnsAsync(new[]
+            {
+                new KnownLibrary(new BackendInstance { Id = 4 }, new[] { new LibraryTitle(9, "Heat", 1995, 1, null, true, null, null, null) })
+            });
             Mocker.SetConstant<IPortalQueries>(Mocker.Resolve<PortalQueries>());
 
             _alice = Db.Insert(new RequestarrUser { DisplayName = "Alice", Status = UserStatus.Active, Added = Start });
@@ -66,6 +73,32 @@ namespace Requestarr.Core.Test.Portal
             entries[2].About.Should().Be("Dune (2021)");
             entries[2].RequestId.Should().Be(_dune.Id);
             entries[1].MemberId.Should().Be(_alice.Id);
+        }
+
+        [TestCase("title", "4:9", "Heat (1995) on Plex: it's missing", "Heat (1995)", 9)]
+        [TestCase("title", "4:8", "Mission: Impossible (1996) on Plex: it's missing", "Mission: Impossible (1996)", null)]
+        [TestCase("title", "4:8", "Radiohead: moved back from Somebody (2020)", "Radiohead", null)]
+        [TestCase("episode", "3", "Severance (2022) S1E2 on Sonarr: Picture problem; NoRecord; Searching", "Severance (2022)", null)]
+        public void what_a_member_asked_for_a_title_names_it_and_opens_its_page_while_its_there(string type, string target, string detail, string about, int? item)
+        {
+            Db.Insert(new AuditEntry { TargetType = type, TargetId = target, Action = "episode.flag", Actor = "discord:1 (alice)", ActorUserId = _alice.Id, Detail = detail, Timestamp = Start.AddHours(90) });
+
+            var entry = Subject.Find(Filter(title: about))[0];
+
+            entry.Should().BeEquivalentTo(new { What = "Asked to replace", Who = "Alice", About = about, RequestId = (int?)null });
+            entry.Library.Should().Be(item == null ? null : new PortalLibraryRef(4, item.Value));
+            entry.Detail.Should().NotContain("; ");
+        }
+
+        [Test]
+        public void a_requested_titles_entry_opens_its_request()
+        {
+            _dune.BackendId = 4;
+            _dune.ExternalItemId = 9;
+            Db.Update(_dune);
+            Db.Insert(new AuditEntry { TargetType = "title", TargetId = "4:9", Action = "mediaserver.fix", Actor = "discord:1 (alice)", Detail = "Dune (2021) on Plex", Timestamp = Start.AddHours(90) });
+
+            Subject.Find(Filter())[0].Should().BeEquivalentTo(new { About = "Dune (2021)", RequestId = _dune.Id, Library = (PortalLibraryRef)null });
         }
 
         [Test]

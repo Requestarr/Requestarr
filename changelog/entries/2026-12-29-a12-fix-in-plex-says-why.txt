@@ -1,0 +1,5 @@
+audience: admins
+kind: changed
+replaces: 2026-12-27-a01-fix-in-plex-from-the-web-app
+line: **Fix in Plex from the web app:** a request's page has a button that has Plex look for the title again, correct it, clear wrong entries of it and refresh it. If Plex can't show it, the page says why.
+line_if_seen: **Fix in Plex says why:** when Plex can't show a title, the page you pressed it on now gives the reason. It used to say only that the admins had been told.

@@ -228,7 +228,8 @@ namespace Requestarr.Core.Test.Upgrades
             MovieProfile.Should().Be("Web");
             Radarr.ProfilesRemoved.Should().HaveCount(1);
             Latest(Alice).Content.Should().Contain("No better copy of Dune (2021) turned up in 7 days. You still have 1080p WEB-DL.");
-            Discord.Channels.Values.SelectMany(c => c.Messages).Select(m => m.Content).Should().Contain(c => c != null && c.Contains("No better copy of **Dune (2021)** turned up on"));
+            AdminFeed.Messages.Should().ContainSingle().Which.Content.Should().Be("**alice** asked to upgrade **Dune (2021)**\nWhy: has 1080p WEB-DL, wants 1080p Remux\nResult: nothing better turned up in 7 days");
+            Admins.Messages.Should().NotContain(m => m.Content != null && m.Content.Contains("Dune"), "it isn't in both");
         }
 
         [Test]
