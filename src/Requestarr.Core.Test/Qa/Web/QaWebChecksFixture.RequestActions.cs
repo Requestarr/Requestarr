@@ -410,7 +410,7 @@ namespace Requestarr.Core.Test.Qa.Web
                 return;
             }
 
-            const string Results = "[...document.querySelectorAll('[class*=\"PortalSearch-resultRow\"]')]";
+            const string Results = "[...document.querySelectorAll('a[class*=\"PortalSearch-result\"]')]";
             var ours = $"{Results}.find(r => r.textContent.includes({JsonSerializer.Serialize(label)}))";
             await browser.GoAsync(Url + "/system/status");
             await browser.WaitForAsync("!!document.querySelector('[class*=\"PortalSearch-input\"]')");
@@ -418,7 +418,11 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.WaitForAsync($"document.querySelector('[class*=\"PortalSearch-results\"]')?.textContent.includes('In your library, not requested') && !!{ours}");
             check.Saw($"search for \"{title}\": {await browser.EvalAsync<string>("document.querySelector('[class*=\"PortalSearch-results\"]').innerText.replace(/\\s+/g, ' ')")}");
             await ShotBothAsync(browser, check, "search-library");
-            await browser.RunAsync($"[...{ours}.querySelectorAll('[class*=\"PortalSearch-removal\"]')].find(l => l.innerText.trim() === 'Start removal').click()");
+            await browser.RunAsync($"{ours}.click()");
+            await browser.WaitForAsync("location.pathname.includes('/library/') && document.body.innerText.includes('Nobody in Requestarr')");
+            check.Saw($"its page: {await browser.EvalAsync<string>("[...document.querySelectorAll('dl')].map(l => l.innerText.replace(/\\s+/g, ' ')).join(' | ')")}");
+            await ShotBothAsync(browser, check, "library-title");
+            await PressToolbarAsync(browser, "Start removal");
             await browser.WaitForAsync("[...document.querySelectorAll('[class*=\"ModalBody\"] button')].some(b => b.innerText.trim() === 'Start removal')");
             await ShotBothAsync(browser, check, "search-removal-ask");
 
@@ -435,11 +439,9 @@ namespace Requestarr.Core.Test.Qa.Web
             {
                 await browser.RunAsync("[...document.querySelectorAll('[class*=\"ModalBody\"] button')].find(b => b.innerText.trim() === 'Start removal').click()");
                 var said = await MessageAsync(browser, "Started:");
-                var worked = await browser.EvalAsync<bool>("!!document.querySelector('[class*=\"ModalBody\"] [class*=\"Alert-success\"]')");
                 removal = await PortalAsync<int>(browser, "title-removals", started);
-                check.Saw($"Start removal on {label} from the search: \"{said}\" (done: {worked}); the removal it started: {removal}");
+                check.Saw($"Start removal on {label} from its page: \"{said}\"; the removal it started: {removal}");
                 await ShotBothAsync(browser, check, "search-removal");
-                worked.Should().BeTrue("the search's Start removal started one");
                 removal.Should().NotBe(0, "the removal it started is open on that title");
             }
             finally

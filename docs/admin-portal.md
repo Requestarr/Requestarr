@@ -30,7 +30,7 @@ Every entry is covered. Discord stays the place members act; the portal never re
 | Member card: **Link Plex…**, or **Plex…** once linked | Link their media server account, change it or unlink it | The member's page: Link Plex, or Plex once linked; the media server's users page: Change, Unlink | 5c |
 | The admin panel's **Users** | Every member, with their card | Members | 5a |
 | Member card: **Their requests** | What one member asked for | The member's page, Requests | 5a |
-| The admin panel's **Remove a title** (**Start removal**, **Start the vote**, **Force: delete now**) | Start a removal of any title in any library | The header search: a title nobody requested here is listed under In your library, not requested, with Start removal and Force removal; a requested title's own row and page have Start removal | 5c |
+| The admin panel's **Remove a title** (**Start removal**, **Start the vote**, **Force: delete now**) | Start a removal of any title in any library | The title's own page, opened from the header search (In your library, not requested): Start removal, Force removal; a requested title's row and page have them too | 5c |
 | Upgrade card (**Read changes**) | What changed in this version | System, Updates | 5c |
 | The admin panel's **Help** and `/admin help` | How Requestarr works | Each page's own wording; the setup guide | stays in Discord |
 | Account events (member added, access changed, suspended, Plex linked) | A post per change | The member's page, History; Activity, History | 5a, 5c |
@@ -58,7 +58,9 @@ Every entry is covered. Discord stays the place members act; the portal never re
 | Requestrr's old request channels (on a server moving from Requestrr) | Who asked for what before Requestarr | Settings, Import from Requestrr: a preview, then the import, recorded in the audit log (setup guide, 5.15) | Requestrr import |
 | The audit log (every action, who and when) | Requestarr's own record, kept for 1 year by default (Settings, Requests: Keep the audit log for) | Each page's Timeline or History; Activity, History, searchable by member, title, action and day | 5a, 5c |
 
-Finding a request or a member quickly: the search in the header (press `/`) finds requests by title and members by name, Discord username, Discord ID or a name they had before, and titles in a Sonarr or Radarr library that nobody requested here, each with **Start removal** and **Force removal**. It never looks up or requests a new title.
+Finding a request or a member quickly: the search in the header (press `/`) finds requests by title and members by name, Discord username, Discord ID or a name they had before, and titles in a connected app's library that nobody requested here. Each result opens its page. The search asks again whenever it's opened, and when requests, members or a library change while it's open. It never looks up or requests a new title.
+
+A library title nobody requested has a page like a request's: which connection it's **In**, what's **Downloaded** (quality and size, and a show's seasons and episodes or an artist's albums and tracks), how it is on the media server while one is connected (right, missing, or shown as another title), and **Requested by: Nobody in Requestarr**. The toolbar has **Fix in Plex** (once something is downloaded), **Start removal**, **Force removal** and **Open in** its app. Once someone requests the title, the page's address goes to the request. Titles without a request on the Plex problems page and in Activity link here too.
 
 ## Long lists
 

@@ -143,6 +143,7 @@ CHECKS = {
     "live similar titles": Check("live", "LiveSimilarTitlesFixture", "requests", ("[the pair]", "[only one]", "[A, and the year]", "[ordinary]", "[shows]", "[caught]", "[stuck]", "[can't tell]", "[plex]")),
     "live fix in plex": Check("live", "LiveFixInPlexFixture", "requests", ("[list]", "[sent]", "[missing]", "[wrong information]", "[damaged file]", "[new copy]", "[unreachable]")),
     "live plex problems": Check("live", "LivePlexCheckFixture", "requests", ("[stray episode]", "[own files]", "[twice]", "[shown as another]", "[left over]", "[ignored]", "[disk away]")),
+    "live library title": Check("live", "LiveLibraryTitleFixture", "requests", ("[movie]", "[show]", "[artist]", "[missing show fixed]", "[wrong movie fixed]", "[removed]")),
     "live plex problem rows": Check("live", "LivePlexRowsFixture", "requests", ("[rows]", "[music laid out]")),
     "live deleted movie": Check("live", "LiveDeletedTitleFixture", "requests", ("[gone]",)),
     "live anime language": Check("live", "LiveBackendFixture", "requests", ("[default]", "[ask]", "[approve]", "[deny]", "[switch]", "[choice]")),
@@ -198,7 +199,7 @@ LIVE_LANES = [
     # The first starts a second Sonarr and Radarr beside its lane's own, the others a Plex.
     ["LiveEditionsFixture", "LiveFixInPlexFixture", "LivePlexRowsFixture"],  # 270, 165, 75
     # Starts a Plex beside its lane's test apps.
-    ["LiveSimilarTitlesFixture", "LivePlexCheckFixture"],  # 420, 130
+    ["LiveSimilarTitlesFixture", "LivePlexCheckFixture", "LiveLibraryTitleFixture"],  # 420, 130, 100
 ]
 LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # The checks that use no test Sonarr or Radarr (a lane of only these gets none), and those that add titles to them, so
@@ -210,7 +211,7 @@ EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminReques
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
                "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
                "LiveReplaceEpisodeFixture", "LiveDeletedTitleFixture", "LiveSubtitlesFixture", "LiveEditionsFixture", "LiveSimilarTitlesFixture",
-               "LiveFixInPlexFixture", "LivePlexCheckFixture", "LivePlexRowsFixture"}
+               "LiveFixInPlexFixture", "LivePlexCheckFixture", "LivePlexRowsFixture", "LiveLibraryTitleFixture"}
 LANE_PREFIX = "lane%d-"
 LANE_PROJECT = "requestarr-dev-lane%d"
 # Lane N's test Radarr, Sonarr and Lidarr are on these ports plus N (the dev stack's are 37878, 38989 and 38686).
@@ -224,7 +225,7 @@ COMPOSE = os.path.join(HERE, "compose.yaml")
 SIGN_IN_APART_SECONDS = 8
 NO_SIGN_IN = {"LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveMusicFixture", "LivePlexTvStandInFixture",
               "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LiveReplaceAndUpgradeFixture", "LiveSubtitlesFixture",
-              "LiveEditionsFixture", "LiveSimilarTitlesFixture", "LivePlexCheckFixture", "LivePlexRowsFixture"}
+              "LiveEditionsFixture", "LiveSimilarTitlesFixture", "LivePlexCheckFixture", "LivePlexRowsFixture", "LiveLibraryTitleFixture"}
 # And at most this many hold the bot at once: each sets the server up when it starts, and with more Discord's limits on
 # one server's channels and messages slowed them past their timeouts. A lane's first check makes its whole layout of
 # channels, groups and roles, so those start further apart still.

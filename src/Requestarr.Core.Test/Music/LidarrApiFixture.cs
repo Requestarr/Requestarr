@@ -39,5 +39,21 @@ namespace Requestarr.Core.Test.Music
             profiles[0].SecondaryTypes.Should().Equal("Studio");
             profiles[0].Statuses.Should().Equal("Official");
         }
+
+        [Test]
+        public async Task an_artists_picture_is_never_where_lidarrs_own_copy_is()
+        {
+            var artist = JObject.Parse("""
+                { "id": 3, "artistName": "Radiohead", "remotePoster": "/config/MediaCover/3/poster.jpg",
+                  "images": [{ "coverType": "poster", "url": "/MediaCover/3/poster.jpg", "remoteUrl": "/config/MediaCover/3/poster.jpg" }] }
+                """);
+            var http = new Mock<IHttpClient>();
+            http.Setup(h => h.GetAsync<JObject>(It.IsAny<HttpRequest>()))
+                .ReturnsAsync((HttpRequest r) => new HttpResponse<JObject>(new HttpResponse(r, new HttpHeader(), new CookieCollection(), artist.ToString(), 0, HttpStatusCode.OK)));
+
+            var item = await new LidarrApi(http.Object).GetItemAsync(new BackendSettings { Url = "http://lidarr.test/", ApiKey = "k" }, 3);
+
+            item.PosterUrl.Should().BeNull();
+        }
     }
 }

@@ -27,6 +27,9 @@ namespace Requestarr.Core.Imports
 
         // Confirmed, written by its command (ImportRequestrrCommand) in System, then Tasks.
         Importing,
+
+        // Everything's written; what each request's title has downloaded is being looked up.
+        Checking,
         Failed,
         Imported
     }
@@ -81,7 +84,7 @@ namespace Requestarr.Core.Imports
         private readonly ConcurrentDictionary<ulong, Lazy<Task<bool>>> _probes = new();
 
         // How long an import's history waits for the first check: a Sonarr or Radarr that doesn't answer doesn't hold it up.
-        private static readonly TimeSpan FirstCheckWait = TimeSpan.FromMinutes(1);
+        private static readonly TimeSpan FirstCheckWait = TimeSpan.FromMinutes(10);
 
         // One import writes at a time, whichever preview it confirms: each plans again inside, so a second confirm (a
         // double click, two tabs, two previews of the same channels) finds the first one's messages already imported.
@@ -253,10 +256,11 @@ namespace Requestarr.Core.Imports
                     var plan = PlanOf(job);
                     var members = await MembersAsync(plan);
                     var lastBefore = _requests.All().Select(r => r.Id).DefaultIfEmpty().Max();
-                    job.Done(plan, Write(plan, job, members, lastBefore, new Actor(message.ConfirmedBy, message.ConfirmedById)));
+                    job.Written(plan, Write(plan, job, members, lastBefore, new Actor(message.ConfirmedBy, message.ConfirmedById)));
 
                     // Before anything is posted, so the cards say how each request stands.
                     await FirstCheckAsync();
+                    job.Done();
 
                     // This import's new requests are anyone's to bring over.
                     _events.PublishEvent(new ImportedHistoryChangedEvent(null));
@@ -766,7 +770,9 @@ namespace Requestarr.Core.Imports
                 }
             }
 
-            public void Done(ImportPlan plan, ImportResult result) => Set(ImportJobState.Imported, plan, result, null);
+            public void Written(ImportPlan plan, ImportResult result) => Set(ImportJobState.Checking, plan, result, null);
+
+            public void Done() => Set(ImportJobState.Imported, null, _result, null);
 
             public void Fail(string problem) => Set(ImportJobState.Failed, null, null, problem);
 

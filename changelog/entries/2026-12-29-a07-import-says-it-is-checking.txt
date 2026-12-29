@@ -1,0 +1,3 @@
+audience: admins
+kind: changed
+line: **Importing from Requestrr:** the page now says how many requests are in as soon as they are, while it goes on checking their downloads.

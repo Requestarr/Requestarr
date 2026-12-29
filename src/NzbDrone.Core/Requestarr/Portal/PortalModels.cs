@@ -48,9 +48,16 @@ namespace Requestarr.Core.Portal
         public string Parts { get; init; }
     }
 
+    // Where a title's own page is: the instance it's in and its ID there.
+    public record PortalLibraryRef(int InstanceId, int ItemId)
+    {
+        // Null for a title no app has.
+        public static PortalLibraryRef Of(int? instanceId, int? itemId) => instanceId > 0 && itemId > 0 ? new PortalLibraryRef(instanceId.Value, itemId.Value) : null;
+    }
+
     // An open removal of a title nobody requested through Requestarr, which has no request page: its own card in
     // Discord.
-    public record PortalTitleRemoval(string Title, PortalRemoval Removal);
+    public record PortalTitleRemoval(string Title, PortalRemoval Removal, PortalLibraryRef Library);
 
     // Actions: what an admin can do to it now, as its card in Discord offers (approve, deny, available, cancel,
     // searchAgain, retry, addSeasons, approveSwitch and denySwitch, remove, forceRemoval or deletedByHand, dropRemoval).
@@ -109,5 +116,8 @@ namespace Requestarr.Core.Portal
     {
         // A removal of a request Sonarr and Radarr don't have: Force drops it from Requestarr's lists and deletes nothing.
         public bool RecordOnly { get; init; }
+
+        // The title, when the item is about one without a request.
+        public PortalLibraryRef Library { get; init; }
     }
 }

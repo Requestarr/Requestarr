@@ -186,6 +186,9 @@ namespace Requestarr.Core.Requests
 
         // Someone asked for this title, and it's in its app.
         bool IsRequested(int backendId, int itemId);
+
+        // The title's active request on this app.
+        Request ActiveOn(int backendId, ContentType type, int externalId);
     }
 
     public class RequestRepository : BasicRepository<Request>, IRequestRepository
@@ -211,6 +214,9 @@ namespace Requestarr.Core.Requests
                 _ => Query(r => r.ContentType == type && r.TmdbId == externalId)
             };
         }
+
+        public Request ActiveOn(int backendId, ContentType type, int externalId) =>
+            ForTitle(type, externalId).Where(r => r.BackendId == backendId && r.IsActive).Newest().FirstOrDefault();
 
         public List<Request> OwnedBy(int userId) => Query(r => r.OwnerUserId == userId);
 

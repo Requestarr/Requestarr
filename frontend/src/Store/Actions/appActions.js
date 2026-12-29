@@ -45,6 +45,9 @@ export const defaultState = {
 
   // When the server last said the bot or its servers changed (SignalRConnector handleSetup); 0 until it does.
   setupChanged: 0,
+
+  // When it last said requests, members or a library changed; 0 until it does.
+  portalChanged: 0,
   isSidebarVisible: !getDimensions(window.innerWidth, window.innerHeight).isSmallScreen,
   translations: {
     isFetching: true,

@@ -12,6 +12,7 @@ import Person from '../Components/Person';
 import PortalList, { visibleCells } from '../Components/PortalList';
 import PortalListToolbar from '../Components/PortalListToolbar';
 import RemovalActions from '../Components/RemovalActions';
+import { libraryPath } from '../Library/libraryText';
 import { queueKindText } from '../portalText';
 import { PortalQueueItem } from '../PortalTypes';
 import ActionButton from '../Requests/ActionButton';
@@ -27,9 +28,14 @@ const PAGES: Record<string, string> = {
   noAllOther: '/settings/connections',
 };
 
-// The page that acts on the item: its request, or the access requests, outages or connections. Some have none.
+// The page that acts on the item: its request, its title, or the access requests, outages or connections. Some have
+// none.
 function pageOf(item: PortalQueueItem): string | undefined {
-  return item.requestId ? `/requests/${item.requestId}` : PAGES[item.kind];
+  if (item.requestId) {
+    return `/requests/${item.requestId}`;
+  }
+
+  return item.library ? libraryPath(item.library) : PAGES[item.kind];
 }
 
 // The item's title opens the page that acts on it, as the rest of its row does; a member's name opens the member.

@@ -25,6 +25,24 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - The row stays away after the check.
     - It's under Ignored, and comes back.
   - Checked automatically: the live plex problems check.
+- **A library title's page**
+  - Steps:
+    1. In the header search, type a title nobody requested.
+    2. Press it, or press Enter.
+    3. Press Fix in Plex, then Start removal.
+  - Expect:
+    - Its page says where it is, what's downloaded and how Plex shows it.
+    - It says Nobody in Requestarr.
+    - Start removal asks what to remove first.
+  - Checked automatically: the live library title check.
+- **Search after an import**
+  - Steps:
+    1. Type a title from the old bot in the header search.
+    2. Import its request, then open the search again.
+  - Expect:
+    - The title is listed under Requests, with who asked.
+    - The import says it's checking downloads, then its usual line.
+  - Checked automatically: the web app requestrr import check.
 
 ## 0.7.0067 (2026-12-29)
 - **Press anywhere on a row**

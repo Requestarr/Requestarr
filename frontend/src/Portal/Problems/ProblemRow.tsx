@@ -7,6 +7,7 @@ import Column from 'Components/Table/Column';
 import TableRowButton from 'Components/Table/TableRowButton';
 import { visibleCells } from '../Components/PortalList';
 import { useRowOpen } from '../Components/useRowPress';
+import { libraryPath } from '../Library/libraryText';
 import { titleTypeText } from '../portalText';
 import { PortalMediaServerProblem } from '../PortalTypes';
 import { PortalAction } from '../usePortalAction';
@@ -26,7 +27,8 @@ function Muted({ text }: { text: string | null }) {
   return text ? <div className={styles.muted}>{text}</div> : null;
 }
 
-// Something wrong on the media server. Pressing it opens its details, as a row of Sonarr's Events log does.
+// Something wrong on the media server. Pressing it opens its details, as a row of Sonarr's Events log does; its title
+// opens the title's own page.
 function ProblemRow({ problem, columns, server, action }: ProblemRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const onOpen = useCallback(() => setIsOpen(true), []);
@@ -44,7 +46,11 @@ function ProblemRow({ problem, columns, server, action }: ProblemRowProps) {
           ),
           title: (
             <TableRowCell>
-              <Link onPress={onOpen}>{problem.title}</Link>
+              {problem.library ? (
+                <Link to={libraryPath(problem.library)}>{problem.title}</Link>
+              ) : (
+                <Link onPress={onOpen}>{problem.title}</Link>
+              )}
             </TableRowCell>
           ),
           problem: (

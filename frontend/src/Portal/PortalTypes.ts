@@ -222,6 +222,9 @@ export interface PortalQueueItem {
 
   // A removal of a request Sonarr and Radarr don't have (see PortalRemoval).
   recordOnly: boolean;
+
+  // The title, when the item is about one without a request.
+  library: PortalLibraryRef | null;
 }
 
 export interface PortalInstance {
@@ -295,6 +298,9 @@ export interface PortalMediaServerProblem {
   found: string;
   isFixing: boolean;
   isIgnored: boolean;
+
+  // Null for a folder, or a title no app has.
+  library: PortalLibraryRef | null;
 }
 
 export interface PortalMediaServerProblemDetails {
@@ -403,9 +409,46 @@ export interface OnboardJob {
   isDone: boolean;
 }
 
-export interface PortalLibraryTitle {
+// Where a title's own page is: the instance it's in and its ID there.
+export interface PortalLibraryRef {
   instanceId: number;
   itemId: number;
+}
+
+// quality: the one most files have (isMixed: some have another); parts: how many episodes or tracks there are.
+export interface PortalDownloaded {
+  quality: string | null;
+  isMixed: boolean;
+  size: number;
+  seasons: number[];
+  albums: number;
+  parts: number;
+}
+
+// A library title's own page. requestId: its request, whose page shows it instead; downloaded: null for nothing yet;
+// server: the connected media server's name; openRemoval: one that hasn't ended.
+export interface PortalLibraryPage extends PortalLibraryRef {
+  instance: string;
+  contentType: ContentType;
+  label: string;
+  requestId: number | null;
+  downloaded: PortalDownloaded | null;
+  server: string | null;
+  media: PortalMedia;
+  openRemoval?: PortalRemoval;
+}
+
+// What the media server shows for a title: as another's name, null for an entry without details; or why that can't be said.
+export interface PortalServerLook {
+  look: {
+    state: 'right' | 'someMissing' | 'missing' | 'asAnother';
+    as: string | null;
+    missing: number;
+  } | null;
+  problem?: string;
+}
+
+export interface PortalLibraryTitle extends PortalLibraryRef {
   instance: string;
   // As Sonarr or Radarr has it (what the search matches); label adds the year.
   title: string;
@@ -433,4 +476,5 @@ export interface PortalVersion {
 export interface PortalTitleRemoval {
   title: string;
   removal: PortalRemoval;
+  library: PortalLibraryRef | null;
 }

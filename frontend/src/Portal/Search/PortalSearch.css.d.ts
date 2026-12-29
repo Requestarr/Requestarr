@@ -9,11 +9,8 @@ interface CssExports {
   'input': string;
   'label': string;
   'nothing': string;
-  'open': string;
   'poster': string;
-  'removal': string;
   'result': string;
-  'resultRow': string;
   'results': string;
   'search': string;
 }

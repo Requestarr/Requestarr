@@ -283,7 +283,7 @@ namespace Requestarr.Core.MediaServers
                     return reading.NotFound;
                 }
 
-                fix.Rest = InLibrary(files.Where(f => !reading.FileIds.Contains(f.Id)));
+                fix.Rest = MediaServerTitles.InLibrary(item.Path, files.Where(f => !reading.FileIds.Contains(f.Id)));
                 files = files.Where(f => reading.FileIds.Contains(f.Id)).ToList();
                 fix.Label = ReplaceLabels.Spoken(reading.Flag);
                 fix.IsOnePiece = files.Count == 1;
@@ -293,12 +293,10 @@ namespace Requestarr.Core.MediaServers
             fix.Title = title.Title;
             fix.Year = title.Year;
             fix.Ids = title.Ids.ToList();
-            fix.Folder = item.Path.Replace('\\', '/').TrimEnd('/');
-            fix.Files = InLibrary(files);
+            fix.Folder = MediaServerTitles.FolderOf(item.Path);
+            fix.Files = MediaServerTitles.InLibrary(item.Path, files);
 
             return fix.Files.Count == 0 ? MediaServerFixText.NothingDownloaded : null;
-
-            List<string> InLibrary(IEnumerable<LibraryFile> some) => some.Where(f => f.Path != null).Select(f => MediaServerTitles.InLibrary(item.Path, f.Path)).Where(f => f != null).ToList();
         }
 
         // Someone waiting is looked after closely until it's done or they're told it's slow; from then on, and for a new copy,

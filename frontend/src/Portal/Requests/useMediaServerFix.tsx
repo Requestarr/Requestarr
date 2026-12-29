@@ -19,7 +19,7 @@ interface MediaServerFixState {
 
 // How the title's fix is going: asked when the page opens and after each press (round), then again every few seconds
 // until it's over. Each new answer to a fix going on shows in the sidebar's messages; a read that fails is tried again.
-function useFixState(path: string, round: number) {
+function useFixState(path: string, round: number, onOver?: () => void) {
   const dispatch = useDispatch();
   const [state, setState] = useState<MediaServerFixState>();
   const said = useRef<string | null>();
@@ -38,6 +38,10 @@ function useFixState(path: string, round: number) {
           isDone: answer.isRunning || answer.succeeded,
           message: answer.message,
         });
+      }
+
+      if (isAwaited && !answer.isRunning) {
+        onOver?.();
       }
 
       said.current = answer.message;
@@ -63,17 +67,18 @@ function useFixState(path: string, round: number) {
       isOver = true;
       clearTimeout(timer);
     };
-  }, [path, round, dispatch]);
+  }, [path, round, dispatch, onOver]);
 
   return state;
 }
 
-// "Fix in Plex": a title missing or wrong on the media server is put right there. An element rather than a component: the
+// "Fix in Plex": a title missing or wrong on the media server is put right there. page: the title's path in the API, a
+// request's or a library title's; onOver: told as a fix ends, however it went. An element rather than a component: the
 // toolbar section lays out its buttons by their own props.
-function useMediaServerFix(requestId: number) {
-  const path = `requests/${requestId}/media-server-fix`;
+function useMediaServerFix(page: string, onOver?: () => void) {
+  const path = `${page}/media-server-fix`;
   const [round, setRound] = useState(0);
-  const state = useFixState(path, round);
+  const state = useFixState(path, round, onOver);
   // A refused press started nothing: the refusal stays on screen, not the last fix's answer.
   const onAsked = useCallback(
     (isStarted: boolean) => isStarted && setRound((current) => current + 1),

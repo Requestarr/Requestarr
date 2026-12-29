@@ -32,9 +32,38 @@ namespace Requestarr.Core.MediaServers
             _site = site;
         }
 
+        // What Plex shows for the title now, with nothing asked of it. Null when nothing tells which of two folders is its own.
+        public MediaServerLook Look(IReadOnlyList<PlexSection> libraries)
+        {
+            var places = PlacesIn(libraries);
+
+            if (places.Unclear != null)
+            {
+                return null;
+            }
+
+            var entries = EntriesAt(places).Where(e => !e.IsDead).ToList();
+            var shown = FilesOf(entries);
+            _live = shown.Count;
+
+            if (entries.Find(IsWrong) is { } wrong)
+            {
+                return new MediaServerLook(ShownState.AsAnother, wrong.Item.IsUnmatched ? null : wrong.Item.Name);
+            }
+
+            if (entries.Count == 0)
+            {
+                return new MediaServerLook(ShownState.Missing);
+            }
+
+            var missing = places.Gone.Count + places.Files.Count(f => !shown.Contains(f));
+
+            return missing == 0 ? new MediaServerLook(ShownState.Right) : new MediaServerLook(ShownState.SomeMissing, Missing: missing);
+        }
+
         public MediaServerFixStep Step(IReadOnlyList<PlexSection> libraries)
         {
-            var places = new PlexPlaces(folder => _server.Browse(_url, _token, folder), _order, libraries);
+            var places = PlacesIn(libraries);
 
             if (places.Folders.Count == 0)
             {
@@ -52,13 +81,13 @@ namespace Requestarr.Core.MediaServers
                 return Settled(MediaServerFixState.BadFile, Reason(places.Gone.Select(f => MediaServerText.FileGone(NameOf(f))).ToList()));
             }
 
-            var there = places.Folders.Select(f => f.Library).Distinct().SelectMany(l => EntriesIn(l, places)).ToList();
+            var there = EntriesAt(places);
             var entries = there.Where(e => e.Files.Count + e.Gone.Count > 0).ToList();
-            _live = entries.SelectMany(e => e.Files).Select(f => f.Path).Distinct().Count();
+            _live = FilesOf(entries).Count;
 
             if (_order.Has(MediaServerFixActions.Scanned))
             {
-                return Look(places, entries) with { Left = entries.Where(IsWrong).Select(e => e.Item.Name).ToList() };
+                return Settle(places, entries) with { Left = entries.Where(IsWrong).Select(e => e.Item.Name).ToList() };
             }
 
             foreach (var (library, folder) in places.SafeToScan(there.SelectMany(e => e.Files.Concat(e.Others)).Where(f => !f.IsGone).Select(f => f.Path).ToList()))
@@ -70,9 +99,15 @@ namespace Requestarr.Core.MediaServers
             return MediaServerFixStep.Doing(MediaServerFixActions.Scanned) with { Found = Cleared(entries.Where(IsWrong)) };
         }
 
-        private MediaServerFixStep Look(PlexPlaces places, List<Entry> entries)
+        private PlexPlaces PlacesIn(IReadOnlyList<PlexSection> libraries) => new(folder => _server.Browse(_url, _token, folder), _order, libraries);
+
+        private List<Entry> EntriesAt(PlexPlaces places) => places.Folders.Select(f => f.Library).Distinct().SelectMany(l => EntriesIn(l, places)).ToList();
+
+        private static HashSet<string> FilesOf(IEnumerable<Entry> entries) => entries.SelectMany(e => e.Files).Select(f => f.Path).ToHashSet(SamePath.Comparer);
+
+        private MediaServerFixStep Settle(PlexPlaces places, List<Entry> entries)
         {
-            var shown = entries.SelectMany(e => e.Files).Select(f => f.Path).ToHashSet(SamePath.Comparer);
+            var shown = FilesOf(entries);
             var hasAny = places.Files.Any(shown.Contains);
 
             // Gone from the disk, or Plex won't take them.

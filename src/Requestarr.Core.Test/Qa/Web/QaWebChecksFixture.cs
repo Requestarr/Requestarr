@@ -22,6 +22,8 @@ namespace Requestarr.Core.Test.Qa.Web
     [ManualTest]
     public partial class QaWebChecksFixture
     {
+        private const string SearchBox = "document.querySelector('[class*=\"PortalSearch-input\"]')";
+        private const string SearchResults = "[...document.querySelectorAll('[class*=\"PortalSearch-results\"] > *')].map(e => e.textContent.trim()).join(' | ')";
         private const string FilterItems = "[...document.querySelectorAll('[class*=\"MenuContent\"] [class*=\"MenuItem-menuItem\"]')]";
         private const string FilterChoices = $"{FilterItems}.map(e => e.innerText.trim())";
 
@@ -566,7 +568,7 @@ namespace Requestarr.Core.Test.Qa.Web
                     (await browser.EvalAsync<bool>("document.activeElement?.className.includes('PortalSearch-input')")).Should().BeTrue("\"/\" puts the cursor in the search");
                     await browser.RunAsync($"const e = document.activeElement; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, {JsonSerializer.Serialize(words)}); e.dispatchEvent(new Event('input', {{ bubbles: true }}))");
                     await browser.WaitForAsync($"[...document.querySelectorAll('[class*=\"PortalSearch-result\"]')].some(r => r.getAttribute('href')?.includes('{opens}'))");
-                    var shown = await browser.EvalAsync<string>("[...document.querySelectorAll('[class*=\"PortalSearch-results\"] > *')].map(e => e.textContent.trim()).join(' | ')");
+                    var shown = await browser.EvalAsync<string>(SearchResults);
                     check.Saw($"{kind} \"{words}\" ({theme}): {shown}");
                     await check.ShotAsync(browser, $"{kind}-{theme}");
                 }
@@ -637,12 +639,26 @@ namespace Requestarr.Core.Test.Qa.Web
         }
 
         // Confirms the last preview, then the Requests and Members pages show the imported statuses in both themes, and
-        // previewing again finds nothing new.
+        // previewing again finds nothing new. A title typed in the header search before is there after, not typed again.
         private async Task ConfirmImportAsync(HeadlessBrowser browser, WebCheck check)
         {
+            var title = await browser.EvalAsync<string>("[...document.querySelectorAll('tr')].find(r => r.children[6]?.innerText.trim() === 'No').children[0].innerText.replace(/ \\(\\d{4}\\)$/, '')");
+            await browser.RunAsync($"const e = {SearchBox}; e.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, {JsonSerializer.Serialize(title)}); e.dispatchEvent(new Event('input', {{ bubbles: true }}))");
+            await browser.WaitForAsync("!!document.querySelector('[class*=\"PortalSearch-results\"]')");
+            check.Saw($"search \"{title}\" before the import: {await browser.EvalAsync<string>(SearchResults)}");
+            await browser.RunAsync($"{SearchBox}.blur()");
+
             await browser.RunAsync("[...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Import').click()");
             await browser.WaitForAsync("document.body.innerText.includes('Imported ')");
             check.Saw("import: " + await browser.EvalAsync<string>("[...document.querySelectorAll('div')].map(d => d.innerText).find(t => t.startsWith('Imported ')) ?? ''"));
+
+            // The whole line comes once the requests' downloads are checked.
+            await browser.WaitForAsync("document.body.innerText.includes('followers, and linked')", TimeSpan.FromMinutes(2));
+
+            await browser.RunAsync($"{SearchBox}.focus(); {SearchBox}.dispatchEvent(new FocusEvent('focusin', {{ bubbles: true }}))");
+            await browser.WaitForAsync("!!document.querySelector('[class*=\"PortalSearch-results\"] [href*=\"/requests/\"]')");
+            check.Saw($"search after the import, nothing typed: {await browser.EvalAsync<string>(SearchResults)}");
+            await check.ShotAsync(browser, "import-search");
 
             // It ran as a Servarr command: System, then Tasks lists it in the queue, as Sonarr lists its long jobs.
             await browser.GoAsync($"{Url}/system/tasks");

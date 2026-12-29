@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import FieldSet from 'Components/FieldSet';
+import Link from 'Components/Link/Link';
 import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import Table from 'Components/Table/Table';
@@ -8,6 +9,7 @@ import TableRow from 'Components/Table/TableRow';
 import translate from 'Utilities/String/translate';
 import columnsOf from '../Components/columnsOf';
 import RemovalActions from '../Components/RemovalActions';
+import { libraryPath } from '../Library/libraryText';
 import { removalStatusText } from '../portalText';
 import { PortalTitleRemoval } from '../PortalTypes';
 import usePortal from '../usePortal';
@@ -49,9 +51,15 @@ function TitleRemovals({ round }: TitleRemovalsProps) {
     <FieldSet legend={translate('PortalTitleRemovals')}>
       <Table columns={columns}>
         <TableBody>
-          {removals.map(({ title, removal }) => (
+          {removals.map(({ title, removal, library }) => (
             <TableRow key={removal.id}>
-              <TableRowCell>{title}</TableRowCell>
+              <TableRowCell>
+                {library ? (
+                  <Link to={libraryPath(library)}>{title}</Link>
+                ) : (
+                  title
+                )}
+              </TableRowCell>
               <TableRowCell>{removalStatusText(removal.status)}</TableRowCell>
               <RelativeDateCell date={removal.created} />
               <TableRowCell>{removal.startedBy ?? ''}</TableRowCell>

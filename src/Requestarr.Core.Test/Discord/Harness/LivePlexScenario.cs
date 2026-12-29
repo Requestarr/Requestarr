@@ -62,13 +62,16 @@ namespace Requestarr.Core.Test.Discord.Harness
             UseRealHttp();
             Mocker.SetConstant<IRadarrApi>(Mocker.Resolve<RadarrApi>());
             Mocker.SetConstant<ISonarrApi>(Mocker.Resolve<SonarrApi>());
+            Mocker.SetConstant<ILidarrApi>(Mocker.Resolve<LidarrApi>());
             Mocker.SetConstant<IBackendService>(Mocker.Resolve<BackendService>());
-            Mocker.Resolve<IBackendService>().SyncFromProvisioning(new BackendsProvisioning
-            {
-                Radarr = new() { new() { Name = "Radarr (test)", Url = LiveDev.RadarrUrl, ApiKey = LiveDev.RadarrKey, DefaultAccess = "auto", QualityProfile = "HD-1080p", RootFolder = "/data/movies", Default = true } },
-                Sonarr = new() { new() { Name = "Sonarr (test)", Url = LiveDev.SonarrUrl, ApiKey = LiveDev.SonarrKey, DefaultAccess = "auto", QualityProfile = "HD-1080p", RootFolder = "/data/tv", Default = true } }
-            });
+            Mocker.Resolve<IBackendService>().SyncFromProvisioning(Connections());
         }
+
+        protected virtual BackendsProvisioning Connections() => new()
+        {
+            Radarr = new() { new() { Name = "Radarr (test)", Url = LiveDev.RadarrUrl, ApiKey = LiveDev.RadarrKey, DefaultAccess = "auto", QualityProfile = "HD-1080p", RootFolder = "/data/movies", Default = true } },
+            Sonarr = new() { new() { Name = "Sonarr (test)", Url = LiveDev.SonarrUrl, ApiKey = LiveDev.SonarrKey, DefaultAccess = "auto", QualityProfile = "HD-1080p", RootFolder = "/data/tv", Default = true } }
+        };
 
         // What the stand-in finds from now on, in place of what it did.
         protected Task OfferAsync(params object[] releases) => SendAsync(HttpMethod.Post, $"{Apps["standIn"]}/stand-in/offer", JArray.FromObject(releases));

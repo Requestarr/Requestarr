@@ -540,9 +540,7 @@ namespace Requestarr.Core.Removals
                 ContentType.Music => KeyOf(title),
                 _ => title.TmdbId
             };
-            var request = externalId.HasValue
-                ? _requests.ForTitle(type, externalId.Value).Where(r => r.BackendId == instance.Id && r.IsActive).Newest().FirstOrDefault()
-                : null;
+            var request = externalId.HasValue ? _requests.ActiveOn(instance.Id, type, externalId.Value) : null;
 
             return new RemovalTarget(instance, title, request, AskableRequester(request));
         }
