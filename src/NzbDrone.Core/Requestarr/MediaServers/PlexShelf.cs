@@ -64,8 +64,8 @@ namespace Requestarr.Core.MediaServers
 
         public List<ShelfEntry> Entries { get; } = new();
 
-        // The last name of each library folder: "movies".
-        public HashSet<string> LibraryNames { get; } = new(SamePath.Comparer);
+        // Each library folder by its last name, "movies", whether there's anything in it or not.
+        public Dictionary<string, string> LibraryFolders { get; } = new(SamePath.Comparer);
 
         public bool IsPartlyAway { get; private set; }
 
@@ -106,7 +106,7 @@ namespace Requestarr.Core.MediaServers
         private void Add(PlexSection library, IReadOnlyList<PlexEntry> entries)
         {
             var roots = library.Folders.Select(f => (Path: PlexFolder.FromNative(f), IsWindows: f.Contains('\\'))).ToList();
-            LibraryNames.UnionWith(roots.Select(r => NameOf(r.Path)));
+            roots.ForEach(r => LibraryFolders.TryAdd(NameOf(r.Path), r.Path));
 
             var here = roots.Where(r => Look(r.Path, r.IsWindows).Count > 0).ToList();
             Roots.AddRange(here.Select(r => r.Path));
@@ -114,7 +114,7 @@ namespace Requestarr.Core.MediaServers
             var thinned = here.Where(r => LostMany(r.Path, r.IsWindows, entries)).ToList();
 
             // A folder that never had anything Plex knows of is only empty.
-            var isAway = roots.Except(here).Any(r => entries.Any(e => e.Files.Any(f => IsUnder(f.Path, r.Path))));
+            var isAway = roots.Except(here).Any(r => entries.Any(e => e.Files.Any(f => SamePath.IsUnder(f.Path, r.Path))));
 
             if (thinned.Count > 0 || isAway)
             {
@@ -129,20 +129,20 @@ namespace Requestarr.Core.MediaServers
 
                 foreach (var file in entry.Files)
                 {
-                    var root = here.First(r => IsUnder(file.Path, r.Path));
+                    var root = here.First(r => SamePath.IsUnder(file.Path, r.Path));
                     Place(new ShelfFile(kept, file, file.IsGone || !IsThere(file, root.Path, root.IsWindows), root.IsWindows), root.Path);
                 }
             }
 
             // It has a file on the disk, or all of them are gone from one that's there.
             bool IsSurelyKnown(PlexEntry entry) =>
-                entry.Files.All(f => here.Exists(r => IsUnder(f.Path, r.Path))) &&
-                (entry.Files.Any(f => here.Exists(r => IsUnder(f.Path, r.Path) && IsThere(f, r.Path, r.IsWindows))) || !entry.Files.Any(f => thinned.Exists(r => IsUnder(f.Path, r.Path))));
+                entry.Files.All(f => here.Exists(r => SamePath.IsUnder(f.Path, r.Path))) &&
+                (entry.Files.Any(f => here.Exists(r => SamePath.IsUnder(f.Path, r.Path) && IsThere(f, r.Path, r.IsWindows))) || !entry.Files.Any(f => thinned.Exists(r => SamePath.IsUnder(f.Path, r.Path))));
         }
 
         private bool LostMany(string root, bool isWindows, IReadOnlyList<PlexEntry> entries)
         {
-            var titles = entries.SelectMany(e => e.Files).Where(f => IsUnder(f.Path, root)).Select(f => TopOf(f.Path, root)).ToHashSet(SamePath.Comparer);
+            var titles = entries.SelectMany(e => e.Files).Where(f => SamePath.IsUnder(f.Path, root)).Select(f => TopOf(f.Path, root)).ToHashSet(SamePath.Comparer);
             var gone = titles.Count(t => !Look(root, isWindows).Contains(t));
 
             return gone > ManyGone || (gone > FewGone && gone * OneInMany > titles.Count);
@@ -167,9 +167,7 @@ namespace Requestarr.Core.MediaServers
             }
         }
 
-        private bool IsWindows(string path) => _windows.Any(r => SamePath.Is(r, path) || IsUnder(path, r));
-
-        private static bool IsUnder(string file, string root) => file.StartsWith($"{root}/", StringComparison.OrdinalIgnoreCase);
+        private bool IsWindows(string path) => _windows.Any(r => SamePath.Is(r, path) || SamePath.IsUnder(path, r));
 
         // What the library folder itself has: the title's folder, or the file when it's in none.
         private static string TopOf(string file, string root)

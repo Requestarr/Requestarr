@@ -69,6 +69,7 @@ function MoreDetails({ problem, server }: ProblemDetailsProps) {
   }
 
   const items: [string, ReactNode][] = [
+    [translate('PortalProblemFiles'), lines(problem.why, ...data.sides)],
     [translate('Folder'), data.folder],
     [translate('Files'), lines(...data.files)],
     [translate('PortalProblemIn', { server }), data.shownAs],
@@ -86,12 +87,6 @@ function MoreDetails({ problem, server }: ProblemDetailsProps) {
 
   return (
     <DescriptionList>
-      {!!(problem.why || data.sides.length) && (
-        <DescriptionListItem
-          title={translate('PortalProblemFiles')}
-          data={lines(problem.why, ...data.sides)}
-        />
-      )}
       {items
         .filter(([, value]) => value)
         .map(([title, value]) => (

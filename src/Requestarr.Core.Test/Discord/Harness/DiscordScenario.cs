@@ -144,6 +144,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
             Mocker.SetConstant<Requestarr.Core.Admin.IAdminCards>(Mocker.Resolve<Requestarr.Core.Admin.AdminCards>());
             Mocker.SetConstant<IPendingMatchRepository>(Mocker.Resolve<PendingMatchRepository>());
+            Mocker.SetConstant<ILookBackRepository>(Mocker.Resolve<LookBackRepository>());
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition>());
             Mocker.UseRequestService();
             Mocker.SetConstant<ILanguageSwitchService>(Mocker.Resolve<LanguageSwitchService>());

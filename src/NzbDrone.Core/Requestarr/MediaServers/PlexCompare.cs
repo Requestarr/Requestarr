@@ -221,8 +221,9 @@ namespace Requestarr.Core.MediaServers
         // Its folder is looked for beside those of the app's other titles there.
         private LibraryProblem WhyMissing(Look look, LibraryProblem found)
         {
+            var named = PlexShelf.NameOf(look.Title.Root);
             var parents = _looks.Where(l => l.IsSameFiles && SamePath.Is(l.Title.Root, look.Title.Root)).SelectMany(l => l.Folders).Select(PlexShelf.ParentOf)
-                .Distinct(SamePath.Comparer).DefaultIfEmpty(_shelf.Roots.Find(r => SamePath.Is(PlexShelf.NameOf(r), PlexShelf.NameOf(look.Title.Root)))).ToList();
+                .Distinct(SamePath.Comparer).DefaultIfEmpty(_shelf.Roots.Find(r => SamePath.Is(PlexShelf.NameOf(r), named)) ?? _shelf.LibraryFolders.GetValueOrDefault(named, look.Title.Root)).ToList();
             var held = parents.Select(parent => _shelf.HoldsAnything(parent, look.Title.FolderName)).ToList();
 
             if (held.Contains(true))
@@ -287,7 +288,7 @@ namespace Requestarr.Core.MediaServers
             {
                 var name = PlexShelf.NameOf(root);
                 var beside = _looks.Where(l => SamePath.Is(l.Title.Root, root)).ToList();
-                isCovered = beside.Exists(l => l.IsSameFiles) || (_shelf.LibraryNames.Contains(name) && !beside.Exists(l => l.IsNamedThere) && !IsAnotherRoots(name));
+                isCovered = beside.Exists(l => l.IsSameFiles) || (_shelf.LibraryFolders.ContainsKey(name) && !beside.Exists(l => l.IsNamedThere) && !IsAnotherRoots(name));
                 _covered[root] = isCovered;
             }
 
@@ -342,8 +343,8 @@ namespace Requestarr.Core.MediaServers
             // As the app names it: from the title's own folder down.
             public string InTitle(ShelfFile file)
             {
-                var folder = Folders.First(f => file.Path.StartsWith($"{f}/", StringComparison.OrdinalIgnoreCase));
-                return $"{Title.FolderName}{file.Path[folder.Length..]}";
+                var folder = Folders.First(f => SamePath.IsUnder(file.Path, f));
+                return $"{Title.FolderName}{SamePath.Below(file.Path, folder)}";
             }
         }
     }

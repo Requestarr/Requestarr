@@ -47,6 +47,14 @@ namespace Requestarr.Core.Test.Remakes
             };
         }
 
+        // Either of the two can be the app's.
+        private (TitleFacts App, TitleFacts Server)[] BothWays((int Old, int New) pair)
+        {
+            var (old, remake) = (Show(pair.Old), Show(pair.New));
+
+            return new[] { (old, remake), (remake, old) };
+        }
+
         // A file of one of them, as the app keeps it: it can only be there as an episode the app's show has.
         private static SeenFile FileOf(TitleFacts made, ListedEpisode episode, string style, TitleFacts app)
         {
@@ -78,7 +86,7 @@ namespace Requestarr.Core.Test.Remakes
         [TestCaseSource(nameof(Pairs))]
         public void files_named_by_year_or_episode_title_are_told_apart((int Old, int New) pair)
         {
-            foreach (var (app, server) in new[] { (Show(pair.Old), Show(pair.New)), (Show(pair.New), Show(pair.Old)) })
+            foreach (var (app, server) in BothWays(pair))
             {
                 foreach (var style in new[] { "year", "title" })
                 {
@@ -92,7 +100,7 @@ namespace Requestarr.Core.Test.Remakes
         [TestCaseSource(nameof(Pairs))]
         public void files_that_say_nothing_are_never_called_the_wrong_show((int Old, int New) pair)
         {
-            foreach (var (app, server) in new[] { (Show(pair.Old), Show(pair.New)), (Show(pair.New), Show(pair.Old)) })
+            foreach (var (app, server) in BothWays(pair))
             {
                 foreach (var style in new[] { "bare", "none" })
                 {
@@ -109,7 +117,7 @@ namespace Requestarr.Core.Test.Remakes
             var random = new Random(pair.Old);
             var styles = new[] { "year", "title", "bare", "none" };
 
-            foreach (var (app, server) in new[] { (Show(pair.Old), Show(pair.New)), (Show(pair.New), Show(pair.Old)) })
+            foreach (var (app, server) in BothWays(pair))
             {
                 for (var round = 0; round < 100; round++)
                 {
@@ -191,6 +199,43 @@ namespace Requestarr.Core.Test.Remakes
             new SeenFile(1, "Movie/Movie.mkv") { Releases = release == null ? Array.Empty<string>() : new[] { release }, Runtime = TimeSpan.FromMinutes(minutes), Width = Wide, Height = 800 }
         }).Answer;
 
+        // Nearly every release of the American one is named without its country.
+        [TestCase("The.Office.S01E0{0}.720p.HDTV.x264-ABC", FilesAnswer.Unsure)]
+        [TestCase("The.Office.US.S01E0{0}.720p.HDTV.x264-ABC", FilesAnswer.Server)]
+        public void a_name_without_its_country_says_nothing(string release, FilesAnswer answer)
+        {
+            var episodes = Enumerable.Range(1, 6).Select(n => new ListedEpisode(1, n, null)).ToList();
+            var british = new TitleFacts("The Office", 2001) { Episodes = episodes };
+            var american = new TitleFacts("The Office (US)", 2005) { Episodes = episodes };
+            var files = episodes.Select(e => new SeenFile(e.Number, $"e{e.Number}.mkv") { Season = 1, Numbers = new[] { e.Number }, Releases = new[] { string.Format(release, e.Number) } }).ToList();
+
+            new FilesJudge(british, american).Judge(files).Answer.Should().Be(answer);
+            new FilesJudge(american, british).Judge(files).Answer.Should().Be(answer == FilesAnswer.Server ? FilesAnswer.App : answer);
+        }
+
+        // Three of them aren't sixty, and a season says nothing of another one.
+        [TestCase(1, 3, FilesAnswer.Unsure)]
+        [TestCase(1, 22, FilesAnswer.Unsure)]
+        [TestCase(2, 22, FilesAnswer.App)]
+        public void a_few_files_never_decide_for_the_rest(int seasons, int named, FilesAnswer answer)
+        {
+            var (app, server) = (Show(77847), Show(311902));
+            var files = Files(app, app, e => e.Season <= seasons && e.Number <= named ? "year" : "bare").Where(f => f.Season is 1 or 2).ToList();
+
+            new FilesJudge(app, server).Judge(files).Answer.Should().Be(answer);
+        }
+
+        // The app's own name for the file has the other's title in it.
+        [Test]
+        public void an_episode_title_that_only_goes_on_after_the_others_says_nothing()
+        {
+            var app = new TitleFacts("Ghosts", 2019) { Episodes = new[] { new ListedEpisode(1, 1, "Pilot (1)") } };
+            var server = new TitleFacts("Ghosts", 2021) { Episodes = new[] { new ListedEpisode(1, 1, "Pilot") } };
+            var file = new SeenFile(1, "Ghosts/Ghosts - S01E01 - Pilot (1).mkv") { Season = 1, Numbers = new[] { 1 }, Releases = new[] { "Ghosts.S01E01.720p.HDTV-ABC" } };
+
+            new FilesJudge(app, server).Judge(new[] { file }).Evidence.Should().BeEmpty();
+        }
+
         [Test]
         public void albums_only_one_artist_made_say_whose_the_folder_is()
         {
@@ -199,6 +244,8 @@ namespace Requestarr.Core.Test.Remakes
 
             Judge("Careers", "The Blue Swell").Should().Be(FilesAnswer.App);
             Judge("Beverly").Should().Be(FilesAnswer.Unsure);
+            Judge("Careers", "24").Should().Be(FilesAnswer.Mixed);
+            RemakeText.FromAnother(ContentType.Music, 1, "Beverly").Should().Be("1 album is by Beverly.");
 
             FilesAnswer Judge(params string[] albums) => new FilesJudge(app, server).Judge(albums.Select((a, i) => new SeenFile(i, a) { Album = a }).ToList()).Answer;
         }

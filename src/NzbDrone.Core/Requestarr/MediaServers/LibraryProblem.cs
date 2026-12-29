@@ -89,9 +89,6 @@ namespace Requestarr.Core.MediaServers
 
         // The files Replace drops, by the app's IDs for them.
         public IReadOnlyList<int> Wrong { get; init; } = Array.Empty<int>();
-
-        // Found among what was put right before the files were asked.
-        public bool IsLookedBack { get; init; }
     }
 
     // What's wrong, what each side says and what will be done about it, in as few words as say it. Server and app: their
@@ -166,6 +163,8 @@ namespace Requestarr.Core.MediaServers
         public string SearchAgain(int count, string title) => $"Drop {Pieces(count)} and search for {title} again.";
 
         public string SwapIn(string app, string right, string wrong) => $"Add {right} in {app} and remove {wrong}.";
+
+        public string MoveAlbums(string app, string right) => $"Add {right} in {app} and move those albums there.";
 
         public string ChangeTo(string title) => $"Change {_server} to {title}.";
 

@@ -153,7 +153,7 @@ namespace Requestarr.Core.MediaServers
             _order.MayChange(entry.Item.TitleOf(_order.Title.Type), entry.Files.Select(f => InTitle(f.Path, places)).ToList());
 
         // As the app names it: from the title's own folder down.
-        private string InTitle(string path, PlexPlaces places) => $"{_order.FolderName}{path[places.Folders.First(f => f.Contains(path)).Path.Length..]}";
+        private string InTitle(string path, PlexPlaces places) => $"{_order.FolderName}{SamePath.Below(path, places.Folders.First(f => f.Contains(path)).Path)}";
 
         // One that keeps files of its own, and has only gone ones of this title's, is that title's own business. So is another
         // artist some of the albums are under, unless somebody says it's wrong.

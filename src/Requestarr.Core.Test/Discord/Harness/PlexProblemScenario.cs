@@ -16,6 +16,8 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         protected FakePlexServer Plex { get; private set; }
 
+        protected MediaServerDefinition Server { get; private set; }
+
         protected IMediaServerProblems Problems => Mocker.Resolve<IMediaServerProblems>();
 
         protected List<InteractionReply> Posts => Discord.Channels[AdminChannel].Messages.Where(m => m.Content?.StartsWith("**Plex check:**") == true).ToList();
@@ -27,10 +29,8 @@ namespace Requestarr.Core.Test.Discord.Harness
             Plex = new FakePlexServer();
 
             var factory = Mocker.GetMock<IMediaServerFactory>();
-            factory.Setup(f => f.All()).Returns(new List<MediaServerDefinition>
-            {
-                new() { Id = 3, Name = "Plex", Implementation = "Plex", Enable = true, Settings = new PlexSettings { AuthToken = "token", Url = "http://plex", ServerId = "server" } }
-            });
+            Server = new MediaServerDefinition { Id = 3, Name = "Plex", Implementation = "Plex", Enable = true, Settings = new PlexSettings { AuthToken = "token", Url = "http://plex", ServerId = "server" } };
+            factory.Setup(f => f.All()).Returns(new List<MediaServerDefinition> { Server });
             factory.Setup(f => f.GetInstance(It.IsAny<MediaServerDefinition>()))
                 .Returns((MediaServerDefinition d) => new Plex(Mocker.GetMock<IPlexTv>().Object, Plex, TestLogger) { Definition = d });
 

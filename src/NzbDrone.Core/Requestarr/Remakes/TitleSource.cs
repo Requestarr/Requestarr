@@ -65,10 +65,10 @@ namespace Requestarr.Core.Remakes
                 _known.Set($"{site}{id}", facts, KeptFor);
                 return facts;
             }
-            catch (Exception ex) when (ex is HttpException or BackendException or System.Net.Http.HttpRequestException or Newtonsoft.Json.JsonException or TaskCanceledException)
+            catch (Exception ex) when (ex is HttpException or BackendException or System.Net.Http.HttpRequestException or System.Net.WebException or Newtonsoft.Json.JsonException or TaskCanceledException)
             {
                 _logger.Debug(ex, "What's known of '{0}' can't be read now", title.Title);
-                return bare;
+                return bare with { IsUnread = true };
             }
         }
 

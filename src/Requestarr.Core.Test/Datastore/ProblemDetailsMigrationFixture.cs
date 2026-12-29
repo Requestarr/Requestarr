@@ -26,6 +26,11 @@ namespace Requestarr.Core.Test.Datastore
                     c.Insert.IntoTable("MediaServerProblems").Row(new { ServerId = 1, ContentType = 1, BackendId = 1, ItemId = 1, Told = false, Title = $"Title {state}", Problem = "Not in Plex", State = state, ByItself = true, Found = at, Entries = "[]" });
                 }
 
+                foreach (var action in new[] { "mediaserver.fix.result", "mediaserver.fix.result", "mediaserver.match", "request.approve" })
+                {
+                    c.Insert.IntoTable("AuditEntries").Row(new { Actor = "system", Action = action, TargetType = "title", TargetId = "1:55", Detail = $"By {action}", Timestamp = at, Recorded = at });
+                }
+
                 c.Insert.IntoTable("ScheduledTasks").Row(new { TypeName = Check, Interval = 1440, LastExecution = at });
                 c.Insert.IntoTable("ScheduledTasks").Row(new { TypeName = "Another", Interval = 60, LastExecution = at });
             });
@@ -33,6 +38,10 @@ namespace Requestarr.Core.Test.Datastore
             db.Query<(int State, string Files, string Sides)>("SELECT \"State\", \"Files\", \"Sides\" FROM \"MediaServerProblems\" ORDER BY \"Id\"")
                 .Should().Equal((0, "[]", "[]"), (0, "[]", "[]"), (0, "[]", "[]"), (3, "[]", "[]"));
             db.Query<string>("SELECT \"TypeName\" FROM \"ScheduledTasks\"").ToList().Should().Equal("Another");
+
+            // What was put right so far is to be looked at again, once each.
+            db.Query<(string Target, string Detail)>("SELECT \"Target\", \"Detail\" FROM \"RepairLookBacks\" ORDER BY \"Detail\"")
+                .Should().Equal(("1:55", "By mediaserver.fix.result"), ("1:55", "By mediaserver.match"));
         }
     }
 }

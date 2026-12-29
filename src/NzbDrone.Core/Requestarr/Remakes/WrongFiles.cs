@@ -52,24 +52,46 @@ namespace Requestarr.Core.Remakes
                 return 0;
             }
 
-            foreach (var reading in readings)
-            {
-                await target.DropAsync(instance, reading);
-            }
+            var (dropped, failure) = await DropAsync(target, instance, readings);
 
-            foreach (var grab in readings.Select(r => r.Grab).Where(g => g != null).DistinctBy(g => g.Id))
+            foreach (var grab in dropped.Select(r => r.Grab).Where(g => g != null).DistinctBy(g => g.Id))
             {
                 await BlockAsync(instance, grab);
             }
 
-            foreach (var reading in readings)
+            foreach (var reading in dropped)
             {
                 await target.KeepMonitoredAsync(instance, reading.Flag);
             }
 
-            await target.SearchAsync(instance, new ReplaceReading { Flag = readings[0].Flag, SearchIds = readings.SelectMany(r => r.SearchIds).Distinct().ToList() });
+            if (dropped.Count > 0)
+            {
+                await target.SearchAsync(instance, new ReplaceReading { Flag = dropped[0].Flag, SearchIds = dropped.SelectMany(r => r.SearchIds).Distinct().ToList() });
+            }
 
-            return readings.Count;
+            // Those that are left are the next press's.
+            return failure == null ? dropped.Count : throw failure;
+        }
+
+        // Up to the first that can't be: the ones gone by then are still blocked and searched for.
+        private static async Task<(List<ReplaceReading> Dropped, BackendException Failure)> DropAsync(IReplaceTarget target, BackendInstance instance, IEnumerable<ReplaceReading> readings)
+        {
+            var dropped = new List<ReplaceReading>();
+
+            try
+            {
+                foreach (var reading in readings)
+                {
+                    await target.DropAsync(instance, reading);
+                    dropped.Add(reading);
+                }
+
+                return (dropped, null);
+            }
+            catch (BackendException ex)
+            {
+                return (dropped, ex);
+            }
         }
 
         private async Task<IReadOnlyList<ReplacePick>> PicksAsync(BackendInstance instance, ContentType type, int itemId, IReadOnlyCollection<int> fileIds)

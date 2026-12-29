@@ -79,6 +79,20 @@ namespace Requestarr.Core.Lookalikes
 
         public static bool SameWords(string title, string other) => Words(WithoutYear(title)).SequenceEqual(Words(WithoutYear(other)));
 
+        // Whether a title is the other one, or goes on after it: "Pilot (1)" and "Pilot".
+        public static bool BeginsWith(string title, string other) => MoreWords(title, other) != null;
+
+        // Whether a title is the other one, or has its country after it, which releases leave out: "The Office (US)" and "The
+        // Office". "Severance at Home" isn't "Severance".
+        public static bool IsShortenedTo(string title, string other) => MoreWords(title, other) <= 1;
+
+        private static int? MoreWords(string title, string other)
+        {
+            var (words, others) = (Words(WithoutYear(title)), Words(WithoutYear(other)));
+
+            return words.Take(others.Count).SequenceEqual(others) ? words.Count - others.Count : null;
+        }
+
         // Out in the same year or the one beside it, as far as is known: two sources often disagree by one.
         public static bool SameTime(NamedTitle title, NamedTitle other) =>
             YearOf(title) is not { } year || YearOf(other) is not { } otherYear || Math.Abs(year - otherYear) <= 1;

@@ -11,7 +11,7 @@ namespace Requestarr.Core.MediaServers
         // Written as the server writes its own folders.
         public string Native => ToNative(Path, IsWindows);
 
-        public bool Contains(string file) => file.Normalize().StartsWith($"{Path.Normalize()}/", StringComparison.OrdinalIgnoreCase);
+        public bool Contains(string file) => SamePath.IsUnder(file, Path);
 
         public static string ToNative(string path, bool isWindows)
         {
@@ -112,7 +112,7 @@ namespace Requestarr.Core.MediaServers
             }
 
             return Files.Where(folder.Contains).Select(ParentOf).Distinct(SamePath.Comparer)
-                .Where(whole => !missing.Exists(file => file.StartsWith($"{whole}/", StringComparison.OrdinalIgnoreCase)))
+                .Where(whole => !missing.Exists(file => SamePath.IsUnder(file, whole)))
                 .Select(whole => (folder.Library, PlexFolder.ToNative(whole, folder.IsWindows)));
         }
 

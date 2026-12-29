@@ -149,6 +149,22 @@ namespace Requestarr.Core.Test.MediaServers
             Problems.All().Should().BeEmpty();
         }
 
+        // The ones gone by then are searched for all the same, and the rest waits for the next press.
+        [Test]
+        public async Task a_file_that_cannot_be_dropped_keeps_no_other_from_being_searched_for()
+        {
+            Requested();
+            Files(Six(Is2016));
+            var row = await Found();
+            Sonarr.StuckFiles.Add(FileOf(3));
+
+            Problems.Fix(row.Id, Owner);
+
+            Sonarr.DeletedFiles.Should().HaveCount(2);
+            Sonarr.EpisodeSearches.Should().ContainSingle().Which.Should().HaveCount(2);
+            Problems.All().Single().Reason.Should().NotBeNullOrEmpty();
+        }
+
         [Test]
         public async Task a_show_with_files_of_both_only_loses_the_other_shows()
         {
@@ -220,17 +236,70 @@ namespace Requestarr.Core.Test.MediaServers
         public async Task a_title_put_right_wrongly_before_is_listed_and_a_right_one_is_not()
         {
             Shows(Old, 1985);
-            Mocker.Resolve<IAuditService>().Record(Actor.System, MediaServerFixes.ResultAction, "title", $"{Instance("Sonarr").Id}:{_series}", $"{Folder}: right.");
+            PutRightBefore();
             Files(Six(Is2016));
 
             var row = await Found();
-            row.Should().BeEquivalentTo(new { Problem = "Plex was changed to the wrong show.", Plan = "Add MacGyver (2016) in Sonarr and remove MacGyver (1985).", LookedBack = true });
+            row.Should().BeEquivalentTo(new { Problem = "Plex was changed to the wrong show.", Plan = "Add MacGyver (2016) in Sonarr and remove MacGyver (1985)." });
 
             // It stays while it's wrong, and goes once its files are its own.
             (await Found()).Id.Should().Be(row.Id);
             Files(Six(Is1985));
             await Problems.CheckAsync();
             Problems.All().Should().BeEmpty();
+            LookBacks.All().Should().BeEmpty("it was looked at and is right");
+        }
+
+        [Test]
+        public async Task a_title_put_right_before_is_looked_at_until_what_it_could_have_been_can_be_read()
+        {
+            Shows(Old, 1985);
+            PutRightBefore();
+            Files(Six(SaysNothing));
+            KnownTitles.Known[0] = KnownTitles.Known[0] with { IsUnread = true };
+
+            await Problems.CheckAsync();
+            Problems.All().Should().BeEmpty();
+            LookBacks.All().Should().ContainSingle();
+
+            KnownTitles.Known[0] = KnownTitles.Known[0] with { IsUnread = false };
+            await Problems.CheckAsync();
+            LookBacks.All().Should().BeEmpty();
+        }
+
+        private ILookBackRepository LookBacks => Mocker.Resolve<ILookBackRepository>();
+
+        private void PutRightBefore() => LookBacks.Insert(new LookBack { Target = $"{Instance("Sonarr").Id}:{_series}", Detail = $"{Folder}: right." });
+
+        // The row is about something else since: what was asked then isn't what would be done now.
+        [Test]
+        public async Task a_button_from_before_the_row_changed_does_nothing()
+        {
+            Requested();
+            Files(Six(SaysNothing));
+            var before = await Found();
+            Files(Six(Is2016));
+            var row = await Found();
+
+            row.Fix.Should().Be(ProblemFix.Replace);
+            Problems.Fix(before.Id, Owner).Success.Should().BeFalse();
+            Sonarr.DeletedFiles.Should().BeEmpty();
+        }
+
+        [Test]
+        public async Task an_ignored_title_stays_ignored_while_plex_is_switched_off()
+        {
+            Files(Six(SaysNothing));
+            Problems.Ignore((await Found()).Id, Owner);
+
+            Server.Enable = false;
+            await Problems.CheckAsync();
+            Problems.Ignored().Should().ContainSingle();
+
+            Server.Enable = true;
+            await Problems.CheckAsync();
+            Problems.All().Should().BeEmpty();
+            Problems.Ignored().Should().ContainSingle();
         }
 
         [Test]

@@ -14,6 +14,7 @@ import translate from 'Utilities/String/translate';
 import { usePortalListOptions } from '../Components/PortalList';
 import PortalListFilterMenu from '../Components/PortalListFilterMenu';
 import { PortalMediaServerProblem } from '../PortalTypes';
+import showOutcome from '../showOutcome';
 import { PortalAction } from '../usePortalAction';
 
 export const LIST = 'mediaServerProblems';
@@ -26,6 +27,7 @@ const LISTS = [LIST];
 function useFixAll(action: PortalAction) {
   const [question, setQuestion] = useState<string>();
   const onClose = useCallback(() => setQuestion(undefined), []);
+  const dispatch = useDispatch();
   const onConfirm = useCallback(() => {
     onClose();
     action.act(`${PROBLEMS}/fix`);
@@ -34,9 +36,13 @@ function useFixAll(action: PortalAction) {
     callApi<{ question: string | null }>(`/portal/${PROBLEMS}/fix`).then(
       (answer) =>
         answer.question ? setQuestion(answer.question) : onConfirm(),
-      onConfirm
+      () =>
+        showOutcome(dispatch, 'portalAction', {
+          isDone: false,
+          message: translate('PortalLoadError'),
+        })
     );
-  }, [onConfirm]);
+  }, [dispatch, onConfirm]);
 
   return { question, onPress, onConfirm, onClose };
 }

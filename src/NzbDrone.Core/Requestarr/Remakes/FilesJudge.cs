@@ -24,6 +24,9 @@ namespace Requestarr.Core.Remakes
         // What tells an artist from others of the name: "Brooklyn-based indie pop duo".
         public string About { get; init; }
 
+        // It couldn't be read now, so only its name and year are here.
+        public bool IsUnread { get; init; }
+
         public string Name => Requests.Titles.WithYear(Title, Year);
 
         public IEnumerable<string> Names => OtherTitles.Append(Title);
@@ -86,7 +89,7 @@ namespace Requestarr.Core.Remakes
 
     // Which of two titles some files are, when an app and the media server disagree: by the names they came with, their
     // episodes, how long they play and the shape of an old picture. An answer other than Unsure takes several files that agree
-    // (all of them when there are only a few), and none that say otherwise.
+    // (all of them when there are only a few), most of every season's, and none that say otherwise.
     public class FilesJudge
     {
         private const int Several = 3;
@@ -133,20 +136,24 @@ namespace Requestarr.Core.Remakes
                 }
 
                 var isApps = apps.Count > 0;
-                var isEnough = IsEnough(isApps ? apps : servers, files.Count) && !IsDoubted(evidence, isApps);
 
-                return (isEnough, isApps) switch
+                if (!IsEnough(isApps ? apps : servers, files) || IsDoubted(evidence, isApps))
                 {
-                    (true, true) => FilesAnswer.App,
-                    (true, false) => FilesAnswer.Server,
-                    _ => FilesAnswer.Unsure
-                };
+                    return FilesAnswer.Unsure;
+                }
+
+                return isApps ? FilesAnswer.App : FilesAnswer.Server;
             }
         }
 
         // A few files that are all there is do when what each came as says so. An episode's number alone never does for a few.
-        private static bool IsEnough(IReadOnlyCollection<IGrouping<SeenFile, FileEvidence>> agreeing, int all) =>
-            agreeing.Count >= Several || (all > 0 && agreeing.Count(f => f.Any(e => e.Sign != FileSign.Number)) == all);
+        private static bool IsEnough(IReadOnlyCollection<IGrouping<SeenFile, FileEvidence>> agreeing, IReadOnlyList<SeenFile> files) =>
+            SpeaksForAll(agreeing.Select(f => f.Key).ToHashSet(), files) &&
+            (agreeing.Count >= Several || (files.Count > 0 && agreeing.Count(f => f.Any(e => e.Sign != FileSign.Number)) == files.Count));
+
+        // Seasons come one by one, so one season's files don't say what another's are. Specials seldom say anything.
+        private static bool SpeaksForAll(HashSet<SeenFile> agreeing, IReadOnlyList<SeenFile> files) =>
+            files.Where(f => f.Season != 0).GroupBy(f => f.Season).All(season => season.Count(agreeing.Contains) * 2 >= season.Count());
 
         // Most of the files with a picture or a length that tells the two apart have the other's.
         private static bool IsDoubted(IReadOnlyList<FileEvidence> evidence, bool isApps)
@@ -177,16 +184,21 @@ namespace Requestarr.Core.Remakes
         // "Hawaii Five-O" and "Hawaii Five-0" are written either way.
         private (FileSign Sign, bool IsApps)? ByName(string release) => Spelled(_app.Title) == Spelled(_server.Title)
             ? null
-            : Only(FileSign.Name, TitleNames.IsNamed(release, _app.Names, out _), TitleNames.IsNamed(release, _server.Names, out _));
+            : Only(FileSign.Name, IsNamedOnly(release, _app, _server), IsNamedOnly(release, _server, _app));
+
+        // "The Office (US)" is often just "The Office" in a release, so that name says nothing.
+        private static bool IsNamedOnly(string release, TitleFacts title, TitleFacts other) =>
+            TitleNames.IsNamed(release, title.Names.Where(name => !other.Names.Any(o => TitleNames.IsShortenedTo(o, name))), out _);
 
         private static string Spelled(string title) => string.Join(' ', TitleNames.Words(title)).Replace('0', 'o');
 
-        // The app names files by its own list, so the name one has now says something only when it's the other's.
+        // The app names files by its own list, so the name one has now says something only when it's the other's. "Pilot" and
+        // "Pilot (1)" can't be told apart by what a name begins with.
         private (FileSign Sign, bool IsApps)? ByEpisodeTitle(SeenFile file)
         {
             var (apps, servers) = (TitleIn(_app, file), TitleIn(_server, file));
 
-            if (string.IsNullOrWhiteSpace(apps) || string.IsNullOrWhiteSpace(servers) || TitleNames.SameWords(apps, servers))
+            if (string.IsNullOrWhiteSpace(apps) || string.IsNullOrWhiteSpace(servers) || TitleNames.BeginsWith(apps, servers) || TitleNames.BeginsWith(servers, apps))
             {
                 return null;
             }

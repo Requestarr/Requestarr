@@ -22,8 +22,13 @@ namespace NzbDrone.Core.Datastore.Migration
                 .AddColumn("Why").AsString().Nullable()
                 .AddColumn("Sides").AsString().WithDefaultValue("[]")
                 .AddColumn("WrongFiles").AsString().WithDefaultValue("[]")
-                .AddColumn("Tried").AsDateTimeOffset().Nullable()
-                .AddColumn("LookedBack").AsBoolean().WithDefaultValue(false);
+                .AddColumn("Tried").AsDateTimeOffset().Nullable();
+
+            // The titles put right so far, on the app's word alone: their files are still to be asked.
+            Create.TableForModel("RepairLookBacks")
+                .WithColumn("Target").AsString().Nullable()
+                .WithColumn("Detail").AsString().Nullable();
+            Execute.Sql("INSERT INTO \"RepairLookBacks\" (\"Target\", \"Detail\") SELECT DISTINCT \"TargetId\", \"Detail\" FROM \"AuditEntries\" WHERE \"Action\" IN ('mediaserver.fix.result', 'mediaserver.match')");
 
             // What was found before is only put right once a check has asked the files. Without its last run, the check comes
             // soon after the start, as on a new install.

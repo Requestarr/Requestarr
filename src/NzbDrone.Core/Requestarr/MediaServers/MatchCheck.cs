@@ -179,8 +179,11 @@ namespace Requestarr.Core.MediaServers
 
             return isSettled;
 
-            bool MayChange(MediaServerTitle shown) =>
-                _remakes.IsAppsAsync(instance, pending.ContentType, pending.ItemId, shown, Array.Empty<string>()).GetAwaiter().GetResult();
+            // The new file on its own, as the older ones can be in Plex under another entry, and the title as a whole.
+            bool MayChange(MediaServerTitle shown) => Agrees(shown, file) && Agrees(shown);
+
+            bool Agrees(MediaServerTitle shown, params string[] files) =>
+                _remakes.IsAppsAsync(instance, pending.ContentType, pending.ItemId, shown, files).GetAwaiter().GetResult();
         }
 
         // A server that can't be asked now is asked again by the next check.

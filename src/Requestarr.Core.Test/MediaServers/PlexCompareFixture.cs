@@ -190,6 +190,21 @@ namespace Requestarr.Core.Test.MediaServers
             Compare().Should().BeEmpty();
         }
 
+        // A library was just made for the app's folder, which Plex can't see into.
+        [Test]
+        public void a_library_with_nothing_in_it_is_no_reason_to_stop()
+        {
+            _titles.Clear();
+            _plex.Items.Clear();
+            _plex.Disk.Clear();
+            _plex.Under.Clear();
+            _plex.TvFolders.Clear();
+            _plex.TvFolders.Add("/plex/tv");
+            Know(2, "Beta", _now.AddDays(-1), "Season 1/e1.mkv");
+
+            Problems().Single().Should().BeEquivalentTo(new { Problem = "Missing from Plex.", Says = "Plex can't see its folder.", Plan = "Check that Plex can read /plex/tv/Beta." });
+        }
+
         [TestCase(true, "Plex hasn't scanned its folder.", ProblemFix.Scan, "Have Plex scan its folder.")]
         [TestCase(false, "Plex can't see its folder.", ProblemFix.None, "Check that Plex can read /plex/shows/Beta.")]
         public void why_a_title_is_missing_is_said(bool isOnDisk, string why, ProblemFix fix, string plan)

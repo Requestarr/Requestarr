@@ -29,7 +29,7 @@ namespace Requestarr.Core.Remakes
             return $"{subject} {Called(found, isApps)}{(reasons.Count == 0 ? null : $": {string.Join(", and ", reasons)}")}.";
         }
 
-        // "9 episodes are from MacGyver (2016)."
+        // "9 episodes are from MacGyver (2016).", "2 albums are by Beverly (Brooklyn-based indie pop duo)."
         public static string FromAnother(ContentType type, int count, string other)
         {
             if (type == ContentType.Movie)
@@ -37,7 +37,9 @@ namespace Requestarr.Core.Remakes
                 return $"The file is {other}.";
             }
 
-            return count == 1 ? $"1 episode is from {other}." : $"{count} episodes are from {other}.";
+            var (piece, whose) = type == ContentType.Music ? ("album", "by") : ("episode", "from");
+
+            return count == 1 ? $"1 {piece} is {whose} {other}." : $"{count} {piece}s are {whose} {other}.";
         }
 
         // What was found for each side: "MacGyver (1985): 12 release names say 1985." and "MacGyver (2016): nothing."

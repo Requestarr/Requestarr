@@ -161,7 +161,7 @@ namespace Requestarr.Core.MediaServers
 
             lock (_changing)
             {
-                _problems.Remove(_problems.All().Where(p => p.ServerId != server?.Id || !types.Contains(p.ContentType)).ToList());
+                _problems.Remove(_problems.All().Where(p => p.State == MediaServerProblemState.Ignored ? IsGone(p) : p.ServerId != server?.Id || !types.Contains(p.ContentType)).ToList());
             }
 
             if (server == null)
@@ -186,6 +186,10 @@ namespace Requestarr.Core.MediaServers
             _ = Background(RepairAsync);
         }
 
+        // What an admin ignored stays so while its server or its app is only switched off.
+        private bool IsGone(MediaServerProblem problem) =>
+            !_servers.All().Exists(d => d.Id == problem.ServerId) || (problem.BackendId > 0 && _backends.All().All(b => b.Id != problem.BackendId));
+
         // The rows it found; null when an app can't be asked.
         private async Task<IReadOnlyList<MediaServerProblem>> CompareAsync(MediaServerDefinition server, ContentType type)
         {
@@ -197,7 +201,7 @@ namespace Requestarr.Core.MediaServers
             }
 
             var found = problems.Select(p => RowOf(server, p)).DistinctBy(p => p.Key).ToList();
-            Keep(type, found, started);
+            Keep(server, type, found, started);
 
             return found;
         }
@@ -288,11 +292,11 @@ namespace Requestarr.Core.MediaServers
 
         // The rows become what was found: new ones added, ones that came right taken away. What was put right since the server
         // was read isn't wrong any more.
-        private void Keep(ContentType type, IReadOnlyList<MediaServerProblem> found, DateTime started)
+        private void Keep(MediaServerDefinition server, ContentType type, IReadOnlyList<MediaServerProblem> found, DateTime started)
         {
             lock (_changing)
             {
-                var rows = _problems.All().Where(p => p.ContentType == type).ToDictionary(p => p.Key);
+                var rows = _problems.All().Where(p => p.ServerId == server.Id && p.ContentType == type).ToDictionary(p => p.Key);
                 var now = found.Where(p => !(_putRight.TryGetValue(p.Key, out var since) && since >= started)).ToList();
                 var keys = now.Select(p => p.Key).ToHashSet();
                 _compared[type] = started;
@@ -315,7 +319,7 @@ namespace Requestarr.Core.MediaServers
                 return;
             }
 
-            var isKnown = row?.State == MediaServerProblemState.Open && row.Problem == problem.Problem && row.Title == problem.Title;
+            var isKnown = row?.State is MediaServerProblemState.Open or MediaServerProblemState.Ignored && row.Problem == problem.Problem && row.Title == problem.Title;
             var wasTried = isKnown && row.ByItself;
             problem.Id = row?.Id ?? 0;
 
@@ -336,6 +340,13 @@ namespace Requestarr.Core.MediaServers
             {
                 problem.State = problem.ByItself && !wasTried ? MediaServerProblemState.Queued : MediaServerProblemState.Open;
                 problem.ByItself |= wasTried;
+            }
+
+            // An open list still has the old button, whose answer was about something else: it finds the row gone.
+            if (row != null && (row.Fix != problem.Fix || row.Plan != problem.Plan))
+            {
+                _problems.Remove(new List<MediaServerProblem> { row });
+                problem.Id = 0;
             }
 
             _problems.Upsert(problem);
@@ -362,7 +373,6 @@ namespace Requestarr.Core.MediaServers
             Why = found.Why,
             Sides = found.Sides.ToList(),
             WrongFiles = found.Wrong.ToList(),
-            LookedBack = found.IsLookedBack,
             ByItself = found.IsCertain && found.Fix != ProblemFix.None,
             Found = Clock()
         };

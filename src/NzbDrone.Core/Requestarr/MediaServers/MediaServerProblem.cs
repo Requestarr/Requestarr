@@ -61,9 +61,6 @@ namespace Requestarr.Core.MediaServers
         // The files that are another title's, by the app's IDs.
         public List<int> WrongFiles { get; set; } = new();
 
-        // Put right before the files were asked, and wrongly so.
-        public bool LookedBack { get; set; }
-
         public DateTime Found { get; set; }
 
         public MediaServerProblemState State { get; set; }

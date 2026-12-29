@@ -1066,9 +1066,12 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int? seasonNumber) =>
             Run(() => History.Where(h => h.Key.SeriesId == seriesId && (seasonNumber == null || h.Key.Season == seasonNumber)).SelectMany(h => h.Value).ToList());
 
+        // Files that can't be deleted, as one in use.
+        public HashSet<int> StuckFiles { get; } = new();
+
         public Task DeleteEpisodeFileAsync(BackendSettings settings, int episodeFileId) => Run(() =>
         {
-            if (FailDeletes)
+            if (FailDeletes || StuckFiles.Contains(episodeFileId))
             {
                 throw new BackendException("500 InternalServerError: disk is read-only");
             }

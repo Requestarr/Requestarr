@@ -43,9 +43,15 @@ namespace Requestarr.Core.MediaServers
             {
                 var titles = await TitlesAsync(type);
                 var problems = new List<LibraryProblem>();
+                var asked = new HashSet<(int BackendId, int ItemId)>();
 
                 foreach (var found in _servers.GetInstance(server).Compare(type, titles))
                 {
+                    if (found.Shown != null)
+                    {
+                        asked.Add((found.BackendId, found.ItemId));
+                    }
+
                     var judged = found.Shown == null ? found : await _judge.JudgeAsync(_backends.Find(found.BackendId), server.Name, found, _requests.IsRequested(found.BackendId, found.ItemId));
 
                     if (judged != null)
@@ -54,10 +60,11 @@ namespace Requestarr.Core.MediaServers
                     }
                 }
 
-                var isFound = problems.Select(p => (p.BackendId, p.ItemId)).ToHashSet();
-                var lookedBack = await _lookBack.FindAsync(server, type, titles.Where(t => !isFound.Contains((t.BackendId, t.ItemId))).ToList());
+                // The wrong files matter more than whatever else is wrong with a title.
+                var lookedBack = await _lookBack.FindAsync(server, titles.Where(t => !asked.Contains((t.BackendId, t.ItemId))).ToList());
+                var isWrong = lookedBack.Select(p => (p.BackendId, p.ItemId)).ToHashSet();
 
-                return problems.Concat(lookedBack).ToList();
+                return lookedBack.Concat(problems.Where(p => !isWrong.Contains((p.BackendId, p.ItemId)))).ToList();
             }
             catch (BackendException ex)
             {
