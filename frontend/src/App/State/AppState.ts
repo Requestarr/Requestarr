@@ -48,6 +48,7 @@ export interface AppSectionState {
   isConnected: boolean;
   isReconnecting: boolean;
   setupChanged: number;
+  portalChanged: number;
   version: string;
   prevVersion?: string;
   dimensions: {

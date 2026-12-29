@@ -5,7 +5,6 @@ import { shortcuts } from 'Components/keyboardShortcuts';
 import { icons } from 'Helpers/Props';
 import getPathWithUrlBase from 'Utilities/getPathWithUrlBase';
 import translate from 'Utilities/String/translate';
-import { useLibraryRemoval } from './LibraryRemovalModal';
 import PortalSearchResults from './PortalSearchResults';
 import usePortalSearch, { searchItems } from './usePortalSearch';
 import styles from './PortalSearch.css';
@@ -40,16 +39,16 @@ function useFocusShortcut(input: React.RefObject<HTMLInputElement>) {
   }, [input]);
 }
 
-// The header's search: requests by title and members by name or Discord username, each opening its page, and titles in
-// a Sonarr or Radarr library that nobody requested here, each with its removal. It never looks up or requests a new
-// title.
+// The header's search: requests by title, members by name or Discord username, and library titles nobody requested here,
+// each opening its page. It never looks up or requests a new title.
 function PortalSearch() {
   const history = useHistory();
   const input = useRef<HTMLInputElement>(null);
   const [term, setTerm] = useState('');
   const [highlight, setHighlight] = useState(0);
-  const [isOpen, setIsOpen] = useState(false);
-  const { results, library } = usePortalSearch(term);
+  // When the results were opened; 0 while they're closed.
+  const [opened, setOpened] = useState(0);
+  const { results, library } = usePortalSearch(term, opened);
   const items = searchItems(results, library);
 
   useFocusShortcut(input);
@@ -59,19 +58,17 @@ function PortalSearch() {
     input.current?.blur();
   }, []);
 
-  const { onRemove, modal: removalModal } = useLibraryRemoval(onOpen);
-
   // Closed when the box loses focus, a moment later so a click on a result still opens it.
-  const onFocus = useCallback(() => setIsOpen(true), []);
+  const onFocus = useCallback(() => setOpened(Date.now()), []);
   const onBlur = useCallback(() => {
-    setTimeout(() => setIsOpen(false), BLUR_DELAY_MS);
+    setTimeout(() => setOpened(0), BLUR_DELAY_MS);
   }, []);
 
   // Typing opens the results too: a box focused without a focus event (from code) still shows them.
   const onChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     setTerm(event.target.value);
     setHighlight(0);
-    setIsOpen(true);
+    setOpened((current) => current || Date.now());
   }, []);
 
   const onKeyDown = useCallback(
@@ -84,16 +81,14 @@ function PortalSearch() {
         setHighlight((current) =>
           Math.min(Math.max(current + step, 0), Math.max(items.length - 1, 0))
         );
-      } else if (event.key === 'Enter' && item?.library) {
-        onRemove(item.library, false);
-      } else if (event.key === 'Enter' && item?.path) {
+      } else if (event.key === 'Enter' && item) {
         history.push(getPathWithUrlBase(item.path));
         onOpen();
       } else if (event.key === 'Escape') {
         onOpen();
       }
     },
-    [history, items, highlight, onOpen, onRemove]
+    [history, items, highlight, onOpen]
   );
 
   return (
@@ -109,15 +104,13 @@ function PortalSearch() {
         onFocus={onFocus}
         onBlur={onBlur}
       />
-      {isOpen && (results || library) && (
+      {opened > 0 && (results || library) && (
         <PortalSearchResults
           items={items}
           highlight={highlight}
           onOpen={onOpen}
-          onRemove={onRemove}
         />
       )}
-      {removalModal}
     </div>
   );
 }

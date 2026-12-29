@@ -42,11 +42,17 @@ function Outcome({ job }: { job: ImportJob }) {
     return <Alert kind={kinds.DANGER}>{job.problem ?? ''}</Alert>;
   }
 
-  return job.result ? (
-    <Alert kind={kinds.SUCCESS}>
-      {translate('ImportDone', { ...job.result })}
+  if (!job.result) {
+    return null;
+  }
+
+  const isDone = job.state === 'imported';
+
+  return (
+    <Alert kind={isDone ? kinds.SUCCESS : kinds.INFO}>
+      {translate(isDone ? 'ImportDone' : 'ImportChecking', { ...job.result })}
     </Alert>
-  ) : null;
+  );
 }
 
 // A list's heading with what it's for behind an info icon, as Sonarr explains its monitoring options.
@@ -304,7 +310,7 @@ function ImportContent(props: ImportContentProps) {
   const { job, error, isBusy, isConfirming, isChanged, confirm } =
     usePickedPreview(items);
   const { columns, onTableOptionChange } = useTableOptions();
-  const isImporting = job?.state === 'importing';
+  const isImporting = job?.state === 'importing' || job?.state === 'checking';
   const [isAdding, setIsAdding] = useState(false);
   const onAdd = useCallback(() => setIsAdding(true), []);
   const onAddClose = useCallback(() => setIsAdding(false), []);

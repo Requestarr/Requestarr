@@ -297,10 +297,14 @@ namespace Requestarr.Core.Test.Portal
         {
             var dune = Requested("Dune", _alice, RequestStatus.Available, 1);
             Db.Insert(new RemovalProposal { RequestId = dune.Id, Title = "Dune", Year = 2021, Status = RemovalStatus.Voting, Created = Start });
-            Db.Insert(new RemovalProposal { Title = "Heat", Year = 1995, Status = RemovalStatus.Voting, Created = Start });
+            var heat = Db.Insert(new RemovalProposal { Title = "Heat", Year = 1995, Status = RemovalStatus.Voting, Created = Start, BackendId = _radarr.Id, ExternalItemId = 7 });
+            Mocker.GetMock<IAdminQueue>().Setup(q => q.Items()).Returns(new List<QueueItem> { new($"x{heat.Id}", Start) });
             Db.Insert(new RemovalProposal { Title = "Alien", Year = 1979, Status = RemovalStatus.Kept, Created = Start });
 
-            Subject.TitleRemovals().Should().ContainSingle().Which.Title.Should().Be("Heat (1995)");
+            var listed = Subject.TitleRemovals().Should().ContainSingle().Subject;
+            listed.Title.Should().Be("Heat (1995)");
+            listed.Library.Should().Be(new PortalLibraryRef(_radarr.Id, 7), "its own page is where the title is looked at");
+            Subject.Queue().Single().Library.Should().Be(listed.Library);
         }
 
         [Test]

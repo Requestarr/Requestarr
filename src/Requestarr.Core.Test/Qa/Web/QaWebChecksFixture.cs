@@ -644,6 +644,9 @@ namespace Requestarr.Core.Test.Qa.Web
             await browser.WaitForAsync("document.body.innerText.includes('Imported ')");
             check.Saw("import: " + await browser.EvalAsync<string>("[...document.querySelectorAll('div')].map(d => d.innerText).find(t => t.startsWith('Imported ')) ?? ''"));
 
+            // The whole line comes once the requests' downloads are checked.
+            await browser.WaitForAsync("document.body.innerText.includes('followers, and linked')", TimeSpan.FromMinutes(2));
+
             // It ran as a Servarr command: System, then Tasks lists it in the queue, as Sonarr lists its long jobs.
             await browser.GoAsync($"{Url}/system/tasks");
             await browser.WaitForAsync("[...document.querySelectorAll('tr')].some(r => r.innerText.includes('Import Requestrr'))");

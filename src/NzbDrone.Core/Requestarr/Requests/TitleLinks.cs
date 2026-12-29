@@ -81,12 +81,14 @@ namespace Requestarr.Core.Requests
         }
 
         // The title on The Movie Database (movies, and shows known only there), TheTVDB or MusicBrainz (artists).
-        public static string Page(Request request) => request.ContentType switch
+        public static string Page(Request request) => Page(request.ContentType, request.TmdbId, request.TvdbId, request.MusicBrainzId);
+
+        public static string Page(ContentType type, int? tmdbId, int? tvdbId, string musicBrainzId) => type switch
         {
-            ContentType.Movie when request.TmdbId.HasValue => $"https://www.themoviedb.org/movie/{request.TmdbId}",
-            ContentType.Tv when request.TvdbId.HasValue => $"https://www.thetvdb.com/?tab=series&id={request.TvdbId}",
-            ContentType.Tv when request.TmdbId.HasValue => $"https://www.themoviedb.org/tv/{request.TmdbId}",
-            ContentType.Music when request.MusicBrainzId != null => $"https://musicbrainz.org/artist/{request.MusicBrainzId}",
+            ContentType.Movie when tmdbId.HasValue => $"https://www.themoviedb.org/movie/{tmdbId}",
+            ContentType.Tv when tvdbId.HasValue => $"https://www.thetvdb.com/?tab=series&id={tvdbId}",
+            ContentType.Tv when tmdbId.HasValue => $"https://www.themoviedb.org/tv/{tmdbId}",
+            ContentType.Music when musicBrainzId != null => $"https://musicbrainz.org/artist/{musicBrainzId}",
             _ => null
         };
 

@@ -21,6 +21,10 @@ namespace Requestarr.Core.Backends
         // artist's album list in Lidarr holds only the kinds its metadata profile lets in.
         Task<List<MusicAlbum>> GetDiscographyAsync(BackendSettings settings, string musicBrainzId);
 
+        // The artist's picture where Lidarr gets it from. For an artist in its library it only says where its own copy is, on
+        // its disk.
+        Task<string> GetPictureAsync(BackendSettings settings, string musicBrainzId);
+
         // The albums of an artist in the library, as Lidarr has them.
         Task<List<LibraryAlbum>> GetAlbumsAsync(BackendSettings settings, int artistId);
 
@@ -159,24 +163,36 @@ namespace Requestarr.Core.Backends
 
         public async Task<List<MusicAlbum>> GetDiscographyAsync(BackendSettings settings, string musicBrainzId)
         {
+            var albums = (await ArtistAtSourceAsync(settings, musicBrainzId))["Albums"]?.OfType<JObject>() ?? Enumerable.Empty<JObject>();
+
+            return albums.Select(a => new MusicAlbum(
+                    Text(a["Id"]),
+                    Text(a["Title"]),
+                    Date(a["ReleaseDate"]),
+                    Text(a["Type"]),
+                    Names(a["SecondaryTypes"]),
+                    Names(a["ReleaseStatuses"])))
+                .Where(a => a.ForeignId != null && a.Title != null)
+                .ToList();
+        }
+
+        public async Task<string> GetPictureAsync(BackendSettings settings, string musicBrainzId)
+        {
+            var images = (await ArtistAtSourceAsync(settings, musicBrainzId))["images"]?.OfType<JObject>() ?? Enumerable.Empty<JObject>();
+
+            return Text(images.FirstOrDefault(i => Text(i["CoverType"]) == "Poster")?["Url"]);
+        }
+
+        // As the metadata server Lidarr uses has it.
+        private async Task<JObject> ArtistAtSourceAsync(BackendSettings settings, string musicBrainzId)
+        {
             var source = Text((await GetAsync<JObject>(settings, "config/metadataProvider"))?["metadataSource"]);
             var root = string.IsNullOrWhiteSpace(source) ? DefaultMetadataSource : source.TrimEnd('/') + "/";
             var url = $"{root}artist/{musicBrainzId}";
 
             try
             {
-                var response = await _http.GetAsync(new HttpRequestBuilder(url).Accept(HttpAccept.Json).Build());
-                var albums = JObject.Parse(response.Content)["Albums"]?.OfType<JObject>() ?? Enumerable.Empty<JObject>();
-
-                return albums.Select(a => new MusicAlbum(
-                        Text(a["Id"]),
-                        Text(a["Title"]),
-                        Date(a["ReleaseDate"]),
-                        Text(a["Type"]),
-                        Names(a["SecondaryTypes"]),
-                        Names(a["ReleaseStatuses"])))
-                    .Where(a => a.ForeignId != null && a.Title != null)
-                    .ToList();
+                return JObject.Parse((await _http.GetAsync(new HttpRequestBuilder(url).Accept(HttpAccept.Json).Build())).Content);
             }
             catch (Exception ex) when (ex is HttpException or Newtonsoft.Json.JsonException or System.Net.WebException or System.Net.Http.HttpRequestException)
             {

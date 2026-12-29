@@ -99,6 +99,9 @@ namespace Requestarr.Core.MediaServers
         // title's IDs is matched to this one's when mayChange says so of that title; anything else is left as it is.
         MatchState CheckMatch(MediaServerTitle title, string file, Func<MediaServerTitle, bool> mayChange);
 
+        // What it shows for a title now. Changes nothing.
+        MediaServerLook Look(MediaServerFixOrder title);
+
         // Looks at a title someone says is missing or wrong, and does the next thing that puts it right.
         MediaServerFixStep Fix(MediaServerFixOrder order);
 
@@ -162,6 +165,8 @@ namespace Requestarr.Core.MediaServers
         public abstract bool Refresh(MediaServerTitle title);
 
         public abstract MatchState CheckMatch(MediaServerTitle title, string file, Func<MediaServerTitle, bool> mayChange);
+
+        public abstract MediaServerLook Look(MediaServerFixOrder title);
 
         public abstract MediaServerFixStep Fix(MediaServerFixOrder order);
 

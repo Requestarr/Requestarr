@@ -14,8 +14,7 @@ import PageToolbarButton from 'Components/Page/Toolbar/PageToolbarButton';
 import PageToolbarSection from 'Components/Page/Toolbar/PageToolbarSection';
 import PageToolbarSeparator from 'Components/Page/Toolbar/PageToolbarSeparator';
 import Column from 'Components/Table/Column';
-import Tooltip from 'Components/Tooltip/Tooltip';
-import { icons, kinds, tooltipPositions } from 'Helpers/Props';
+import { icons, kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import DetailsHeader, {
   detailsStyles,
@@ -35,71 +34,25 @@ import {
   titleText,
 } from '../portalText';
 import {
-  OpenProblem,
   PortalEvent,
   PortalFollower,
-  PortalMedia,
   PortalRequest,
   PortalRequestDetail,
 } from '../PortalTypes';
 import usePortal from '../usePortal';
 import EditTitleModal from './EditTitleModal';
 import FollowerRow from './FollowerRow';
+import openInButton from './openInButton';
 import { releaseText } from './RequestMedia';
 import RequestPoster from './RequestPoster';
 import { requestStatusKind } from './RequestStatusLabel';
+import TitleLinksLabel from './TitleLinksLabel';
 import { languageText, seriesFixText } from './titleSettingsText';
 import useMediaServerFix from './useMediaServerFix';
 import useRequestActions from './useRequestActions';
-import styles from '../Portal.css';
 
 // The Followers section's address, which a list view's follower stack opens.
 const FOLLOWERS_ID = 'followers';
-
-// Why a title can't be opened in its app, as its button's tooltip.
-const OPEN_PROBLEMS: Record<OpenProblem, string> = {
-  notAdded: 'PortalOpenNotAdded',
-  removed: 'PortalOpenRemoved',
-  noAddress: 'PortalOpenNoAddress',
-  noPage: 'PortalOpenNoPage',
-};
-
-// "Open in Sonarr": the title's page there, or why there's none. An element rather than a component: the toolbar section
-// lays out its buttons by their own props.
-function openInButton(media?: PortalMedia) {
-  if (!media?.openIn) {
-    return null;
-  }
-
-  const app = media.openIn;
-  const label = translate('PortalOpenIn', { app });
-
-  return (
-    <PageToolbarButton
-      key="openIn"
-      label={label}
-      iconName={icons.EXTERNAL_LINK}
-      to={media.openUrl ?? undefined}
-      title={
-        media.openProblem
-          ? translate(OPEN_PROBLEMS[media.openProblem], { app })
-          : label
-      }
-      isDisabled={!media.openUrl}
-    />
-  );
-}
-
-// The title on The Movie Database or TheTVDB, as Sonarr main's SeriesDetailsLinks lists a series' sites.
-function TitleLinks({ page }: { page: string }) {
-  return (
-    <div className={styles.links}>
-      <Link to={page}>
-        {translate(page.includes('thetvdb') ? 'PortalOnTvdb' : 'PortalOnTmdb')}
-      </Link>
-    </div>
-  );
-}
 
 // The header's chips, as Sonarr's series page has its status, network and links: status, type, who asked, who follows,
 // the media manager and when it was asked for, then the title's links on hover.
@@ -150,18 +103,7 @@ function RequestLabels({ request }: { request: PortalRequest }) {
       <HeaderLabel iconName={icons.ADD} title={translate('PortalRequested')}>
         {dateText(request.requested)}
       </HeaderLabel>
-      {request.media?.page && (
-        <Tooltip
-          anchor={
-            <HeaderLabel iconName={icons.EXTERNAL_LINK}>
-              {translate('PortalLinks')}
-            </HeaderLabel>
-          }
-          tooltip={<TitleLinks page={request.media.page} />}
-          kind={kinds.INVERSE}
-          position={tooltipPositions.BOTTOM}
-        />
-      )}
+      {request.media?.page && <TitleLinksLabel page={request.media.page} />}
     </>
   );
 }
@@ -329,7 +271,7 @@ function RequestDetail({
 }: RequestDetailProps & { onDone: () => void }) {
   const { request } = detail;
   const actions = useRequestActions(detail, onDone);
-  const mediaServerFix = useMediaServerFix(request.id);
+  const mediaServerFix = useMediaServerFix(`requests/${request.id}`);
   const edit = useEditTitle(detail, onDone);
 
   return (

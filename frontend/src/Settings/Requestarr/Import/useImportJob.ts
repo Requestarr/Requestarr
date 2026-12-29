@@ -5,7 +5,9 @@ import { ImportJob } from './importTypes';
 // How often the page asks how far reading, or the import's command in System, then Tasks, has got.
 const POLL_MILLISECONDS = 1500;
 
-// Asks after a job while it's reading or importing. An answer, or a failure, that arrives after the page has moved on
+const GOING_ON: ImportJob['state'][] = ['reading', 'importing', 'checking'];
+
+// Asks after a job while it's going on. An answer, or a failure, that arrives after the page has moved on
 // to another job (or none) is dropped, so it never replaces the newer one.
 function useFollowJob(
   job: ImportJob | undefined,
@@ -13,7 +15,7 @@ function useFollowJob(
   setError: (error?: string) => void
 ) {
   useEffect(() => {
-    if (job?.state !== 'reading' && job?.state !== 'importing') {
+    if (!job || !GOING_ON.includes(job.state)) {
       return undefined;
     }
 

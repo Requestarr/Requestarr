@@ -92,6 +92,13 @@ namespace Requestarr.Http.Portal
         [HttpPost("/api/v1/portal/requests/{id:int}/media-server-fix")]
         public Task<IActionResult> FixOnMediaServer(int id) => Act(admin => _fix.StartAsync(id, admin));
 
+        [HttpGet("/api/v1/portal/library/{instanceId:int}/{itemId:int}/media-server-fix")]
+        [Produces("application/json")]
+        public IActionResult MediaServerFixStateOfTitle(int instanceId, int itemId) => Json(_fix.StateOf(instanceId, itemId));
+
+        [HttpPost("/api/v1/portal/library/{instanceId:int}/{itemId:int}/media-server-fix")]
+        public Task<IActionResult> FixTitleOnMediaServer(int instanceId, int itemId) => Act(admin => _fix.StartAsync(instanceId, itemId, admin));
+
         [HttpPost("/api/v1/portal/media-server/problems/{id:int}/fix")]
         public Task<IActionResult> FixProblem(int id) => Act(admin => Task.FromResult(_problems.Fix(id, admin)));
 

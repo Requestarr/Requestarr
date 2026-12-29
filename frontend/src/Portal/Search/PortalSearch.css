@@ -52,16 +52,9 @@
   font-size: 12px;
 }
 
-.resultRow {
-  display: flex;
-  align-items: center;
-}
-
 .result {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex: 1 1 auto;
   padding: 6px 12px;
   color: var(--white);
 
@@ -83,27 +76,20 @@
   border-radius: 2px;
 }
 
+/* One line each: a long name is cut short, with all of it on hover. */
 .label {
+  @add-mixin truncate;
+
   flex: 1 1 auto;
-}
-
-.open {
-  padding-right: 12px;
-  white-space: nowrap;
-  font-size: 12px;
-}
-
-/* A library title's Start removal and Force removal. */
-.removal {
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.removal + .removal {
-  margin-left: 10px;
+  min-width: 0;
 }
 
 .detail {
+  @add-mixin truncate;
+
+  flex: 0 0 auto;
   margin-left: 12px;
+  max-width: 40%;
   color: rgba(255, 255, 255, 0.7);
 }
 
@@ -115,4 +101,26 @@
 .nothing {
   padding: 10px 12px;
   color: rgba(255, 255, 255, 0.7);
+}
+
+/* On a phone the box shrinks to what the header has left, and the results take the screen's width. */
+@media only screen and (max-width: $breakpointSmall) {
+  .search {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .input {
+    flex: 0 1 260px;
+    min-width: 0;
+  }
+
+  .results {
+    position: fixed;
+    top: $headerHeight;
+    right: 10px;
+    left: 10px;
+    margin-top: 0;
+    width: auto;
+  }
 }

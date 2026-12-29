@@ -115,7 +115,7 @@ Scope: `Portal/**`, `Settings/Requestarr/**`, `Setup/**`. "deleted" = removed in
 | `Components/ActionModal.tsx` | Modal + Cancel/Confirm around children | `Modal/ConfirmModal.js` (message takes a node; PRIMARY by default) | REPLACE |
 | `Components/TextPromptModal.tsx` | Asks for a reason | `ConfirmModal` with a `FormInputGroup` message | REPLACE |
 | `Components/ActionOutcomeAlert.tsx` | Page-level result | `appActions.showMessage` → `Page/Sidebar/Messages` (exists); errors in modals via `SpinnerErrorButton` | ADAPT |
-| `ForceRemovalConfirm`, `RemovalModal`, `RemovalStart`, `RemovalScope`, `Search/LibraryRemovalModal` | Removal flow | Already `ConfirmModal`/`Modal`; shaped like Sonarr `Series/Delete/DeleteSeriesModalContent` | KEEP |
+| `ForceRemovalConfirm`, `RemovalModal`, `RemovalStart`, `RemovalScope` | Removal flow | Already `ConfirmModal`/`Modal`; shaped like Sonarr `Series/Delete/DeleteSeriesModalContent` | KEEP |
 | `Members/ChangeAccessModal.tsx` | Bulk access, "leave as it is" | Prowlarr `Indexer/Index/Select/Edit/EditIndexerModalContent.tsx` (a "No change" choice per field) | ADAPT |
 | `RequestActionDialogs.tsx`, `ApproveAccessModal.tsx` | Domain forms in modals | Modal + Form | KEEP |
 | `Requests/ActionButton.tsx` | `SpinnerButton` + action words | (thin) | KEEP |

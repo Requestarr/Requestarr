@@ -6,6 +6,7 @@ using NzbDrone.SignalR;
 using Requestarr.Core.Access;
 using Requestarr.Core.Anime;
 using Requestarr.Core.Backends;
+using Requestarr.Core.Library;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
@@ -15,7 +16,7 @@ namespace Requestarr.Http.Portal
 {
     // Tells the web app's open pages that the portal changed, wherever the change came from (Discord, the web app, a
     // download), as Servarr's controllers broadcast their resources (RestControllerWithSignalR): a "requests",
-    // "members" or "queue" message with the "sync" action, which Servarr's SignalRConnector turns into reading them
+    // "members", "queue" or "library" message with the "sync" action, which Servarr's SignalRConnector turns into reading them
     // again, as Sonarr's pages do. A burst of changes (an import, a vote closing) sends one message after it settles.
     public class PortalBroadcaster : IHandle<ModelEvent<Request>>,
                                      IHandle<ModelEvent<RequestSubscriber>>,
@@ -30,7 +31,8 @@ namespace Requestarr.Http.Portal
                                      IHandle<ModelEvent<Requestarr.Core.Upgrades.UpgradeAsk>>,
                                      IHandle<MediaServerLinkedEvent>,
                                      IHandle<MediaServerUnlinkedEvent>,
-                                     IHandle<AdminQueueChangedEvent>
+                                     IHandle<AdminQueueChangedEvent>,
+                                     IHandle<AppNewsEvent>
     {
         // How long the portal must be quiet before the pages are told.
         private static readonly TimeSpan Settle = TimeSpan.FromSeconds(1);
@@ -39,6 +41,7 @@ namespace Requestarr.Http.Portal
         private readonly Debouncer _requests;
         private readonly Debouncer _members;
         private readonly Debouncer _queue;
+        private readonly Debouncer _library;
 
         public PortalBroadcaster(IBroadcastSignalRMessage signalR)
         {
@@ -46,6 +49,7 @@ namespace Requestarr.Http.Portal
             _requests = new Debouncer(() => Send("requests"), Settle);
             _members = new Debouncer(() => Send("members"), Settle);
             _queue = new Debouncer(() => Send("queue"), Settle);
+            _library = new Debouncer(() => Send("library"), Settle);
         }
 
         public void Handle(ModelEvent<Request> message) => RequestsChanged();
@@ -78,6 +82,8 @@ namespace Requestarr.Http.Portal
         public void Handle(ModelEvent<Requestarr.Core.Upgrades.UpgradeAsk> message) => RequestsChanged();
 
         public void Handle(AdminQueueChangedEvent message) => _queue.Execute();
+
+        public void Handle(AppNewsEvent message) => _library.Execute();
 
         // A request's change shows in Requests, in its requester's and followers' counts, and in the queue.
         private void RequestsChanged()

@@ -171,6 +171,27 @@ namespace Requestarr.Core.Test.Imports
         }
 
         [Test]
+        public async Task the_import_says_its_requests_are_in_while_their_downloads_are_first_checked()
+        {
+            var job = await PreviewBoth();
+            var checking = new TaskCompletionSource<ImportJobView>();
+            Mocker.GetMock<IAvailabilityService>().Setup(a => a.CheckAllAsync()).Returns(() =>
+            {
+                checking.SetResult(Subject.Job(job.Id));
+
+                return Task.CompletedTask;
+            });
+
+            var done = await Subject.ConfirmAsync(job.Id, Actor.Web("owner"));
+            var during = await checking.Task;
+
+            during.State.Should().Be(ImportJobState.Checking);
+            during.Result.Should().Be(done.Result);
+            Mocker.Resolve<IRequestRepository>().All().Should().HaveCount(done.Result.Requests, "the requests are there to be found while it checks");
+            Subject.Job(job.Id).State.Should().Be(ImportJobState.Imported);
+        }
+
+        [Test]
         public async Task confirming_writes_every_request_with_its_old_date_and_a_second_run_adds_nothing()
         {
             var job = await PreviewBoth();

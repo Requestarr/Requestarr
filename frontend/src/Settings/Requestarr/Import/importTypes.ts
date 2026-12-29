@@ -101,7 +101,8 @@ export interface ImportRoleProgress {
 
 export interface ImportJob {
   id: string;
-  state: 'reading' | 'ready' | 'importing' | 'failed' | 'imported';
+  // checking: written, while what each title has downloaded is looked up.
+  state: 'reading' | 'ready' | 'importing' | 'checking' | 'failed' | 'imported';
   channels: ImportProgress[];
   roles: ImportRoleProgress[];
   problem?: string;

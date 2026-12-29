@@ -251,10 +251,17 @@ namespace Requestarr.Core.MediaServers
             bool HoldsOthers(PlexItem shown) => _server.Files(url, token, shown).Any(f => !IsUnder(f.Path, file.Split('/')[0]));
         }
 
+        public override MediaServerLook Look(MediaServerFixOrder title)
+        {
+            var url = AddressOf(Settings);
+
+            return new PlexFix(_server, url, Settings.AuthToken, title, SiteFor(title.Title.Type)).Look(LibrariesOf(url, title.Title.Type));
+        }
+
         public override MediaServerFixStep Fix(MediaServerFixOrder order)
         {
             var url = AddressOf(Settings);
-            var libraries = _server.Sections(url, Settings.AuthToken).Where(l => Guess(l.Kind) == order.Title.Type).ToList();
+            var libraries = LibrariesOf(url, order.Title.Type);
 
             if (order.Entries.Count > 0)
             {
@@ -267,11 +274,13 @@ namespace Requestarr.Core.MediaServers
         public override IReadOnlyList<LibraryProblem> Compare(ContentType type, IReadOnlyList<KnownTitle> titles)
         {
             var url = AddressOf(Settings);
-            var libraries = _server.Sections(url, Settings.AuthToken).Where(l => Guess(l.Kind) == type).ToList();
+            var libraries = LibrariesOf(url, type);
             var shelf = new PlexShelf(folder => _server.Browse(url, Settings.AuthToken, folder), libraries.Select(l => (l, _server.Everything(url, Settings.AuthToken, l))));
 
             return new PlexCompare(shelf, Definition.Name, type, DateTime.UtcNow).Compare(titles);
         }
+
+        private List<PlexSection> LibrariesOf(string url, ContentType type) => _server.Sections(url, Settings.AuthToken).Where(l => Guess(l.Kind) == type).ToList();
 
         private static bool IsUnder(string path, string folder) => path.Split('/').Contains(folder);
 

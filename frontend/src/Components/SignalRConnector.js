@@ -178,10 +178,17 @@ class SignalRConnector extends Component {
   // the open pages show of them is read again.
   handleRequests = () => {
     this.props.dispatchRefreshLive('requests');
+    this.handleLibrary();
   };
 
   handleMembers = () => {
     this.props.dispatchRefreshLive('members');
+    this.handleLibrary();
+  };
+
+  // Something came into a library, or what's shown of one changed: an open search or library title's page asks again.
+  handleLibrary = () => {
+    this.props.dispatchSetAppValue({ portalChanged: Date.now() });
   };
 
   handleQueue = () => {

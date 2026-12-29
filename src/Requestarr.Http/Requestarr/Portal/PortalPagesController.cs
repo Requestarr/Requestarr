@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Core.Localization;
 using Requestarr.Core.Portal;
@@ -18,13 +19,15 @@ namespace Requestarr.Http.Portal
         private readonly IPortalQueries _portal;
         private readonly IPortalRecords _records;
         private readonly IPortalMediaServerProblems _problems;
+        private readonly IPortalLibrary _library;
         private readonly PortalSorts _sorts;
 
-        public PortalPagesController(IPortalQueries portal, IPortalRecords records, IPortalMediaServerProblems problems, ILocalizationService localization)
+        public PortalPagesController(IPortalQueries portal, IPortalRecords records, IPortalMediaServerProblems problems, IPortalLibrary library, ILocalizationService localization)
         {
             _portal = portal;
             _records = records;
             _problems = problems;
+            _library = library;
             _sorts = new PortalSorts(localization.GetLocalizedString);
         }
 
@@ -86,6 +89,25 @@ namespace Requestarr.Http.Portal
         [HttpGet("/api/v1/portal/media-server/problems/{id:int}")]
         [Produces("application/json")]
         public async Task<IActionResult> MediaServerProblem(int id) => await _problems.DetailsAsync(id) is { } details ? Json(details) : NotFound();
+
+        // A title in an app's library, which has no request's page: 404 once the app doesn't have it any more.
+        [HttpGet("/api/v1/portal/library/{instanceId:int}/{itemId:int}")]
+        [Produces("application/json")]
+        public async Task<IActionResult> LibraryTitle(int instanceId, int itemId)
+        {
+            var page = await _library.PageAsync(instanceId, itemId);
+
+            if (page.Error != null)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = page.Error });
+            }
+
+            return page.Value == null ? NotFound() : Json(page.Value);
+        }
+
+        [HttpGet("/api/v1/portal/library/{instanceId:int}/{itemId:int}/media-server")]
+        [Produces("application/json")]
+        public async Task<IActionResult> LibraryTitleOnServer(int instanceId, int itemId) => Json(await _library.ServerLookAsync(instanceId, itemId));
 
         [HttpGet("/api/v1/portal/access-requests/waiting")]
         [Produces("application/json")]

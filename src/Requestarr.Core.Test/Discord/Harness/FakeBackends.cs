@@ -729,6 +729,10 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Task<List<MusicAlbum>> GetDiscographyAsync(BackendSettings settings, string musicBrainzId) =>
             Run(() => Discographies.GetValueOrDefault(musicBrainzId)?.ToList() ?? new List<MusicAlbum>());
 
+        public Dictionary<string, string> Pictures { get; } = new();
+
+        public Task<string> GetPictureAsync(BackendSettings settings, string musicBrainzId) => Run(() => Pictures.GetValueOrDefault(musicBrainzId));
+
         public Task<List<LibraryAlbum>> GetAlbumsAsync(BackendSettings settings, int artistId) =>
             Run(() => Albums.GetValueOrDefault(artistId)?.ToList() ?? new List<LibraryAlbum>());
 

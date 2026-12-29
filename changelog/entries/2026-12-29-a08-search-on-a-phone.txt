@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **Search on a phone:** the box and its results no longer run off the screen, and long titles stay on one line.

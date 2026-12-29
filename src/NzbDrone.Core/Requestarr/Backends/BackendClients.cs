@@ -864,7 +864,9 @@ namespace Requestarr.Core.Backends
 
         protected static string Poster(List<ImageResource> images, string remotePoster = null)
         {
-            return remotePoster ?? images?.FirstOrDefault(i => i.CoverType == "poster")?.RemoteUrl;
+            // For an artist in its library, Lidarr says where its copy is on its own disk, which nobody else can open.
+            return new[] { remotePoster, images?.FirstOrDefault(i => i.CoverType == "poster")?.RemoteUrl }
+                .FirstOrDefault(p => p?.StartsWith("http", StringComparison.OrdinalIgnoreCase) == true);
         }
 
         private class StatusResource

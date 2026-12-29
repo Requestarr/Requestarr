@@ -15,6 +15,9 @@ interface RemovalModalProps {
 
   // Music: the whole artist only here; Discord's removal card chooses albums by name.
   isWholeOnly?: boolean;
+
+  // Opened from Force removal.
+  isForce?: boolean;
   onStart: (seasons: number[], force: boolean) => void;
   onClose: () => void;
 }
@@ -22,17 +25,28 @@ interface RemovalModalProps {
 // Start removal on a request's title: what it covers, then Start removal (Force asks once more). Each opening starts
 // empty.
 function RemovalModal(props: RemovalModalProps) {
-  const { isOpen, title, isRecordOnly, isWholeOnly, onStart, onClose } = props;
+  const {
+    isOpen,
+    title,
+    isRecordOnly,
+    isWholeOnly,
+    isForce = false,
+    onStart,
+    onClose,
+  } = props;
 
   return (
     <Modal isOpen={isOpen} onModalClose={onClose}>
       <ModalContent onModalClose={onClose}>
-        <ModalHeader>{actionHeading('remove', title)}</ModalHeader>
+        <ModalHeader>
+          {actionHeading(isForce ? 'forceRemoval' : 'remove', title)}
+        </ModalHeader>
         <ModalBody>
           {isOpen && (
             <RemovalStart
               isRecordOnly={isRecordOnly}
               isWholeOnly={isWholeOnly}
+              isForce={isForce}
               onStart={onStart}
             />
           )}

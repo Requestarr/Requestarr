@@ -22,13 +22,17 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 #### New
 - **Your files settle which remake it is:** when your app and Plex say different titles, file names, episodes and running times decide. Plex is only changed by itself when the files match your app. Titles repaired before are checked again once.
+- **A page for titles nobody requested:** press one in the header search to see its app, what's downloaded and whether it's right in Plex. Fix it in Plex or remove it from there; the search list itself no longer has removal links.
 
 #### Fixed
 - **Fine artists aren't listed as wrong:** this affected artists who only made albums with others, names with accents and folders by another name.
 - **Missing titles are found again:** one empty Plex library kept them all off the list. Titles in a folder none of your Plex libraries has are now one row that says which folder to add.
+- **Search kept old answers:** after an import, a title you'd just searched for still showed as not requested until you typed it again. Search now asks again each time it opens, and when something changes while it's open.
+- **Search on a phone:** the box and its results no longer run off the screen, and long titles stay on one line.
 
 #### Changed
 - **Plex problems says it plainly:** each row now shows whether it's a movie, a show or music, what's wrong, what your app and Plex each say, and what Fix will do. Filter by type, press a row for details, or ignore it for good.
+- **Importing from Requestrr:** the page now says how many requests are in as soon as they are, while it goes on checking their downloads.
 
 ## 0.7.0067 (2026-12-29)
 

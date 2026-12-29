@@ -261,7 +261,7 @@ namespace Requestarr.Core.Editions
                 return true;
             }
 
-            var held = _requests.ForTitle(type, externalId).Where(r => r.BackendId == target.Id && r.IsActive).Newest().FirstOrDefault();
+            var held = _requests.ActiveOn(target.Id, type, externalId);
 
             return held == null || held.Edition == edition.Key;
         }

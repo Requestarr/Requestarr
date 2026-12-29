@@ -5,6 +5,7 @@ import Switch from 'Components/Router/Switch';
 import AccessRequestsPage from 'Portal/AccessRequests/AccessRequestsPage';
 import AuditLogPage from 'Portal/Audit/AuditLogPage';
 import SettingsChangesMoved from 'Portal/Audit/SettingsChangesMoved';
+import LibraryTitlePage from 'Portal/Library/LibraryTitlePage';
 import AddMembersPage from 'Portal/Members/AddMembers/AddMembersPage';
 import MemberDetailPage from 'Portal/Members/MemberDetailPage';
 import MembersPage from 'Portal/Members/MembersPage';
@@ -84,6 +85,8 @@ function AppRoutes() {
       <Route exact={true} path="/requests" component={RequestsPage} />
 
       <Route path="/requests/:id" component={RequestDetailPage} />
+
+      <Route path="/library/:instanceId/:itemId" component={LibraryTitlePage} />
 
       <Route exact={true} path="/members" component={MembersPage} />
 

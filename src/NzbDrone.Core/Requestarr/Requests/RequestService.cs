@@ -1499,8 +1499,7 @@ namespace Requestarr.Core.Requests
                 return null;
             }
 
-            var request = _requests.ForTitle(title.Type, externalId).Where(r => r.BackendId == title.BackendId && r.IsActive).Newest().FirstOrDefault()
-                          ?? RecordLibraryTitle(title, actor);
+            var request = _requests.ActiveOn(title.BackendId, title.Type, externalId) ?? RecordLibraryTitle(title, actor);
 
             if (request.OwnerUserId == user.Id || _subscribers.ForRequest(request.Id).Any(s => s.UserId == user.Id))
             {

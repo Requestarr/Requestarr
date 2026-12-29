@@ -86,6 +86,19 @@ namespace Requestarr.Core.MediaServers
         public static MediaServerFixStep Doing(MediaServerFixActions action) => new(MediaServerFixState.Working) { Did = action };
     }
 
+    // What the server shows for a title. Shown as another: As is that title's name, null for an entry without details.
+    public record MediaServerLook(ShownState State, string As = null, int Missing = 0);
+
+    public enum ShownState
+    {
+        Right,
+
+        // Some of its files, or all of them.
+        SomeMissing,
+        Missing,
+        AsAnother
+    }
+
     // What's to be put right: the title, its folder as the app has it, and its files from that folder down.
     public record MediaServerFixOrder(MediaServerTitle Title, string Folder, IReadOnlyList<string> Files, MediaServerFixActions Done)
     {
@@ -233,11 +246,17 @@ namespace Requestarr.Core.MediaServers
             new (string Site, string Id)[] { ("tvdb", tvdb is > 0 ? $"{tvdb}" : null), ("tmdb", tmdb is > 0 ? $"{tmdb}" : null), ("imdb", imdb), ("mbid", musicBrainz) }
                 .Where(known => !string.IsNullOrEmpty(known.Id)).Select(known => $"{known.Site}://{known.Id}").ToList();
 
+        // With "/" between folders and none at the end.
+        public static string FolderOf(string path) => path.Replace('\\', '/').TrimEnd('/');
+
+        public static List<string> InLibrary(string titleFolder, IEnumerable<LibraryFile> files) =>
+            files.Where(f => f.Path != null).Select(f => InLibrary(titleFolder, f.Path)).Where(f => f != null).ToList();
+
         // From the title's own folder down: the server can have the library at another place. Null for a file that isn't in
         // it: the app was told of another folder and the file not moved yet.
         public static string InLibrary(string titleFolder, string file)
         {
-            var folder = titleFolder.Replace('\\', '/').TrimEnd('/');
+            var folder = FolderOf(titleFolder);
             var path = file.Replace('\\', '/');
 
             return path.StartsWith($"{folder}/", StringComparison.Ordinal) ? $"{Path.GetFileName(folder)}{path[folder.Length..]}" : null;

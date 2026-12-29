@@ -230,7 +230,7 @@ namespace Requestarr.Core.Portal
         {
             var names = Names();
 
-            return _proposals.All().Where(p => p.RequestId == null && p.IsOpen).OrderBy(p => p.Created).Select(p => new PortalTitleRemoval(p.Label, Removal(p, names))).ToList();
+            return _proposals.All().Where(p => p.RequestId == null && p.IsOpen).OrderBy(p => p.Created).Select(p => new PortalTitleRemoval(p.Label, Removal(p, names), PortalLibraryRef.Of(p.BackendId, p.ExternalItemId))).ToList();
         }
 
         // Something that began before a trim's cutoff lost its first events to it: how long the log keeps entries now.
@@ -387,7 +387,7 @@ namespace Requestarr.Core.Portal
                 ? new PortalQueueItem(item.Key, "qualitySwitch", item.Since, $"{quality.Title} · {quality.FromName} to {quality.QualityName}", names.GetValueOrDefault(quality.UserId), quality.RequestId, quality.UserId)
                 : null,
             'u' => _upgradeAsks.Find(item.Id) is { } upgrade
-                ? new PortalQueueItem(item.Key, "upgradeAsk", item.Since, $"{upgrade.Title} · {upgrade.FromLabel} to {upgrade.ToLabel}", names.GetValueOrDefault(upgrade.UserId), null, upgrade.UserId)
+                ? new PortalQueueItem(item.Key, "upgradeAsk", item.Since, $"{upgrade.Title} · {upgrade.FromLabel} to {upgrade.ToLabel}", names.GetValueOrDefault(upgrade.UserId), null, upgrade.UserId) { Library = PortalLibraryRef.Of(upgrade.BackendId, upgrade.ItemId) }
                 : null,
             _ => null
         };
@@ -405,15 +405,16 @@ namespace Requestarr.Core.Portal
         private static PortalQueueItem RemovalItem(QueueItem item, RemovalProposal removal, Dictionary<int, string> names, Dictionary<int, string> instances)
         {
             var memberId = removal.RequesterUserId ?? removal.InitiatedByUserId;
+            var library = PortalLibraryRef.Of(removal.BackendId, removal.ExternalItemId);
             var who = removal.RequesterUserId.HasValue ? names.GetValueOrDefault(removal.RequesterUserId.Value) : NameNow(removal.InitiatedByUserId, removal.InitiatedByName, names);
 
             if (removal.Status == RemovalStatus.DeleteByHand)
             {
                 var instance = removal.BackendId.HasValue ? instances.GetValueOrDefault(removal.BackendId.Value) : null;
-                return new PortalQueueItem(item.Key, "deleteByHand", item.Since, instance != null ? $"{removal.Label} · {instance}" : removal.Label, who, removal.RequestId, memberId);
+                return new PortalQueueItem(item.Key, "deleteByHand", item.Since, instance != null ? $"{removal.Label} · {instance}" : removal.Label, who, removal.RequestId, memberId) { Library = library };
             }
 
-            return new PortalQueueItem(item.Key, "removal", item.Since, removal.Label, who, removal.RequestId, memberId) { RecordOnly = removal.RecordOnly };
+            return new PortalQueueItem(item.Key, "removal", item.Since, removal.Label, who, removal.RequestId, memberId) { RecordOnly = removal.RecordOnly, Library = library };
         }
 
         private PortalQueueItem RequestItem(QueueItem item, string kind, Dictionary<int, string> names)
