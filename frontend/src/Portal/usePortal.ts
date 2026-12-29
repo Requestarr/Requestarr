@@ -26,7 +26,7 @@ const HTTP_NOT_FOUND = 404;
 
 // One of the portal's read views (/api/v1/portal/{path}), fetched when the page opens, again when the path changes,
 // and on reload (after an action). The answer remembers its path, so a page that moves on shows loading until its own
-// answer arrives; a reload keeps showing the last answer until the new one is in.
+// answer arrives; a reload keeps the last answer until the new one is in, and beside the error when it fails.
 function usePortal<T>(path: string): ReloadingPortalResult<T> {
   const [answer, setAnswer] = useState<Answer<T>>();
   const [version, setVersion] = useState(0);
@@ -50,12 +50,13 @@ function usePortal<T>(path: string): ReloadingPortalResult<T> {
     request.fail((xhr: FailedRequest) => {
       if (!xhr.aborted) {
         const isNotFound = xhr.status === HTTP_NOT_FOUND;
-        setAnswer({
+        setAnswer((last) => ({
           path,
+          data: !isNotFound && last?.path === path ? last.data : undefined,
           isLoading: false,
           isNotFound,
           hasError: !isNotFound,
-        });
+        }));
       }
     });
 

@@ -426,7 +426,7 @@ export interface PortalDownloaded {
 }
 
 // A library title's own page. requestId: its request, whose page shows it instead; downloaded: null for nothing yet;
-// server: the connected media server's name.
+// server: the connected media server's name; openRemoval: one that hasn't ended.
 export interface PortalLibraryPage extends PortalLibraryRef {
   instance: string;
   contentType: ContentType;
@@ -435,15 +435,17 @@ export interface PortalLibraryPage extends PortalLibraryRef {
   downloaded: PortalDownloaded | null;
   server: string | null;
   media: PortalMedia;
+  openRemoval?: PortalRemoval;
 }
 
-// What the media server shows for a title: as another's name, null for an entry without details. No look: it can't say.
+// What the media server shows for a title: as another's name, null for an entry without details; or why that can't be said.
 export interface PortalServerLook {
   look: {
     state: 'right' | 'someMissing' | 'missing' | 'asAnother';
     as: string | null;
     missing: number;
   } | null;
+  problem?: string;
 }
 
 export interface PortalLibraryTitle extends PortalLibraryRef {

@@ -104,6 +104,7 @@
 }
 
 /* On a phone the box shrinks to what the header has left, and the results take the screen's width. */
+
 @media only screen and (max-width: $breakpointSmall) {
   .search {
     flex: 0 1 auto;
@@ -121,6 +122,7 @@
     right: 10px;
     left: 10px;
     margin-top: 0;
+    max-height: min(480px, calc(100vh - $headerHeight - 10px));
     width: auto;
   }
 }

@@ -48,6 +48,11 @@ namespace Requestarr.Core.MediaServers
 
         public static string FileNotTaken(string file) => $"Plex sees the file \"{file}\" but doesn't add it. It may be empty or damaged.";
 
+        // On a title's own page, when what the server shows can't be said.
+        public const string LookUnreachable = "Can't be reached";
+        public const string LookTwoFolders = "Can't tell: two folders have its files";
+        public const string LookOutsideFolder = "Can't tell: its files aren't in its folder";
+
         public static string TwoFolders(string file, string folder) => $"Plex has the file \"{file}\" in more than one folder named \"{folder}\", and Requestarr can't tell which is the title's.";
 
         public static string UnsureFolder(string folder, string shown) => $"Plex shows the folder \"{folder}\" as \"{shown}\", and Requestarr can't tell if it's this title's folder. If it is, use Fix Match on it in Plex.";

@@ -67,6 +67,11 @@ interface PortalSearchResultsProps {
   onOpen: () => void;
 }
 
+// A press on a result leaves the focus in the box, so the list stays until the press ends, however long it's held.
+function keepFocus(event: React.MouseEvent) {
+  event.preventDefault();
+}
+
 // The results under the header search, grouped by kind, each opening its page; Enter opens the highlighted one.
 function PortalSearchResults({
   items,
@@ -74,7 +79,7 @@ function PortalSearchResults({
   onOpen,
 }: PortalSearchResultsProps) {
   return (
-    <div className={styles.results}>
+    <div className={styles.results} onMouseDown={keepFocus}>
       {!items.length && (
         <div className={styles.nothing}>{translate('PortalNothingFound')}</div>
       )}

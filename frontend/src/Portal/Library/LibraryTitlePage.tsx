@@ -11,27 +11,25 @@ import NotFound from 'Components/NotFound';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageToolbar from 'Components/Page/Toolbar/PageToolbar';
-import PageToolbarButton from 'Components/Page/Toolbar/PageToolbarButton';
 import PageToolbarSection from 'Components/Page/Toolbar/PageToolbarSection';
-import { icons, kinds } from 'Helpers/Props';
+import { kinds } from 'Helpers/Props';
 import getPathWithUrlBase from 'Utilities/getPathWithUrlBase';
 import translate from 'Utilities/String/translate';
 import DetailsHeader, {
   detailsStyles,
 } from '../Components/Details/DetailsHeader';
 import HeaderLabel from '../Components/Details/HeaderLabel';
-import RemovalModal from '../Components/RemovalModal';
+import RemovalsTable from '../Components/RemovalsTable';
 import { contentTypeIcon, titleTypeText } from '../portalText';
 import { PortalLibraryPage, PortalServerLook } from '../PortalTypes';
-import { actionLabel } from '../Requests/ActionButton';
 import openInButton from '../Requests/openInButton';
 import { releaseText } from '../Requests/RequestMedia';
 import RequestPoster from '../Requests/RequestPoster';
 import TitleLinksLabel from '../Requests/TitleLinksLabel';
 import useMediaServerFix from '../Requests/useMediaServerFix';
 import usePortal from '../usePortal';
-import usePortalAction from '../usePortalAction';
 import { downloadedText, libraryPath, serverLookText } from './libraryText';
+import useLibraryRemoval from './useLibraryRemoval';
 
 // What the media server shows for it, which can take a while to answer.
 function ServerLook({ path }: { path: string }) {
@@ -46,56 +44,6 @@ function ServerLook({ path }: { path: string }) {
         : serverLookText(data ?? { look: null })}
     </>
   );
-}
-
-// Start removal and Force removal, each asking what it covers first, as a request's page does.
-function useLibraryRemoval(
-  title: PortalLibraryPage,
-  path: string,
-  onDone: () => void
-) {
-  const [asking, setAsking] = useState<'remove' | 'forceRemoval'>();
-  const { act, isBusy } = usePortalAction(onDone);
-  const onRemovePress = useCallback(() => setAsking('remove'), []);
-  const onForcePress = useCallback(() => setAsking('forceRemoval'), []);
-  const onClose = useCallback(() => setAsking(undefined), []);
-  const onStart = useCallback(
-    (seasons: number[], force: boolean) => {
-      setAsking(undefined);
-      act(`${path}/removal`, { seasons, force });
-    },
-    [act, path]
-  );
-
-  return {
-    buttons: [
-      <PageToolbarButton
-        key="remove"
-        label={actionLabel('remove')}
-        iconName={icons.DELETE}
-        isDisabled={isBusy}
-        onPress={onRemovePress}
-      />,
-      <PageToolbarButton
-        key="forceRemoval"
-        label={actionLabel('forceRemoval')}
-        iconName={icons.DANGER}
-        isDisabled={isBusy}
-        onPress={onForcePress}
-      />,
-    ],
-    dialog: (
-      <RemovalModal
-        isOpen={!!asking}
-        title={title.label}
-        isForce={asking === 'forceRemoval'}
-        isRecordOnly={false}
-        isWholeOnly={title.contentType === 'music'}
-        onStart={onStart}
-        onClose={onClose}
-      />
-    ),
-  };
 }
 
 interface TitleRowsProps {
@@ -187,6 +135,12 @@ function LibraryTitle({ title, onDone }: LibraryTitleProps) {
 
         <div className={detailsStyles.contentContainer}>
           <TitleRows title={title} path={path} round={round} />
+
+          {title.openRemoval && (
+            <FieldSet legend={translate('PortalLatestRemoval')}>
+              <RemovalsTable removal={title.openRemoval} />
+            </FieldSet>
+          )}
         </div>
       </PageContentBody>
 

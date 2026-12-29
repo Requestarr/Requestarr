@@ -14,14 +14,15 @@ using Requestarr.Core.Users;
 namespace Requestarr.Core.Portal
 {
     // A title in an app's library, on a page of its own. RequestId: its active request, whose page has all of this; nothing
-    // else is read then. Downloaded: null when there's nothing yet. Server: the connected media server's name.
-    public record PortalLibraryPage(int InstanceId, int ItemId, string Instance, ContentType ContentType, string Label, int? RequestId, PortalDownloaded Downloaded, string Server, PortalMedia Media);
+    // else is read then. Downloaded: null when there's nothing yet. Server: the connected media server's name. OpenRemoval: one
+    // that hasn't ended, which is then forced or dropped rather than another started.
+    public record PortalLibraryPage(int InstanceId, int ItemId, string Instance, ContentType ContentType, string Label, int? RequestId, PortalDownloaded Downloaded, string Server, PortalMedia Media, PortalRemoval OpenRemoval);
 
     // Quality: the one most of its files have; IsMixed when some have another. Parts: how many episodes or tracks there are.
     public record PortalDownloaded(string Quality, bool IsMixed, long Size, IReadOnlyList<int> Seasons, int Albums, int Parts);
 
-    // What the media server shows for it; Look is null when the server couldn't say.
-    public record PortalServerLook(MediaServerLook Look);
+    // What the media server shows for it, or why that can't be said (Problem).
+    public record PortalServerLook(MediaServerLook Look, string Problem = null);
 
     public interface IPortalLibrary
     {
@@ -34,12 +35,16 @@ namespace Requestarr.Core.Portal
 
     public class PortalLibrary : IPortalLibrary
     {
+        // From a server of its own: a page doesn't wait longer for a picture.
+        private static readonly TimeSpan PictureWait = TimeSpan.FromSeconds(3);
+
         private readonly IBackendService _backends;
         private readonly ISonarrApi _sonarr;
         private readonly ILidarrApi _lidarr;
         private readonly IRequestRepository _requests;
         private readonly IMusicKeyService _musicKeys;
         private readonly IMediaServerFactory _servers;
+        private readonly IPortalQueries _queries;
         private readonly Logger _logger;
 
         public PortalLibrary(IBackendService backends,
@@ -48,6 +53,7 @@ namespace Requestarr.Core.Portal
                              IRequestRepository requests,
                              IMusicKeyService musicKeys,
                              IMediaServerFactory servers,
+                             IPortalQueries queries,
                              Logger logger)
         {
             _backends = backends;
@@ -56,6 +62,7 @@ namespace Requestarr.Core.Portal
             _requests = requests;
             _musicKeys = musicKeys;
             _servers = servers;
+            _queries = queries;
             _logger = logger;
         }
 
@@ -92,14 +99,21 @@ namespace Requestarr.Core.Portal
             {
                 var order = await OrderForAsync(instance, itemId);
 
-                return new PortalServerLook(order == null ? null : _servers.GetInstance(server).Look(order));
+                return order == null ? new PortalServerLook(null, MediaServerText.LookOutsideFolder) : LookOf(_servers.GetInstance(server).Look(order));
             }
-            catch (Exception ex) when (ex is BackendException or MediaServerException)
+            catch (BackendException ex)
+            {
+                _logger.Warn(ex, "Reading a title's files on {0} failed", instance.Name);
+                return new PortalServerLook(null, UpgradeText.AppUnavailable(instance.Name));
+            }
+            catch (MediaServerException ex)
             {
                 _logger.Warn(ex, "Looking at what {0} shows for a title failed", server.Name);
-                return new PortalServerLook(null);
+                return new PortalServerLook(null, MediaServerText.LookUnreachable);
             }
         }
+
+        private static PortalServerLook LookOf(MediaServerLook look) => new(look, look == null ? MediaServerText.LookTwoFolders : null);
 
         private async Task<PortalLibraryPage> PageOfAsync(BackendInstance instance, int itemId, MediaLookupResult title)
         {
@@ -127,7 +141,8 @@ namespace Requestarr.Core.Portal
                     TitleLinks.Page(type, title.TmdbId, title.TvdbId, title.MusicBrainzId),
                     link.Url,
                     instance.Implementation,
-                    link.Problem));
+                    link.Problem),
+                _queries.TitleRemovals().FirstOrDefault(r => r.Library == new PortalLibraryRef(instance.Id, itemId))?.Removal);
         }
 
         // An artist's: every other title comes with one. A page without it will do.
@@ -140,9 +155,9 @@ namespace Requestarr.Core.Portal
 
             try
             {
-                return await _lidarr.GetPictureAsync(instance.Config, musicBrainzId);
+                return await _lidarr.GetPictureAsync(instance.Config, musicBrainzId).WaitAsync(PictureWait);
             }
-            catch (BackendException ex)
+            catch (Exception ex) when (ex is BackendException or TimeoutException)
             {
                 _logger.Debug(ex, "Reading an artist's picture for {0} failed", instance.Name);
                 return null;

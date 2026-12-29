@@ -13,7 +13,7 @@ const AT_ONCE: Record<string, string> = {
 };
 
 // An open removal's actions done at once, by the path after the removal's own.
-const REMOVAL_AT_ONCE: Record<string, string> = {
+export const REMOVAL_AT_ONCE: Record<string, string> = {
   dropRemoval: 'drop',
   deletedByHand: 'deleted-by-hand',
 };

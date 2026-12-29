@@ -18,6 +18,7 @@ namespace Requestarr.Core.Test.Portal
         [Test]
         public async Task an_artists_page_counts_the_albums_and_tracks_that_are_in()
         {
+            Mocker.SetConstant<IPortalQueries>(Mocker.Resolve<PortalQueries>());
             var artist = Lidarr.Catalog.Single();
             artist.LibraryId = ArtistItem;
             Lidarr.Albums[ArtistItem] = new List<LibraryAlbum>

@@ -84,7 +84,7 @@ namespace Requestarr.Core.Imports
         private readonly ConcurrentDictionary<ulong, Lazy<Task<bool>>> _probes = new();
 
         // How long an import's history waits for the first check: a Sonarr or Radarr that doesn't answer doesn't hold it up.
-        private static readonly TimeSpan FirstCheckWait = TimeSpan.FromMinutes(1);
+        private static readonly TimeSpan FirstCheckWait = TimeSpan.FromMinutes(10);
 
         // One import writes at a time, whichever preview it confirms: each plans again inside, so a second confirm (a
         // double click, two tabs, two previews of the same channels) finds the first one's messages already imported.

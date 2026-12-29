@@ -9,6 +9,7 @@ using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Portal;
+using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Users;
@@ -33,6 +34,7 @@ namespace Requestarr.Core.Test.Portal
         [SetUp]
         public void SeveranceInTheLibrary()
         {
+            Mocker.SetConstant<IPortalQueries>(Mocker.Resolve<PortalQueries>());
             _series = Sonarr.AddToLibrary(Severance);
             Sonarr.Catalog.Single(c => c.TvdbId == Severance).Path = "/data/tv/Severance (2022)";
             Sonarr.Season(_series, 1, aired: 3, withFiles: 3);
@@ -94,7 +96,7 @@ namespace Requestarr.Core.Test.Portal
             Sonarr.Unreachable = true;
 
             (await Subject.PageAsync(SonarrId, _series)).Error.Should().NotBeNullOrEmpty();
-            (await LookAsync()).Should().BeNull();
+            (await Subject.ServerLookAsync(SonarrId, _series)).Problem.Should().Contain(Instance("Sonarr").Name);
             ExceptionVerification.IgnoreWarns();
         }
 
@@ -127,7 +129,7 @@ namespace Requestarr.Core.Test.Portal
             _plex.Disk["/plex/more/Severance (2022)/Season 1/e2.mkv"] = true;
             _plex.Disk["/plex/more/Severance (2022)/Season 1/e3.mkv"] = true;
 
-            (await LookAsync()).Should().BeNull();
+            (await Subject.ServerLookAsync(SonarrId, _series)).Should().Be(new PortalServerLook(null, MediaServerText.LookTwoFolders));
         }
 
         [Test]
@@ -135,8 +137,21 @@ namespace Requestarr.Core.Test.Portal
         {
             _plex.IsDown = true;
 
-            (await LookAsync()).Should().BeNull();
+            (await Subject.ServerLookAsync(SonarrId, _series)).Should().Be(new PortalServerLook(null, MediaServerText.LookUnreachable));
             ExceptionVerification.IgnoreWarns();
+        }
+
+        [Test]
+        public async Task an_open_removal_is_on_the_page_until_it_ends()
+        {
+            var removals = Mocker.Resolve<IRemovalProposalRepository>();
+            var removal = removals.Insert(new RemovalProposal { Title = "Severance", ContentType = ContentType.Tv, BackendId = SonarrId, ExternalItemId = _series, Seasons = new List<int>(), Status = RemovalStatus.Voting });
+
+            (await Subject.PageAsync(SonarrId, _series)).Value.OpenRemoval.Id.Should().Be(removal.Id);
+
+            removal.Status = RemovalStatus.Kept;
+            removals.Update(removal);
+            (await Subject.PageAsync(SonarrId, _series)).Value.OpenRemoval.Should().BeNull();
         }
 
         [Test]

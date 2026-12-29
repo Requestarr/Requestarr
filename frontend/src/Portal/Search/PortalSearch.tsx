@@ -9,9 +9,6 @@ import PortalSearchResults from './PortalSearchResults';
 import usePortalSearch, { searchItems } from './usePortalSearch';
 import styles from './PortalSearch.css';
 
-// Long enough for a click on a result to land before the results close.
-const BLUR_DELAY_MS = 200;
-
 // Where a key press is typing, not a shortcut.
 const TYPING = ['INPUT', 'TEXTAREA', 'SELECT'];
 
@@ -55,13 +52,19 @@ function PortalSearch() {
 
   const onOpen = useCallback(() => {
     setTerm('');
+    setOpened(0);
     input.current?.blur();
   }, []);
 
-  // Closed when the box loses focus, a moment later so a click on a result still opens it.
-  const onFocus = useCallback(() => setOpened(Date.now()), []);
-  const onBlur = useCallback(() => {
-    setTimeout(() => setOpened(0), BLUR_DELAY_MS);
+  // Open while the box or one of its results has the focus.
+  const onFocus = useCallback(
+    () => setOpened((current) => current || Date.now()),
+    []
+  );
+  const onBlur = useCallback((event: React.FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      setOpened(0);
+    }
   }, []);
 
   // Typing opens the results too: a box focused without a focus event (from code) still shows them.
@@ -92,7 +95,7 @@ function PortalSearch() {
   );
 
   return (
-    <div className={styles.search}>
+    <div className={styles.search} onFocus={onFocus} onBlur={onBlur}>
       <Icon className={styles.icon} name={icons.SEARCH} />
       <input
         ref={input}
@@ -101,8 +104,6 @@ function PortalSearch() {
         value={term}
         onChange={onChange}
         onKeyDown={onKeyDown}
-        onFocus={onFocus}
-        onBlur={onBlur}
       />
       {opened > 0 && (results || library) && (
         <PortalSearchResults

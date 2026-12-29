@@ -43,10 +43,10 @@ export function downloadedText(
     .join(' · ');
 }
 
-// What the media server shows for the title; it can't say while it's out of reach.
-export function serverLookText({ look }: PortalServerLook) {
+// What the media server shows for the title, or why that can't be said.
+export function serverLookText({ look, problem }: PortalServerLook) {
   if (!look) {
-    return translate('PortalServerNoAnswer');
+    return problem ?? translate('PortalServerNoAnswer');
   }
 
   switch (look.state) {
