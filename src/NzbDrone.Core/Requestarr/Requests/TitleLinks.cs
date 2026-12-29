@@ -36,28 +36,32 @@ namespace Requestarr.Core.Requests
                 return new TitleLink(null, TitleLinkProblem.NotAdded);
             }
 
+            return LinkOf(instance, PathOf(instance, request.Media?.TitleSlug, request.TmdbId, request.MusicBrainzId));
+        }
+
+        // A title in the instance's library, as the instance itself describes it.
+        public static TitleLink Find(BackendInstance instance, MediaLookupResult title) =>
+            LinkOf(instance, PathOf(instance, title.TitleSlug, title.TmdbId, title.MusicBrainzId));
+
+        private static TitleLink LinkOf(BackendInstance instance, string path)
+        {
             if (BrowserRoot(instance.Config) is not { } root)
             {
                 return new TitleLink(null, TitleLinkProblem.NoAddress);
             }
 
-            return PathOf(instance, request) is { } path ? new TitleLink(root + path, null) : new TitleLink(null, TitleLinkProblem.NoPage);
+            return path == null ? new TitleLink(null, TitleLinkProblem.NoPage) : new TitleLink(root + path, null);
         }
 
         // The app's own route: Sonarr's by the series' slug, Radarr's by the movie's, which is its The Movie Database ID, and
         // Lidarr's by the artist's MusicBrainz ID.
-        private static string PathOf(BackendInstance instance, Request request)
+        private static string PathOf(BackendInstance instance, string slug, int? tmdbId, string musicBrainzId) => instance.Implementation switch
         {
-            var slug = request.Media?.TitleSlug;
-
-            return instance.Implementation switch
-            {
-                BackendImplementations.Sonarr when slug != null => $"/series/{Uri.EscapeDataString(slug)}",
-                BackendImplementations.Radarr when slug != null || request.TmdbId.HasValue => $"/movie/{Uri.EscapeDataString(slug ?? request.TmdbId.ToString())}",
-                BackendImplementations.Lidarr when request.MusicBrainzId != null => $"/artist/{Uri.EscapeDataString(request.MusicBrainzId)}",
-                _ => null
-            };
-        }
+            BackendImplementations.Sonarr when slug != null => $"/series/{Uri.EscapeDataString(slug)}",
+            BackendImplementations.Radarr when slug != null || tmdbId.HasValue => $"/movie/{Uri.EscapeDataString(slug ?? tmdbId.ToString())}",
+            BackendImplementations.Lidarr when musicBrainzId != null => $"/artist/{Uri.EscapeDataString(musicBrainzId)}",
+            _ => null
+        };
 
         public static string BrowserRoot(BackendSettings settings) => BrowserRoot(settings?.BrowserUrl, settings?.Url);
 

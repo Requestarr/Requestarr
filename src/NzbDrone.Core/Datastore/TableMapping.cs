@@ -60,6 +60,7 @@ namespace NzbDrone.Core.Datastore
             Mapper.Entity<MediaServerAccount>("MediaServerAccounts").RegisterModel();
             Mapper.Entity<MediaServerAccessRequest>("MediaServerAccessRequests").RegisterModel();
             Mapper.Entity<PendingMatch>("MatchChecks").RegisterModel();
+            Mapper.Entity<LookBack>("RepairLookBacks").RegisterModel();
             Mapper.Entity<MediaServerFix>("MediaServerFixes").RegisterModel()
                   .Ignore(f => f.IsOpen)
                   .Ignore(f => f.IsUnasked)

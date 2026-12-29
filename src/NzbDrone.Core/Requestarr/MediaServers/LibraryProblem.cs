@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Requestarr.Core.Lookalikes;
+using Requestarr.Core.Remakes;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.MediaServers
@@ -7,8 +9,13 @@ namespace Requestarr.Core.MediaServers
     // A title an app has files of, to be looked for on the media server.
     public record KnownTitle(int BackendId, int ItemId, MediaServerTitle Title, string Folder, int FileCount, long Size)
     {
+        // The app's name, as problems call it.
+        public string App { get; init; }
+
         // Each file, read from the app only when it's needed; null when it can't be read now.
         public Func<IReadOnlyList<KnownFile>> Files { get; init; }
+
+        public string Name => Requests.Titles.WithYear(Title.Title, Title.Year);
 
         public string FolderName => Folder[(Folder.LastIndexOf('/') + 1)..];
 
@@ -19,9 +26,40 @@ namespace Requestarr.Core.MediaServers
     // One of them, from the title's own folder down.
     public record KnownFile(string Path, long Size, DateTime? Added);
 
-    // Something the media server shows wrong, or doesn't show. Title: whose row it is, a title or an entry on the server.
+    // What pressing the row's button does about a problem.
+    public enum ProblemFix
+    {
+        // Nothing here can: the admin reads what to do.
+        None,
+
+        // The title's entry on the server gets this title's information.
+        Change,
+        Scan,
+
+        // Files under another title go to their own.
+        Move,
+        Remove,
+        Merge,
+
+        // As Change, but nobody can tell whether the app is right: only for an admin who says so.
+        ChangeAnyway,
+
+        // The files are another title's: the app drops and blocks them, and searches again.
+        Replace
+    }
+
+    // Something the media server shows wrong, or doesn't show. Title: whose row it is, a title, an entry on the server or a
+    // folder. Problem: what's wrong, in a sentence.
     public record LibraryProblem(ContentType Type, string Title, string Problem)
     {
+        // What the app and the server each say, or why it's wrong.
+        public string Says { get; init; }
+
+        public ProblemFix Fix { get; init; }
+
+        // What the button will do; what the admin can do when there's none.
+        public string Plan { get; init; }
+
         // The app's title that putting it right goes by; 0 for entries that are no app's.
         public int BackendId { get; init; }
         public int ItemId { get; init; }
@@ -32,32 +70,133 @@ namespace Requestarr.Core.MediaServers
         // Entries that are no app's title: their library and their keys on the server; none when it's the library itself.
         public string Library { get; init; }
         public IReadOnlyList<string> Entries { get; init; } = Array.Empty<string>();
+
+        // The title the server says it is instead: the files are asked which of the two they are.
+        public MediaServerTitle Shown { get; init; }
+
+        // The title's folder as the app has it, and the files it's about from there down: none for all of them.
+        public string Folder { get; init; }
+        public IReadOnlyList<string> Files { get; init; } = Array.Empty<string>();
+
+        // The entry the server has them under: its name and its key there.
+        public string ShownAs { get; init; }
+        public string ShownKey { get; init; }
+
+        // What the files said when they were asked: the answer, why, and what was found for each side. Null while they weren't.
+        public FilesAnswer? Answer { get; init; }
+        public string Why { get; init; }
+        public IReadOnlyList<string> Sides { get; init; } = Array.Empty<string>();
+
+        // The files Replace drops, by the app's IDs for them.
+        public IReadOnlyList<int> Wrong { get; init; } = Array.Empty<int>();
     }
 
-    // What's wrong, in a few words.
-    public static class LibraryProblemText
+    // What's wrong, what each side says and what will be done about it, in as few words as say it. Server and app: their
+    // names as the admin gave them.
+    public class LibraryProblemText
     {
-        public const string NoDetails = "Shown without any details";
-        public const string DiskAway = "Files are missing. Is a disk away?";
+        private readonly string _server;
+        private readonly ContentType _type;
 
-        public static string ShownAs(string entry) => $"Shown as {entry}";
+        public LibraryProblemText(string server, ContentType type)
+        {
+            _server = server;
+            _type = type;
+        }
 
-        public static string Under(string piece, string entry) => $"{piece} is under {entry}";
+        public string Kind => KindOf(_type);
 
-        public static string ManyUnder(int count, string entry) => $"{count} episodes are under {entry}";
+        public string StillListed => $"{_server} still lists it, but the file is gone.";
 
-        public static string NotThere(string server) => $"Not in {server}";
+        public string Twice => $"{_server} has it twice.";
 
-        public static string PieceNotThere(string piece, string server) => $"{piece} isn't in {server}";
+        public string WithoutDetails => $"{_server} shows it without any details.";
 
-        public static string ManyNotThere(int count, ContentType type, string server) => $"{count} {(type == ContentType.Music ? "tracks" : "episodes")} aren't in {server}";
+        public string Missing => $"Missing from {_server}.";
 
-        public static string Gone(string server) => $"In {server}, but its file is gone";
+        public string ScanFolder => $"Have {_server} scan its folder.";
 
-        public static string Twice(string server) => $"In {server} twice";
+        public string RemoveEntry => $"Remove the empty entry from {_server}.";
 
-        public static string Episode(int? season, int number, bool isOneSeason) => isOneSeason ? $"Episode {number}" : $"S{season ?? 1}E{number}";
+        public string NotScanned => $"{_server} hasn't scanned its folder.";
 
-        public static string OnePiece(ContentType type) => type == ContentType.Music ? "1 track" : "1 episode";
+        public string CannotSee => $"{_server} can't see its folder.";
+
+        public string CannotRead => $"{_server} can't read the files in its folder.";
+
+        public string DiskAway => $"Files {_server} had are gone. Is a disk away?";
+
+        // An entry whose files are gone, in the folder of a title that's there.
+        public string FolderHas(string title) => $"Its folder has {title} now.";
+
+        public string NoAppHas => "No app has it.";
+
+        public string FolderNotShared => $"This folder isn't in any {_server} {LibraryKind} library.";
+
+        // As libraries are called: "your Plex music library".
+        private string LibraryKind => _type switch
+        {
+            ContentType.Movie => "movie",
+            ContentType.Music => "music",
+            _ => "TV"
+        };
+
+        public static string KindOf(ContentType type) => type switch
+        {
+            ContentType.Movie => "movie",
+            ContentType.Music => "artist",
+            _ => "show"
+        };
+
+        // "Sonarr: MacGyver (1985). Plex: MacGyver (2016)."
+        public string BothSay(string app, string appSays, string serverSays) => $"{app}: {appSays}. {_server}: {serverSays}.";
+
+        // Two by one name are told apart by their years, when those differ.
+        public string WrongTitle(MediaServerTitle title, MediaServerTitle shown) =>
+            TitleNames.SameWords(title.Title, shown.Title) && (title.Year == shown.Year || shown.Year == null)
+                ? $"{_server} shows a different {Kind} with the same name."
+                : $"{_server} shows the wrong {Kind}.";
+
+        // Put right before the files were asked, and the files say otherwise.
+        public string WronglyChanged => $"{_server} was changed to the wrong {Kind}.";
+
+        public string SearchAgain(int count, string title) => $"Drop {Pieces(count)} and search for {title} again.";
+
+        public string SwapIn(string app, string right, string wrong) => $"Add {right} in {app} and remove {wrong}.";
+
+        public string MoveAlbums(string app, string right) => $"Add {right} in {app} and move those albums there.";
+
+        public string ChangeTo(string title) => $"Change {_server} to {title}.";
+
+        public string Move(int count, string title) => $"Move {Pieces(count)} to {title}.";
+
+        public string Merge(int entries) => $"Put the {entries} entries together.";
+
+        public string UnderAnother(int count) => $"{Pieces(count)} {(count == 1 ? "is" : "are")} under the wrong {Kind}.";
+
+        public string PiecesMissing(int count) => $"{Pieces(count)} {(count == 1 ? "is" : "are")} missing from {_server}.";
+
+        // "Lidarr has 212 tracks. Plex has 194."
+        public string Counts(string app, int inApp, int onServer) => $"{app} has {Pieces(inApp)}. {_server} has {onServer}.";
+
+        public string MissingFrom(int titles) => $"{titles} {(titles == 1 ? $"{Kind} is" : $"{Kind}s are")} missing from {_server}.";
+
+        public string AddFolder(string folder) => $"Add {folder} to your {_server} {LibraryKind} library.";
+
+        public string LetRead(string folder) => $"Check that {_server} can read {folder}.";
+
+        public string BringDiskBack => $"Bring the disk back. If the files are really gone, empty the library's trash in {_server}.";
+
+        private string Pieces(int count)
+        {
+            var piece = _type switch
+            {
+                ContentType.Movie => "file",
+                ContentType.Music => "track",
+                _ => "episode"
+            };
+
+            return $"{count} {piece}{(count == 1 ? null : "s")}";
+        }
     }
 }

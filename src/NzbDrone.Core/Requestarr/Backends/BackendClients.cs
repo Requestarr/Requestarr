@@ -88,6 +88,13 @@ namespace Requestarr.Core.Backends
         // Where the app has it.
         public string Path { get; init; }
         public long Size { get; init; }
+
+        // What it was called before the app took it in; null when the app didn't keep that.
+        public string OriginalName { get; init; }
+
+        // What's in it, as the app read it: how long it plays, and its picture's width and height ("1920x1080").
+        public TimeSpan? Runtime { get; init; }
+        public string Picture { get; init; }
     }
 
     // Where a library title is on the app's disk: its folder, and how many files it has there with their size in all.
@@ -607,8 +614,21 @@ namespace Requestarr.Core.Backends
             Added = Date(file["dateAdded"]),
             SeasonNumber = (int?)file["seasonNumber"],
             Path = Text(file["path"]),
-            Size = (long?)file["size"] ?? 0
+            Size = (long?)file["size"] ?? 0,
+            OriginalName = Text(file["sceneName"]) ?? Text(file["originalFilePath"]),
+            Runtime = RuntimeOf(Text(file["mediaInfo"]?["runTime"])),
+            Picture = Text(file["mediaInfo"]?["resolution"])
         };
+
+        // "1:42:07", or "42:07" under an hour.
+        private static TimeSpan? RuntimeOf(string text)
+        {
+            var parts = (text ?? string.Empty).Split(':');
+
+            return parts.Length is 2 or 3 && Array.TrueForAll(parts, p => int.TryParse(p, out _))
+                ? parts.Select(int.Parse).Aggregate(TimeSpan.Zero, (sum, part) => (sum * 60) + TimeSpan.FromSeconds(part))
+                : null;
+        }
 
         // The app's list of a title's files: moviefile, episodefile or trackfile.
         protected abstract string FileResource { get; }

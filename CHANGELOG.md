@@ -16,6 +16,20 @@ written then; the versions after it, 0.4.0 to 0.6.0, never reached the testers a
 0.7.0004 on, every finished goal's build takes the next number, the beta and the release carry the number of the build
 promoted to them, and a beta heading names the goals' builds it includes.
 
+## Unreleased
+
+### For admins
+
+#### New
+- **Your files settle which remake it is:** when your app and Plex say different titles, file names, episodes and running times decide. Plex is only changed by itself when the files match your app. Titles repaired before are checked again once.
+
+#### Fixed
+- **Fine artists aren't listed as wrong:** this affected artists who only made albums with others, names with accents and folders by another name.
+- **Missing titles are found again:** one empty Plex library kept them all off the list. Titles in a folder none of your Plex libraries has are now one row that says which folder to add.
+
+#### Changed
+- **Plex problems says it plainly:** each row now shows whether it's a movie, a show or music, what's wrong, what your app and Plex each say, and what Fix will do. Filter by type, press a row for details, or ignore it for good.
+
 ## 0.7.0067 (2026-12-29)
 
 ### For admins

@@ -88,8 +88,12 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Task<List<LibraryFile>> GetFilesAsync(BackendSettings settings, int itemId) => Run(() =>
         {
             FilesRead.Add(itemId);
-            return FilesOf.GetValueOrDefault(itemId)?.ToList() ?? new List<LibraryFile>();
+            return (FilesOf.GetValueOrDefault(itemId) ?? new List<LibraryFile>()).Select(f => f.OriginalName == null ? f with { OriginalName = ReleaseOf(settings, itemId) } : f).ToList();
         });
+
+        // Files came in as releases of their title, unless a scenario says otherwise.
+        private string ReleaseOf(BackendSettings settings, int itemId) =>
+            Catalog.Find(c => (c.LibraryId ?? Library.GetValueOrDefault((settings.Url, Key(c)))) == itemId) is { } title ? $"{title.Title}.{title.Year}.1080p.WEB-GROUP".Replace(' ', '.') : null;
 
         // A profile with one quality as its cutoff: resolution and source as Sonarr and Radarr describe it.
         public static Newtonsoft.Json.Linq.JObject VideoProfile(int id, string name, int resolution, string source, string modifier = null) =>
@@ -1062,9 +1066,12 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int? seasonNumber) =>
             Run(() => History.Where(h => h.Key.SeriesId == seriesId && (seasonNumber == null || h.Key.Season == seasonNumber)).SelectMany(h => h.Value).ToList());
 
+        // Files that can't be deleted, as one in use.
+        public HashSet<int> StuckFiles { get; } = new();
+
         public Task DeleteEpisodeFileAsync(BackendSettings settings, int episodeFileId) => Run(() =>
         {
-            if (FailDeletes)
+            if (FailDeletes || StuckFiles.Contains(episodeFileId))
             {
                 throw new BackendException("500 InternalServerError: disk is read-only");
             }

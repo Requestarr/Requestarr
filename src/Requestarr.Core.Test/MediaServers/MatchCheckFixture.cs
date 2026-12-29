@@ -50,9 +50,7 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.GetMock<IBackendService>().Setup(b => b.ApiFor(instance)).Returns(_api.Object);
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition> { _definition });
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.GetInstance(_definition)).Returns(_plex.Object);
-            Mocker.GetMock<IRequestRepository>().Setup(r => r.WithStatus(RequestStatus.Approved)).Returns(new List<Request>());
-            Mocker.GetMock<IRequestRepository>().Setup(r => r.WithStatus(RequestStatus.Available))
-                .Returns(new List<Request> { new() { BackendId = Radarr, ExternalItemId = Movie, OwnerUserId = 1 } });
+            Mocker.GetMock<IRequestRepository>().Setup(r => r.IsRequested(Radarr, Movie)).Returns(true);
             Subject.Clock = () => _now;
         }
 
@@ -67,7 +65,8 @@ namespace Requestarr.Core.Test.MediaServers
             _plex.Verify(
                 p => p.CheckMatch(
                     It.Is<MediaServerTitle>(t => t.Title == "Runner" && t.Ids.SequenceEqual(new[] { "tmdb://1377237", "imdb://tt31349844" })),
-                    "Runner (2026) {tmdb-1377237}/new.mkv"),
+                    "Runner (2026) {tmdb-1377237}/new.mkv",
+                    It.IsAny<Func<MediaServerTitle, bool>>()),
                 Times.Once());
             Mocker.GetMock<IAuditService>().Verify(a => a.Record(It.IsAny<Actor>(), MatchCheck.CorrectedAction, "mediaserver", "3", It.IsAny<string>()), Times.Once());
             AllStoredModels.Should().ContainSingle("Plex can still change its mind");
@@ -97,7 +96,7 @@ namespace Requestarr.Core.Test.MediaServers
             await Subject.CheckAsync();
 
             AllStoredModels.Should().BeEmpty();
-            _plex.Verify(p => p.CheckMatch(It.IsAny<MediaServerTitle>(), It.IsAny<string>()), Times.Never());
+            _plex.Verify(p => p.CheckMatch(It.IsAny<MediaServerTitle>(), It.IsAny<string>(), It.IsAny<Func<MediaServerTitle, bool>>()), Times.Never());
         }
 
         // The folder was changed in the app and the file not moved yet; the title after it is still looked at.
@@ -111,13 +110,13 @@ namespace Requestarr.Core.Test.MediaServers
             await Subject.CheckAsync();
 
             AllStoredModels.Should().ContainSingle();
-            _plex.Verify(p => p.CheckMatch(It.IsAny<MediaServerTitle>(), It.IsAny<string>()), Times.Never());
+            _plex.Verify(p => p.CheckMatch(It.IsAny<MediaServerTitle>(), It.IsAny<string>(), It.IsAny<Func<MediaServerTitle, bool>>()), Times.Never());
         }
 
         [Test]
         public async Task a_server_that_does_not_answer_is_asked_again()
         {
-            _plex.Setup(p => p.CheckMatch(It.IsAny<MediaServerTitle>(), It.IsAny<string>())).Throws(new MediaServerException("away"));
+            _plex.Setup(p => p.CheckMatch(It.IsAny<MediaServerTitle>(), It.IsAny<string>(), It.IsAny<Func<MediaServerTitle, bool>>())).Throws(new MediaServerException("away"));
             Subject.Queue(ContentType.Movie, Radarr, Movie);
 
             _now += MatchCheck.SettledAfter;
@@ -137,6 +136,6 @@ namespace Requestarr.Core.Test.MediaServers
             AllStoredModels.Should().BeEmpty();
         }
 
-        private void Answers(MatchState state) => _plex.Setup(p => p.CheckMatch(It.IsAny<MediaServerTitle>(), It.IsAny<string>())).Returns(state);
+        private void Answers(MatchState state) => _plex.Setup(p => p.CheckMatch(It.IsAny<MediaServerTitle>(), It.IsAny<string>(), It.IsAny<Func<MediaServerTitle, bool>>())).Returns(state);
     }
 }

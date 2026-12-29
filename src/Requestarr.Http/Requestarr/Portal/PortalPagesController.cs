@@ -1,8 +1,7 @@
 using System;
-using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Core.Localization;
-using Requestarr.Core.MediaServers;
 using Requestarr.Core.Portal;
 using Requestarr.Core.Users;
 
@@ -18,10 +17,10 @@ namespace Requestarr.Http.Portal
     {
         private readonly IPortalQueries _portal;
         private readonly IPortalRecords _records;
-        private readonly IMediaServerProblems _problems;
+        private readonly IPortalMediaServerProblems _problems;
         private readonly PortalSorts _sorts;
 
-        public PortalPagesController(IPortalQueries portal, IPortalRecords records, IMediaServerProblems problems, ILocalizationService localization)
+        public PortalPagesController(IPortalQueries portal, IPortalRecords records, IPortalMediaServerProblems problems, ILocalizationService localization)
         {
             _portal = portal;
             _records = records;
@@ -81,8 +80,12 @@ namespace Requestarr.Http.Portal
 
         [HttpGet("/api/v1/portal/media-server/problems")]
         [Produces("application/json")]
-        public IActionResult MediaServerProblems([FromQuery] int? page, [FromQuery] int? pageSize) =>
-            Json(PortalPaging.Of(_problems.All().Select(p => new PortalMediaServerProblem(p.Id, p.Title, p.Problem, p.Reason, p.Found, p.IsWaiting)), Asked(page, pageSize, null, null), PortalSorts.None<PortalMediaServerProblem>()));
+        public IActionResult MediaServerProblems([FromQuery] int? page, [FromQuery] int? pageSize, [FromQuery] string sortKey, [FromQuery] string sortDirection, [FromQuery] ContentType? contentType, [FromQuery] bool ignored) =>
+            Json(PortalPaging.Of(_problems.Rows(contentType, ignored), Asked(page, pageSize, sortKey, sortDirection), PortalSorts.MediaServerProblems));
+
+        [HttpGet("/api/v1/portal/media-server/problems/{id:int}")]
+        [Produces("application/json")]
+        public async Task<IActionResult> MediaServerProblem(int id) => await _problems.DetailsAsync(id) is { } details ? Json(details) : NotFound();
 
         [HttpGet("/api/v1/portal/access-requests/waiting")]
         [Produces("application/json")]

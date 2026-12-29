@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **Fine artists aren't listed as wrong:** this affected artists who only made albums with others, names with accents and folders by another name.

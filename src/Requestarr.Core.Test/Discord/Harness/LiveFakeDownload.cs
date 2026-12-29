@@ -38,6 +38,8 @@ namespace Requestarr.Core.Test.Discord.Harness
             var python = Environment.GetEnvironmentVariable("LIVE_PYTHON") ?? "python";
             var variables = new Dictionary<string, string>
             {
+                // Names with accents, on every kind of computer.
+                ["PYTHONUTF8"] = "1",
                 ["REQUESTARR_COMPOSE_PROJECT"] = LiveDev.ComposeProject,
                 ["RADARR_TEST_PORT"] = new Uri(LiveDev.RadarrUrl).Port.ToString(),
                 ["SONARR_TEST_PORT"] = new Uri(LiveDev.SonarrUrl).Port.ToString(),
@@ -49,7 +51,7 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         private static string Execute(Dictionary<string, string> variables, params string[] args)
         {
-            var start = new ProcessStartInfo(args[0]) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            var start = new ProcessStartInfo(args[0]) { RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8, UseShellExecute = false };
             foreach (var arg in args.Skip(1))
             {
                 start.ArgumentList.Add(arg);

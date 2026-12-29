@@ -4,6 +4,28 @@ What the owner tests on the QA server, in Discord, before a build goes to stagin
 
 Every pull request adds its items under Unreleased, the way it adds its changelog lines. Each item is a bold name, numbered Steps (at most 5, one short action each), Expect bullets (at most 4, one thing to see each) and a line saying who checks it: the automated checks, naming the check that verifies it (run before every promotion to QA), or the owner, with the reason a person has to (it needs human eyes, the behavior wanted isn't settled, or the automated checks couldn't verify it). No sentence over 20 words and no item over 80; a longer item is two items. Unreleased is what to test since the last build the beta testers got: a change to something an Unreleased item already tests rewrites that item instead of adding another. The promotion to staging gives them the build's number. See docs/development.md#qa-checklist.
 
+## Unreleased
+- **Plex problems in detail**
+  - Steps:
+    1. Open Activity, then Plex problems.
+    2. Pick a type in the Filter menu.
+    3. Press a row.
+  - Expect:
+    - Each row says its type, what's wrong and what Fix will do.
+    - A row without Fix says what you can do.
+    - The details show the folder and the files.
+  - Checked automatically: the live plex problem rows check.
+- **Ignore a Plex problem**
+  - Steps:
+    1. Open Activity, then Plex problems.
+    2. Press Ignore on a row, then Check now.
+    3. Pick Ignored in the Filter menu.
+    4. Press Stop ignoring.
+  - Expect:
+    - The row stays away after the check.
+    - It's under Ignored, and comes back.
+  - Checked automatically: the live plex problems check.
+
 ## 0.7.0067 (2026-12-29)
 - **Press anywhere on a row**
   - Steps:

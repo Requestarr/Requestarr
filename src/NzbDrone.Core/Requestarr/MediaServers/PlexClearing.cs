@@ -109,10 +109,10 @@ namespace Requestarr.Core.MediaServers
 
             return inside.TrueForAll(f => f.IsThisEntry ? !IsOnDisk(f.File.Path) : f.File.IsGone || IsOnDisk(f.File.Path)) && HasNeighbour();
 
-            bool IsOnDisk(string file) => Browse(file[..file.LastIndexOf('/')]).Contains(file, StringComparer.OrdinalIgnoreCase);
+            bool IsOnDisk(string file) => Browse(file[..file.LastIndexOf('/')]).Contains(file, SamePath.Comparer);
 
             bool HasNeighbour() => Browse(folder.Path[..folder.Path.LastIndexOf('/')])
-                .Where(beside => !string.Equals(beside, folder.Path, StringComparison.OrdinalIgnoreCase)).Take(NeighboursTried).Any(beside => Browse(beside).Count > 0);
+                .Where(beside => !SamePath.Is(beside, folder.Path)).Take(NeighboursTried).Any(beside => Browse(beside).Count > 0);
 
             List<string> Browse(string path) => _server.Browse(_url, _token, PlexFolder.ToNative(path, folder.IsWindows)).Select(PlexFolder.FromNative).ToList();
         }

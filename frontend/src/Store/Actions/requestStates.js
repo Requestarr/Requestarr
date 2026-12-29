@@ -32,7 +32,7 @@ export function isInState(request, state) {
   return STATES[state].has(request);
 }
 
-function filterOn(key, value) {
+export function filterOn(key, value) {
   return [{ key, value, type: filterTypes.EQUAL }];
 }
 

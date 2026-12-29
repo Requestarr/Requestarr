@@ -10,7 +10,7 @@ using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
-using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Remakes;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
 
@@ -37,13 +37,33 @@ namespace Requestarr.Core.MediaServers
         // Compares now. What's to be put right by itself goes on behind it.
         Task CheckAsync();
 
+        // What an admin said to leave alone.
+        IReadOnlyList<MediaServerProblem> Ignored();
+
+        MediaServerProblem Find(int id);
+
+        // What the row says its button does.
         ServiceResult Fix(int id, Actor admin);
 
+        // Only those that need no answer first.
         ServiceResult FixAll(Actor admin);
+
+        // What FixAll would do, to be asked first; null when that's nothing.
+        string FixAllQuestion();
+
+        ServiceResult Ignore(int id, Actor admin);
+
+        ServiceResult StopIgnoring(int id, Actor admin);
     }
 
     public class MediaServerProblems : IMediaServerProblems, IExecute<MediaServerLibraryCheckCommand>, IExecute<MediaServerFixCheckCommand>
     {
+        public const string IgnoreAction = "mediaserver.problem.ignore";
+        public const string StopIgnoringAction = "mediaserver.problem.stopignoring";
+
+        // As many files as a row keeps for its details.
+        private const int FilesKept = 200;
+
         // An entry that's no app's title is only let go by a look this recent: its disk can have gone away since.
         private static readonly TimeSpan FreshFor = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan TellAgainAfter = TimeSpan.FromHours(1);
@@ -56,6 +76,8 @@ namespace Requestarr.Core.MediaServers
         private readonly IMediaServerProblemRepository _problems;
         private readonly IMediaServerFactory _servers;
         private readonly IMediaServerFixes _fixes;
+        private readonly ILibraryCheck _check;
+        private readonly IWrongFiles _wrongFiles;
         private readonly IBackendService _backends;
         private readonly IRequestRepository _requests;
         private readonly IGuildSetupService _guildSetup;
@@ -78,6 +100,8 @@ namespace Requestarr.Core.MediaServers
         public MediaServerProblems(IMediaServerProblemRepository problems,
                                    IMediaServerFactory servers,
                                    IMediaServerFixes fixes,
+                                   ILibraryCheck check,
+                                   IWrongFiles wrongFiles,
                                    IBackendService backends,
                                    IRequestRepository requests,
                                    IGuildSetupService guildSetup,
@@ -88,6 +112,8 @@ namespace Requestarr.Core.MediaServers
             _problems = problems;
             _servers = servers;
             _fixes = fixes;
+            _check = check;
+            _wrongFiles = wrongFiles;
             _backends = backends;
             _requests = requests;
             _guildSetup = guildSetup;
@@ -120,7 +146,13 @@ namespace Requestarr.Core.MediaServers
             _ = Background(RepairAsync);
         }
 
-        public IReadOnlyList<MediaServerProblem> All() => _problems.All().Where(p => p.State != MediaServerProblemState.Fixed).OrderBy(p => p.Title, StringComparer.OrdinalIgnoreCase).ToList();
+        public IReadOnlyList<MediaServerProblem> All() => Rows(p => p.State is not (MediaServerProblemState.Fixed or MediaServerProblemState.Ignored));
+
+        public IReadOnlyList<MediaServerProblem> Ignored() => Rows(p => p.State == MediaServerProblemState.Ignored);
+
+        public MediaServerProblem Find(int id) => _problems.Find(id);
+
+        private List<MediaServerProblem> Rows(Func<MediaServerProblem, bool> isWanted) => _problems.All().Where(isWanted).OrderBy(p => p.Title, StringComparer.OrdinalIgnoreCase).ToList();
 
         public async Task CheckAsync()
         {
@@ -129,7 +161,7 @@ namespace Requestarr.Core.MediaServers
 
             lock (_changing)
             {
-                _problems.Remove(_problems.All().Where(p => p.ServerId != server?.Id || !types.Contains(p.ContentType)).ToList());
+                _problems.Remove(_problems.All().Where(p => p.State == MediaServerProblemState.Ignored ? IsGone(p) : p.ServerId != server?.Id || !types.Contains(p.ContentType)).ToList());
             }
 
             if (server == null)
@@ -154,18 +186,22 @@ namespace Requestarr.Core.MediaServers
             _ = Background(RepairAsync);
         }
 
-        // The rows it found; null when an app can't be asked: all its titles would look like nobody's.
+        // What an admin ignored stays so while its server or its app is only switched off.
+        private bool IsGone(MediaServerProblem problem) =>
+            !_servers.All().Exists(d => d.Id == problem.ServerId) || (problem.BackendId > 0 && _backends.All().All(b => b.Id != problem.BackendId));
+
+        // The rows it found; null when an app can't be asked.
         private async Task<IReadOnlyList<MediaServerProblem>> CompareAsync(MediaServerDefinition server, ContentType type)
         {
             var started = Clock();
 
-            if (await TitlesAsync(type) is not { } titles)
+            if (await _check.CompareAsync(server, type) is not { } problems)
             {
                 return null;
             }
 
-            var found = _servers.GetInstance(server).Compare(type, titles).Select(f => RowOf(server, f)).DistinctBy(p => p.Key).ToList();
-            Keep(type, found, started);
+            var found = problems.Select(p => RowOf(server, p)).DistinctBy(p => p.Key).ToList();
+            Keep(server, type, found, started);
 
             return found;
         }
@@ -179,6 +215,11 @@ namespace Requestarr.Core.MediaServers
                 if (_problems.Find(id) is not { State: MediaServerProblemState.Open } problem)
                 {
                     return ServiceResult.Fail(MediaServerProblemText.NotThereAnyMore);
+                }
+
+                if (problem.Fix == ProblemFix.None)
+                {
+                    return ServiceResult.Fail(problem.Plan ?? MediaServerProblemText.CheckFirst);
                 }
 
                 Queue(problem, admin);
@@ -196,7 +237,7 @@ namespace Requestarr.Core.MediaServers
 
             lock (_changing)
             {
-                var open = _problems.All().Where(p => p.State == MediaServerProblemState.Open).ToList();
+                var open = _problems.All().Where(p => p.State == MediaServerProblemState.Open && p.IsSure).ToList();
 
                 if (open.Count == 0)
                 {
@@ -212,6 +253,8 @@ namespace Requestarr.Core.MediaServers
             return result;
         }
 
+        public string FixAllQuestion() => MediaServerProblemText.FixAllQuestion(All());
+
         private void Queue(MediaServerProblem problem, Actor admin)
         {
             problem.State = MediaServerProblemState.Queued;
@@ -221,58 +264,39 @@ namespace Requestarr.Core.MediaServers
             _audit.Record(admin, MediaServerFixes.AskAction, "title", $"{problem.BackendId}:{problem.ItemId}", $"{problem.Title} on {_fixes.ServerName}");
         }
 
-        // Every title the apps for this type have; null when one of them can't be asked now.
-        private async Task<IReadOnlyList<KnownTitle>> TitlesAsync(ContentType type)
+        public ServiceResult Ignore(int id, Actor admin) =>
+            Move(id, MediaServerProblemState.Open, MediaServerProblemState.Ignored, admin, IgnoreAction);
+
+        public ServiceResult StopIgnoring(int id, Actor admin) =>
+            Move(id, MediaServerProblemState.Ignored, MediaServerProblemState.Open, admin, StopIgnoringAction);
+
+        private ServiceResult Move(int id, MediaServerProblemState from, MediaServerProblemState to, Actor admin, string action)
         {
-            var titles = new List<KnownTitle>();
-
-            foreach (var instance in _backends.All().Where(b => b.Enable && DiscordText.TypeOf(b) == type))
+            lock (_changing)
             {
-                try
+                if (_problems.Find(id) is not { } problem || problem.State != from)
                 {
-                    var places = await _backends.ApiFor(instance).GetPlacesAsync(instance.Config);
-                    titles.AddRange(places.Where(p => p.Path != null).Select(p => TitleOf(type, instance, p)));
+                    return ServiceResult.Fail(MediaServerProblemText.NotThereAnyMore);
                 }
-                catch (BackendException ex)
-                {
-                    _logger.Warn(ex, "{0} can't be asked for its titles, so they aren't compared this time", instance.Name);
-                    return null;
-                }
-            }
 
-            return titles;
-        }
+                // Its problem stands, and the admins know of it.
+                problem.State = to;
+                problem.ByItself = false;
+                problem.Told = true;
+                _problems.Update(problem);
+                _audit.Record(admin, action, "title", $"{problem.BackendId}:{problem.ItemId}", $"{problem.Title} on {_fixes.ServerName}");
 
-        private KnownTitle TitleOf(ContentType type, BackendInstance instance, LibraryPlace place) =>
-            new(instance.Id, place.Title.Id, MediaServerTitles.Of(type, place.Title), place.Path.Replace('\\', '/').TrimEnd('/'), place.FileCount, place.Size) { Files = () => FilesOf(instance, place) };
-
-        private List<KnownFile> FilesOf(BackendInstance instance, LibraryPlace place)
-        {
-            try
-            {
-                var files = place.OnlyFile != null
-                    ? new List<LibraryFile> { place.OnlyFile }
-                    : _backends.ApiFor(instance).GetFilesAsync(instance.Config, place.Title.Id).GetAwaiter().GetResult();
-
-                return files.Where(f => f.Path != null).Select(f => new KnownFile(MediaServerTitles.InLibrary(place.Path, f.Path), f.Size, f.Added)).Where(f => f.Path != null).ToList();
-            }
-            catch (BackendException ex)
-            {
-                _logger.Debug(ex, "The files of '{0}' can't be read, so it isn't compared this time", place.Title.Title);
-                return null;
+                return ServiceResult.Ok(to == MediaServerProblemState.Ignored ? MediaServerProblemText.Ignoring(problem.Title) : MediaServerProblemText.NoLongerIgnored(problem.Title));
             }
         }
 
         // The rows become what was found: new ones added, ones that came right taken away. What was put right since the server
         // was read isn't wrong any more.
-        private void Keep(ContentType type, IReadOnlyList<MediaServerProblem> found, DateTime started)
+        private void Keep(MediaServerDefinition server, ContentType type, IReadOnlyList<MediaServerProblem> found, DateTime started)
         {
-            var requested = _requests.WithStatus(RequestStatus.Approved).Concat(_requests.WithStatus(RequestStatus.Available))
-                .Where(r => r.HasRequester && r.BackendId > 0 && r.ExternalItemId > 0).Select(r => (r.BackendId.Value, r.ExternalItemId.Value)).ToHashSet();
-
             lock (_changing)
             {
-                var rows = _problems.All().Where(p => p.ContentType == type).ToDictionary(p => p.Key);
+                var rows = _problems.All().Where(p => p.ServerId == server.Id && p.ContentType == type).ToDictionary(p => p.Key);
                 var now = found.Where(p => !(_putRight.TryGetValue(p.Key, out var since) && since >= started)).ToList();
                 var keys = now.Select(p => p.Key).ToHashSet();
                 _compared[type] = started;
@@ -281,21 +305,51 @@ namespace Requestarr.Core.MediaServers
 
                 foreach (var problem in now)
                 {
-                    var row = rows.GetValueOrDefault(problem.Key);
-                    var isKnown = row?.State == MediaServerProblemState.Open && row.Problem == problem.Problem && row.Title == problem.Title;
-                    problem.ByItself &= requested.Contains((problem.BackendId, problem.ItemId));
-
-                    if (row?.IsWaiting == true || (isKnown && (row.ByItself || !problem.ByItself)))
-                    {
-                        continue;
-                    }
-
-                    problem.Id = row?.Id ?? 0;
-                    problem.Told = isKnown && row.Told;
-                    problem.State = problem.ByItself ? MediaServerProblemState.Queued : MediaServerProblemState.Open;
-                    _problems.Upsert(problem);
+                    problem.ByItself &= _requests.IsRequested(problem.BackendId, problem.ItemId);
+                    KeepOne(rows.GetValueOrDefault(problem.Key), problem);
                 }
             }
+        }
+
+        // Whatever is known of it by now, and whether it's its turn.
+        private void KeepOne(MediaServerProblem row, MediaServerProblem problem)
+        {
+            if (row?.IsWaiting == true)
+            {
+                return;
+            }
+
+            var isKnown = row?.State is MediaServerProblemState.Open or MediaServerProblemState.Ignored && row.Problem == problem.Problem && row.Title == problem.Title;
+            var wasTried = isKnown && row.ByItself;
+            problem.Id = row?.Id ?? 0;
+
+            if (isKnown)
+            {
+                problem.Told = row.Told;
+                problem.Reason = row.Reason;
+                problem.Tried = row.Tried;
+                problem.Found = row.Found;
+            }
+
+            if (row?.State == MediaServerProblemState.Ignored)
+            {
+                problem.State = MediaServerProblemState.Ignored;
+                problem.ByItself = false;
+            }
+            else
+            {
+                problem.State = problem.ByItself && !wasTried ? MediaServerProblemState.Queued : MediaServerProblemState.Open;
+                problem.ByItself |= wasTried;
+            }
+
+            // An open list still has the old button, whose answer was about something else: it finds the row gone.
+            if (row != null && (row.Fix != problem.Fix || row.Plan != problem.Plan))
+            {
+                _problems.Remove(new List<MediaServerProblem> { row });
+                problem.Id = 0;
+            }
+
+            _problems.Upsert(problem);
         }
 
         private MediaServerProblem RowOf(MediaServerDefinition server, LibraryProblem found) => new()
@@ -308,7 +362,18 @@ namespace Requestarr.Core.MediaServers
             Entries = found.Entries.ToList(),
             Title = found.Title,
             Problem = found.Problem,
-            ByItself = found.IsCertain,
+            Says = found.Says,
+            Fix = found.Fix,
+            Plan = found.Plan,
+            Folder = found.Folder,
+            Files = found.Files.Take(FilesKept).ToList(),
+            ShownAs = found.ShownAs,
+            ShownKey = found.ShownKey,
+            Answer = found.Answer,
+            Why = found.Why,
+            Sides = found.Sides.ToList(),
+            WrongFiles = found.Wrong.ToList(),
+            ByItself = found.IsCertain && found.Fix != ProblemFix.None,
             Found = Clock()
         };
 
@@ -351,10 +416,9 @@ namespace Requestarr.Core.MediaServers
         {
             try
             {
-                if (problem.BackendId == 0 && problem.Entries.Count == 0)
+                if (problem.Fix == ProblemFix.Replace)
                 {
-                    var isStillAway = await IsFoundAgainAsync(problem);
-                    return new MediaServerFix { Finished = Clock(), Succeeded = !isStillAway, Reason = isStillAway ? MediaServerText.DiskAway : null };
+                    return await ReplaceAsync(problem);
                 }
 
                 if (problem.Entries.Count == 1 && !IsFresh(problem.ContentType) && !await IsFoundAgainAsync(problem))
@@ -368,11 +432,35 @@ namespace Requestarr.Core.MediaServers
             {
                 return new MediaServerFix { Finished = Clock(), Reason = ex.Message, Unreached = true };
             }
+            catch (BackendException ex)
+            {
+                return new MediaServerFix { Finished = Clock(), Reason = ex.Message };
+            }
             catch (Exception ex)
             {
                 _logger.Warn(ex, "Putting {0} right on the media server failed", problem.Title);
                 return null;
             }
+        }
+
+        // The app gets the title's own files: the server follows once they're in.
+        private async Task<MediaServerFix> ReplaceAsync(MediaServerProblem problem)
+        {
+            if (_backends.Find(problem.BackendId) is not { Enable: true } instance)
+            {
+                return new MediaServerFix { Finished = Clock(), Reason = MediaServerProblemText.AppGone };
+            }
+
+            var count = await _wrongFiles.ReplaceAsync(instance, problem.ContentType, problem.ItemId, problem.WrongFiles);
+
+            if (count == 0)
+            {
+                return new MediaServerFix { Finished = Clock(), Reason = MediaServerProblemText.FilesGone(instance.Name) };
+            }
+
+            _audit.Record(Actor.System, MediaServerFixes.ResultAction, "title", $"{problem.BackendId}:{problem.ItemId}", MediaServerProblemText.Replaced(problem.Title, count));
+
+            return new MediaServerFix { Finished = Clock(), Succeeded = true };
         }
 
         private bool IsFresh(ContentType type)
@@ -431,6 +519,8 @@ namespace Requestarr.Core.MediaServers
                 _putRight[row.Key] = Clock();
             }
 
+            row.Tried = Clock();
+
             if (fix is { IsOpen: true })
             {
                 row.FixId = fix.Id;
@@ -485,7 +575,7 @@ namespace Requestarr.Core.MediaServers
         {
             lock (_changing)
             {
-                var rows = _problems.All().ToList();
+                var rows = _problems.All().Where(p => p.State != MediaServerProblemState.Ignored).ToList();
 
                 if (_checks > 0 || _isTelling || Clock() < _tellAfter || rows.Exists(p => p.IsWaiting) || rows.TrueForAll(p => p.State == MediaServerProblemState.Open && p.Told))
                 {
@@ -512,63 +602,11 @@ namespace Requestarr.Core.MediaServers
                 // As they are by now: somebody can have pressed Fix meanwhile.
                 var ids = news.Select(p => p.Id).ToHashSet();
                 var rows = _problems.All().Where(p => ids.Contains(p.Id)).ToList();
-                var open = rows.Where(p => p.State != MediaServerProblemState.Fixed).ToList();
+                var open = rows.Where(p => p.State is not (MediaServerProblemState.Fixed or MediaServerProblemState.Ignored)).ToList();
                 _problems.Remove(rows.Where(p => p.State == MediaServerProblemState.Fixed).ToList());
                 open.ForEach(p => p.Told = true);
                 _problems.UpdateMany(open);
             }
         }
-    }
-
-    // Custom IDs of the check's message and its private list.
-    public static class MediaServerProblemRoutes
-    {
-        public const string Show = "msp-show";
-        public const string Page = "msp-page";      // msp-page:{page}
-        public const string Fix = "msp-fix";        // msp-fix:{page}:{problem}
-        public const string FixAll = "msp-fix-all"; // msp-fix-all:{page}
-    }
-
-    public static class MediaServerProblemText
-    {
-        public const string NotThereAnyMore = "That one is already handled.";
-        public const string NothingToFix = "There's nothing to fix.";
-        public const string ShowLabel = "Show them";
-        public const string FixLabel = "Fix";
-        public const string FixAllLabel = "Fix all";
-        public const string FixingNow = "Fixing…";
-        public const string NextLabel = "Next";
-
-        public static string Fixing(string title) => $"Fixing **{title}**.";
-
-        public static string FixingAll(int count) => $"Fixing {Titles(count)}, one at a time.";
-
-        public static string NothingWrong(string server) => $"Nothing is wrong in {server}.";
-
-        // "Plex check: fixed 2 titles. 2 more need a look."
-        public static InteractionReply Summary(string server, int fixedCount, int left)
-        {
-            var done = fixedCount == 0 ? null : $" fixed {Titles(fixedCount)}.";
-
-            if (left == 0)
-            {
-                return new InteractionReply { Content = $"**{server} check:**{done}" };
-            }
-
-            var subject = fixedCount == 0 ? Titles(left) : $"{left} more";
-            var need = left == 1 ? "needs" : "need";
-
-            return new InteractionReply
-            {
-                Content = $"**{server} check:**{done} {subject} {need} a look.",
-                Buttons = new List<InteractionButton> { new() { CustomId = MediaServerProblemRoutes.Show, Label = ShowLabel, Style = ButtonStyle.Primary } }
-            };
-        }
-
-        public static string Line(MediaServerProblem problem) => $"**{problem.Title}**\n{problem.Problem}{(problem.Reason == null ? null : $"\n-# {problem.Reason}")}";
-
-        public static string Range(int first, int last, int all) => $"{first} to {last} of {all}";
-
-        private static string Titles(int count) => count == 1 ? "1 title" : $"{count} titles";
     }
 }

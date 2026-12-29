@@ -11,7 +11,7 @@ namespace Requestarr.Core.MediaServers
         // Written as the server writes its own folders.
         public string Native => ToNative(Path, IsWindows);
 
-        public bool Contains(string file) => file.StartsWith($"{Path}/", StringComparison.OrdinalIgnoreCase);
+        public bool Contains(string file) => SamePath.IsUnder(file, Path);
 
         public static string ToNative(string path, bool isWindows)
         {
@@ -40,7 +40,7 @@ namespace Requestarr.Core.MediaServers
 
         // How many of the title's files each folder named like it has.
         private readonly Dictionary<PlexFolder, int> _held;
-        private readonly Dictionary<string, HashSet<string>> _seen = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, HashSet<string>> _seen = new(SamePath.Comparer);
 
         public PlexPlaces(Func<string, IReadOnlyList<string>> browse, MediaServerFixOrder order, IReadOnlyList<PlexSection> libraries)
         {
@@ -86,7 +86,7 @@ namespace Requestarr.Core.MediaServers
         public IReadOnlyList<(PlexSection Library, string Native)> SafeToScan(IReadOnlyList<string> shown) =>
             Files.Count == 0 ? Array.Empty<(PlexSection Library, string Native)>() : Folders.SelectMany(f => WholeFoldersIn(f, shown)).ToList();
 
-        public bool IsOneOfFiles(PlexFile file) => Files.Contains(file.Path, StringComparer.OrdinalIgnoreCase);
+        public bool IsOneOfFiles(PlexFile file) => Files.Contains(file.Path, SamePath.Comparer);
 
         public bool IsOnDisk(string file) => Folders.FirstOrDefault(f => f.Contains(file)) is { } folder && IsOnDisk(file, folder.IsWindows);
 
@@ -111,8 +111,8 @@ namespace Requestarr.Core.MediaServers
                 return new[] { (folder.Library, folder.Native) };
             }
 
-            return Files.Where(folder.Contains).Select(ParentOf).Distinct(StringComparer.OrdinalIgnoreCase)
-                .Where(whole => !missing.Exists(file => file.StartsWith($"{whole}/", StringComparison.OrdinalIgnoreCase)))
+            return Files.Where(folder.Contains).Select(ParentOf).Distinct(SamePath.Comparer)
+                .Where(whole => !missing.Exists(file => SamePath.IsUnder(file, whole)))
                 .Select(whole => (folder.Library, PlexFolder.ToNative(whole, folder.IsWindows)));
         }
 
@@ -132,7 +132,7 @@ namespace Requestarr.Core.MediaServers
 
             return library.Folders.SelectMany(root => EndsOf(parents).Select(end => FolderAt(library, root, end))
                 .Append(FolderAt(library, root, null))
-                .Where(parent => parent.Path.EndsWith($"/{parents[^1]}", StringComparison.OrdinalIgnoreCase) && IsThere(parent))
+                .Where(parent => SamePath.Is(PlexShelf.NameOf(parent.Path), parents[^1]) && IsThere(parent))
                 .Take(1)
                 .Select(parent => FolderAt(library, parent.Native, _order.FolderName)));
         }
@@ -151,19 +151,19 @@ namespace Requestarr.Core.MediaServers
             var with = holders.Where(h => Holds(h, file)).ToList();
             var most = with.Select(h => _held[h]).DefaultIfEmpty().Max();
 
-            return with.Where(h => _held[h] == most).Select(h => PathIn(h, file)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return with.Where(h => _held[h] == most).Select(h => PathIn(h, file)).Distinct(SamePath.Comparer).ToList();
         }
 
         private string PathIn(PlexFolder folder, string file) => $"{folder.Path}{file[_order.FolderName.Length..]}";
 
         private bool Holds(PlexFolder folder, string file) => IsOnDisk(PathIn(folder, file), folder.IsWindows);
 
-        private static bool IsSamePath(PlexFolder one, PlexFolder other) => string.Equals(one.Path, other.Path, StringComparison.OrdinalIgnoreCase);
+        private static bool IsSamePath(PlexFolder one, PlexFolder other) => SamePath.Is(one.Path, other.Path);
 
         private static List<PlexFolder> MostAlike(IReadOnlyList<PlexFolder> folders) => folders.Where(f => f.Alike == folders.Max(o => o.Alike)).ToList();
 
         private int AlikeTo(string path) =>
-            path.Split('/').Reverse().Zip(_parts.Reverse()).TakeWhile(p => string.Equals(p.First, p.Second, StringComparison.OrdinalIgnoreCase)).Count();
+            path.Split('/').Reverse().Zip(_parts.Reverse()).TakeWhile(p => SamePath.Is(p.First, p.Second)).Count();
 
         private bool IsThere(PlexFolder folder) => Look(folder.Path, folder.IsWindows).Count > 0;
 
@@ -175,7 +175,7 @@ namespace Requestarr.Core.MediaServers
         {
             if (!_seen.TryGetValue(folder, out var seen))
             {
-                seen = _browse(PlexFolder.ToNative(folder, isWindows)).Select(p => p.Replace('\\', '/')).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                seen = _browse(PlexFolder.ToNative(folder, isWindows)).Select(p => p.Replace('\\', '/')).ToHashSet(SamePath.Comparer);
                 _seen[folder] = seen;
             }
 

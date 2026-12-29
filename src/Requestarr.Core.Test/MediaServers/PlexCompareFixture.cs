@@ -16,7 +16,7 @@ namespace Requestarr.Core.Test.MediaServers
     {
         private const string Tv = FakePlexServer.Tv;
 
-        private const string DiskAway = "TV: Files are missing. Is a disk away?";
+        private const string DiskAway = "TV: Files Plex had are gone. Is a disk away?";
 
         private DateTime _now;
         private FakePlexServer _plex;
@@ -50,6 +50,7 @@ namespace Requestarr.Core.Test.MediaServers
         private void Know(int id, string name, DateTime added, params string[] files) =>
             _titles.Add(new KnownTitle(4, id, new MediaServerTitle(ContentType.Tv, name, 2000, new[] { $"tvdb://{id}" }), $"/data/tv/{name}", files.Length, files.Length * 10)
             {
+                App = "Sonarr",
                 Files = () =>
                 {
                     _filesRead++;
@@ -57,12 +58,14 @@ namespace Requestarr.Core.Test.MediaServers
                 }
             });
 
-        private List<string> Compare()
+        private List<string> Compare() => Problems().Select(p => $"{p.Title}: {p.Problem}").ToList();
+
+        private IReadOnlyList<LibraryProblem> Problems()
         {
             var library = _plex.Sections(null, null)[0];
             var shelf = new PlexShelf(folder => _plex.Browse(null, null, folder), new[] { (library, _plex.Everything(null, null, library)) });
 
-            return new PlexCompare(shelf, "Plex", ContentType.Tv, _now).Compare(_titles).Select(p => $"{p.Title}: {p.Problem}").ToList();
+            return new PlexCompare(shelf, "Plex", ContentType.Tv, _now).Compare(_titles);
         }
 
         [Test]
@@ -79,18 +82,18 @@ namespace Requestarr.Core.Test.MediaServers
             Know(2, "Beta", _now.AddDays(-1), "Season 1/S01E01.mkv");
             Know(3, "Gamma", _now.AddMinutes(-5), "Season 1/S01E01.mkv");
 
-            Compare().Should().Equal("Alpha (2000): 1 episode isn't in Plex", "Beta (2000): Not in Plex");
+            Compare().Should().Equal("Alpha (2000): 1 episode is missing from Plex.", "Beta (2000): Missing from Plex.");
         }
 
         [Test]
-        public void a_missing_episode_is_named_by_its_number()
+        public void a_missing_episode_is_counted_and_listed()
         {
             Know(2, "Beta", _now.AddDays(-1), "Season 1/S01E01.mkv", "Season 1/S01E05.mkv");
             _plex.Items.Add(new PlexItem("2", "Beta", 2000, new[] { "tvdb://2" }));
             _plex.Under[$"{Tv}/Beta/Season 1/S01E01.mkv"] = "2";
             _plex.Disk[$"{Tv}/Beta/Season 1/S01E01.mkv"] = true;
 
-            Compare().Should().Equal("Beta (2000): Episode 5 isn't in Plex");
+            Compare().Should().Equal("Beta (2000): 1 episode is missing from Plex.");
         }
 
         [Test]
@@ -100,11 +103,11 @@ namespace Requestarr.Core.Test.MediaServers
             Add(2, "Beta", "Season 1/e1.mkv");
             _plex.Items[1] = _plex.Items[1] with { Ids = Array.Empty<string>(), IsUnmatched = true, Guid = "local://2" };
 
-            Compare().Should().Equal("Alpha (2000): Shown as Something Else (1999)", "Beta (2000): Shown without any details");
+            Compare().Should().Equal("Alpha (2000): Plex shows the wrong show.", "Beta (2000): Plex shows it without any details.");
         }
 
-        [TestCase(1, "S1E2 is under Something Else (1999)")]
-        [TestCase(2, "2 episodes are under Something Else (1999)")]
+        [TestCase(1, "1 episode is under the wrong show.")]
+        [TestCase(2, "2 episodes are under the wrong show.")]
         public void episodes_under_another_show_are_found(int count, string problem)
         {
             Add(2, "Beta", "Season 1/e1.mkv", "Season 1/e2.mkv", "Season 1/e3.mkv", "Season 2/e1.mkv");
@@ -123,7 +126,7 @@ namespace Requestarr.Core.Test.MediaServers
             _plex.Items.Add(new PlexItem("9", "Something Else", 1999, new[] { "tvdb://99" }));
             _plex.Under[$"{Tv}/Beta/Season 1/old.mkv"] = "9";
 
-            Compare().Should().Equal("Alpha (2000): In Plex twice", "Something Else (1999): In Plex, but its file is gone");
+            Compare().Should().Equal("Alpha (2000): Plex has it twice.", "Something Else (1999): Plex still lists it, but the file is gone.");
         }
 
         // A library folder with nothing in it: its disk is away.
@@ -138,13 +141,98 @@ namespace Requestarr.Core.Test.MediaServers
             Compare().Should().Equal(DiskAway);
         }
 
-        // An app whose folder is in none of Plex's libraries.
         [Test]
-        public void titles_of_a_folder_plex_does_not_have_are_not_missing()
+        public void an_empty_library_folder_hides_nothing_that_is_missing()
+        {
+            _plex.TvFolders.Add("/plex/new");
+            Know(2, "Beta", _now.AddDays(-1), "Season 1/e1.mkv");
+
+            Compare().Should().Equal("Beta (2000): Missing from Plex.");
+        }
+
+        // An app whose folder is in none of Plex's libraries: the admin adds the folder, once for all that's in it.
+        [Test]
+        public void titles_of_a_folder_plex_does_not_have_are_one_row()
         {
             _titles.Add(_titles[0] with { ItemId = 7, Title = _titles[0].Title with { Title = "Elsewhere", Ids = new[] { "tvdb://7" } }, Folder = "/data/other/Elsewhere", Files = () => new[] { new KnownFile("Elsewhere/e1.mkv", 10, null) } });
+            _titles.Add(_titles[1] with { ItemId = 8, Title = _titles[1].Title with { Title = "Further", Ids = new[] { "tvdb://8" } }, Folder = "/data/other/Further" });
+
+            Problems().Single().Should().BeEquivalentTo(new
+            {
+                Title = "/data/other",
+                Problem = "2 shows are missing from Plex.",
+                Says = "This folder isn't in any Plex TV library.",
+                Plan = "Add /data/other to your Plex TV library.",
+                Fix = ProblemFix.None,
+                Files = new[] { "Elsewhere", "Further" }
+            });
+        }
+
+        // Plex has every file of it, from a folder by another name.
+        [Test]
+        public void a_title_in_plex_from_another_folder_is_not_missing()
+        {
+            Know(2, "Beta", _now.AddDays(-1), "Season 1/e1.mkv");
+            _plex.Items.Add(new PlexItem("2", "Beta", 2000, new[] { "tvdb://2" }));
+            _plex.Under[$"{Tv}/Beta (2000)/Season 1/e1.mkv"] = "2";
+            _plex.Disk[$"{Tv}/Beta (2000)/Season 1/e1.mkv"] = true;
 
             Compare().Should().BeEmpty();
+        }
+
+        // One disk writes the letter and its accent apart, another as one.
+        [Test]
+        public void a_name_whose_accents_are_written_another_way_is_the_same()
+        {
+            Add(2, "C\u00e9u", "Season 1/e1.mkv");
+            _titles[1] = _titles[1] with { Folder = "/data/tv/Ce\u0301u", Size = 0, Files = () => new[] { new KnownFile("Ce\u0301u/Season 1/e1.mkv", 10, _now.AddDays(-1)) } };
+
+            Compare().Should().BeEmpty();
+        }
+
+        // A library was just made for the app's folder, which Plex can't see into.
+        [Test]
+        public void a_library_with_nothing_in_it_is_no_reason_to_stop()
+        {
+            _titles.Clear();
+            _plex.Items.Clear();
+            _plex.Disk.Clear();
+            _plex.Under.Clear();
+            _plex.TvFolders.Clear();
+            _plex.TvFolders.Add("/plex/tv");
+            Know(2, "Beta", _now.AddDays(-1), "Season 1/e1.mkv");
+
+            Problems().Single().Should().BeEquivalentTo(new { Problem = "Missing from Plex.", Says = "Plex can't see its folder.", Plan = "Check that Plex can read /plex/tv/Beta." });
+        }
+
+        [TestCase(true, "Plex hasn't scanned its folder.", ProblemFix.Scan, "Have Plex scan its folder.")]
+        [TestCase(false, "Plex can't see its folder.", ProblemFix.None, "Check that Plex can read /plex/shows/Beta.")]
+        public void why_a_title_is_missing_is_said(bool isOnDisk, string why, ProblemFix fix, string plan)
+        {
+            Know(2, "Beta", _now.AddDays(-1), "Season 1/e1.mkv");
+
+            if (isOnDisk)
+            {
+                _plex.Disk[$"{Tv}/Beta/Season 1/e1.mkv"] = true;
+            }
+
+            Problems().Single().Should().BeEquivalentTo(new { Problem = "Missing from Plex.", Says = why, Fix = fix, Plan = plan });
+        }
+
+        [Test]
+        public void what_each_side_says_and_what_fix_will_do_are_in_the_row()
+        {
+            _plex.Items[0] = new PlexItem("1", "Something Else", 1999, new[] { "tvdb://99" });
+            Know(2, "Beta", _now.AddDays(-1), "Season 1/e1.mkv", "Season 1/e2.mkv", "Season 1/e3.mkv");
+            _plex.Items.Add(new PlexItem("2", "Beta", 2000, new[] { "tvdb://2" }));
+            _plex.Under[$"{Tv}/Beta/Season 1/e1.mkv"] = "2";
+            _plex.Disk[$"{Tv}/Beta/Season 1/e1.mkv"] = true;
+
+            Problems().Should().BeEquivalentTo(new object[]
+            {
+                new { Says = "Sonarr: Alpha (2000). Plex: Something Else (1999).", Plan = "Change Plex to Alpha (2000).", ShownAs = "Something Else (1999)", ShownKey = "1" },
+                new { Says = "Sonarr has 3 episodes. Plex has 1.", Plan = "Have Plex scan its folder.", Files = new[] { "Beta/Season 1/e2.mkv", "Beta/Season 1/e3.mkv" } }
+            });
         }
 
         [Test]
@@ -206,7 +294,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             _plex.Under[$"{Tv}/Alpha/Season 1/e1.mkv"] = "10";
 
-            Compare().Should().Equal("Alpha (2000): Episode 1 is under Show 10 (2000)", DiskAway);
+            Compare().Should().Equal("Alpha (2000): 1 episode is under the wrong show.", DiskAway);
         }
 
         // An app has another title, without a file yet, whose folder has one that's shown as this title.
@@ -227,7 +315,7 @@ namespace Requestarr.Core.Test.MediaServers
             Add(2, "The Alpha", "Season 1/e1.mkv");
             _plex.Items[1] = _plex.Items[0] with { Key = "2" };
 
-            Compare().Should().Equal("The Alpha (2000): Shown as Alpha (2000)");
+            Compare().Should().Equal("The Alpha (2000): Plex shows the wrong show.");
         }
 
         [Test]
@@ -236,7 +324,7 @@ namespace Requestarr.Core.Test.MediaServers
             _plex.Items.Add(_plex.Items[0] with { Key = "8", Edition = "Extended" });
             _plex.Under[$"{Tv}/Alpha/Season 1/old.mkv"] = "8";
 
-            Compare().Should().Equal("Alpha (2000): In Plex, but its file is gone");
+            Compare().Should().Equal("Alpha (2000): Plex still lists it, but the file is gone.");
         }
 
         // Two shows whose folders have one name, in libraries whose own names say nothing.
@@ -260,7 +348,7 @@ namespace Requestarr.Core.Test.MediaServers
             Know(2, "Beta", _now.AddDays(-1), "Season 1/e1.mkv");
             _titles[1] = _titles[1] with { Folder = "/kids/shows/Beta" };
 
-            Compare().Should().BeEmpty();
+            Compare().Should().Equal("/kids/shows: 1 show is missing from Plex.");
         }
 
         // An album made with others is under who made it.
@@ -281,6 +369,29 @@ namespace Requestarr.Core.Test.MediaServers
             var artist = new KnownTitle(4, 1, new MediaServerTitle(ContentType.Music, "Alpha", null, new[] { "mbid://1" }), "/data/music/Alpha", 2, 20)
             {
                 Files = () => new[] { new KnownFile("Alpha/One/01.flac", 10, null), new KnownFile("Alpha/Two/01.flac", 10, null) }
+            };
+
+            new PlexCompare(shelf, "Plex", ContentType.Music, _now).Compare(new[] { artist }).Should().HaveCount(found);
+        }
+
+        // Everything the artist has is under that name.
+        [TestCase("Alpha & Beta", 0)]
+        [TestCase("Beta feat. Alpha", 0)]
+        [TestCase("Not Alpha", 1)]
+        [TestCase("Beta", 1)]
+        public void an_artist_who_only_made_albums_with_others_is_right(string shown, int found)
+        {
+            var file = $"{FakePlexServer.Music}/Alpha/One/01.flac";
+            _plex.Items.Clear();
+            _plex.Under.Clear();
+            _plex.Items.Add(new PlexItem("1", shown, null, new[] { "mbid://2" }));
+            _plex.Under[file] = "1";
+            _plex.Disk[file] = true;
+            var library = _plex.Sections(null, null)[2];
+            var shelf = new PlexShelf(folder => _plex.Browse(null, null, folder), new[] { (library, _plex.Everything(null, null, library)) });
+            var artist = new KnownTitle(4, 1, new MediaServerTitle(ContentType.Music, "Alpha", null, new[] { "mbid://1" }), "/data/music/Alpha", 1, 10)
+            {
+                Files = () => new[] { new KnownFile("Alpha/One/01.flac", 10, null) }
             };
 
             new PlexCompare(shelf, "Plex", ContentType.Music, _now).Compare(new[] { artist }).Should().HaveCount(found);

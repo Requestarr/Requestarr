@@ -69,6 +69,13 @@ export function contentTypeText(type: ContentType) {
   return translate(CONTENT_TYPES[type]);
 }
 
+// What one title is: "Movie".
+export function titleTypeText(type: ContentType) {
+  return type === 'movie'
+    ? translate('PortalTypeMovie')
+    : contentTypeText(type);
+}
+
 export function accessStateText(state: AccessState) {
   return translate(ACCESS[state]);
 }

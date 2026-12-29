@@ -7,6 +7,7 @@ using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
+using Requestarr.Core.Remakes;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
 
@@ -25,7 +26,10 @@ namespace Requestarr.Core.MediaServers
         Wrong,
 
         // It was another title's until now.
-        Corrected
+        Corrected,
+
+        // Another title's information, and the files don't say it's wrong: an admin decides.
+        Unsure
     }
 
     // A requested title whose file is new: the media server's match for it is looked at until it has settled.
@@ -75,16 +79,28 @@ namespace Requestarr.Core.MediaServers
         private readonly IBackendService _backends;
         private readonly IMediaServerFactory _servers;
         private readonly IMediaServerFixes _fixes;
+        private readonly IMediaServerProblemRepository _problems;
+        private readonly IRemakeCheck _remakes;
         private readonly IAuditService _audit;
         private readonly Logger _logger;
 
-        public MatchCheck(IPendingMatchRepository pending, IRequestRepository requests, IBackendService backends, IMediaServerFactory servers, IMediaServerFixes fixes, IAuditService audit, Logger logger)
+        public MatchCheck(IPendingMatchRepository pending,
+                          IRequestRepository requests,
+                          IBackendService backends,
+                          IMediaServerFactory servers,
+                          IMediaServerFixes fixes,
+                          IMediaServerProblemRepository problems,
+                          IRemakeCheck remakes,
+                          IAuditService audit,
+                          Logger logger)
         {
             _pending = pending;
             _requests = requests;
             _backends = backends;
             _servers = servers;
             _fixes = fixes;
+            _problems = problems;
+            _remakes = remakes;
             _audit = audit;
             _logger = logger;
         }
@@ -93,10 +109,7 @@ namespace Requestarr.Core.MediaServers
 
         public void Queue(ContentType type, int backendId, int itemId)
         {
-            var isRequested = _requests.WithStatus(RequestStatus.Approved).Concat(_requests.WithStatus(RequestStatus.Available))
-                .Any(r => r.BackendId == backendId && r.ExternalItemId == itemId && r.HasRequester);
-
-            if (!isRequested || !Servers().Any())
+            if (!_requests.IsRequested(backendId, itemId) || !Servers().Any())
             {
                 return;
             }
@@ -149,25 +162,36 @@ namespace Requestarr.Core.MediaServers
                 return false;
             }
 
-            var states = Servers().Select(server => Check(server, title, file)).ToList();
+            if (_problems.IsIgnored(pending.BackendId, pending.ItemId))
+            {
+                return true;
+            }
 
-            var isSettled = states.TrueForAll(s => s == MatchState.Right) && Clock() - pending.Since >= SettledAfter;
+            var states = Servers().Select(server => Check(server, title, file, MayChange)).ToList();
+
+            var isSettled = states.TrueForAll(s => s is MatchState.Right or MatchState.Unsure) && Clock() - pending.Since >= SettledAfter;
 
             // The entry the title was wrongly under, or the old file's, can still be there.
-            if (isSettled || states.Contains(MatchState.Corrected))
+            if (!states.Contains(MatchState.Unsure) && (isSettled || states.Contains(MatchState.Corrected)))
             {
                 _fixes.Tidy(pending.ContentType, pending.BackendId, pending.ItemId);
             }
 
             return isSettled;
+
+            // The new file on its own, as the older ones can be in Plex under another entry, and the title as a whole.
+            bool MayChange(MediaServerTitle shown) => Agrees(shown, file) && Agrees(shown);
+
+            bool Agrees(MediaServerTitle shown, params string[] files) =>
+                _remakes.IsAppsAsync(instance, pending.ContentType, pending.ItemId, shown, files).GetAwaiter().GetResult();
         }
 
         // A server that can't be asked now is asked again by the next check.
-        private MatchState Check(MediaServerDefinition server, MediaServerTitle title, string file)
+        private MatchState Check(MediaServerDefinition server, MediaServerTitle title, string file, Func<MediaServerTitle, bool> mayChange)
         {
             try
             {
-                var state = _servers.GetInstance(server).CheckMatch(title, file);
+                var state = _servers.GetInstance(server).CheckMatch(title, file, mayChange);
 
                 if (state == MatchState.Corrected)
                 {

@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Newtonsoft.Json.Linq;
 using NzbDrone.Common.Http;
+using Requestarr.Core.Lookalikes;
 using Requestarr.Core.Requests;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.MediaServers
 {
@@ -40,6 +43,9 @@ namespace Requestarr.Core.MediaServers
     // A movie or show on a Plex server: its key there, name and year, and its IDs elsewhere ("tvdb://81189").
     public record PlexItem(string Key, string Title, int? Year, IReadOnlyList<string> Ids)
     {
+        // Between the names of artists who made something together.
+        private static readonly Regex Joined = new(@"\s*[,&+/]\s*|\s+(?:and|with|x|vs\.?|feat\.?|ft\.?|featuring)\s+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
         // Plex found no information for it.
         public bool IsUnmatched { get; init; }
 
@@ -49,6 +55,8 @@ namespace Requestarr.Core.MediaServers
 
         // As it's told: "Harry Potter at Home (2020)".
         public string Name => Titles.WithYear(Title, Year);
+
+        public MediaServerTitle TitleOf(ContentType type) => new(type, Title, Year, Ids);
 
         // By an ID both have; by name and year when Plex has none for it.
         public bool Is(MediaServerTitle title) =>
@@ -63,8 +71,17 @@ namespace Requestarr.Core.MediaServers
             Ids.Any(id => id.StartsWith(site, StringComparison.OrdinalIgnoreCase)) && !IsKnownBy(ids);
 
         // Plainly another title's information, or none. A library whose IDs say nothing either way (one without online
-        // information, or read by a plugin) is never wrong.
-        public bool IsWrongFor(MediaServerTitle title) => IsUnmatched || title.Ids.Any(id => IsAnother(title.Ids, id[..(id.IndexOf("://", StringComparison.Ordinal) + "://".Length)]));
+        // information, or read by a plugin) is never wrong, nor are an artist's albums under them and whoever made those too.
+        public bool IsWrongFor(MediaServerTitle title) =>
+            IsUnmatched || (!IsWithOthers(title) && title.Ids.Any(id => IsAnother(title.Ids, id[..(id.IndexOf("://", StringComparison.Ordinal) + "://".Length)])));
+
+        // "Robert Plant & Alison Krauss" for Robert Plant.
+        private bool IsWithOthers(MediaServerTitle title)
+        {
+            var artists = title.Type == ContentType.Music ? Joined.Split(Title) : Array.Empty<string>();
+
+            return artists.Length > 1 && artists.Any(a => TitleNames.SameWords(a, title.Title));
+        }
 
         // One title there twice. Editions of a movie are rightly apart.
         public bool IsTwinOf(PlexItem other) => Key != other.Key && !IsUnmatched && !string.IsNullOrEmpty(Guid) && Guid == other.Guid && Edition == other.Edition;
@@ -167,9 +184,10 @@ namespace Requestarr.Core.MediaServers
 
         public PlexItem FindFile(string url, string token, PlexSection library, string file)
         {
-            var name = Uri.EscapeDataString(file.Split('/')[^1]);
-            var holder = Entries(url, $"library/sections/{library.Key}/all?type={FileKinds[library.Kind]}&file={name}", token)
-                .FirstOrDefault(e => PathsOf(e).Any(p => string.Equals(p, file, StringComparison.OrdinalIgnoreCase) || p.EndsWith($"/{file}", StringComparison.OrdinalIgnoreCase)));
+            var plain = file.Normalize();
+            var holder = Spellings(file.Split('/')[^1])
+                .SelectMany(name => Entries(url, $"library/sections/{library.Key}/all?type={FileKinds[library.Kind]}&file={Uri.EscapeDataString(name)}", token))
+                .FirstOrDefault(e => PathsOf(e).Any(p => SamePath.Is(p, plain) || p.Normalize().EndsWith($"/{plain}", StringComparison.OrdinalIgnoreCase)));
 
             return holder == null ? null : Entry(url, token, TitleKeyOf(holder));
         }
@@ -183,11 +201,12 @@ namespace Requestarr.Core.MediaServers
 
         public IReadOnlyList<PlexEntry> InFolder(string url, string token, PlexSection library, string folderName)
         {
-            var within = $"/{folderName}/";
-            var listed = Paged(url, $"library/sections/{library.Key}/all?type={FileKinds[library.Kind]}&file={Uri.EscapeDataString(within)}&{Lean}", token);
+            var within = $"/{folderName.Normalize()}/";
+            var listed = Spellings($"/{folderName}/")
+                .SelectMany(folder => Paged(url, $"library/sections/{library.Key}/all?type={FileKinds[library.Kind]}&file={Uri.EscapeDataString(folder)}&{Lean}", token));
 
             // Plex finds the name in the middle of others too, and reads some signs in it as its own.
-            return listed.Where(e => PathsOf(e).Any(p => p.Contains(within, StringComparison.OrdinalIgnoreCase)))
+            return listed.Where(e => PathsOf(e).Any(p => p.Normalize().Contains(within, StringComparison.OrdinalIgnoreCase)))
                 .Select(TitleKeyOf).Distinct()
                 .Select(key => Entry(url, token, key)).Where(item => item != null)
                 .Select(item => new PlexEntry(item, Files(url, token, item)))
@@ -202,7 +221,12 @@ namespace Requestarr.Core.MediaServers
             var files = Paged(url, $"library/sections/{library.Key}/all?type={FileKinds[library.Kind]}&{Lean}", token)
                 .SelectMany(e => FilesOf(e).Select(file => (Title: TitleKeyOf(e), File: file))).ToLookup(f => f.Title, f => f.File);
 
-            return Paged(url, $"library/sections/{library.Key}/all?includeGuids=1&{Lean}", token).Select(ItemOf).Select(item => new PlexEntry(item, files[item.Key].ToList())).ToList();
+            var listed = Paged(url, $"library/sections/{library.Key}/all?includeGuids=1&{Lean}", token).Select(ItemOf).ToList();
+
+            // Plex can leave out one that has files all the same: an artist who's only on albums of others.
+            var unlisted = files.Select(f => f.Key).Except(listed.Select(i => i.Key)).Select(key => Entry(url, token, key)).Where(item => item != null);
+
+            return listed.Concat(unlisted).Select(item => new PlexEntry(item, files[item.Key].ToList())).ToList();
         }
 
         public PlexItem Entry(string url, string token, string itemKey)
@@ -249,6 +273,9 @@ namespace Requestarr.Core.MediaServers
             Send(url, $"library/metadata/{itemKey}/match?guid={Uri.EscapeDataString((string)found[0]["guid"])}&name={Uri.EscapeDataString((string)found[0]["name"])}", token, HttpMethod.Put);
             return true;
         }
+
+        // Plex compares a name sign by sign, and an accent can be written in two ways.
+        private static IEnumerable<string> Spellings(string name) => new[] { name, name.Normalize(NormalizationForm.FormC), name.Normalize(NormalizationForm.FormD) }.Distinct(StringComparer.Ordinal);
 
         private IEnumerable<JToken> Paged(string url, string resource, string token)
         {

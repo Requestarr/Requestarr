@@ -98,6 +98,16 @@ namespace Requestarr.Http.Portal
         [HttpPost("/api/v1/portal/media-server/problems/fix")]
         public Task<IActionResult> FixAllProblems() => Act(admin => Task.FromResult(_problems.FixAll(admin)));
 
+        [HttpGet("/api/v1/portal/media-server/problems/fix")]
+        [Produces("application/json")]
+        public IActionResult FixAllQuestion() => Json(new { Question = _problems.FixAllQuestion() });
+
+        [HttpPost("/api/v1/portal/media-server/problems/{id:int}/ignore")]
+        public Task<IActionResult> IgnoreProblem(int id) => Act(admin => Task.FromResult(_problems.Ignore(id, admin)));
+
+        [HttpPost("/api/v1/portal/media-server/problems/{id:int}/stop-ignoring")]
+        public Task<IActionResult> StopIgnoringProblem(int id) => Act(admin => Task.FromResult(_problems.StopIgnoring(id, admin)));
+
         [HttpPost("/api/v1/portal/requests/{id:int}/seasons")]
         public Task<IActionResult> AddSeasons(int id, [FromBody] SeasonsBody body) =>
             body == null ? Missing() : Act(admin => _actions.AddSeasonsAsync(id, new SeasonChoice(body.All, body.Seasons ?? new List<int>(), body.Future), admin));

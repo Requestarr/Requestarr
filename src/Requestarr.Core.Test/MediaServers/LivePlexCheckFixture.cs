@@ -8,6 +8,7 @@ using FluentAssertions;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using NzbDrone.Common.Http;
+using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.MediaServers;
@@ -191,8 +192,10 @@ namespace Requestarr.Core.Test.MediaServers
             Told.Last().Should().Be("**Plex check:** 1 title needs a look.");
             var list = await PressAsync(Admins.Messages.Last(m => m.Content == Told.Last()).Buttons.Single().CustomId);
             Log($"[left over] the private list: {list.Cards.Single().Text.Replace("\n", " | ")}");
-            list.Cards.Single().Text.Should().Be("**Heat (1995)**\nIn Plex, but its file is gone");
+            list.Cards.Single().Text.Should().Be("**Heat (1995)** \u00b7 Movie\nPlex still lists it, but the file is gone.\nNo app has it.\nRemove the empty entry from Plex.");
             var fix = list.Cards[0].Buttons.Single().CustomId;
+
+            await IgnoredAsync();
 
             LiveStackScript.Run(Script, "away", Movies);
             var refused = (await PressAsync(fix)).Cards[0].Text;
@@ -213,6 +216,18 @@ namespace Requestarr.Core.Test.MediaServers
             after.Cards.Single().Text.Should().Be("Nothing is wrong in Plex.");
             (await MoviesAsync()).Should().ContainSingle(m => m.StartsWith("Runner"));
             Files().Should().Equal(before);
+        }
+
+        // Ignored, it's listed nowhere but under Ignored, whatever the next check finds; then it's back.
+        private async Task IgnoredAsync()
+        {
+            var row = Problems.All().Single();
+            Problems.Ignore(row.Id, Actor.System).Success.Should().BeTrue();
+            await ComparedAsync();
+            Problems.All().Should().BeEmpty();
+            Log($"[ignored] after a check: listed {Problems.All().Count}, ignored {string.Join("; ", Problems.Ignored().Select(p => p.Title))}");
+            Problems.StopIgnoring(Problems.Ignored().Single().Id, Actor.System).Success.Should().BeTrue();
+            Problems.All().Single().Id.Should().Be(row.Id);
         }
 
         // One check, as the daily one runs it: Plex and the disk before and after.

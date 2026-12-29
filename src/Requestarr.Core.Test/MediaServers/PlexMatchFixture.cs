@@ -61,7 +61,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             Shows("tmdb://1377237", "/movies/" + File);
 
-            Subject.CheckMatch(Runner, File).Should().Be(MatchState.Right);
+            Subject.CheckMatch(Runner, File, _ => true).Should().Be(MatchState.Right);
             _changes.Should().BeEmpty();
         }
 
@@ -70,7 +70,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             Shows("imdb://tt999", "/movies/" + File);
 
-            Subject.CheckMatch(Runner, File).Should().Be(MatchState.Right);
+            Subject.CheckMatch(Runner, File, _ => true).Should().Be(MatchState.Right);
             _changes.Should().BeEmpty();
         }
 
@@ -79,7 +79,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             Shows("tmdb://1386315", "/movies/" + File);
 
-            Subject.CheckMatch(Runner, File).Should().Be(MatchState.Corrected);
+            Subject.CheckMatch(Runner, File, _ => true).Should().Be(MatchState.Corrected);
             _changes.Should().Equal("PUT /library/metadata/5/match?guid=plex%3A%2F%2Fmovie%2Fright&name=Runner");
         }
 
@@ -89,7 +89,7 @@ namespace Requestarr.Core.Test.MediaServers
             Shows("tmdb://1386315", "/movies/" + File, OtherFile);
             _onSplit = () => Shows("tmdb://1386315", "/movies/" + File);
 
-            Subject.CheckMatch(Runner, File).Should().Be(MatchState.Corrected);
+            Subject.CheckMatch(Runner, File, _ => true).Should().Be(MatchState.Corrected);
             _changes.Should().HaveCount(2);
             _changes[0].Should().Be("PUT /library/metadata/5/split");
         }
@@ -99,7 +99,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             Shows("tmdb://1386315", "/movies/" + File, OtherFile);
 
-            Subject.CheckMatch(Runner, File).Should().Be(MatchState.Wrong);
+            Subject.CheckMatch(Runner, File, _ => true).Should().Be(MatchState.Wrong);
             _changes.Should().Equal("PUT /library/metadata/5/split");
         }
 
@@ -109,7 +109,7 @@ namespace Requestarr.Core.Test.MediaServers
             Shows("tmdb://1386315", "/movies/" + File);
             _answers[ById] = "{\"MediaContainer\":{\"SearchResult\":[{\"guid\":\"a\",\"name\":\"A\"},{\"guid\":\"b\",\"name\":\"B\"}]}}";
 
-            Subject.CheckMatch(Runner, File).Should().Be(MatchState.Wrong);
+            Subject.CheckMatch(Runner, File, _ => true).Should().Be(MatchState.Wrong);
             _changes.Should().BeEmpty();
         }
 
@@ -118,7 +118,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             _answers["/library/sections/1/all?type=1&file=Runner%20%282026%29.mkv"] = Entries(Entry("6", null, "/movies/Marathon Runner (2026)/Marathon Runner (2026).mkv"));
 
-            Subject.CheckMatch(Runner, File).Should().Be(MatchState.NotThere);
+            Subject.CheckMatch(Runner, File, _ => true).Should().Be(MatchState.NotThere);
         }
 
         [Test]
@@ -131,7 +131,7 @@ namespace Requestarr.Core.Test.MediaServers
             _answers["/library/metadata/5/allLeaves"] = Entries(Entry("51", null, "/tv/Kingdom (2025)/Season 1/e1.mkv"));
             _answers["/library/metadata/5/matches?manual=1&title=tvdb-469578"] = Found;
 
-            Subject.CheckMatch(show, "Kingdom (2025)/Season 1/e1.mkv").Should().Be(MatchState.Corrected);
+            Subject.CheckMatch(show, "Kingdom (2025)/Season 1/e1.mkv", _ => true).Should().Be(MatchState.Corrected);
         }
 
         private void Shows(string id, params string[] files)

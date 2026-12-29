@@ -183,6 +183,9 @@ namespace Requestarr.Core.Requests
         List<Request> ForTitle(ContentType type, int externalId);
         List<Request> OwnedBy(int userId);
         List<Request> WithStatus(RequestStatus status);
+
+        // Someone asked for this title, and it's in its app.
+        bool IsRequested(int backendId, int itemId);
     }
 
     public class RequestRepository : BasicRepository<Request>, IRequestRepository
@@ -212,6 +215,9 @@ namespace Requestarr.Core.Requests
         public List<Request> OwnedBy(int userId) => Query(r => r.OwnerUserId == userId);
 
         public List<Request> WithStatus(RequestStatus status) => Query(r => r.Status == status);
+
+        public bool IsRequested(int backendId, int itemId) =>
+            backendId > 0 && itemId > 0 && Query(r => r.BackendId == backendId && r.ExternalItemId == itemId).Exists(r => r.HasRequester && r.Status is (RequestStatus.Approved or RequestStatus.Available));
     }
 
     public interface IRequestSubscriberRepository : IBasicRepository<RequestSubscriber>
