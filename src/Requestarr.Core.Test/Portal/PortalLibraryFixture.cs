@@ -120,6 +120,17 @@ namespace Requestarr.Core.Test.Portal
         }
 
         [Test]
+        public async Task two_folders_of_the_same_name_cant_say()
+        {
+            _plex.TvFolders.Add("/plex/more");
+            _plex.Disk["/plex/more/Severance (2022)/Season 1/e1.mkv"] = true;
+            _plex.Disk["/plex/more/Severance (2022)/Season 1/e2.mkv"] = true;
+            _plex.Disk["/plex/more/Severance (2022)/Season 1/e3.mkv"] = true;
+
+            (await LookAsync()).Should().BeNull();
+        }
+
+        [Test]
         public async Task a_server_out_of_reach_cant_say()
         {
             _plex.IsDown = true;

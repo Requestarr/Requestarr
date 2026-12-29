@@ -7,8 +7,8 @@ const POLL_MILLISECONDS = 1500;
 
 const GOING_ON: ImportJob['state'][] = ['reading', 'importing', 'checking'];
 
-// Asks after a job while it's going on. An answer, or a failure, that arrives after the page has moved on
-// to another job (or none) is dropped, so it never replaces the newer one.
+// Asks after a job while it's going on. An answer, or a failure, that arrives after the page has moved on to another job
+// (or none) is dropped, so it never replaces the newer one.
 function useFollowJob(
   job: ImportJob | undefined,
   setJob: (job?: ImportJob) => void,

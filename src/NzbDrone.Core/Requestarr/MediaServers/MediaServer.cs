@@ -99,7 +99,7 @@ namespace Requestarr.Core.MediaServers
         // title's IDs is matched to this one's when mayChange says so of that title; anything else is left as it is.
         MatchState CheckMatch(MediaServerTitle title, string file, Func<MediaServerTitle, bool> mayChange);
 
-        // What it shows for a title now. Changes nothing.
+        // What it shows for a title now; null when it can't be told. Changes nothing.
         MediaServerLook Look(MediaServerFixOrder title);
 
         // Looks at a title someone says is missing or wrong, and does the next thing that puts it right.

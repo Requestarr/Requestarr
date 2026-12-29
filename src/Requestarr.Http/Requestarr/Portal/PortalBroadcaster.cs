@@ -16,8 +16,8 @@ namespace Requestarr.Http.Portal
 {
     // Tells the web app's open pages that the portal changed, wherever the change came from (Discord, the web app, a
     // download), as Servarr's controllers broadcast their resources (RestControllerWithSignalR): a "requests",
-    // "members", "queue" or "library" message with the "sync" action, which Servarr's SignalRConnector turns into reading them
-    // again, as Sonarr's pages do. A burst of changes (an import, a vote closing) sends one message after it settles.
+    // "members", "queue" or "library" message with the "sync" action, which Servarr's SignalRConnector turns into reading
+    // them again, as Sonarr's pages do. A burst of changes (an import, a vote closing) sends one message after it settles.
     public class PortalBroadcaster : IHandle<ModelEvent<Request>>,
                                      IHandle<ModelEvent<RequestSubscriber>>,
                                      IHandle<ModelEvent<RemovalProposal>>,

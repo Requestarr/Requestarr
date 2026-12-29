@@ -32,10 +32,16 @@ namespace Requestarr.Core.MediaServers
             _site = site;
         }
 
-        // What Plex shows for the title now, with nothing asked of it.
+        // What Plex shows for the title now, with nothing asked of it. Null when nothing tells which of two folders is its own.
         public MediaServerLook Look(IReadOnlyList<PlexSection> libraries)
         {
             var places = PlacesIn(libraries);
+
+            if (places.Unclear != null)
+            {
+                return null;
+            }
+
             var entries = EntriesAt(places).Where(e => !e.IsDead).ToList();
             var shown = FilesOf(entries);
             _live = shown.Count;
@@ -45,14 +51,14 @@ namespace Requestarr.Core.MediaServers
                 return new MediaServerLook(ShownState.AsAnother, wrong.Item.IsUnmatched ? null : wrong.Item.Name);
             }
 
+            if (entries.Count == 0)
+            {
+                return new MediaServerLook(ShownState.Missing);
+            }
+
             var missing = places.Gone.Count + places.Files.Count(f => !shown.Contains(f));
 
-            return missing switch
-            {
-                0 when entries.Count > 0 => new MediaServerLook(ShownState.Right),
-                _ when entries.Count > 0 => new MediaServerLook(ShownState.SomeMissing, Missing: missing),
-                _ => new MediaServerLook(ShownState.Missing)
-            };
+            return missing == 0 ? new MediaServerLook(ShownState.Right) : new MediaServerLook(ShownState.SomeMissing, Missing: missing);
         }
 
         public MediaServerFixStep Step(IReadOnlyList<PlexSection> libraries)

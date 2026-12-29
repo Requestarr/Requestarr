@@ -173,8 +173,7 @@ namespace Requestarr.Core.Test.Portal
             page.RequestId.Should().BeNull();
             page.Media.Poster.Should().StartWith("http");
             page.Media.OpenUrl.Should().StartWith(instance.Config.Url);
-            look?.State.Should().Be(looks);
-            (look == null).Should().Be(looks == null);
+            (look?.State).Should().Be(looks);
 
             return page;
         }

@@ -192,7 +192,9 @@ namespace Requestarr.Core.Backends
 
             try
             {
-                return JObject.Parse((await _http.GetAsync(new HttpRequestBuilder(url).Accept(HttpAccept.Json).Build())).Content);
+                var response = await _http.GetAsync(new HttpRequestBuilder(url).Accept(HttpAccept.Json).Build());
+
+                return JObject.Parse(response.Content);
             }
             catch (Exception ex) when (ex is HttpException or Newtonsoft.Json.JsonException or System.Net.WebException or System.Net.Http.HttpRequestException)
             {

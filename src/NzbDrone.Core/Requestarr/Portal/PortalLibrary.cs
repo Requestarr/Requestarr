@@ -90,7 +90,9 @@ namespace Requestarr.Core.Portal
 
             try
             {
-                return new PortalServerLook(await OrderForAsync(instance, itemId) is { } order ? _servers.GetInstance(server).Look(order) : null);
+                var order = await OrderForAsync(instance, itemId);
+
+                return new PortalServerLook(order == null ? null : _servers.GetInstance(server).Look(order));
             }
             catch (Exception ex) when (ex is BackendException or MediaServerException)
             {
@@ -163,7 +165,12 @@ namespace Requestarr.Core.Portal
                 return null;
             }
 
-            var qualities = files.Select(f => (string)f.Quality?["name"]).Where(q => q != null).CountBy(q => q).OrderByDescending(q => q.Value).Select(q => q.Key).ToList();
+            var qualities = files.Select(f => (string)f.Quality?["name"])
+                .Where(q => q != null)
+                .CountBy(q => q)
+                .OrderByDescending(q => q.Value)
+                .Select(q => q.Key)
+                .ToList();
             var (albums, parts) = await PartsAsync(instance, type, itemId);
 
             return new PortalDownloaded(

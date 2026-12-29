@@ -33,17 +33,11 @@ import usePortal from '../usePortal';
 import usePortalAction from '../usePortalAction';
 import { downloadedText, libraryPath, serverLookText } from './libraryText';
 
-// What the media server shows for it, which can take a while to answer; asked again after each fix (round).
-function ServerLook({ path, round }: { path: string; round: number }) {
-  const { data, isLoading, reload } = usePortal<PortalServerLook>(
+// What the media server shows for it, which can take a while to answer.
+function ServerLook({ path }: { path: string }) {
+  const { data, isLoading } = usePortal<PortalServerLook>(
     `${path}/media-server`
   );
-
-  useEffect(() => {
-    if (round) {
-      reload();
-    }
-  }, [round, reload]);
 
   return (
     <>
@@ -119,10 +113,11 @@ function TitleRows({ title, path, round }: TitleRowsProps) {
     ],
   ];
 
+  // Asked again after each fix (round), and when the files changed.
   if (title.server && title.downloaded) {
     rows.push([
       translate('PortalProblemIn', { server: title.server }),
-      <ServerLook key="server" path={path} round={round} />,
+      <ServerLook key={`${round}-${title.downloaded.size}`} path={path} />,
     ]);
   }
 
@@ -147,6 +142,7 @@ interface LibraryTitleProps {
 // The page once the title has arrived, laid out as a request's page is.
 function LibraryTitle({ title, onDone }: LibraryTitleProps) {
   const { media } = title;
+  // The API has the title at its page's address, without the first slash.
   const path = libraryPath(title).slice(1);
   const [round, setRound] = useState(0);
   const onFixed = useCallback(() => setRound((current) => current + 1), []);

@@ -8,8 +8,9 @@ using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Portal
 {
-    // "Fix in Plex" on a request's or library title's page. Server: whose name the button has; null when there's nothing to put right (no
-    // server connected, or nothing downloaded yet). Message: the last thing said about the newest ask, in Discord's words.
+    // "Fix in Plex" on a request's or library title's page. Server: whose name the button has; null when there's nothing to
+    // put right (no server connected, or nothing downloaded yet). Message: the last thing said about the newest ask, in
+    // Discord's words.
     public record PortalMediaServerFixState(string Server, bool IsRunning, bool Succeeded, string Message);
 
     public interface IPortalMediaServerFix
