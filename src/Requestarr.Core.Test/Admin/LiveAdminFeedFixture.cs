@@ -6,7 +6,6 @@ using Discord.Rest;
 using Discord.WebSocket;
 using FluentAssertions;
 using Moq;
-using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Requestarr.Core.Admin;
 using Requestarr.Core.Audit;
@@ -37,7 +36,7 @@ namespace Requestarr.Core.Test.Admin
     [ManualTest]
     public class LiveAdminFeedFixture : PlexProblemScenario
     {
-        private const string Folder = "Severance (2022)/Season 1";
+        private const string FirstEpisode = $"{SeveranceSeason}/e1.mkv";
         private const int MessagesRead = 100;
         private const int Tries = 20;
         private const int Web = 3;
@@ -105,7 +104,7 @@ namespace Requestarr.Core.Test.Admin
             await _leftovers.NoteAsync(_channel, AdminChannel, AdminFeedChannel, FeedChannel);
             Log($"[setup] {_member.Username} added");
             await ToldAsync("setup", "`/repair`");
-            AddTheShow();
+            _series = AddSeveranceWithItsFirstEpisodeElsewhere();
         }
 
         [TearDown]
@@ -166,13 +165,13 @@ namespace Requestarr.Core.Test.Admin
             await FedAsync("nothing wrong", "asked to repair **Severance (2022)**\nWhy: it's missing\nResult: nothing was wrong");
 
             // The first episode's file is the other show's by its release name, and Plex has it there.
-            Plex.Items.Add(new PlexItem("6", "Severance at Home", 2020, new[] { "tvdb://462015" }) { Guid = "plex://show/home" });
-            Plex.Under[$"{FakePlexServer.Tv}/{Folder}/e1.mkv"] = "6";
+            Plex.Items.Add(SeveranceAtHome);
+            Plex.Under[FirstEpisode] = "6";
             Sonarr.FilesOf[_series][0] = Sonarr.FilesOf[_series][0] with { OriginalName = "Severance.at.Home.2020.S01E01.1080p.WEB-DL-GROUP" };
             await SendAsync(Go(RepairReason.SomethingElse));
             await ToldAsync("to the admins", "Couldn't repair **Severance (2022)** by itself. The admins have been told.");
             await FedAsync("to the admins", "It's on the Plex problems page.");
-            Plex.Under[$"{FakePlexServer.Tv}/{Folder}/e1.mkv"].Should().Be("6", "nothing changes that the files don't agree with");
+            Plex.Under[FirstEpisode].Should().Be("6", "nothing changes that the files don't agree with");
             Log($"[to the admins] the problem's row says who asked: {MediaServerProblemText.AskedBy(Problems.All().Single())}");
 
             Problems.Ignore(Problems.All().Single().Id, Actor.Web("owner"));
@@ -246,21 +245,6 @@ namespace Requestarr.Core.Test.Admin
             var waiting = (await DevServer.GetOwnMessagesAsync(AdminChannel, MessagesRead)).Where(m => m.Has(route)).MaxBy(m => m.Id);
             Log($"[approval] the admin channel's card, read back: \"{Flat(waiting.Content)}\" buttons {string.Join(", ", waiting.Labels)}");
             await AdminAsync(FakeInteraction.Button(waiting.CustomIds.Single(id => id.StartsWith(route + ":"))));
-        }
-
-        private void AddTheShow()
-        {
-            _series = Sonarr.AddToLibrary(Severance);
-            Sonarr.Catalog.Single(c => c.TvdbId == Severance).Path = "/data/tv/Severance (2022)";
-            Sonarr.Season(_series, 1, aired: 2, withFiles: 2);
-            Sonarr.FilesOf[_series] = Sonarr.Episodes[_series].Where(e => e.SeasonNumber == 1)
-                .Select(e => new LibraryFile(e.EpisodeFileId.Value, new JObject()) { SeasonNumber = 1, Path = $"/data/tv/{Folder}/e{e.EpisodeNumber}.mkv" }).ToList();
-            var (first, second) = ($"{FakePlexServer.Tv}/{Folder}/e1.mkv", $"{FakePlexServer.Tv}/{Folder}/e2.mkv");
-            Plex.Disk[first] = Plex.Disk[second] = true;
-            Plex.Items.Add(new PlexItem("5", "Severance", 2022, new[] { $"tvdb://{Severance}" }) { Guid = "plex://show/severance" });
-            Plex.Items.Add(new PlexItem("6", "Severance at Home", 2020, new[] { "tvdb://462015" }) { Guid = "plex://show/home" });
-            (Plex.Under[first], Plex.Under[second]) = ("6", "5");
-            Plex.Known[$"tvdb-{Severance}"] = Plex.Items[0];
         }
 
         private FakeInteraction Go(RepairReason reason) => FakeInteraction.Button($"{RepairRoutes.Go}:{new RepairState(Instance("Sonarr").Id, _series, null, null, reason, 0, 0).Id}");

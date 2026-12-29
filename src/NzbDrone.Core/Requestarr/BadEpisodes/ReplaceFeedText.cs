@@ -8,6 +8,8 @@ namespace Requestarr.Core.BadEpisodes
         // What was typed, when something was: "Other" alone says nothing.
         public static string Why(EpisodeFlag flag) => flag.Note ?? DiscordText.FlagReasonLabel(flag.Reason).ToLowerInvariant();
 
+        public static string NotReplaced(string app) => $"nothing changed: {app} couldn't be reached, or wouldn't delete the file";
+
         // Days: how long a new copy is waited for.
         public static string Result(EpisodeFlag flag, string app, int days)
         {
@@ -21,12 +23,14 @@ namespace Requestarr.Core.BadEpisodes
                 _ => $"no new copy came in {days} days"
             };
 
-            return result + flag.Block switch
+            var blocked = flag.Block switch
             {
                 BlockOutcome.Blocked => string.Empty,
                 BlockOutcome.NoRecord => $". Not blocked: {app} has no record of the bad copy's release",
                 _ => $". {app} couldn't block the bad copy's release, so it may come back"
             };
+
+            return result + blocked;
         }
     }
 }

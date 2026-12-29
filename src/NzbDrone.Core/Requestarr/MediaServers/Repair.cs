@@ -30,6 +30,9 @@ namespace Requestarr.Core.MediaServers
         public bool HasManyPieces { get; set; }
 
         public int? FeedCardId { get; set; }
+
+        // The app or server that couldn't be asked, so the repair never started.
+        public string Away { get; set; }
     }
 
     // Somebody whose repair waits for an admin: they hear how it ends.
@@ -91,42 +94,39 @@ namespace Requestarr.Core.MediaServers
 
         public static string Started(string title) => $"Repairing **{title}**. You'll hear back here.";
 
-        public static RepairOutcome Of(MediaServerFix fix, MediaServerFixState? state, string server)
+        public static RepairOutcome Of(MediaServerFix fix, MediaServerFixState? state, string server) => state switch
         {
-            if (state == null)
-            {
-                return fix.Unreached
-                    ? new RepairOutcome(MediaServerFixText.Unreachable(server), Unreached(server))
-                    : new RepairOutcome(MediaServerFixText.NotConnected, $"nothing changed: {fix.Reason}");
-            }
+            null when fix.Unreached => new RepairOutcome(MediaServerFixText.Unreachable(server), Unreached(server)),
+            null => new RepairOutcome(MediaServerFixText.NotConnected, $"nothing changed: {fix.Reason}"),
+            MediaServerFixState.BadFile => new RepairOutcome(MediaServerFixText.BadFile(fix.Label, server), fix.Reason),
+            MediaServerFixState.SomeBad => new RepairOutcome(MediaServerFixText.SomeBad(fix.Label, server), fix.Reason),
+            MediaServerFixState.Right => Right(fix, server),
+            _ => NotRepaired(fix, server)
+        };
 
-            if (state is MediaServerFixState.BadFile or MediaServerFixState.SomeBad)
-            {
-                return new RepairOutcome(state == MediaServerFixState.BadFile ? MediaServerFixText.BadFile(fix.Label, server) : MediaServerFixText.SomeBad(fix.Label, server), fix.Reason);
-            }
-
-            var done = state == MediaServerFixState.Right ? DoneOf(fix, server) : new List<(string Said, string Result)>();
-            var isRight = state == MediaServerFixState.Right && (done.Count > 0 || fix.Reason == null);
-
-            if (!isRight)
-            {
-                return new RepairOutcome(NotRepaired(fix.Label), $"not repaired: {fix.Reason} It's on the {server} problems page.", NeedsAdmin: true);
-            }
+        // The title is right, though something of it may be left over (the fix's Reason).
+        private static RepairOutcome Right(MediaServerFix fix, string server)
+        {
+            var done = DoneOf(fix, server);
+            var left = fix.Reason == null ? null : $". Left over: {fix.Reason}";
 
             if (done.Count == 0)
             {
-                return new RepairOutcome(NothingWrong(fix.Label, server), "nothing was wrong");
+                // An entry left over may be just what they see, unless they said it's missing.
+                return fix.Reason == null || fix.Repair.Reason == RepairReason.Missing
+                    ? new RepairOutcome(NothingWrong(fix.Label, server), "nothing was wrong" + left)
+                    : NotRepaired(fix, server);
             }
 
             var said = string.Join(". ", done.Select((d, n) => n == 0 ? d.Said : d.Said.FirstCharToUpper()));
-            var left = fix.Reason == null ? null : $". Left over: {fix.Reason}";
 
             return new RepairOutcome($"Repaired **{fix.Label}**: {said}.", string.Join(", ", done.Select(d => d.Result)) + left);
         }
 
-        public static string Unreached(string server) => $"nothing changed: {server} can't be reached";
+        public static string Unreached(string name) => $"nothing changed: {name} can't be reached";
 
-        private static string NotRepaired(string title) => $"Couldn't repair **{title}** by itself. The admins have been told.";
+        private static RepairOutcome NotRepaired(MediaServerFix fix, string server) =>
+            new($"Couldn't repair **{fix.Label}** by itself. The admins have been told.", $"not repaired: {fix.Reason} It's on the {server} problems page.", NeedsAdmin: true);
 
         private static string NothingWrong(string title, string server) => $"Nothing was wrong with **{title}** in {server}. If the copy itself is bad, use {Discord.CommandMentions.Of(BadEpisodes.ReplaceRoutes.Command)}.";
 
@@ -141,7 +141,7 @@ namespace Requestarr.Core.MediaServers
 
         public static RepairOutcome Dropped(string title) => new($"**{title}** won't be repaired: what it needs isn't connected any more.", "what it needs isn't connected any more");
 
-        public static RepairOutcome Gone(string title) => new($"**{title}** isn't in the library any more, so there's nothing to repair.", "it isn't in the library any more");
+        public static RepairOutcome Gone(string title) => new($"**{title}** isn't downloaded any more, so there's nothing to repair.", "it isn't downloaded any more");
 
         // Everything that's different now, the most important first; nothing when it was right all along.
         private static List<(string Said, string Result)> DoneOf(MediaServerFix fix, string server)
@@ -152,7 +152,9 @@ namespace Requestarr.Core.MediaServers
 
             if (repair.Shown == ShownState.AsAnother)
             {
-                done.Add(WasAnother(fix, repair, wrong.Remove(repair.ShownAs)));
+                // Said with what was under it, so it isn't named again below.
+                var isEntryGone = wrong.Remove(repair.ShownAs);
+                done.Add(WasAnother(fix, repair, isEntryGone));
             }
             else if (repair.Shown != ShownState.Right)
             {

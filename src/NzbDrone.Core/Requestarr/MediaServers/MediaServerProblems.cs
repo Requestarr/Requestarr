@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -94,9 +93,6 @@ namespace Requestarr.Core.MediaServers
         private readonly Dictionary<ContentType, DateTime> _compared = new();
         private readonly Dictionary<string, DateTime> _putRight = new();
 
-        // What the members who asked are still to be told.
-        private readonly ConcurrentQueue<(List<RepairAsker> Askers, RepairOutcome Outcome)> _answers = new();
-
         // The row being put right now; null while none is.
         private int? _current;
 
@@ -171,14 +167,14 @@ namespace Requestarr.Core.MediaServers
 
             lock (_changing)
             {
-                var gone = _problems.All().Where(p => p.State == MediaServerProblemState.Ignored ? IsGone(p) : p.ServerId != server?.Id || !types.Contains(p.ContentType)).ToList();
+                var gone = _problems.All().Where(p => IsGone(p) || (p.State != MediaServerProblemState.Ignored && (p.ServerId != server?.Id || !types.Contains(p.ContentType)))).ToList();
                 gone.ForEach(p => Answer(p, RepairText.Dropped(p.Title)));
                 _problems.Remove(gone);
             }
 
             if (server == null)
             {
-                _ = Background(TellAskersAsync);
+                _ = Background(_askers.TellAsync);
                 return;
             }
 
@@ -231,36 +227,26 @@ namespace Requestarr.Core.MediaServers
         {
             lock (_changing)
             {
-                var row = new MediaServerProblem
-                {
-                    ServerId = repair.ServerId,
-                    ContentType = repair.ContentType,
-                    BackendId = repair.BackendId,
-                    ItemId = repair.ItemId,
-                    Title = Titles.WithYear(repair.Title, repair.Year),
-                    Problem = repair.Reason?.FirstCharToUpper(),
-                    Plan = RepairText.ByHand,
-                    Folder = repair.Folder,
-                    Files = repair.Files.Take(FilesKept).ToList(),
-                    Found = Clock()
-                };
+                var row = RowOf(repair);
+                var known = _problems.All().FirstOrDefault(p => p.ServerId == row.ServerId && p.Key == row.Key);
 
-                // One that was put right just before, and isn't, is a new one.
-                if (_problems.All().FirstOrDefault(p => p.ServerId == row.ServerId && p.Key == row.Key) is { } known)
+                if (known is { State: MediaServerProblemState.Fixed })
                 {
-                    if (known.State == MediaServerProblemState.Fixed)
-                    {
-                        row.Id = known.Id;
-                    }
-                    else
-                    {
-                        row = known;
-                        row.Reason = repair.Reason?.FirstCharToUpper();
-                        row.Tried = Clock();
-                    }
+                    // It was put right just before, and isn't: a new one takes its place.
+                    row.Id = known.Id;
+                }
+                else if (known != null)
+                {
+                    row = known;
+                    row.Reason = repair.Reason?.FirstCharToUpper();
+                    row.Tried = Clock();
                 }
 
-                row.State = row.IsWaiting ? row.State : MediaServerProblemState.Open;
+                if (!row.IsWaiting)
+                {
+                    row.State = MediaServerProblemState.Open;
+                }
+
                 row.Askers.Add(asker);
                 row.Told = false;
                 _problems.Upsert(row);
@@ -298,16 +284,8 @@ namespace Requestarr.Core.MediaServers
         {
             if (row.Askers.Count > 0)
             {
-                _answers.Enqueue((row.Askers, outcome));
+                _askers.Owe(row.Askers, outcome);
                 row.Askers = new List<RepairAsker>();
-            }
-        }
-
-        private async Task TellAskersAsync()
-        {
-            while (_answers.TryDequeue(out var answer))
-            {
-                await _askers.TellAsync(answer.Askers, answer.Outcome);
             }
         }
 
@@ -392,7 +370,7 @@ namespace Requestarr.Core.MediaServers
         public ServiceResult Ignore(int id, Actor admin)
         {
             var result = Move(id, MediaServerProblemState.Open, MediaServerProblemState.Ignored, admin, IgnoreAction);
-            _ = Background(TellAskersAsync);
+            _ = Background(_askers.TellAsync);
 
             return result;
         }
@@ -510,12 +488,27 @@ namespace Requestarr.Core.MediaServers
             Found = Clock()
         };
 
+        // As the repair left it, until the comparison knows more.
+        private MediaServerProblem RowOf(MediaServerFix repair) => new()
+        {
+            ServerId = repair.ServerId,
+            ContentType = repair.ContentType,
+            BackendId = repair.BackendId,
+            ItemId = repair.ItemId,
+            Title = Titles.WithYear(repair.Title, repair.Year),
+            Problem = repair.Reason?.FirstCharToUpper(),
+            Plan = RepairText.ByHand,
+            Folder = repair.Folder,
+            Files = repair.Files.Take(FilesKept).ToList(),
+            Found = Clock()
+        };
+
         // One title at a time, so the server can go on with its own work. The admins hear once it's through.
         private async Task RepairAsync()
         {
             // Apps whose titles have to wait for the next minute's check: they, or the server, can't be asked now.
             var waiting = new HashSet<int>();
-            await TellAskersAsync();
+            await _askers.TellAsync();
 
             while (Next(waiting) is { } problem)
             {
@@ -536,7 +529,7 @@ namespace Requestarr.Core.MediaServers
                     }
                 }
 
-                await TellAskersAsync();
+                await _askers.TellAsync();
 
                 if (fix is { Unreached: true })
                 {

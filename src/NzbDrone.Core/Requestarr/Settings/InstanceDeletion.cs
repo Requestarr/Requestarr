@@ -7,6 +7,7 @@ using NzbDrone.Core.Configuration;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Availability;
 using Requestarr.Core.Backends;
+using Requestarr.Core.BadEpisodes;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Requests;
@@ -43,6 +44,7 @@ namespace Requestarr.Core.Settings
         private readonly IProvisioningService _provisioning;
         private readonly IConfigFileProvider _configFile;
         private readonly ITitleUpgradeService _upgrades;
+        private readonly IEpisodeFlagService _replacements;
         private readonly IAuditService _audit;
         private readonly Logger _logger;
 
@@ -52,6 +54,7 @@ namespace Requestarr.Core.Settings
                                 IProvisioningService provisioning,
                                 IConfigFileProvider configFile,
                                 ITitleUpgradeService upgrades,
+                                IEpisodeFlagService replacements,
                                 IAuditService audit,
                                 Logger logger)
         {
@@ -61,6 +64,7 @@ namespace Requestarr.Core.Settings
             _provisioning = provisioning;
             _configFile = configFile;
             _upgrades = upgrades;
+            _replacements = replacements;
             _audit = audit;
             _logger = logger;
         }
@@ -91,6 +95,7 @@ namespace Requestarr.Core.Settings
             }
 
             var titles = await _upgrades.EndAllAsync(instance);
+            await _replacements.EndAllAsync(instance);
             var webhook = await RemoveWebhookAsync(instance);
             var leftThere = string.Join(" ", new[] { TitlesLeft(instance, titles), webhook }.Where(p => p != null));
             var open = OpenRequests(instance);

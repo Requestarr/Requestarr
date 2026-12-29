@@ -12,7 +12,8 @@ namespace Requestarr.Core.Portal
 {
     // Something wrong on the media server: what, what each side says and why (Says, Why), and what the button will do or
     // the admin can do (Plan). Button: what it says, null when there's none; Question: what's asked before it's done.
-    // AskedBy: the members who asked for it with /repair, and why. Reason: why it couldn't be put right when that was last tried. Library: null for a folder, or a title no app has.
+    // AskedBy: the members who asked for it with /repair, and why. Reason: why it couldn't be put right when that was last
+    // tried. Library: null for a folder, or a title no app has.
     public record PortalMediaServerProblem(int Id, ContentType ContentType, string Title, string Problem, string Says, string Why, string Plan,
                                            string Button, string Question, string AskedBy, string Reason, DateTime Found, bool IsFixing, bool IsIgnored, PortalLibraryRef Library);
 

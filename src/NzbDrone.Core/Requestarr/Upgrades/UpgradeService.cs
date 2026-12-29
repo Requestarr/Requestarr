@@ -113,7 +113,7 @@ namespace Requestarr.Core.Upgrades
             catch (BackendException ex)
             {
                 _logger.Warn(ex, "Reading a title or the quality profiles on {0} failed", instance.Name);
-                return UpgradeView.Refused(UpgradeText.AppUnavailable(instance.Name));
+                return UpgradeView.Refused(UpgradeText.AppUnavailable(instance.Name)) with { Away = instance.Name };
             }
         }
 
@@ -142,6 +142,11 @@ namespace Requestarr.Core.Upgrades
 
             if (view.Message != null)
             {
+                if (view.Away != null)
+                {
+                    await _feed.FailedAsync(Admin.AdminFeedKind.Upgrade, user.Id, (backendId, itemId), new Admin.AdminFeedNews(null, UpgradeText.FeedWhyUnread, UpgradeText.FeedAway(view.Away)));
+                }
+
                 return ServiceResult.Fail(view.Message);
             }
 
@@ -163,6 +168,8 @@ namespace Requestarr.Core.Upgrades
                 return ServiceResult.Ok(UpgradeText.AlreadyAsked(target.Title));
             }
 
+            // Before the ask: an admin may answer it before Discord has the card.
+            var card = _feed.Add(Admin.AdminFeedKind.Upgrade, user.Id, NewsOf(target, UpgradeText.FeedWaiting));
             var ask = _asks.Insert(new UpgradeAsk
             {
                 BackendId = target.Instance.Id,
@@ -178,12 +185,12 @@ namespace Requestarr.Core.Upgrades
                 Within = option.Within,
                 UserId = user.Id,
                 Status = UpgradeAskStatus.Pending,
-                Asked = Clock()
+                Asked = Clock(),
+                FeedCardId = card
             });
 
             _audit.Record(actor, AskAction, "title", Subject(ask.BackendId, ask.ItemId), $"{ask.Title} on {target.Instance.Name}: {UpgradeText.FeedWhy(target.From.Label, ask.ToLabel)}");
-            ask.FeedCardId = await _feed.AskedAsync(Admin.AdminFeedKind.Upgrade, user.Id, NewsOf(target, UpgradeText.FeedWaiting));
-            _asks.SetFields(ask, a => a.FeedCardId);
+            await _feed.PostAsync(card);
             await PostCardAsync(ask, user.DisplayName, target.Instance.Name);
             _events.PublishEvent(new AdminQueueChangedEvent());
 
@@ -376,6 +383,9 @@ namespace Requestarr.Core.Upgrades
     // A title on its connection and the steps up its card offers; Message instead when there's nothing to offer.
     public record UpgradeView(BackendInstance Instance, int ItemId, string Title, string PosterUrl, UpgradeMenu Menu, string Message)
     {
+        // The app that couldn't be reached; null when that isn't why.
+        public string Away { get; init; }
+
         public static UpgradeView Refused(string message) => new(null, 0, null, null, null, message);
     }
 }

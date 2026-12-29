@@ -128,7 +128,7 @@ namespace Requestarr.Core.MediaServers
         {
             var (type, backendId, itemId) = pick.Title;
             var fix = new MediaServerFix { For = MediaServerFixFor.Member, UserId = user.Id, Repair = new Repair { Reason = pick.Reason } };
-            fix.Message = await PrepareAsync(fix, type, backendId, itemId, new TitlePart(pick.Season, pick.Episode));
+            fix.Message = await PrepareAsync(fix, type, backendId, itemId, TitlePart.Of(pick));
 
             if (fix.Message == null && IsBeingPutRight(backendId, itemId))
             {
@@ -160,8 +160,8 @@ namespace Requestarr.Core.MediaServers
             }
             catch (MediaServerException ex)
             {
-                fix.Unreached = true;
-                fix.Reason = ex.Message;
+                _logger.Debug(ex, "{0} couldn't be asked about {1}", server.Name, fix.Label);
+                fix.Repair.Away = server.Name;
                 fix.Message = MediaServerFixText.Unreachable(server.Name);
             }
         }
@@ -215,7 +215,7 @@ namespace Requestarr.Core.MediaServers
         public Task<ServiceResult> AskAsync(Actor admin, ContentType type, int backendId, int itemId) =>
             StartAsync(new MediaServerFix { For = MediaServerFixFor.WebApp }, admin, type, backendId, itemId, null);
 
-        public void Follow(ReplacePick replaced) => StartUnasked(new MediaServerFix { For = MediaServerFixFor.Replacement }, replaced.Type, replaced.BackendId, replaced.ItemId, new TitlePart(replaced));
+        public void Follow(ReplacePick replaced) => StartUnasked(new MediaServerFix { For = MediaServerFixFor.Replacement }, replaced.Type, replaced.BackendId, replaced.ItemId, new TitlePart(replaced, null));
 
         // What the server shows was just looked at: its information needs no refreshing.
         public void Tidy(ContentType type, int backendId, int itemId) =>
@@ -329,6 +329,12 @@ namespace Requestarr.Core.MediaServers
             {
                 _logger.Warn(ex, "Reading a title on {0} to put it right on {1} failed", instance.Name, server.Name);
                 fix.Unreached = true;
+
+                if (fix.Repair != null)
+                {
+                    fix.Repair.Away = instance.Name;
+                }
+
                 return Upgrades.UpgradeText.AppUnavailable(instance.Name);
             }
         }
@@ -377,7 +383,7 @@ namespace Requestarr.Core.MediaServers
             var files = await api.GetFilesAsync(instance.Config, fix.ItemId);
             fix.Label = Titles.WithYear(item.Title, item.Year);
 
-            if (part?.PieceOf(fix) is { } piece)
+            if (part?.Piece is { } piece)
             {
                 var reading = await _targets[piece.Type].ReadAsync(instance, piece);
 
@@ -426,7 +432,7 @@ namespace Requestarr.Core.MediaServers
             try
             {
                 // It may have gone on, or ended, since the check read it.
-                if (_fixes.Find(fix.Id) is not { IsOpen: true } current)
+                if (_fixes.Find(fix.Id) is not { IsOpen: true } current || !CanAnswer(current))
                 {
                     return;
                 }
@@ -436,6 +442,12 @@ namespace Requestarr.Core.MediaServers
                 while (current.IsOpen && !current.Told && !current.IsUnasked)
                 {
                     await Pause(LookEvery);
+
+                    if (!CanAnswer(current))
+                    {
+                        return;
+                    }
+
                     await LookAsync(current);
                 }
             }
@@ -448,6 +460,9 @@ namespace Requestarr.Core.MediaServers
                 _followed.TryRemove(fix.Id, out _);
             }
         }
+
+        // A member's goes on once Discord is back: they're always told how it ended.
+        private bool CanAnswer(MediaServerFix fix) => fix.For != MediaServerFixFor.Member || _gateway.IsConnected;
 
         private async Task LookAsync(MediaServerFix fix)
         {
@@ -644,16 +659,12 @@ namespace Requestarr.Core.MediaServers
 
         private MediaServerDefinition Server() => _servers.All().FirstOrDefault(d => d.Enable);
 
-        // What of a title is wrong: the episode, movie or track that was replaced, or what was picked for /repair.
-        private sealed record TitlePart(int? Season, int? Episode)
+        // What of a title is wrong: one piece of it (an episode, a movie, a track), or a whole season. Neither: all of it.
+        private sealed record TitlePart(ReplacePick Piece, int? Season)
         {
-            private readonly ReplacePick _replaced;
-
-            public TitlePart(ReplacePick replaced)
-                : this(null, null) => _replaced = replaced;
-
-            public ReplacePick PieceOf(MediaServerFix fix) =>
-                _replaced ?? (Season is { } season && Episode is { } episode ? new ReplacePick(fix.ContentType, fix.BackendId, fix.ItemId, season, episode) : null);
+            public static TitlePart Of(RepairPick pick) => pick is { Season: { } season, Episode: { } episode }
+                ? new TitlePart(new ReplacePick(pick.Title.Type, pick.Title.BackendId, pick.Title.ItemId, season, episode), null)
+                : new TitlePart(null, pick.Season);
         }
     }
 

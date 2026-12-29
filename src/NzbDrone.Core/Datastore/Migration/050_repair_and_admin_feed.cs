@@ -30,6 +30,12 @@ namespace NzbDrone.Core.Datastore.Migration
 
             Alter.Table("MediaServerFixes").AddColumn("Repair").AsString().Nullable();
             Alter.Table("MediaServerProblems").AddColumn("Askers").AsString().WithDefaultValue("[]");
+
+            // What members whose repair waited for an admin are still to be told.
+            Create.TableForModel("RepairAnswers")
+                .WithColumn("Askers").AsString()
+                .WithColumn("Answer").AsString()
+                .WithColumn("Result").AsString();
         }
     }
 }

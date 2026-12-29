@@ -33,7 +33,7 @@ namespace Requestarr.Core.MediaServers
 
         public async Task<(string Name, bool AreMany)> NameAsync(MediaServerFix fix, IReadOnlyCollection<string> files)
         {
-            if (files.Count == 0 || files.Count >= fix.Files.Count)
+            if (files.Count == 0 || fix.Files.All(f => files.Contains(f, SamePath.Comparer)))
             {
                 return (null, false);
             }
@@ -62,7 +62,7 @@ namespace Requestarr.Core.MediaServers
 
         private static string Listed(List<string> names) => names.Count == 1 ? names[0] : $"{string.Join(", ", names.SkipLast(1))} and {names[^1]}";
 
-        // And whether everything that was asked about is one season's. None when the app can't be asked: the files are counted then.
+        // And whether they, and everything that was asked about, are one season's. None when the app can't be asked: the files are counted then.
         private async Task<(List<EpisodeInfo> Episodes, bool AreOneSeasons)> EpisodesInAsync(MediaServerFix fix, IReadOnlyCollection<string> files)
         {
             var none = (new List<EpisodeInfo>(), false);
@@ -80,7 +80,7 @@ namespace Requestarr.Core.MediaServers
                     .Where(e => e.EpisodeFileId is { } id && ids.Contains(id))
                     .OrderBy(e => e.SeasonNumber).ThenBy(e => e.EpisodeNumber).ToList();
 
-                return (episodes, FilesIn(fix.Files).Select(f => f.SeasonNumber).Distinct().Count() == 1);
+                return (episodes, FilesIn(fix.Files.Concat(files).ToList()).Select(f => f.SeasonNumber).Distinct().Count() == 1);
 
                 IEnumerable<LibraryFile> FilesIn(IReadOnlyCollection<string> named) =>
                     all.Where(f => f.Path != null && named.Contains(MediaServerTitles.InLibrary(fix.Folder, f.Path), SamePath.Comparer));

@@ -210,6 +210,36 @@ namespace Requestarr.Core.Test.BadEpisodes
             ExceptionVerification.ExpectedWarns(1);
         }
 
+        [TestCase(true, "Severance (2022)")]
+        [TestCase(false, "Severance (2022) S1E2")]
+        public async Task one_that_changed_nothing_is_in_the_feed_too(bool isAway, string title)
+        {
+            await Mocker.Resolve<Requestarr.Core.Library.ILibraryTitles>().LatestAsync(new[] { SonarrInstance });
+            Sonarr.Unreachable = isAway;
+
+            if (!isAway)
+            {
+                Sonarr.StuckFiles.Add(EpisodeTwo.EpisodeFileId.Value);
+            }
+
+            await Harness.SendAsync(Flag(Alice));
+
+            FlagStore.All().Should().BeEmpty();
+            AdminFeed.Messages.Single().Content.Should().Be($"**alice** asked to replace **{title}**\nWhy: picture problem\nResult: nothing changed: Sonarr couldn't be reached, or wouldn't delete the file");
+            ExceptionVerification.IgnoreWarns();
+        }
+
+        [Test]
+        public async Task a_removed_connection_ends_what_it_was_getting()
+        {
+            await Harness.SendAsync(Flag(Alice));
+
+            await Flags.EndAllAsync(SonarrInstance);
+
+            FlagStore.All().Single().IsOpen.Should().BeFalse();
+            AdminFeed.Messages.Single().Content.Should().EndWith("Result: stopped: Sonarr was removed from Requestarr");
+        }
+
         [Test]
         public async Task a_grab_then_a_new_file_tells_the_member_the_new_version_is_in()
         {

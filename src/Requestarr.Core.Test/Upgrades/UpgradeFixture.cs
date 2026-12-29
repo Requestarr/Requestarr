@@ -9,6 +9,7 @@ using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Upgrades;
+using Requestarr.Test.Common;
 
 namespace Requestarr.Core.Test.Upgrades
 {
@@ -183,6 +184,19 @@ namespace Requestarr.Core.Test.Upgrades
 
             AdminFeed.Messages.Single().Content.Should().Be("**alice** asked to upgrade **Dune (2021)**\nWhy: has 1080p WEB-DL, wants 1080p Remux\nResult: searching");
             Discord.Channels[AdminChannel].Messages.Should().NotContain(m => m.Content != null && m.Content.Contains("Dune"), "nobody has to do anything");
+        }
+
+        [Test]
+        public async Task the_admins_feed_has_an_upgrade_whose_app_is_away()
+        {
+            var card = await Card(FullHdWeb);
+            await Mocker.Resolve<Requestarr.Core.Library.ILibraryTitles>().LatestAsync(new[] { RadarrInstance });
+            Radarr.Unreachable = true;
+
+            await Press(card);
+
+            AdminFeed.Messages.Single().Content.Should().Be("**alice** asked to upgrade **Dune (2021)**\nWhy: wants a better copy\nResult: nothing changed: Radarr can't be reached");
+            ExceptionVerification.IgnoreWarns();
         }
 
         // The approval card is in the admin channel; its line in the feed says who decided.

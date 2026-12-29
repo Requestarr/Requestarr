@@ -1,15 +1,16 @@
 using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
-using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using NzbDrone.Core.Messaging.Commands;
 using Requestarr.Core.Admin;
 using Requestarr.Core.Announcements;
 using Requestarr.Core.Audit;
-using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
+using Requestarr.Core.Library;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Test.Discord.Harness;
+using Requestarr.Test.Common;
 
 namespace Requestarr.Core.Test.MediaServers
 {
@@ -18,38 +19,32 @@ namespace Requestarr.Core.Test.MediaServers
     [TestFixture]
     public class MemberRepairFixture : PlexProblemScenario
     {
-        private const string First = $"{FakePlexServer.Tv}/Severance (2022)/Season 1/e1.mkv";
-        private const string Second = $"{FakePlexServer.Tv}/Severance (2022)/Season 1/e2.mkv";
+        private const string First = $"{SeveranceSeason}/e1.mkv";
+        private const string Second = $"{SeveranceSeason}/e2.mkv";
 
         private int _series;
 
         private string Result => AdminFeed.Messages[^1].Content.Split("\nResult: ")[1];
 
-        // Episode 1 is under another show.
         [SetUp]
         public async Task EpisodeOneIsUnderAnotherShow()
         {
             await AddUser(Bob);
-            _series = Sonarr.AddToLibrary(Severance);
-            Sonarr.Catalog.Single(c => c.TvdbId == Severance).Path = "/data/tv/Severance (2022)";
-            Sonarr.Season(_series, 1, aired: 2, withFiles: 2);
-            Sonarr.FilesOf[_series] = Sonarr.Episodes[_series].Where(e => e.SeasonNumber == 1)
-                .Select(e => new LibraryFile(e.EpisodeFileId.Value, new JObject()) { SeasonNumber = 1, Path = $"/data/tv/Severance (2022)/Season 1/e{e.EpisodeNumber}.mkv" }).ToList();
-
-            Plex.Disk[First] = Plex.Disk[Second] = true;
-            Plex.Items.Add(new PlexItem("5", "Severance", 2022, new[] { $"tvdb://{Severance}" }) { Guid = "plex://show/severance" });
-            Plex.Items.Add(new PlexItem("6", "Severance at Home", 2020, new[] { "tvdb://462015" }) { Guid = "plex://show/home" });
-            Plex.Under[First] = "6";
-            Plex.Under[Second] = "5";
-            Plex.Known[$"tvdb-{Severance}"] = Plex.Items[0];
+            _series = AddSeveranceWithItsFirstEpisodeElsewhere();
         }
 
-        private async Task<string> Repair(RepairReason reason = RepairReason.Missing, ulong member = Alice, int? season = null, int? episode = null)
+        private async Task<string> Repair(RepairReason reason = RepairReason.Missing, ulong member = Alice, int? season = null)
         {
-            var state = new RepairState(Instance("Sonarr").Id, _series, season, episode, reason, 0, 0);
-            await Harness.SendAsync(FakeInteraction.Button($"{RepairRoutes.Go}:{state.Id}").By(member).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(member)));
+            await PressRepair(reason, member, season);
 
             return Told(member);
+        }
+
+        private Task<InteractionRun> PressRepair(RepairReason reason, ulong member, int? season = null)
+        {
+            var state = new RepairState(Instance("Sonarr").Id, _series, season, null, reason, 0, 0);
+
+            return Harness.SendAsync(FakeInteraction.Button($"{RepairRoutes.Go}:{state.Id}").By(member).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(member)));
         }
 
         private string Told(ulong member) => Discord.Channels[ChannelOf(member)].Messages[^1].Content.Replace($"<@{member}> ", string.Empty);
@@ -160,7 +155,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             await Problems.CheckAsync();
 
-            Told(Alice).Should().Be("**Severance (2022)** isn't in the library any more, so there's nothing to repair.");
+            Told(Alice).Should().Be("**Severance (2022)** isn't downloaded any more, so there's nothing to repair.");
         }
 
         [Test]
@@ -170,11 +165,82 @@ namespace Requestarr.Core.Test.MediaServers
             fixes.Background = _ => Task.CompletedTask;
             await Repair();
 
-            var state = new RepairState(Instance("Sonarr").Id, _series, null, null, RepairReason.Missing, 0, 0);
-            var second = await Harness.SendAsync(FakeInteraction.Button($"{RepairRoutes.Go}:{state.Id}").By(Bob).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Bob)));
+            var second = await PressRepair(RepairReason.Missing, Bob);
 
             second.LastReply.Content.Should().Be(RepairText.BeingRepaired);
             AdminFeed.Messages.Should().ContainSingle();
+        }
+
+        [Test]
+        public async Task a_repair_waits_while_discord_is_away_and_is_answered_after()
+        {
+            Discord.IsConnected = false;
+            await PressRepair(RepairReason.Missing, Alice);
+            Plex.Under[First].Should().Be("6", "nobody could be told");
+
+            Discord.IsConnected = true;
+            await Mocker.Resolve<IMediaServerFixes>().CheckAsync();
+
+            Told(Alice).Should().StartWith("Repaired **Severance (2022)**");
+            Result.Should().Be("episode 1 moved back from Severance at Home (2020)");
+        }
+
+        [Test]
+        public async Task an_admins_answer_waits_for_discord_too()
+        {
+            await StuckAsync();
+            Discord.IsConnected = false;
+            Problems.Ignore(Problems.All().Single().Id, Actor.Web("owner"));
+            Told(Alice).Should().Contain("The admins have been told.");
+
+            Discord.IsConnected = true;
+            var check = (IExecute<MediaServerFixCheckCommand>)Problems;
+            check.Execute(new MediaServerFixCheckCommand());
+            check.Execute(new MediaServerFixCheckCommand());
+
+            Told(Alice).Should().Be("An admin looked at **Severance (2022)** and left it as it is.");
+            Discord.Channels[ChannelOf(Alice)].Messages.Count(m => m.Content.Contains("left it as it is")).Should().Be(1);
+        }
+
+        [Test]
+        public async Task a_title_whose_app_was_deleted_is_not_waited_for()
+        {
+            await StuckAsync();
+            var rows = Mocker.Resolve<IMediaServerProblemRepository>();
+            var row = rows.All().Single();
+            row.BackendId = 99;
+            rows.Update(row);
+
+            await Problems.CheckAsync();
+
+            Told(Alice).Should().Be("**Severance (2022)** won't be repaired: what it needs isn't connected any more.");
+            Problems.All().Should().NotContain(p => p.BackendId == 99);
+        }
+
+        [Test]
+        public async Task an_app_that_is_away_is_named_in_the_feed()
+        {
+            await Mocker.Resolve<ILibraryTitles>().LatestAsync(new[] { Instance("Sonarr") });
+            Sonarr.Unreachable = true;
+
+            var said = await PressRepair(RepairReason.Missing, Alice);
+
+            said.LastReply.Content.Should().StartWith("Sonarr couldn't be reached");
+            AdminFeed.Messages.Single().Content.Should().Be("**alice** asked to repair **Severance (2022)**\nWhy: it's missing\nResult: nothing changed: Sonarr can't be reached");
+            ExceptionVerification.IgnoreWarns();
+        }
+
+        // Asked about season 1, which is all right: what was put right is in season 2.
+        [Test]
+        public async Task what_is_put_right_outside_the_pick_is_called_by_its_own_name()
+        {
+            var elsewhere = Sonarr.FilesOf[_series][0] with { SeasonNumber = 2 };
+            Sonarr.FilesOf[_series][0] = elsewhere;
+            var episodes = Sonarr.Episodes[_series];
+            var at = episodes.FindIndex(e => e.EpisodeFileId == elsewhere.Id);
+            episodes[at] = episodes[at] with { SeasonNumber = 2 };
+
+            (await Repair(season: 1)).Should().Contain("S2E1 was under Severance at Home (2020)");
         }
 
         [Test]

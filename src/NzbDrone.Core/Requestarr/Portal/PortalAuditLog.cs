@@ -131,7 +131,9 @@ namespace Requestarr.Core.Portal
 
             // "Mission: Impossible (1996)", and not "Radiohead: moved back from another (2020)".
             private static readonly Regex NameWithYear = new(@"^[^:]+?(: [^:a-z][^:]*?)? \(\d{4}\)");
-            private static readonly Regex NameAlone = new(@"^.+?(?= on |: |$)");
+
+            // "Man on Fire on Radarr: …" is "Man on Fire".
+            private static readonly Regex NameAlone = new(@"^[^:]+(?= on [^:]+: )|^.+?(?= on |: |$)");
 
             private readonly Dictionary<int, Request> _requests;
             private readonly Dictionary<int, RequestarrUser> _users;
@@ -159,8 +161,8 @@ namespace Requestarr.Core.Portal
             {
                 _deleted = deleted.GroupBy(e => e.TargetId).ToDictionary(g => g.Key, g => g.Last().Detail);
                 _requests = requests.ToDictionary(r => r.Id);
-                _requested = _requests.Values.Where(r => PortalLibraryRef.Of(r.BackendId, r.ExternalItemId) != null)
-                    .GroupBy(r => PortalLibraryRef.Of(r.BackendId, r.ExternalItemId)).ToDictionary(g => g.Key, g => g.Last());
+                _requested = _requests.Values.Select(r => (Ref: PortalLibraryRef.Of(r.BackendId, r.ExternalItemId), Request: r)).Where(r => r.Ref != null)
+                    .GroupBy(r => r.Ref).ToDictionary(g => g.Key, g => g.Last().Request);
                 _library = library.SelectMany(l => l.Titles.Select(t => (Ref: new PortalLibraryRef(l.Instance.Id, t.Id), Name: Titles.WithYear(t.Title, t.Year))))
                     .DistinctBy(t => t.Ref).ToDictionary(t => t.Ref, t => t.Name);
                 _users = users.ToDictionary(u => u.Id);
@@ -175,17 +177,18 @@ namespace Requestarr.Core.Portal
             {
                 var id = int.TryParse(entry.TargetId, out var parsed) ? parsed : (int?)null;
                 var isTitle = entry.TargetType is "request" or "removal" or "title" or OldReplaceTarget;
+                var line = new PortalAuditEntry(shown.At, shown.What, shown.Who, shown.Detail, null, null, null);
 
                 if (LibraryRefOf(entry, id) is { } title)
                 {
-                    return (AboutTitle(entry, shown, title), isTitle);
+                    return (AboutTitle(line, entry, title), isTitle);
                 }
 
                 var (about, requestId, memberId) = entry.TargetType == OldReplaceTarget
                     ? (NameIn(entry.Detail), null, null)
                     : About(entry.TargetType, id, entry.TargetId);
 
-                return (new PortalAuditEntry(shown.At, shown.What, shown.Who, shown.Detail, about, requestId, memberId), isTitle);
+                return (line with { About = about, RequestId = requestId, MemberId = memberId }, isTitle);
             }
 
             // A title in an app: recorded as "{instance}:{title}", or the title of a removal nobody requested.
@@ -203,17 +206,17 @@ namespace Requestarr.Core.Portal
                     : null;
             }
 
-            private PortalAuditEntry AboutTitle(AuditEntry entry, PortalEvent shown, PortalLibraryRef title)
+            private PortalAuditEntry AboutTitle(PortalAuditEntry line, AuditEntry entry, PortalLibraryRef title)
             {
                 if (_requested.TryGetValue(title, out var request))
                 {
-                    return new PortalAuditEntry(shown.At, shown.What, shown.Who, shown.Detail, request.Label, request.Id, null);
+                    return line with { About = request.Label, RequestId = request.Id };
                 }
 
                 var isThere = _library.TryGetValue(title, out var name);
                 name ??= entry.TargetType == "removal" ? _removals[int.Parse(entry.TargetId)].Label : NameIn(entry.Detail);
 
-                return new PortalAuditEntry(shown.At, shown.What, shown.Who, shown.Detail, name, null, null) { Library = isThere ? title : null };
+                return line with { About = name, Library = isThere ? title : null };
             }
 
             // A title that's gone is still named in what was recorded: "Severance (2022) S1E2 on Sonarr: picture problem".

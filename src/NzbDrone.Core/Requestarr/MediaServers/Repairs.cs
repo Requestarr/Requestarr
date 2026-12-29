@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Admin;
 using Requestarr.Core.Audit;
+using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
 
@@ -39,16 +41,16 @@ namespace Requestarr.Core.MediaServers
 
             if (fix.Message != null)
             {
-                // The admins hear of a server that's away; anything else is only the member's to know.
-                if (fix.Unreached && fix.Label != null)
+                // The admins hear of an app or server that's away; anything else is only the member's to know.
+                if (fix.Repair.Away is { } away)
                 {
-                    await TellFeedAsync(user, fix, RepairText.Unreached(_fixes.ServerName));
+                    await _feed.FailedAsync(AdminFeedKind.Repair, user.Id, (pick.Title.BackendId, pick.Title.ItemId), NewsOf(fix, RepairText.Unreached(away)));
                 }
 
                 return ServiceResult.Fail(fix.Message);
             }
 
-            fix.Repair.FeedCardId = await TellFeedAsync(user, fix, RepairText.Repairing);
+            fix.Repair.FeedCardId = await _feed.AskedAsync(AdminFeedKind.Repair, user.Id, NewsOf(fix, RepairText.Repairing));
 
             if (!_fixes.Start(fix, actor))
             {
@@ -59,8 +61,7 @@ namespace Requestarr.Core.MediaServers
             return ServiceResult.Ok(RepairText.Started(fix.Label));
         }
 
-        private Task<int> TellFeedAsync(RequestarrUser user, MediaServerFix fix, string result) =>
-            _feed.AskedAsync(AdminFeedKind.Repair, user.Id, new AdminFeedNews(fix.Label, RepairText.Why(fix.Repair.Reason), result));
+        private static AdminFeedNews NewsOf(MediaServerFix fix, string result) => new(fix.Label, RepairText.Why(fix.Repair.Reason), result);
 
         public void Handle(RepairEndedEvent message) => EndAsync(message.Fix, message.State).GetAwaiter().GetResult();
 
@@ -73,42 +74,96 @@ namespace Requestarr.Core.MediaServers
 
             _audit.Record(Actor.System, MediaServerFixes.ResultAction, "title", $"{fix.BackendId}:{fix.ItemId}", $"{fix.Label}: {outcome.Result}");
             await _feed.ResultAsync(fix.Repair.FeedCardId, outcome.Result);
-            await _requests.NotifyAsync(user, outcome.Answer);
 
             if (outcome.NeedsAdmin)
             {
                 _problems.Asked(fix, new RepairAsker(user, _requests.DisplayName(user), fix.Repair.Reason, fix.Repair.FeedCardId));
             }
+
+            await _requests.NotifyAsync(user, outcome.Answer);
+        }
+    }
+
+    // How a repair that waited for an admin ended, until whoever asked has been told.
+    public class RepairAnswer : ModelBase
+    {
+        public List<RepairAsker> Askers { get; set; }
+
+        // To them, and to the admins.
+        public string Answer { get; set; }
+        public string Result { get; set; }
+    }
+
+    public interface IRepairAnswerRepository : IBasicRepository<RepairAnswer>
+    {
+    }
+
+    public class RepairAnswerRepository : BasicRepository<RepairAnswer>, IRepairAnswerRepository
+    {
+        public RepairAnswerRepository(IMainDatabase database, IEventAggregator eventAggregator)
+            : base(database, eventAggregator)
+        {
         }
     }
 
     // Tells whoever waits for an admin, and the admins' feed, how it ended.
     public interface IRepairAskers
     {
-        Task TellAsync(IReadOnlyCollection<RepairAsker> askers, RepairOutcome outcome);
+        // Kept until they're told.
+        void Owe(List<RepairAsker> askers, RepairOutcome outcome);
+
+        // Everything that's owed; nothing while Discord is away.
+        Task TellAsync();
     }
 
     public class RepairAskers : IRepairAskers
     {
+        private readonly object _taking = new();
+        private readonly IRepairAnswerRepository _answers;
         private readonly IAdminFeed _feed;
         private readonly IRequestService _requests;
+        private readonly IDiscordGuildGateway _gateway;
 
-        public RepairAskers(IAdminFeed feed, IRequestService requests)
+        public RepairAskers(IRepairAnswerRepository answers, IAdminFeed feed, IRequestService requests, IDiscordGuildGateway gateway)
         {
+            _answers = answers;
             _feed = feed;
             _requests = requests;
+            _gateway = gateway;
         }
 
-        public async Task TellAsync(IReadOnlyCollection<RepairAsker> askers, RepairOutcome outcome)
-        {
-            foreach (var asker in askers)
-            {
-                await _feed.ResultAsync(asker.FeedCardId, outcome.Result);
-            }
+        public void Owe(List<RepairAsker> askers, RepairOutcome outcome) =>
+            _answers.Insert(new RepairAnswer { Askers = askers, Answer = outcome.Answer, Result = outcome.Result });
 
-            foreach (var user in askers.Select(a => a.UserId).Distinct())
+        public async Task TellAsync()
+        {
+            while (_gateway.IsConnected && Next() is { } answer)
             {
-                await _requests.NotifyAsync(user, outcome.Answer);
+                foreach (var asker in answer.Askers)
+                {
+                    await _feed.ResultAsync(asker.FeedCardId, answer.Result);
+                }
+
+                foreach (var user in answer.Askers.Select(a => a.UserId).Distinct())
+                {
+                    await _requests.NotifyAsync(user, answer.Answer);
+                }
+            }
+        }
+
+        // Taken by one teller only, so nobody hears it twice.
+        private RepairAnswer Next()
+        {
+            lock (_taking)
+            {
+                var next = _answers.All().MinBy(a => a.Id);
+
+                if (next != null)
+                {
+                    _answers.Delete(next);
+                }
+
+                return next;
             }
         }
     }

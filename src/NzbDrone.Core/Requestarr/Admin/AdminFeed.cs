@@ -1,14 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using NLog;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Announcements;
+using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Library;
+using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Admin
@@ -59,68 +63,131 @@ namespace Requestarr.Core.Admin
         // The new card's ID, to say how it went.
         Task<int> AskedAsync(AdminFeedKind kind, int userId, AdminFeedNews news);
 
+        // The same in two steps, for a card somebody may answer before it's posted.
+        int Add(AdminFeedKind kind, int userId, AdminFeedNews news);
+        Task PostAsync(int cardId);
+
+        // An ask that came to nothing at once. Without a name in the news, the title's as its app was last read.
+        Task FailedAsync(AdminFeedKind kind, int userId, (int BackendId, int ItemId) title, AdminFeedNews news);
+
         // Nothing for something asked before there was a feed.
         Task ResultAsync(int? cardId, string result);
+
+        // Whatever Discord didn't take when it was sent.
+        Task CatchUpAsync();
     }
 
     public record AdminFeedNews(string What, string Why, string Result);
 
     public class AdminFeed : IAdminFeed, IHandleAsync<DiscordReadyEvent>
     {
+        // One card at a time: a start that catches up never posts one that is just being posted.
+        private readonly SemaphoreSlim _showing = new(1, 1);
         private readonly IAdminFeedCardRepository _cards;
         private readonly IRequestarrUserRepository _users;
         private readonly IDiscordGuildConfigRepository _configs;
         private readonly IDiscordGuildGateway _gateway;
+        private readonly IBackendService _backends;
+        private readonly ILibraryTitles _titles;
         private readonly Logger _logger;
 
-        public AdminFeed(IAdminFeedCardRepository cards, IRequestarrUserRepository users, IDiscordGuildConfigRepository configs, IDiscordGuildGateway gateway, Logger logger)
+        public AdminFeed(IAdminFeedCardRepository cards,
+                         IRequestarrUserRepository users,
+                         IDiscordGuildConfigRepository configs,
+                         IDiscordGuildGateway gateway,
+                         IBackendService backends,
+                         ILibraryTitles titles,
+                         Logger logger)
         {
             _cards = cards;
             _users = users;
             _configs = configs;
             _gateway = gateway;
+            _backends = backends;
+            _titles = titles;
             _logger = logger;
         }
 
         public async Task<int> AskedAsync(AdminFeedKind kind, int userId, AdminFeedNews news)
         {
-            var card = _cards.Insert(new AdminFeedCard
-            {
-                Kind = kind,
-                Who = _users.Find(userId)?.DisplayName ?? $"user {userId}",
-                What = news.What,
-                Why = news.Why,
-                Result = news.Result
-            });
+            var card = Add(kind, userId, news);
+            await PostAsync(card);
 
-            await ShowAsync(card);
+            return card;
+        }
 
-            return card.Id;
+        public int Add(AdminFeedKind kind, int userId, AdminFeedNews news) => _cards.Insert(new AdminFeedCard
+        {
+            Kind = kind,
+            Who = _users.Find(userId)?.DisplayName ?? $"user {userId}",
+            What = news.What,
+            Why = news.Why,
+            Result = news.Result
+        }).Id;
+
+        public Task PostAsync(int cardId) => ShowAsync(cardId);
+
+        public async Task FailedAsync(AdminFeedKind kind, int userId, (int BackendId, int ItemId) title, AdminFeedNews news) =>
+            await AskedAsync(kind, userId, news with { What = news.What ?? await NameAsync(title) });
+
+        private async Task<string> NameAsync((int BackendId, int ItemId) title)
+        {
+            var known = _backends.Find(title.BackendId) is { } instance ? await _titles.KnownAsync(new[] { instance }) : Array.Empty<KnownLibrary>();
+            var named = known.SelectMany(l => l.Titles).FirstOrDefault(t => t.Id == title.ItemId);
+
+            return named == null ? "a title" : Titles.WithYear(named.Title, named.Year);
         }
 
         public async Task ResultAsync(int? cardId, string result)
         {
-            if (cardId is not { } id || _cards.Find(id) is not { } card || (card.Result == result && card.IsPosted))
+            if (cardId is { } id)
             {
-                return;
+                await ShowAsync(id, result);
             }
-
-            card.Result = result;
-            card.IsPosted = false;
-            _cards.Update(card);
-            await ShowAsync(card);
         }
 
         // What Discord missed while it was away.
-        public void HandleAsync(DiscordReadyEvent message)
+        public void HandleAsync(DiscordReadyEvent message) => CatchUpAsync().GetAwaiter().GetResult();
+
+        public async Task CatchUpAsync()
         {
-            foreach (var card in _cards.Behind().OrderBy(c => c.Id))
+            foreach (var card in _cards.Behind().Select(c => c.Id).Order())
             {
-                ShowAsync(card).GetAwaiter().GetResult();
+                await ShowAsync(card);
             }
         }
 
-        private async Task ShowAsync(AdminFeedCard card)
+        // Result: how it stands now; null leaves it as the card has it.
+        private async Task ShowAsync(int cardId, string result = null)
+        {
+            await _showing.WaitAsync();
+
+            try
+            {
+                if (_cards.Find(cardId) is not { } card)
+                {
+                    return;
+                }
+
+                if (result != null && result != card.Result)
+                {
+                    card.Result = result;
+                    card.IsPosted = false;
+                    _cards.Update(card);
+                }
+
+                if (!card.IsPosted)
+                {
+                    await SendAsync(card);
+                }
+            }
+            finally
+            {
+                _showing.Release();
+            }
+        }
+
+        private async Task SendAsync(AdminFeedCard card)
         {
             if (!ulong.TryParse(_configs.FindByGuild(_gateway.GuildId.ToString())?.AdminFeedChannelId, out var channel))
             {
@@ -141,7 +208,7 @@ namespace Requestarr.Core.Admin
             }
             catch (Exception ex)
             {
-                _logger.Warn(ex, "A card in the admins' feed could not be posted; the next start tries again");
+                _logger.Warn(ex, "A card in the admins' feed could not be posted; the next check tries again");
             }
         }
     }

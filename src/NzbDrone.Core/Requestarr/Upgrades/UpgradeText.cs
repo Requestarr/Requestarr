@@ -73,6 +73,9 @@ namespace Requestarr.Core.Upgrades
         public const string FeedSearching = "searching";
         public const string FeedReplaced = "stopped: another upgrade of it was asked for";
 
+        // The app couldn't be read, so what it has isn't known.
+        public const string FeedWhyUnread = "wants a better copy";
+
         public static string FeedWhy(string from, string to) => $"has {from}, wants {to}";
 
         public static string FeedApproved(string by) => $"approved by {by ?? "an admin"}, searching";
@@ -85,6 +88,8 @@ namespace Requestarr.Core.Upgrades
 
         // Its quality profile was changed there, or it was removed.
         public static string FeedLeft(string instance) => $"stopped: the title was changed or removed in {instance}";
+
+        public static string FeedAway(string instance) => $"nothing changed: {instance} can't be reached";
 
         public static string FeedDisconnected(string instance) => $"stopped: {instance} was removed from Requestarr";
 
