@@ -64,6 +64,7 @@ namespace Requestarr.Core.Test.Portal
         [SetUp]
         public Task StartClean()
         {
+            Mocker.SetConstant<IPortalQueries>(Mocker.Resolve<PortalQueries>());
             ConnectPlex((string)Apps["plex"]);
 
             return RemoveTitlesAsync();
