@@ -82,10 +82,10 @@ namespace Requestarr.Core.BadEpisodes
         // The show's request the flag made the member follow; null when it made them follow nothing, or they unfollowed.
         public int? FollowedRequestId { get; set; }
 
-        // The member's message about the flag, reposted as it changes, and its card in the admin channel.
+        // The member's message about the flag, reposted as it changes, and its card in the admins' feed.
         public string ChannelId { get; set; }
         public string MessageId { get; set; }
-        public string AdminMessageId { get; set; }
+        public int? FeedCardId { get; set; }
         public DateTime Flagged { get; set; }
         public DateTime? Finished { get; set; }
 

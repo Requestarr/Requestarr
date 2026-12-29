@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using NLog;
+using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.BadEpisodes;
@@ -22,8 +23,15 @@ namespace Requestarr.Core.MediaServers
         // The connected server's name, or null while there's none.
         string ServerName { get; }
 
-        // What a member picked for /replace. They hear how it went in their channel.
-        Task<ServiceResult> AskAsync(RequestarrUser user, Actor actor, ReplacePick pick);
+        // What a member picked for /repair, read from the app and looked at on the server; nothing is done to it yet. Its Message
+        // says why it can't be repaired, if so.
+        Task<MediaServerFix> ReadyAsync(RequestarrUser user, RepairPick pick);
+
+        // Goes on with it; RepairEndedEvent says how it went. False when the title is being put right already.
+        bool Start(MediaServerFix repair, Actor actor);
+
+        // Whether the server shows a title right by now, with nothing done to it.
+        Task<TitleNow> LookAsync(ContentType type, int backendId, int itemId);
 
         // Everything a title has, for an admin in the web app, who reads LatestFor.
         Task<ServiceResult> AskAsync(Actor admin, ContentType type, int backendId, int itemId);
@@ -73,7 +81,9 @@ namespace Requestarr.Core.MediaServers
         private readonly IRequestService _requests;
         private readonly IGuildSetupService _guildSetup;
         private readonly IDiscordGuildGateway _gateway;
+        private readonly IRepairPieces _pieces;
         private readonly IAuditService _audit;
+        private readonly IEventAggregator _events;
         private readonly Logger _logger;
 
         public MediaServerFixes(IMediaServerFixRepository fixes,
@@ -85,7 +95,9 @@ namespace Requestarr.Core.MediaServers
                                 IRequestService requests,
                                 IGuildSetupService guildSetup,
                                 IDiscordGuildGateway gateway,
+                                IRepairPieces pieces,
                                 IAuditService audit,
+                                IEventAggregator events,
                                 Logger logger)
         {
             _fixes = fixes;
@@ -97,7 +109,9 @@ namespace Requestarr.Core.MediaServers
             _requests = requests;
             _guildSetup = guildSetup;
             _gateway = gateway;
+            _pieces = pieces;
             _audit = audit;
+            _events = events;
             _logger = logger;
         }
 
@@ -110,26 +124,111 @@ namespace Requestarr.Core.MediaServers
 
         public string ServerName => Server()?.Name;
 
-        public Task<ServiceResult> AskAsync(RequestarrUser user, Actor actor, ReplacePick pick) =>
-            StartAsync(new MediaServerFix { For = MediaServerFixFor.Member, UserId = user.Id }, actor, pick.Type, pick.BackendId, pick.ItemId, pick);
+        public async Task<MediaServerFix> ReadyAsync(RequestarrUser user, RepairPick pick)
+        {
+            var (type, backendId, itemId) = pick.Title;
+            var fix = new MediaServerFix { For = MediaServerFixFor.Member, UserId = user.Id, Repair = new Repair { Reason = pick.Reason } };
+            fix.Message = await PrepareAsync(fix, type, backendId, itemId, TitlePart.Of(pick));
+
+            if (fix.Message == null && IsBeingPutRight(backendId, itemId))
+            {
+                fix.Message = RepairText.BeingRepaired;
+            }
+
+            if (fix.Message == null)
+            {
+                await NoteShownAsync(fix);
+            }
+
+            return fix;
+        }
+
+        // What was wrong before anything was done, for the answer.
+        private async Task NoteShownAsync(MediaServerFix fix)
+        {
+            var server = Server();
+
+            try
+            {
+                // Null when two folders have its files: the repair finds the same, and says so to the admins.
+                if (_servers.GetInstance(server).Look(fix.Order) is { } look)
+                {
+                    fix.Repair.Shown = look.State;
+                    fix.Repair.ShownAs = look.As;
+                    (fix.Repair.Pieces, fix.Repair.HasManyPieces) = await _pieces.NameAsync(fix, look.Files);
+                }
+            }
+            catch (MediaServerException ex)
+            {
+                _logger.Debug(ex, "{0} couldn't be asked about {1}", server.Name, fix.Label);
+                fix.Repair.Away = server.Name;
+                fix.Message = MediaServerFixText.Unreachable(server.Name);
+            }
+        }
+
+        public bool Start(MediaServerFix repair, Actor actor)
+        {
+            lock (_adding)
+            {
+                if (IsBeingPutRight(repair.BackendId, repair.ItemId))
+                {
+                    return false;
+                }
+
+                Add(repair, RepairText.Started(repair.Label));
+            }
+
+            _audit.Record(actor, AskAction, "title", $"{repair.BackendId}:{repair.ItemId}", $"{repair.Label} on {ServerName}: {RepairText.Why(repair.Repair.Reason)}");
+            _ = Background(() => FollowAsync(repair));
+
+            return true;
+        }
+
+        // By somebody who asked, whoever that was.
+        private bool IsBeingPutRight(int backendId, int itemId) => _fixes.All().Any(f => f.IsOpen && !f.IsUnasked && f.BackendId == backendId && f.ItemId == itemId);
+
+        public async Task<TitleNow> LookAsync(ContentType type, int backendId, int itemId)
+        {
+            if (Server() is not { } server || _backends.Find(backendId) is not { Enable: true })
+            {
+                return TitleNow.Unsure;
+            }
+
+            var fix = new MediaServerFix { For = MediaServerFixFor.Member };
+
+            if (await PrepareAsync(fix, type, backendId, itemId, null) != null)
+            {
+                return fix.Unreached ? TitleNow.Unsure : TitleNow.Gone;
+            }
+
+            try
+            {
+                return _servers.GetInstance(server).Look(fix.Order) is { State: ShownState.Right } ? TitleNow.Right : TitleNow.Wrong;
+            }
+            catch (MediaServerException ex)
+            {
+                _logger.Debug(ex, "{0} couldn't be asked about {1}; the next check tries again", server.Name, fix.Label);
+                return TitleNow.Unsure;
+            }
+        }
 
         public Task<ServiceResult> AskAsync(Actor admin, ContentType type, int backendId, int itemId) =>
             StartAsync(new MediaServerFix { For = MediaServerFixFor.WebApp }, admin, type, backendId, itemId, null);
 
-        public void Follow(ReplacePick replaced) => StartUnasked(new MediaServerFix { For = MediaServerFixFor.Replacement }, replaced.Type, replaced.BackendId, replaced.ItemId, replaced);
+        public void Follow(ReplacePick replaced) => StartUnasked(new MediaServerFix { For = MediaServerFixFor.Replacement }, replaced.Type, replaced.BackendId, replaced.ItemId, new TitlePart(replaced, null));
 
         // What the server shows was just looked at: its information needs no refreshing.
         public void Tidy(ContentType type, int backendId, int itemId) =>
             StartUnasked(new MediaServerFix { For = MediaServerFixFor.Tidy, Done = MediaServerFixActions.Refreshed }, type, backendId, itemId, null);
 
-        private void StartUnasked(MediaServerFix fix, ContentType type, int backendId, int itemId, ReplacePick pick) => _ = Background(async () =>
+        private void StartUnasked(MediaServerFix fix, ContentType type, int backendId, int itemId, TitlePart part) => _ = Background(async () =>
         {
             if (_problems.IsIgnored(backendId, itemId))
             {
                 return;
             }
 
-            var result = await StartAsync(fix, Actor.System, type, backendId, itemId, pick);
+            var result = await StartAsync(fix, Actor.System, type, backendId, itemId, part);
 
             if (!result.Success)
             {
@@ -177,9 +276,9 @@ namespace Requestarr.Core.MediaServers
             await Task.WhenAll(all.Where(f => f.IsOpen).Select(FollowAsync));
         }
 
-        private async Task<ServiceResult> StartAsync(MediaServerFix fix, Actor actor, ContentType type, int backendId, int itemId, ReplacePick pick)
+        private async Task<ServiceResult> StartAsync(MediaServerFix fix, Actor actor, ContentType type, int backendId, int itemId, TitlePart part)
         {
-            if (await PrepareAsync(fix, type, backendId, itemId, pick) is { } why)
+            if (await PrepareAsync(fix, type, backendId, itemId, part) is { } why)
             {
                 return ServiceResult.Fail(why);
             }
@@ -197,9 +296,8 @@ namespace Requestarr.Core.MediaServers
             return ServiceResult.Ok(MediaServerFixText.Started(fix.Label, ServerName));
         }
 
-        // Fills in what's to be put right, or says why it can't be. Pick: the one episode, movie or track that's wrong; null for
-        // everything the title has.
-        private async Task<string> PrepareAsync(MediaServerFix fix, ContentType type, int backendId, int itemId, ReplacePick pick)
+        // Fills in what's to be put right, or says why it can't be. Part: what of it is wrong; null for everything it has.
+        private async Task<string> PrepareAsync(MediaServerFix fix, ContentType type, int backendId, int itemId, TitlePart part)
         {
             if (Server() is not { } server)
             {
@@ -225,12 +323,18 @@ namespace Requestarr.Core.MediaServers
 
             try
             {
-                return await ReadAsync(fix, instance, pick);
+                return await ReadAsync(fix, instance, part);
             }
             catch (BackendException ex)
             {
                 _logger.Warn(ex, "Reading a title on {0} to put it right on {1} failed", instance.Name, server.Name);
                 fix.Unreached = true;
+
+                if (fix.Repair != null)
+                {
+                    fix.Repair.Away = instance.Name;
+                }
+
                 return Upgrades.UpgradeText.AppUnavailable(instance.Name);
             }
         }
@@ -253,16 +357,21 @@ namespace Requestarr.Core.MediaServers
                     _fixes.DeleteMany(going.Where(f => f.Label == fix.Label).ToList());
                 }
 
-                fix.Asked = fix.Changed = Clock();
-                fix.Message = MediaServerFixText.Started(fix.Label, server);
-                _fixes.Insert(fix);
+                Add(fix, MediaServerFixText.Started(fix.Label, server));
 
                 return fix;
             }
         }
 
+        private void Add(MediaServerFix fix, string message)
+        {
+            fix.Asked = fix.Changed = Clock();
+            fix.Message = message;
+            _fixes.Insert(fix);
+        }
+
         // Fills in the title and where the app has its files, or says why there's nothing to put right.
-        private async Task<string> ReadAsync(MediaServerFix fix, BackendInstance instance, ReplacePick pick)
+        private async Task<string> ReadAsync(MediaServerFix fix, BackendInstance instance, TitlePart part)
         {
             var api = _backends.ApiFor(instance);
 
@@ -274,19 +383,23 @@ namespace Requestarr.Core.MediaServers
             var files = await api.GetFilesAsync(instance.Config, fix.ItemId);
             fix.Label = Titles.WithYear(item.Title, item.Year);
 
-            if (pick != null)
+            if (part?.Piece is { } piece)
             {
-                var reading = await _targets[pick.Type].ReadAsync(instance, pick);
+                var reading = await _targets[piece.Type].ReadAsync(instance, piece);
 
                 if (reading.NotFound != null)
                 {
                     return reading.NotFound;
                 }
 
-                fix.Rest = MediaServerTitles.InLibrary(item.Path, files.Where(f => !reading.FileIds.Contains(f.Id)));
-                files = files.Where(f => reading.FileIds.Contains(f.Id)).ToList();
+                files = Only(fix, item, files, f => reading.FileIds.Contains(f.Id));
                 fix.Label = ReplaceLabels.Spoken(reading.Flag);
                 fix.IsOnePiece = files.Count == 1;
+            }
+            else if (part?.Season is { } season)
+            {
+                files = Only(fix, item, files, f => f.SeasonNumber == season);
+                fix.Label = RepairText.Season(fix.Label, season);
             }
 
             var title = MediaServerTitles.Of(fix.ContentType, item);
@@ -297,6 +410,14 @@ namespace Requestarr.Core.MediaServers
             fix.Files = MediaServerTitles.InLibrary(item.Path, files);
 
             return fix.Files.Count == 0 ? MediaServerFixText.NothingDownloaded : null;
+        }
+
+        // The files that were picked; the title's others are noted as its rest.
+        private static List<LibraryFile> Only(MediaServerFix fix, MediaLookupResult item, IReadOnlyList<LibraryFile> files, Func<LibraryFile, bool> isPicked)
+        {
+            fix.Rest = MediaServerTitles.InLibrary(item.Path, files.Where(f => !isPicked(f)));
+
+            return files.Where(isPicked).ToList();
         }
 
         // Someone waiting is looked after closely until it's done or they're told it's slow; from then on, and for a new copy,
@@ -311,7 +432,7 @@ namespace Requestarr.Core.MediaServers
             try
             {
                 // It may have gone on, or ended, since the check read it.
-                if (_fixes.Find(fix.Id) is not { IsOpen: true } current)
+                if (_fixes.Find(fix.Id) is not { IsOpen: true } current || !CanAnswer(current))
                 {
                     return;
                 }
@@ -321,6 +442,12 @@ namespace Requestarr.Core.MediaServers
                 while (current.IsOpen && !current.Told && !current.IsUnasked)
                 {
                     await Pause(LookEvery);
+
+                    if (!CanAnswer(current))
+                    {
+                        return;
+                    }
+
                     await LookAsync(current);
                 }
             }
@@ -334,12 +461,15 @@ namespace Requestarr.Core.MediaServers
             }
         }
 
+        // A member's goes on once Discord is back: they're always told how it ended.
+        private bool CanAnswer(MediaServerFix fix) => fix.For != MediaServerFixFor.Member || _gateway.IsConnected;
+
         private async Task LookAsync(MediaServerFix fix)
         {
             if (_servers.All().FirstOrDefault(d => d.Id == fix.ServerId && d.Enable) is not { } server)
             {
                 fix.Found.Clear();
-                await FinishAsync(fix, MediaServerFixText.NotConnected, MediaServerFixText.NotConnected);
+                await FinishAsync(fix, null, MediaServerFixText.NotConnected, MediaServerFixText.NotConnected);
                 return;
             }
 
@@ -352,7 +482,7 @@ namespace Requestarr.Core.MediaServers
             catch (MediaServerException ex) when (fix.Done == MediaServerFixActions.None && !fix.IsUnasked)
             {
                 fix.Unreached = true;
-                await FinishAsync(fix, MediaServerFixText.Unreachable(server.Name), ex.Message);
+                await FinishAsync(fix, null, MediaServerFixText.Unreachable(server.Name), ex.Message);
                 return;
             }
             catch (Exception ex)
@@ -369,7 +499,7 @@ namespace Requestarr.Core.MediaServers
             {
                 // Only what's really gone from there is told as cleared.
                 fix.Found = fix.Found.Where(f => step.Left?.Contains(f.Name) == false).ToList();
-                await FinishAsync(fix, Answer(fix, step, server.Name), step.Problem);
+                await FinishAsync(fix, step.State, Answer(fix, step, server.Name), step.Problem);
                 return;
             }
 
@@ -446,12 +576,18 @@ namespace Requestarr.Core.MediaServers
             if (age >= GiveUpAfter)
             {
                 fix.Found.Clear();
-                await FinishAsync(fix, MediaServerFixText.NotShown(fix.Label, server), MediaServerFixText.GaveUp);
+                await FinishAsync(fix, MediaServerFixState.NotShown, MediaServerFixText.NotShown(fix.Label, server, MediaServerFixText.GaveUp), MediaServerFixText.GaveUp);
             }
             else if (age >= SlowAfter && !fix.Told && !fix.IsUnasked)
             {
                 fix.Told = true;
-                await SayAsync(fix, MediaServerFixText.Slow(fix.Label, server));
+                fix.Message = MediaServerFixText.Slow(fix.Label, server);
+                _fixes.Update(fix);
+
+                if (fix is { For: MediaServerFixFor.Member, UserId: { } user })
+                {
+                    await _requests.NotifyAsync(user, fix.Message);
+                }
             }
         }
 
@@ -461,16 +597,25 @@ namespace Requestarr.Core.MediaServers
             MediaServerFixState.Right => MediaServerFixText.Right(fix.Label, server) + MediaServerFixText.Cleared(fix.Found),
             MediaServerFixState.BadFile => MediaServerFixText.BadFile(fix.Label, server),
             MediaServerFixState.SomeBad => MediaServerFixText.SomeBad(fix.Label, server),
-            _ => MediaServerFixText.NotShown(fix.Label, server)
+            _ => MediaServerFixText.NotShown(fix.Label, server, step.Problem)
         };
 
-        // Problem: for the admins only, with the reason; none when it's right.
-        private async Task FinishAsync(MediaServerFix fix, string answer, string problem)
+        // State: how the server left it, null when it couldn't be asked. Problem: for the admins only, with the reason; none
+        // when it's right.
+        private async Task FinishAsync(MediaServerFix fix, MediaServerFixState? state, string answer, string problem)
         {
             fix.Finished = Clock();
             fix.Succeeded = problem == null;
             fix.Reason = problem;
-            await SayAsync(fix, answer);
+            fix.Message = answer;
+            _fixes.Update(fix);
+
+            // Whoever repairs it from there answers, and tells the admins.
+            if (fix.For == MediaServerFixFor.Member)
+            {
+                _events.PublishEvent(new RepairEndedEvent(fix, state));
+                return;
+            }
 
             // Most titles that are only looked over have nothing to clear, and a problem whose server is away is tried again.
             var isNothing = fix.For switch
@@ -489,17 +634,6 @@ namespace Requestarr.Core.MediaServers
             if (problem != null && fix.For != MediaServerFixFor.Problem)
             {
                 await TellAdminsAsync($"{fix.Label}: {problem}");
-            }
-        }
-
-        private async Task SayAsync(MediaServerFix fix, string message)
-        {
-            fix.Message = message;
-            _fixes.Update(fix);
-
-            if (fix is { For: MediaServerFixFor.Member, UserId: { } user })
-            {
-                await _requests.NotifyAsync(user, message);
             }
         }
 
@@ -524,18 +658,22 @@ namespace Requestarr.Core.MediaServers
         private bool IsOld(MediaServerFix fix) => fix.Finished is { } finished && Clock() - finished > KeptFor;
 
         private MediaServerDefinition Server() => _servers.All().FirstOrDefault(d => d.Enable);
+
+        // What of a title is wrong: one piece of it (an episode, a movie, a track), or a whole season. Neither: all of it.
+        private sealed record TitlePart(ReplacePick Piece, int? Season)
+        {
+            public static TitlePart Of(RepairPick pick) => pick is { Season: { } season, Episode: { } episode }
+                ? new TitlePart(new ReplacePick(pick.Title.Type, pick.Title.BackendId, pick.Title.ItemId, season, episode), null)
+                : new TitlePart(null, pick.Season);
+        }
     }
 
-    // What's said about putting a title right: to whoever asked, without paths or errors, and to the admins, with the reason.
+    // What the admins read about putting a title right. A member's /repair has words of its own (RepairText).
     public static class MediaServerFixText
     {
         public const string NotConnected = "No media server is connected.";
         public const string NothingDownloaded = "Nothing's downloaded for that title.";
         public const string GaveUp = "it still isn't done after a day.";
-
-        public static string Reason(string server) => $"Missing or wrong in {server}";
-
-        public static string Button(string server) => $"Fix in {server}";
 
         public static string Started(string title, string server) => $"Fixing **{title}** in {server}. You'll hear back here.";
 
@@ -557,11 +695,11 @@ namespace Requestarr.Core.MediaServers
 
         public static string Slow(string title, string server) => $"{server} is still working on **{title}**. You'll hear here when it's done.";
 
-        public static string BadFile(string title, string server) => $"{server} can't show **{title}**: the file looks bad. Use /replace with another reason to get a new copy.";
+        public static string BadFile(string title, string server) => $"{server} can't show **{title}**: the file looks bad. Use /replace to get a new copy.";
 
-        public static string SomeBad(string title, string server) => $"{server} shows **{title}** now, except for files that look bad. Use /replace with another reason to get new copies.";
+        public static string SomeBad(string title, string server) => $"{server} shows **{title}** now, except for files that look bad. Use /replace to get new copies.";
 
-        public static string NotShown(string title, string server) => $"{server} can't show **{title}** yet. The admins have been told.";
+        public static string NotShown(string title, string server, string problem) => $"{server} can't show **{title}** yet: {problem}";
 
         public static string Unreachable(string server) => $"{server} can't be reached, so nothing changed. Try again in a few minutes.";
 

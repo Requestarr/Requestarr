@@ -13,6 +13,7 @@ import translate from 'Utilities/String/translate';
 import PortalList, { visibleCells } from '../Components/PortalList';
 import PortalListFilterMenu from '../Components/PortalListFilterMenu';
 import PortalListToolbar from '../Components/PortalListToolbar';
+import { libraryPath } from '../Library/libraryText';
 import { PortalAuditEntry } from '../PortalTypes';
 import styles from '../Portal.css';
 
@@ -46,16 +47,22 @@ const NO_FILTERS: Filters = {
   to: '',
 };
 
-function About({ entry }: { entry: PortalAuditEntry }) {
-  if (entry.requestId) {
-    return <Link to={`/requests/${entry.requestId}`}>{entry.about}</Link>;
+function pageOf({ requestId, memberId, library }: PortalAuditEntry) {
+  if (requestId) {
+    return `/requests/${requestId}`;
   }
 
-  return entry.memberId ? (
-    <Link to={`/members/${entry.memberId}`}>{entry.about}</Link>
-  ) : (
-    <>{entry.about ?? ''}</>
-  );
+  if (memberId) {
+    return `/members/${memberId}`;
+  }
+
+  return library ? libraryPath(library) : null;
+}
+
+function About({ entry }: { entry: PortalAuditEntry }) {
+  const page = pageOf(entry);
+
+  return page ? <Link to={page}>{entry.about}</Link> : <>{entry.about ?? ''}</>;
 }
 
 function entryRow(entry: PortalAuditEntry, columns: Column[]) {

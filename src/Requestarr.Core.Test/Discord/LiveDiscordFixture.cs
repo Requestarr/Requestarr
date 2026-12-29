@@ -92,7 +92,7 @@ namespace Requestarr.Core.Test.Discord
                 new Lazy<Requestarr.Core.Access.IAccessRequestService>(() => null),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
-                new Lazy<Requestarr.Core.Subtitles.ISubtitleConnection>(() => null),
+                new Lazy<IOptionalCommandCheck>(() => null),
                 Mocker.Resolve<IEventAggregator>(),
                 LogManager.GetLogger("LiveDiscord"));
 
@@ -192,11 +192,11 @@ namespace Requestarr.Core.Test.Discord
                 var adminOverwrites = await gateway.GetChannelOverwritesAsync(adminChannel);
                 Log($"[admin-role] admin channel allows the role: {adminOverwrites.Any(o => o.TargetId == adminRoleId && o.Allow.HasFlag(ChannelPermissions.ViewChannel))}");
 
-                // Registered commands read back from Discord: exactly /request and /help (everyone) and /admin (Manage Server).
+                // Registered commands read back from Discord. /repair is there while the dev stack, whose bot this is too, has a Plex.
                 var registered = (await host.Client.Rest.GetGuildApplicationCommands(guild.Id)).OrderBy(c => c.Name).ToList();
                 var global = await host.Client.Rest.GetGlobalApplicationCommands();
                 Log($"[commands] registered on the server: {string.Join(", ", registered.Select(c => "/" + c.Name))}; global: {global.Count}");
-                registered.Select(c => c.Name).Should().BeEquivalentTo("admin", "help", "history", "replace", "request", "upgrade");
+                registered.Select(c => c.Name).Where(n => n != RepairRoutes.Command).Should().BeEquivalentTo("admin", "help", "history", "replace", "request", "upgrade");
                 global.Should().BeEmpty();
 
                 foreach (var command in registered)

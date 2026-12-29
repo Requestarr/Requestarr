@@ -103,6 +103,7 @@ namespace Requestarr.Core.Test.BadEpisodes
                 var guild = host.Client.GetGuild(settings.Current.GuildId);
                 var config = Mocker.Resolve<IGuildSetupService>().GetConfig();
                 var adminChannel = ulong.Parse(config.AdminChannelId);
+                var adminFeed = ulong.Parse(config.AdminFeedChannelId);
 
                 // The only test account: it flags. Everyone else in the server is left alone.
                 var member = LiveTestMembers.Pick(await (await host.Client.Rest.GetGuildAsync(guild.Id)).GetUsersAsync().FlattenAsync())[0];
@@ -125,14 +126,14 @@ namespace Requestarr.Core.Test.BadEpisodes
                 Log($"[setup] Severance S01E01 file {grabbed.EpisodeFileId} (grabbed as {Release}), S01E02 file {notGrabbed.EpisodeFileId} (no grab); a made-up member's request #{requested.Id} for the show");
 
                 var blockedFlag = await FlagAsync(dispatcher, guild.Id, channel, member, "Severance", Grabbed, "picture");
-                await ReadBackBlockedAsync(http, sonarr, host, blockedFlag, grabbed, channel, adminChannel);
+                await ReadBackBlockedAsync(http, sonarr, host, blockedFlag, grabbed, channel, adminFeed);
                 var unblockedFlag = await FlagAsync(dispatcher, guild.Id, channel, member, "Severance", NotGrabbed, "audio");
-                await ReadBackNoRecordAsync(http, sonarr, host, unblockedFlag, notGrabbed, channel, adminChannel);
+                await ReadBackNoRecordAsync(http, sonarr, host, unblockedFlag, notGrabbed, channel, adminFeed);
 
                 await WaitForSearchesAsync(http, sonarr, blockedFlag, unblockedFlag);
                 await Mocker.Resolve<IEpisodeFlagService>().CheckAsync();
-                await ReadBackOutcomeAsync(sonarr, host, blockedFlag, channel, adminChannel);
-                await ReadBackOutcomeAsync(sonarr, host, unblockedFlag, channel, adminChannel);
+                await ReadBackOutcomeAsync(sonarr, host, blockedFlag, channel, adminFeed);
+                await ReadBackOutcomeAsync(sonarr, host, unblockedFlag, channel, adminFeed);
                 await UnfollowAsync(dispatcher, gateway, host, guild.Id, channel, member, blockedFlag, requested);
 
                 var unrequested = await AddShowAsync(http, sonarr, BreakingBad);
@@ -302,6 +303,8 @@ namespace Requestarr.Core.Test.BadEpisodes
             return flag;
         }
 
+        private string FeedMessageOf(EpisodeFlag flag) => Mocker.Resolve<Requestarr.Core.Admin.IAdminFeedCardRepository>().Get(flag.FeedCardId.Value).MessageId;
+
         // The file is gone and Sonarr ran an episode search for it: either way.
         private async Task ReadBackDroppedAsync(IHttpClient http, BackendInstance sonarr, EpisodeFlag flag, EpisodeInfo episode)
         {
@@ -314,8 +317,8 @@ namespace Requestarr.Core.Test.BadEpisodes
         }
 
         // S01E01 came from the pushed release: its grab is marked failed, Sonarr's blocklist has the release, and the
-        // member's message and the admin channel's card say it's blocked. The member now follows the made-up member's request.
-        private async Task ReadBackBlockedAsync(IHttpClient http, BackendInstance sonarr, DiscordClientHost host, EpisodeFlag flag, EpisodeInfo episode, ulong channel, ulong adminChannel)
+        // member's message says it's blocked, and the admins' feed who asked and why. The member now follows the made-up member's request.
+        private async Task ReadBackBlockedAsync(IHttpClient http, BackendInstance sonarr, DiscordClientHost host, EpisodeFlag flag, EpisodeInfo episode, ulong channel, ulong adminFeed)
         {
             await ReadBackDroppedAsync(http, sonarr, flag, episode);
             var blocked = await BlocklistAsync(http, sonarr, flag.SeriesId);
@@ -325,23 +328,22 @@ namespace Requestarr.Core.Test.BadEpisodes
             blocked.Select(b => b.Title).Should().Equal(Release);
 
             var message = await Read(host, channel, flag.MessageId);
-            var card = await Read(host, adminChannel, flag.AdminMessageId);
+            var card = await Read(host, adminFeed, FeedMessageOf(flag));
             Log($"[flag] the member's message, read back: \"{Lines(message)}\" buttons {string.Join(", ", Labels(message))}");
-            Log($"[flag] admin channel card, read back: \"{Lines(card)}\"");
+            Log($"[flag] the admins' feed, read back: \"{Lines(card)}\"");
             message.Content.Should().StartWith(DiscordText.FlagHeader(FlagState.Searching)).And.Contain("The bad copy is removed and blocked, and a new one is on its way.")
                 .And.EndWith(DiscordText.NowFollowing(flag.Show));
             Labels(message).Should().Equal(DiscordText.UnfollowLabel);
-            card.Content.Should().Contain("**Bad copy replaced**").And.Contain(DiscordText.FlagAdminBlockLine(BlockOutcome.Blocked, Release, sonarr.Name))
-                .And.Contain(DiscordText.FlagHeader(FlagState.Searching));
+            card.Content.Should().Contain("asked to replace").And.Contain($"Why: {ReplaceFeedText.Why(flag)}").And.EndWith("Result: searching");
 
             var audit = Mocker.Resolve<IAuditRepository>().All().Where(a => a.Action is "episode.flag" or "request.subscribe").Select(a => $"{a.Action}: {a.Detail}").ToList();
             Log($"[flag] audit log: {string.Join(" // ", audit)}");
-            audit.Should().Contain(a => a.StartsWith("episode.flag:") && a.Contains("Blocked")).And.Contain(a => a.StartsWith("request.subscribe:"));
+            audit.Should().Contain(a => a.StartsWith("episode.flag:") && a.EndsWith("picture problem. Result: searching")).And.Contain(a => a.StartsWith("request.subscribe:"));
         }
 
         // S01E02 has no grab in Sonarr's history: its file still goes and it's searched for, nothing more is blocked, and
         // both posts say so. The member follows already, so it says nothing about following.
-        private async Task ReadBackNoRecordAsync(IHttpClient http, BackendInstance sonarr, DiscordClientHost host, EpisodeFlag flag, EpisodeInfo episode, ulong channel, ulong adminChannel)
+        private async Task ReadBackNoRecordAsync(IHttpClient http, BackendInstance sonarr, DiscordClientHost host, EpisodeFlag flag, EpisodeInfo episode, ulong channel, ulong adminFeed)
         {
             await ReadBackDroppedAsync(http, sonarr, flag, episode);
             var blocked = await BlocklistAsync(http, sonarr, flag.SeriesId);
@@ -351,12 +353,12 @@ namespace Requestarr.Core.Test.BadEpisodes
 
             var noRecord = DiscordText.FlagBlockLine(BlockOutcome.NoRecord, sonarr.Name);
             var message = await Read(host, channel, flag.MessageId);
-            var card = await Read(host, adminChannel, flag.AdminMessageId);
+            var card = await Read(host, adminFeed, FeedMessageOf(flag));
             Log($"[flag] the member's message, read back: \"{Lines(message)}\" buttons {Labels(message).Count}");
-            Log($"[flag] admin channel card, read back: \"{Lines(card)}\"");
+            Log($"[flag] the admins' feed, read back: \"{Lines(card)}\"");
             message.Content.Should().Contain(noRecord).And.NotContain(DiscordText.NowFollowing(flag.Show));
             Labels(message).Should().BeEmpty();
-            card.Content.Should().Contain(noRecord);
+            card.Content.Should().Contain("Not blocked:");
         }
 
         // A show nobody requested: the flag records it with no requester, Available and linked to the show, and the
@@ -442,16 +444,16 @@ namespace Requestarr.Core.Test.BadEpisodes
         }
 
         // The check after the searches ended told the member and the admins.
-        private async Task ReadBackOutcomeAsync(BackendInstance sonarr, DiscordClientHost host, EpisodeFlag flag, ulong channel, ulong adminChannel)
+        private async Task ReadBackOutcomeAsync(BackendInstance sonarr, DiscordClientHost host, EpisodeFlag flag, ulong channel, ulong adminFeed)
         {
             var now = Mocker.Resolve<IEpisodeFlagRepository>().Get(flag.Id);
             var message = await Read(host, channel, now.MessageId);
-            var card = await Read(host, adminChannel, now.AdminMessageId);
+            var card = await Read(host, adminFeed, FeedMessageOf(now));
             Log($"[outcome] flag {now.State}; the member's message, read back: \"{Lines(message)}\"");
-            Log($"[outcome] admin channel card, read back: \"{Lines(card)}\"");
+            Log($"[outcome] the admins' feed, read back: \"{Lines(card)}\"");
             now.State.Should().Be(FlagState.NotFound);
             message.Content.Should().Contain(DiscordText.FlagHeader(FlagState.NotFound)).And.Contain(DiscordText.FlagStatus(FlagState.NotFound, sonarr.Name, (int)EpisodeFlagService.GiveUpAfter.TotalDays));
-            card.Content.Should().Contain(DiscordText.FlagHeader(FlagState.NotFound));
+            card.Content.Should().Contain("found no other copy");
         }
 
         private async Task UnfollowAsync(InteractionDispatcher dispatcher, IDiscordGuildGateway gateway, DiscordClientHost host, ulong guild, ulong channel, IGuildUser member, EpisodeFlag flag, Request requested)
@@ -558,7 +560,7 @@ namespace Requestarr.Core.Test.BadEpisodes
                 new Lazy<Requestarr.Core.Access.IAccessRequestService>(() => null),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
-                new Lazy<Requestarr.Core.Subtitles.ISubtitleConnection>(() => null),
+                new Lazy<IOptionalCommandCheck>(() => null),
                 Mocker.Resolve<IEventAggregator>(),
                 LogManager.GetLogger("LiveDiscord"));
 

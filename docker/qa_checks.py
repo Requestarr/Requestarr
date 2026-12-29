@@ -117,6 +117,7 @@ CHECKS = {
     "live update cards": Check("live", "LiveAnnouncementsFixture", "admin", ("[qa]",)),
     "live Read changes": Check("live", "LiveWelcomeFixture", "admin", ("[cards]",)),
     "live member feed": Check("live", "LiveMemberFeedFixture", "admin", ("[new install]", "[updated]", "[visibility]", "[feed]", "[follow]", "[admin card]")),
+    "live admin feed": Check("live", "LiveAdminFeedFixture", "requests", ("[channel]", "[repaired]", "[nothing wrong]", "[to the admins]", "[settled]", "[replaced]", "[upgrade, no approval]", "[upgrade approved]", "[upgrade denied]")),
     "live access requests": Check("live", "LiveWelcomeFixture", "access", ("[spam]", "[block]", "[unblock]")),
     "live checklist channel": Check("live", "LiveQaFixture", "other", ("[channels]", "[checklist]")),
     "live passing": Check("live", "LiveQaFixture", "other", ("[pass]", "[complete]")),
@@ -193,9 +194,9 @@ LIVE_LANES = [
      "LiveReplaceAndUpgradeFixture"],  # about 100, 135, 145, 35, 80
     ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture",
      "LiveDeletedTitleFixture", "LiveSubtitlesFixture"],  # about 90, 120, 80, 75, 30, 130
-    # Only the last sets up a lane's layout in the dev server.
+    # Only the last three set up a lane's layout in the dev server.
     ["LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
-     "LiveReplaceEpisodeFixture", "LiveMusicFixture"],  # 50, 30, 20, 55, 50, 75, 125
+     "LiveReplaceEpisodeFixture", "LiveAdminFeedFixture", "LiveMusicFixture"],  # 50, 30, 20, 55, 50, 75, 55, 125
     # The first starts a second Sonarr and Radarr beside its lane's own, the others a Plex.
     ["LiveEditionsFixture", "LiveFixInPlexFixture", "LivePlexRowsFixture"],  # 270, 165, 75
     # Starts a Plex beside its lane's test apps.
@@ -206,7 +207,7 @@ LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # they start with them empty (some checks leave their titles there on purpose).
 NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFixture", "LiveImportRoleFixture", "LivePlexSharingFixture",
                "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture", "LiveMemberWelcomeFixture",
-               "LiveMemberFeedFixture"}
+               "LiveMemberFeedFixture", "LiveAdminFeedFixture"}
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
                "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",

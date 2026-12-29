@@ -49,6 +49,9 @@ namespace Requestarr.Core.BadEpisodes
         Task<FlagResult> UnfollowAsync(int flagId, RequestarrUser user, Actor actor);
 
         Task CheckAsync();
+
+        // The connection is going: no new copy is waited for any more.
+        Task EndAllAsync(BackendInstance instance);
     }
 
     public class EpisodeFlagService : IEpisodeFlagService, IExecute<EpisodeFlagCheckCommand>
@@ -70,7 +73,7 @@ namespace Requestarr.Core.BadEpisodes
         private readonly IRequestService _requests;
         private readonly MediaServers.IMatchCheck _matches;
         private readonly MediaServers.IMediaServerFixes _mediaServerFixes;
-        private readonly Admin.IAdminCards _adminCards;
+        private readonly Admin.IAdminFeed _feed;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IRequestarrUserRepository _users;
         private readonly IUserIdentityRepository _identities;
@@ -85,7 +88,7 @@ namespace Requestarr.Core.BadEpisodes
                                   IRequestService requests,
                                   MediaServers.IMatchCheck matches,
                                   MediaServers.IMediaServerFixes mediaServerFixes,
-                                  Admin.IAdminCards adminCards,
+                                  Admin.IAdminFeed feed,
                                   IDiscordGuildGateway gateway,
                                   IRequestarrUserRepository users,
                                   IUserIdentityRepository identities,
@@ -100,7 +103,7 @@ namespace Requestarr.Core.BadEpisodes
             _requests = requests;
             _matches = matches;
             _mediaServerFixes = mediaServerFixes;
-            _adminCards = adminCards;
+            _feed = feed;
             _gateway = gateway;
             _users = users;
             _identities = identities;
@@ -152,7 +155,7 @@ namespace Requestarr.Core.BadEpisodes
             }
 
             var target = _targets[pick.Type];
-            ReplaceReading reading;
+            ReplaceReading reading = null;
 
             try
             {
@@ -169,6 +172,7 @@ namespace Requestarr.Core.BadEpisodes
             catch (BackendException ex)
             {
                 _logger.Warn(ex, "Dropping a bad copy's file on {0} failed", instance.Name);
+                await FailedAsync(user, actor, pick, reading?.Flag ?? new EpisodeFlag(), (reason, note), instance);
                 return FlagResult.Fail(DiscordText.FlagDropFailed(instance.Name));
             }
 
@@ -176,7 +180,7 @@ namespace Requestarr.Core.BadEpisodes
             flag.UserId = user.Id;
             flag.BackendId = instance.Id;
             flag.Reason = reason;
-            flag.Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+            flag.Note = NoteOf(note);
             flag.State = FlagState.Searching;
             flag.Flagged = Clock();
 
@@ -191,8 +195,10 @@ namespace Requestarr.Core.BadEpisodes
 
             _flags.Insert(flag);
 
-            var detail = $"{ReplaceLabels.Spoken(flag)} on {instance.Name}: {DiscordText.FlagReasonLabel(reason)}; {flag.Block}; {flag.State}";
-            _audit.Record(actor, FlagAction, "episode", flag.Id.ToString(), detail);
+            var label = ReplaceLabels.Spoken(flag);
+            var why = ReplaceFeedText.Why(flag);
+            var result = Result(flag, instance);
+            _audit.Record(actor, FlagAction, "title", Subject(flag), $"{label} on {instance.Name}: {why}. Result: {result}");
 
             if (_requests.FollowTitle(user, actor, reading.Follow) is { } followed)
             {
@@ -200,10 +206,28 @@ namespace Requestarr.Core.BadEpisodes
                 _flags.SetFields(flag, f => f.FollowedRequestId);
             }
 
-            await PostAdminCardAsync(flag, instance);
+            flag.FeedCardId = await _feed.AskedAsync(Admin.AdminFeedKind.Replace, user.Id, new Admin.AdminFeedNews(label, why, result));
+            _flags.SetFields(flag, f => f.FeedCardId);
 
             return new FlagResult(true, null, MemberMessage(flag, instance, null), flag);
         }
+
+        // Nothing changed: the admins read who wanted what, and why it didn't happen.
+        private async Task FailedAsync(RequestarrUser user, Actor actor, ReplacePick pick, EpisodeFlag flag, (FlagReason Reason, string Note) said, BackendInstance instance)
+        {
+            var isRead = flag.Show != null;
+            (flag.Reason, flag.Note) = (said.Reason, NoteOf(said.Note));
+            var news = new Admin.AdminFeedNews(isRead ? ReplaceLabels.Spoken(flag) : null, ReplaceFeedText.Why(flag), ReplaceFeedText.NotReplaced(instance.Name));
+
+            if (isRead)
+            {
+                _audit.Record(actor, FlagAction, "title", $"{instance.Id}:{pick.ItemId}", $"{news.What} on {instance.Name}: {news.Why}. Result: {news.Result}");
+            }
+
+            await _feed.FailedAsync(Admin.AdminFeedKind.Replace, user.Id, (instance.Id, pick.ItemId), news);
+        }
+
+        private static string NoteOf(string typed) => string.IsNullOrWhiteSpace(typed) ? null : typed.Trim();
 
         public void AttachMessage(int flagId, ulong channelId, ulong messageId)
         {
@@ -246,6 +270,8 @@ namespace Requestarr.Core.BadEpisodes
                 return;
             }
 
+            await _feed.CatchUpAsync();
+
             foreach (var flag in _flags.Watched(Clock() - GiveUpAfter))
             {
                 // A flag just made has its message attached once the command's answer is posted: news waits for it.
@@ -267,6 +293,18 @@ namespace Requestarr.Core.BadEpisodes
                 {
                     _logger.Debug(ex, "Checking flag {0} on {1} failed; the next check tries again", flag.Id, instance.Name);
                 }
+            }
+        }
+
+        public async Task EndAllAsync(BackendInstance instance)
+        {
+            foreach (var flag in _flags.Watched(Clock()).Where(f => f.BackendId == instance.Id))
+            {
+                flag.State = FlagState.NotArrived;
+                flag.Finished = Clock();
+                _flags.SetFields(flag, f => f.State, f => f.Finished);
+                await RepostMemberMessageAsync(flag, instance);
+                await _feed.ResultAsync(flag.FeedCardId, Upgrades.UpgradeText.FeedDisconnected(instance.Name));
             }
         }
 
@@ -398,7 +436,8 @@ namespace Requestarr.Core.BadEpisodes
             flag.Finished = flag.IsOpen ? null : Clock();
             _flags.SetFields(flag, f => f.State, f => f.Finished);
 
-            _audit.Record(Actor.System, ResultAction, "episode", flag.Id.ToString(), $"{ReplaceLabels.Spoken(flag)}: {state}");
+            var result = Result(flag, instance);
+            _audit.Record(Actor.System, ResultAction, "title", Subject(flag), $"{ReplaceLabels.Spoken(flag)}: {result}");
 
             if (state == FlagState.Replaced)
             {
@@ -407,8 +446,12 @@ namespace Requestarr.Core.BadEpisodes
             }
 
             await RepostMemberMessageAsync(flag, instance);
-            await PostAdminCardAsync(flag, instance);
+            await _feed.ResultAsync(flag.FeedCardId, result);
         }
+
+        private static string Result(EpisodeFlag flag, BackendInstance instance) => ReplaceFeedText.Result(flag, instance.Name, (int)GiveUpAfter.TotalDays);
+
+        private static string Subject(EpisodeFlag flag) => $"{flag.BackendId}:{flag.SeriesId}";
 
         private static ReplacePick PickOf(EpisodeFlag flag) => flag.ContentType switch
         {
@@ -439,27 +482,6 @@ namespace Requestarr.Core.BadEpisodes
             catch (Exception ex)
             {
                 _logger.Warn(ex, "Flag {0}: the member's message could not be posted", flag.Id);
-            }
-        }
-
-        private async Task PostAdminCardAsync(EpisodeFlag flag, BackendInstance instance)
-        {
-            var member = _users.Find(flag.UserId)?.DisplayName ?? $"user {flag.UserId}";
-            var card = new InteractionReply
-            {
-                Content = string.Join("\n",
-                    DiscordText.FlagAdminHeader(member),
-                    DiscordText.FlagShowLineAt(flag.Show, ReplaceLabels.Part(flag), instance.Name),
-                    DiscordText.FlagReasonLine(flag.Reason, flag.Note),
-                    DiscordText.FlagAdminBlockLine(flag.Block, flag.BlockedRelease, instance.Name),
-                    DiscordText.FlagHeader(flag.State),
-                    Status(flag, instance))
-            };
-
-            if (await _adminCards.PostAsync(flag.AdminMessageId, card) is { } posted)
-            {
-                flag.AdminMessageId = posted;
-                _flags.SetFields(flag, f => f.AdminMessageId);
             }
         }
 

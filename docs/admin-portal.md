@@ -52,6 +52,7 @@ Every entry is covered. Discord stays the place members act; the portal never re
 | A follower's own request message | A member who asked for a title someone already requested | Requests (Followers) and the request's page | 5a |
 | Removal votes (**Keep it**) in each member's channel | Who wants to keep a title | The request's page, Removal: Keep it | 5c |
 | The Plex check's message in `#requestarr-admin` (**Show them**, then **Fix** or **Fix all**) | What Plex shows wrong, once a day | Activity, Plex problems (named after the server, shown while one is connected): Check now, Fix all, and Fix and Ignore on each row; a row opens its details | Plex problems |
+| `#requestarr-admin-feed`: a card for each `/repair`, `/replace` and `/upgrade` | Who asked, why, and how it ended | Activity, History: who, which title (a link to its page), why and the result; a repair left for an admin is a row on Plex problems, with who asked | Repair and admin feed |
 | The announcements channel: outage notices, recovery, upgrade cards | What members were told | System, Outages (each outage, and who announced it); System, Updates | 5c |
 | The QA checklist and bug reports (QA and dev servers) | Testing a build | Not in the portal: testing stays in Discord | none |
 | Provisioning settings (cooldowns, vote and answer windows, spam thresholds, instances, connections) | How Requestarr behaves | Settings: Connections, Requests; Activity, History: the Settings changes filter | 5b |

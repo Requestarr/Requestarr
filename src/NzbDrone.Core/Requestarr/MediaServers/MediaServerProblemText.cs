@@ -105,11 +105,15 @@ namespace Requestarr.Core.MediaServers
                 problem.Says,
                 problem.Why,
                 problem.Plan,
+                AskedBy(problem),
                 problem.Reason == null ? null : $"-# {problem.Reason}"
             };
 
             return string.Join("\n", lines.Where(l => l != null));
         }
+
+        // Who asked for it with /repair, and why; null when nobody did.
+        public static string AskedBy(MediaServerProblem problem) => problem.Askers.Count == 0 ? null : string.Join("; ", problem.Askers.Select(RepairText.Asked).Distinct());
 
         public static string Range(int first, int last, int all) => $"{first} to {last} of {all}";
 

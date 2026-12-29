@@ -51,7 +51,7 @@ namespace Requestarr.Core.Test.Announcements
                 new Lazy<Requestarr.Core.Access.IAccessRequestService>(() => null),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
-                new Lazy<Requestarr.Core.Subtitles.ISubtitleConnection>(() => null),
+                new Lazy<IOptionalCommandCheck>(() => null),
                 Mock.Of<IEventAggregator>(),
                 LogManager.GetLogger("LiveDiscord"));
             var gateway = new DiscordNetGateway(host, settings);

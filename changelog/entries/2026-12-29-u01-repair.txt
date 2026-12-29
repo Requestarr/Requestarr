@@ -1,0 +1,5 @@
+audience: users
+kind: new
+replaces: 2026-12-27-u01-fix-in-plex
+line: **Repair a title in Plex:** type /repair when something is missing in Plex, shows as something else, has the wrong picture or is there twice. Your channel always says what was done, or that nothing was wrong. Nothing is deleted or downloaded.
+line_if_seen: **Repair has its own command:** use /repair instead of picking Missing or wrong in Plex in /replace. It also takes wrong pictures and titles that are there twice, and your channel always says what was done, or that nothing was wrong.

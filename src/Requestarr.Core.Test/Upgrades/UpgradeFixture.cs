@@ -9,6 +9,7 @@ using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Upgrades;
+using Requestarr.Test.Common;
 
 namespace Requestarr.Core.Test.Upgrades
 {
@@ -174,6 +175,42 @@ namespace Requestarr.Core.Test.Upgrades
 
             Radarr.ProfileChanges.Should().BeEmpty();
             Latest(Alice).Content.Should().Contain("An admin said no to upgrading Dune (2021) to 4K Remux.");
+        }
+
+        [Test]
+        public async Task the_admins_feed_has_an_upgrade_that_needs_nobody()
+        {
+            await Press(await Card(FullHdWeb));
+
+            AdminFeed.Messages.Single().Content.Should().Be("**alice** asked to upgrade **Dune (2021)**\nWhy: has 1080p WEB-DL, wants 1080p Remux\nResult: searching");
+            Discord.Channels[AdminChannel].Messages.Should().NotContain(m => m.Content != null && m.Content.Contains("Dune"), "nobody has to do anything");
+        }
+
+        [Test]
+        public async Task the_admins_feed_has_an_upgrade_whose_app_is_away()
+        {
+            var card = await Card(FullHdWeb);
+            await Mocker.Resolve<Requestarr.Core.Library.ILibraryTitles>().LatestAsync(new[] { RadarrInstance });
+            Radarr.Unreachable = true;
+
+            await Press(card);
+
+            AdminFeed.Messages.Single().Content.Should().Be("**alice** asked to upgrade **Dune (2021)**\nWhy: wants a better copy\nResult: nothing changed: Radarr can't be reached");
+            ExceptionVerification.IgnoreWarns();
+        }
+
+        // The approval card is in the admin channel; its line in the feed says who decided.
+        [TestCase(true, "approved by owner, searching")]
+        [TestCase(false, "denied by owner")]
+        public async Task the_admins_feed_says_who_decided_an_upgrade(bool isApproved, string result)
+        {
+            await Press(await Pick((await Card(FullHdWeb)).SelectMenu, "4K (an admin will need to OK it)"));
+            AdminFeed.Messages.Single().Content.Should().EndWith("Why: has 1080p WEB-DL, wants 4K Remux\nResult: waiting for an admin");
+            var ask = Discord.Channels[AdminChannel].Messages[^1];
+
+            await Harness.SendAsync(AsAdmin(FakeInteraction.Button((isApproved ? ask.Buttons.First() : ask.Buttons.Last()).CustomId)));
+
+            AdminFeed.Messages.Single().Content.Should().EndWith($"Result: {result}");
         }
 
         [Test]

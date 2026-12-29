@@ -110,7 +110,7 @@ namespace Requestarr.Core.Test.Welcome
                 new Lazy<IAccessRequestService>(() => access),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
-                new Lazy<Requestarr.Core.Subtitles.ISubtitleConnection>(() => null),
+                new Lazy<IOptionalCommandCheck>(() => null),
                 Mocker.Resolve<IEventAggregator>(),
                 LogManager.GetLogger("LiveDiscord"));
 

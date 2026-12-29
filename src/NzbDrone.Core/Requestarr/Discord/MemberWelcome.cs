@@ -54,6 +54,7 @@ namespace Requestarr.Core.Discord
         private readonly IBackendService _backends;
         private readonly IPanelService _panels;
         private readonly IHistoryPosting _history;
+        private readonly IMediaServerConnections _mediaServers;
         private readonly ISubtitleConnection _subtitles;
         private readonly IDiscordGuildGateway _gateway;
         private readonly Logger _logger;
@@ -69,6 +70,7 @@ namespace Requestarr.Core.Discord
                              IBackendService backends,
                              IPanelService panels,
                              IHistoryPosting history,
+                             IMediaServerConnections mediaServers,
                              ISubtitleConnection subtitles,
                              IDiscordGuildGateway gateway,
                              Logger logger)
@@ -79,6 +81,7 @@ namespace Requestarr.Core.Discord
             _backends = backends;
             _panels = panels;
             _history = history;
+            _mediaServers = mediaServers;
             _subtitles = subtitles;
             _gateway = gateway;
             _logger = logger;
@@ -125,7 +128,7 @@ namespace Requestarr.Core.Discord
 
         public void HandleAsync(ProviderDeletedEvent<IMediaServer> message) => KeepAll(refreshPanels: true, post: false);
 
-        // /subtitles came or went, and the bot knows its commands' new IDs.
+        // /repair or /subtitles came or went, and the bot knows its commands' new IDs.
         public void HandleAsync(DiscordCommandsChangedEvent message) => KeepAll(refreshPanels: false, post: false);
 
         // Old requests posted, queued, imported or cancelled: the note and its count follow.
@@ -207,7 +210,8 @@ namespace Requestarr.Core.Discord
         {
             var canRequest = CanRequest(user);
             var oldRequests = _history.NotInChannel(user.Id);
-            var parts = new DiscordText.MemberWelcomeParts(discordId, canRequest, _panels.LinkOffer(user), oldRequests, _subtitles.IsConnected);
+            var servers = _mediaServers.Connected();
+            var parts = new DiscordText.MemberWelcomeParts(discordId, canRequest, _panels.LinkOffer(user), oldRequests, _subtitles.IsConnected, servers.Count == 0 ? null : servers[0]);
             var buttons = new List<InteractionButton>();
 
             if (oldRequests > 0)

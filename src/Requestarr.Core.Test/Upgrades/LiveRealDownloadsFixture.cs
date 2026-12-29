@@ -78,6 +78,7 @@ namespace Requestarr.Core.Test.Upgrades
         private ulong _owner;
         private ulong _channel;
         private ulong _adminChannel;
+        private ulong _adminFeedChannel;
         private ulong _feedChannel;
 
         private BackendInstance Radarr => Mocker.Resolve<IBackendService>().Default(ContentType.Movie);
@@ -507,7 +508,7 @@ namespace Requestarr.Core.Test.Upgrades
             }
         }
 
-        // What the member's channel, the admin channel and the feed say that they didn't the last time, oldest first, without
+        // What the member's channel, the admins' two and the feed say that they didn't the last time, oldest first, without
         // a release's name.
         private async Task LogMessagesAsync(string part)
         {
@@ -521,7 +522,7 @@ namespace Requestarr.Core.Test.Upgrades
         {
             var unread = new List<(string Channel, string Text)>();
 
-            foreach (var (name, id) in new[] { ("member", _channel), ("admins", _adminChannel), ("feed", _feedChannel) })
+            foreach (var (name, id) in new[] { ("member", _channel), ("admins", _adminChannel), ("admins' feed", _adminFeedChannel), ("feed", _feedChannel) })
             {
                 var channel = (IMessageChannel)await _host.Client.Rest.GetChannelAsync(id);
 
@@ -569,6 +570,7 @@ namespace Requestarr.Core.Test.Upgrades
             _guild = guildId;
             _owner = _host.Client.GetGuild(guildId).OwnerId;
             _adminChannel = ulong.Parse(config.AdminChannelId);
+            _adminFeedChannel = ulong.Parse(config.AdminFeedChannelId);
             _feedChannel = ulong.Parse(config.MemberFeedChannelId);
             _member = LiveTestMembers.Pick(await (await _host.Client.Rest.GetGuildAsync(guildId)).GetUsersAsync().FlattenAsync())[0];
             await SendAsync(AsOwner(FakeInteraction.Button($"{AdminRoutes.Add}:{_member.Id}")));
@@ -577,7 +579,7 @@ namespace Requestarr.Core.Test.Upgrades
             _channel = ulong.Parse(user.PrivateChannelId);
             _caller = new RequestCaller(user, false, Actor.Discord(_member.Id, _member.Username, user.Id), _member.Username);
             _leftovers = new LiveLeftovers(_gateway);
-            await _leftovers.NoteAsync(_channel, _adminChannel, _feedChannel);
+            await _leftovers.NoteAsync(_channel, _adminChannel, _adminFeedChannel, _feedChannel);
             _read = new HashSet<string>();
             await UnreadAsync();
         }
@@ -643,7 +645,7 @@ namespace Requestarr.Core.Test.Upgrades
                 new Lazy<Requestarr.Core.Access.IAccessRequestService>(() => null),
                 new Lazy<Requestarr.Core.Settings.IDiscordServerChoice>(() => null),
                 new Lazy<IDiscordAdmins>(() => null),
-                new Lazy<Requestarr.Core.Subtitles.ISubtitleConnection>(() => null),
+                new Lazy<IOptionalCommandCheck>(() => null),
                 Mocker.Resolve<IEventAggregator>(),
                 LogManager.GetLogger("LiveDiscord"));
             _gateway = new DiscordNetGateway(_host, settings);

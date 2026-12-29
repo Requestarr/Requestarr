@@ -48,7 +48,8 @@ namespace Requestarr.Core.MediaServers
 
             if (entries.Find(IsWrong) is { } wrong)
             {
-                return new MediaServerLook(ShownState.AsAnother, wrong.Item.IsUnmatched ? null : wrong.Item.Name);
+                var under = entries.Where(e => IsWrong(e) && e.Item.Name == wrong.Item.Name).SelectMany(e => e.Files).Select(f => InTitle(f.Path, places)).ToList();
+                return new MediaServerLook(ShownState.AsAnother, wrong.Item.IsUnmatched ? null : wrong.Item.Name) { Files = under };
             }
 
             if (entries.Count == 0)
@@ -56,9 +57,9 @@ namespace Requestarr.Core.MediaServers
                 return new MediaServerLook(ShownState.Missing);
             }
 
-            var missing = places.Gone.Count + places.Files.Count(f => !shown.Contains(f));
+            var missing = places.Gone.Concat(places.Files.Where(f => !shown.Contains(f)).Select(f => InTitle(f, places))).ToList();
 
-            return missing == 0 ? new MediaServerLook(ShownState.Right) : new MediaServerLook(ShownState.SomeMissing, Missing: missing);
+            return missing.Count == 0 ? new MediaServerLook(ShownState.Right) : new MediaServerLook(ShownState.SomeMissing, Missing: missing.Count) { Files = missing };
         }
 
         public MediaServerFixStep Step(IReadOnlyList<PlexSection> libraries)

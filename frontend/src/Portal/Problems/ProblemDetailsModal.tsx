@@ -119,6 +119,12 @@ function ProblemDetailsModal({
               title={translate('PortalProblem')}
               data={lines(problem.problem, problem.says)}
             />
+            {!!problem.askedBy && (
+              <DescriptionListItem
+                title={translate('PortalAskedBy')}
+                data={problem.askedBy}
+              />
+            )}
             {!!problem.plan && (
               <DescriptionListItem
                 title={translate(

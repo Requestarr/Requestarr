@@ -68,8 +68,30 @@ namespace Requestarr.Core.Upgrades
         public static string NothingBetter(string title, int days, string has) =>
             $"No better copy of {title} turned up in {Days(days)}." + (has == null ? string.Empty : $" You still have {has}.");
 
-        public static string NothingBetterCard(TitleUpgrade upgrade, int days, string instance, string asker) =>
-            $"⬆️ No better copy of **{upgrade.Title}** turned up on {instance} in {Days(days)}. {asker} asked for {upgrade.ToLabel}.";
+        // In the admins' feed.
+        public const string FeedWaiting = "waiting for an admin";
+        public const string FeedSearching = "searching";
+        public const string FeedReplaced = "stopped: another upgrade of it was asked for";
+
+        // The app couldn't be read, so what it has isn't known.
+        public const string FeedWhyUnread = "wants a better copy";
+
+        public static string FeedWhy(string from, string to) => $"has {from}, wants {to}";
+
+        public static string FeedApproved(string by) => $"approved by {by ?? "an admin"}, searching";
+
+        public static string FeedDenied(string by) => $"denied by {by ?? "an admin"}";
+
+        public static string FeedDone(string quality) => $"the better copy is in: {quality}";
+
+        public static string FeedNothing(int days) => $"nothing better turned up in {Days(days)}";
+
+        // Its quality profile was changed there, or it was removed.
+        public static string FeedLeft(string instance) => $"stopped: the title was changed or removed in {instance}";
+
+        public static string FeedAway(string instance) => $"nothing changed: {instance} can't be reached";
+
+        public static string FeedDisconnected(string instance) => $"stopped: {instance} was removed from Requestarr";
 
         private static string Days(int days) => days == 1 ? "1 day" : $"{days} days";
 

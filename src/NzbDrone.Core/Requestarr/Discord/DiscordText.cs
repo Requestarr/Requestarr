@@ -732,8 +732,8 @@ namespace Requestarr.Core.Discord
         }
 
         // The first message in a member's channel (the wording the owner approved, 2026-12-13): each line only when the
-        // member can use it, commands as mentions they can click.
-        public record MemberWelcomeParts(string DiscordUserId, IReadOnlyList<ContentType> CanRequest, MediaServerProvider? LinkOffer, int OldRequests, bool Subtitles = false);
+        // member can use it, commands as mentions they can click. RepairIn: the media server /repair is for, if any.
+        public record MemberWelcomeParts(string DiscordUserId, IReadOnlyList<ContentType> CanRequest, MediaServerProvider? LinkOffer, int OldRequests, bool Subtitles = false, MediaServerProvider? RepairIn = null);
 
         public static string MemberWelcome(MemberWelcomeParts parts)
         {
@@ -751,6 +751,11 @@ namespace Requestarr.Core.Discord
             {
                 commands.Add($"{CommandMentions.Of(BadEpisodes.ReplaceRoutes.Command)} swap out a broken episode, movie or song");
                 commands.Add($"{CommandMentions.Of(Upgrades.UpgradeRoutes.Command)} get a better-quality copy");
+            }
+
+            if (parts.RepairIn is { } mediaServer && parts.CanRequest.Any())
+            {
+                commands.Add($"{CommandMentions.Of(MediaServers.RepairRoutes.Command)} {MediaServers.RepairText.WelcomeLine(mediaServer)}");
             }
 
             if (parts.Subtitles && parts.CanRequest.Any(t => t != ContentType.Music))
@@ -963,6 +968,7 @@ namespace Requestarr.Core.Discord
         // width.
         public const string FeedCardWidthUrl = DiscordAssets.Scheme + DiscordAssets.FeedCardWidth;
 
+        public const string AdminFeedChannelTopic = "Who asked for a repair, a new copy or a better one, why, and how it went. Only Requestarr posts here.";
         public const string FeedChannelTopic = "What's being added. Press Follow to hear about a title. Only Requestarr posts here.";
         public const string WelcomeChannelTopic = "What Requestarr is, and how to ask for access. Only Requestarr posts here.";
         public const string BlockedChannelTopic = "Why Requestarr has paused your access requests, and how to have the pause lifted.";
@@ -1839,16 +1845,8 @@ namespace Requestarr.Core.Discord
             _ => "Blocking the release it came from didn't work, so it may be picked again."
         };
 
-        // The admins' card names the blocked release.
-        public static string FlagAdminBlockLine(BadEpisodes.BlockOutcome block, string release, string instance) =>
-            block == BadEpisodes.BlockOutcome.Blocked ? $"**Blocked:** {release}" : FlagBlockLine(block, instance);
-
-        public static string FlagAdminHeader(string member) => $"🚩 **Bad copy replaced** by {member}";
-
         // part: what of the title (an episode, an album or track), or nothing for a movie.
         public static string FlagShowLine(string show, string part) => string.IsNullOrEmpty(part) ? $"**{show}**" : $"**{show}** {part}";
-
-        public static string FlagShowLineAt(string show, string part, string instance) => $"{FlagShowLine(show, part)} on {instance}";
 
         public static string NowFollowing(string show) => $"You're now following **{show}**.";
 

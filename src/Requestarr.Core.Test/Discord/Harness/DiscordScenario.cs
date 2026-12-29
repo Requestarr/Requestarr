@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Moq;
 using NUnit.Framework;
+using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Anime;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Availability;
@@ -54,6 +56,9 @@ namespace Requestarr.Core.Test.Discord.Harness
         protected ulong AdminChannel => ulong.Parse(Config.AdminChannelId);
         protected FakeDiscordGuild.FakeChannel Admins => Discord.Channels[AdminChannel];
 
+        // Who asked for what, for the admins to read.
+        protected FakeDiscordGuild.FakeChannel AdminFeed => Discord.Channels[ulong.Parse(Config.AdminFeedChannelId)];
+
         // The feed every member reads.
         protected ulong FeedChannel => ulong.Parse(Config.MemberFeedChannelId);
         protected FakeDiscordGuild.FakeChannel Feed => Discord.Channels[FeedChannel];
@@ -69,10 +74,10 @@ namespace Requestarr.Core.Test.Discord.Harness
             Discord.Roles[AdminRole] = "Requestarr Admin";
 
             var settings = new DiscordSettingsStore();
-            settings.Set(new DiscordSettings { BotToken = "test", ApplicationId = 1, GuildId = FakeDiscordGuild.Guild, AdminRoleId = AdminRole });
+            settings.Set(ServerSettings());
 
             Mocker.SetConstant<IDiscordSettingsStore>(settings);
-            Mocker.SetConstant<IDiscordGuildGateway>(Discord);
+            Mocker.SetConstant(ConnectServer(settings));
             Mocker.SetConstant<IRequestarrUserRepository>(Mocker.Resolve<RequestarrUserRepository>());
             Mocker.SetConstant<IUserIdentityRepository>(Mocker.Resolve<UserIdentityRepository>());
             Mocker.SetConstant<IUserMediaAccessRepository>(Mocker.Resolve<UserMediaAccessRepository>());
@@ -109,6 +114,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<IMediaServerConnections>(ConnectedMediaServers);
             ConnectedSubtitles = new FakeSubtitles();
             Mocker.SetConstant<ISubtitleConnection>(ConnectedSubtitles);
+            Mocker.SetConstant<IOptionalCommandCheck>(Mocker.Resolve<OptionalCommandCheck>());
             UseBackends();
             Mocker.SetConstant<Requestarr.Core.Music.IMusicCatalog>(Mocker.Resolve<Requestarr.Core.Music.MusicCatalog>());
             Mocker.SetConstant<Requestarr.Core.Music.IMusicSender>(Mocker.Resolve<Requestarr.Core.Music.MusicSender>());
@@ -146,6 +152,13 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<IPendingMatchRepository>(Mocker.Resolve<PendingMatchRepository>());
             Mocker.SetConstant<ILookBackRepository>(Mocker.Resolve<LookBackRepository>());
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition>());
+            Mocker.SetConstant<Requestarr.Core.Library.ISavedLibraryRepository>(Mocker.Resolve<Requestarr.Core.Library.SavedLibraryRepository>());
+
+            // A minute passes between one step of a scenario and the next, so a title sent as typed is looked for again.
+            var titles = Mocker.Resolve<Requestarr.Core.Library.LibraryTitles>();
+            var now = System.DateTime.UtcNow;
+            titles.Clock = () => now += Requestarr.Core.Library.LibraryTitles.FreshFor;
+            Mocker.SetConstant<Requestarr.Core.Library.ILibraryTitles>(titles);
             Mocker.UseRequestService();
             Mocker.SetConstant<ILanguageSwitchService>(Mocker.Resolve<LanguageSwitchService>());
             Mocker.SetConstant<Requestarr.Core.Music.IQualitySwitchService>(Mocker.Resolve<Requestarr.Core.Music.QualitySwitchService>());
@@ -166,22 +179,21 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<IRepairLookBack>(Mocker.Resolve<RepairLookBack>());
             Mocker.SetConstant<ILibraryCheck>(Mocker.Resolve<LibraryCheck>());
             Mocker.SetConstant<IMediaServerFixRepository>(Mocker.Resolve<MediaServerFixRepository>());
+            Mocker.SetConstant<IRepairPieces>(Mocker.Resolve<RepairPieces>());
+            Mocker.SetConstant<IRepairAnswerRepository>(Mocker.Resolve<RepairAnswerRepository>());
+            Mocker.SetConstant<IRepairAskers>(Mocker.Resolve<RepairAskers>());
             var fixes = Mocker.Resolve<MediaServerFixes>();
             fixes.Background = work => work();
             Mocker.SetConstant<IMediaServerFixes>(fixes);
             var problems = Mocker.Resolve<MediaServerProblems>();
             problems.Background = work => work();
             Mocker.SetConstant<IMediaServerProblems>(problems);
+            var repairs = Mocker.Resolve<Repairs>();
+            Mocker.SetConstant<IRepairs>(repairs);
+            Mocker.GetMock<IEventAggregator>().Setup(e => e.PublishEvent(It.IsAny<RepairEndedEvent>())).Callback<RepairEndedEvent>(repairs.Handle);
             Mocker.SetConstant<IMatchCheck>(Mocker.Resolve<MatchCheck>());
             Mocker.SetConstant<IArrivalCheck>(Mocker.Resolve<ArrivalCheck>());
             Mocker.SetConstant<Requestarr.Core.BadEpisodes.IEpisodeFlagService>(Mocker.Resolve<Requestarr.Core.BadEpisodes.EpisodeFlagService>());
-            Mocker.SetConstant<Requestarr.Core.Library.ISavedLibraryRepository>(Mocker.Resolve<Requestarr.Core.Library.SavedLibraryRepository>());
-
-            // A minute passes between one step of a scenario and the next, so a title sent as typed is looked for again.
-            var titles = Mocker.Resolve<Requestarr.Core.Library.LibraryTitles>();
-            var now = System.DateTime.UtcNow;
-            titles.Clock = () => now += Requestarr.Core.Library.LibraryTitles.FreshFor;
-            Mocker.SetConstant<Requestarr.Core.Library.ILibraryTitles>(titles);
             Mocker.SetConstant<Requestarr.Core.Library.ILibraryPicker>(Mocker.Resolve<Requestarr.Core.Library.LibraryPicker>());
             Mocker.SetConstant<Requestarr.Core.Upgrades.ITitleUpgradeService>(Mocker.Resolve<Requestarr.Core.Upgrades.TitleUpgradeService>());
             Mocker.SetConstant<Requestarr.Core.Upgrades.IUpgradeService>(Mocker.Resolve<Requestarr.Core.Upgrades.UpgradeService>());
@@ -203,6 +215,7 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<HistoryHandler>(),
                 Mocker.Resolve<ReplaceHandler>(),
                 Mocker.Resolve<UpgradeHandler>(),
+                Mocker.Resolve<RepairHandler>(),
                 Mocker.Resolve<SubtitlesHandler>(),
                 Mocker.Resolve<SeasonsHandler>(),
                 Mocker.Resolve<AdminRequestsHandler>(),
@@ -217,6 +230,11 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<QualitySwitchHandler>(),
                 Mocker.Resolve<FeedHandler>());
         }
+
+        // The server Requestarr runs in: the one in memory, or the dev server for a live check of the real one.
+        protected virtual DiscordSettings ServerSettings() => new() { BotToken = "test", ApplicationId = 1, GuildId = FakeDiscordGuild.Guild, AdminRoleId = AdminRole };
+
+        protected virtual IDiscordGuildGateway ConnectServer(IDiscordSettingsStore settings) => Discord;
 
         // Fake The Movie Database (no key) by default; live fixtures may use the real client.
         protected virtual void UseMetadata()

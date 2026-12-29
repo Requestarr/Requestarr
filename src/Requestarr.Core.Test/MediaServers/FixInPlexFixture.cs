@@ -19,7 +19,7 @@ using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Test.MediaServers
 {
-    // /replace's "Missing or wrong in Plex": the file is there, and Plex is made to show it, with the title's own information.
+    // /repair and Fix in Plex: the file is there, and Plex is made to show it, with the title's own information.
     [TestFixture]
     public class FixInPlexFixture : RequestMessageScenario
     {
@@ -35,6 +35,11 @@ namespace Requestarr.Core.Test.MediaServers
         private MediaServerFixes Fixes => (MediaServerFixes)Mocker.Resolve<IMediaServerFixes>();
 
         private string Told => Discord.Channels[ChannelOf(Alice)].Messages[^1].Content;
+
+        private string Result => AdminFeed.Messages[^1].Content.Split("\nResult: ")[1];
+
+        // What waits for an admin because somebody asked.
+        private List<MediaServerProblem> Asked => Mocker.Resolve<IMediaServerProblems>().All().Where(p => p.Askers.Count > 0).ToList();
 
         private List<string> AdminNotices => Discord.Channels[AdminChannel].Messages.Select(m => m.Content).Where(c => c?.StartsWith("⚠️ **Plex:**") == true).ToList();
 
@@ -76,8 +81,11 @@ namespace Requestarr.Core.Test.MediaServers
         private async Task<InteractionReply> Send(FakeInteraction interaction) =>
             (await Harness.SendAsync(interaction.By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)))).LastReply;
 
-        // Episode 1 picked as missing or wrong, and Fix in Plex pressed.
-        private Task<InteractionReply> Fix() => Send(FakeInteraction.Button($"{ReplaceRoutes.Go}:{new ReplaceState(Instance("Sonarr").Id, _series, 1, 1, "server", 0, 0).Id}"));
+        // /repair on episode 1, picked as missing.
+        private Task<InteractionReply> Fix() => Repair(RepairReason.Missing, 1, 1);
+
+        private Task<InteractionReply> Repair(RepairReason reason, int? season = null, int? episode = null) =>
+            Send(FakeInteraction.Button($"{RepairRoutes.Go}:{new RepairState(Instance("Sonarr").Id, _series, season, episode, reason, 0, 0).Id}"));
 
         // Fix in Plex on a request's page.
         private async Task<MediaServerFix> FixEverythingAsync(ContentType type, int backend, int item)
@@ -95,19 +103,35 @@ namespace Requestarr.Core.Test.MediaServers
             new PlexFix(_plex, "http://plex", "token", order, "mbid://").Step(_plex.Sections(null, null).Where(l => l.Kind == "artist").ToList());
 
         [Test]
-        public async Task the_card_offers_it_and_its_button_says_so_only_while_a_server_is_connected()
+        public async Task the_card_asks_which_episodes_and_whats_wrong()
         {
-            var card = await Send(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption("title", $"{Instance("Sonarr").Id}:{_series}"));
-            var reasons = card.MoreMenus[^1];
-            reasons.Options[^1].Label.Should().Be("Missing or wrong in Plex");
-            card.Buttons[0].Label.Should().Be(DiscordText.ReplaceLabel);
+            var title = $"{Instance("Sonarr").Id}:{_series}";
+            var card = await Send(FakeInteraction.SlashCommand(RepairRoutes.Command).WithOption("title", title));
+            card.Ephemeral.Should().BeTrue();
+            card.Content.Should().StartWith("**Repair Severance (2022)");
+            card.SelectMenu.Options.Select(o => o.Label).Should().Equal("All episodes", "Season 1");
+            card.MoreMenus.Single().Placeholder.Should().Be("What's wrong in Plex?");
+            card.MoreMenus.Single().Options.Select(o => o.Label).Should().Equal("It's missing", "It shows as something else", "Wrong picture or description", "It's there twice");
+            card.Buttons.Select(b => b.Label).Should().Equal("Repair", "Cancel");
 
-            var picked = await Send(FakeInteraction.SelectMenu(reasons.CustomId, reasons.Options[^1].Value));
-            picked.Buttons[0].Label.Should().Be("Fix in Plex");
+            (await Send(FakeInteraction.Button(card.Buttons[0].CustomId))).Content.Should().Be(DiscordText.ReplacePickFirst);
 
+            var season = await Send(FakeInteraction.SelectMenu(card.SelectMenu.CustomId, "1"));
+            season.MoreMenus[0].Options.Should().HaveCount(3).And.Contain(o => o.Label == "All episodes" && o.Default);
+
+            var replace = await Send(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption("title", title));
+            replace.Content.Should().EndWith("Wrong in Plex? Use `/repair`.");
+            replace.MoreMenus[^1].Options.Should().HaveCount(4);
+        }
+
+        [Test]
+        public async Task without_a_media_server_there_is_nothing_to_repair_in()
+        {
             Connect();
-            var without = await Send(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption("title", $"{Instance("Sonarr").Id}:{_series}"));
-            without.MoreMenus[^1].Options.Should().HaveCount(4);
+            var title = $"{Instance("Sonarr").Id}:{_series}";
+
+            (await Send(FakeInteraction.SlashCommand(RepairRoutes.Command).WithOption("title", title))).Content.Should().Be(MediaServerFixText.NotConnected);
+            (await Send(FakeInteraction.SlashCommand(ReplaceRoutes.Command).WithOption("title", title))).Content.Should().NotContain("/repair");
         }
 
         [Test]
@@ -115,9 +139,10 @@ namespace Requestarr.Core.Test.MediaServers
         {
             _plex.Under.Remove(First);
 
-            (await Fix()).Content.Should().Be("Fixing **Severance (2022) S1E1** in Plex. You'll hear back here.");
+            (await Fix()).Content.Should().Be("Repairing **Severance (2022) S1E1**. You'll hear back here.");
 
-            Told.Should().Contain("**Severance (2022) S1E1** is showing correctly in Plex now.").And.Contain($"<@{Alice}>");
+            Told.Should().Be($"<@{Alice}> Repaired **Severance (2022) S1E1**: it was missing. It's in Plex now.");
+            AdminFeed.Messages[^1].Content.Should().Be("**alice** asked to repair **Severance (2022) S1E1**\nWhy: it's missing\nResult: it was missing, it's in Plex now");
             _plex.Did.Should().Equal($"scan {FakePlexServer.Tv}/Severance (2022)", "refresh 5", "refresh 5-e1.mkv");
             Sonarr.DeletedFiles.Should().BeEmpty();
             Sonarr.EpisodeSearches.Should().BeEmpty();
@@ -132,7 +157,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             await Fix();
 
-            Told.Should().Contain("is showing correctly in Plex now.");
+            Told.Should().Contain("It's back");
             _plex.Did.Should().Contain("match 5 tvdb-371980").And.NotContain("split 5");
         }
 
@@ -146,7 +171,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             await Fix();
 
-            Told.Should().Contain("is showing correctly in Plex now.");
+            Told.Should().Contain("It's back");
             _plex.Did.Should().ContainInOrder("split 5", "match 5 tvdb-371980");
         }
 
@@ -157,8 +182,9 @@ namespace Requestarr.Core.Test.MediaServers
 
             await Fix();
 
-            Told.Should().Contain("Plex can't show **Severance (2022) S1E1**: the file looks bad. Use /replace with another reason to get a new copy.").And.NotContain("e1.mkv");
-            AdminNotices.Should().Equal("⚠️ **Plex:** Severance (2022) S1E1: Plex can't play the file \"e1.mkv\". It looks damaged.");
+            Told.Should().Contain("Plex can't show **Severance (2022) S1E1**: the file looks bad. Use /replace to get a new copy.").And.NotContain("e1.mkv");
+            Asked.Should().BeEmpty();
+            Result.Should().Be("Plex can't play the file \"e1.mkv\". It looks damaged.");
         }
 
         [Test]
@@ -167,7 +193,7 @@ namespace Requestarr.Core.Test.MediaServers
             _plex.Disk.Remove(First);
             await Fix();
             Told.Should().Contain("the file looks bad");
-            AdminNotices[^1].Should().Contain("doesn't have the file \"e1.mkv\"");
+            Result.Should().Contain("doesn't have the file \"e1.mkv\"");
 
             _plex.Under.Should().ContainKey(First, "its disk may only be away");
             _plex.Did.Should().NotContain(d => d.StartsWith("scan"));
@@ -176,7 +202,7 @@ namespace Requestarr.Core.Test.MediaServers
             _plex.Disk[First] = true;
             _plex.TakesNothing = true;
             await Fix();
-            AdminNotices[^1].Should().Contain("sees the file \"e1.mkv\" but doesn't add it");
+            Result.Should().Contain("sees the file \"e1.mkv\" but doesn't add it");
         }
 
         [Test]
@@ -187,7 +213,8 @@ namespace Requestarr.Core.Test.MediaServers
 
             await Fix();
 
-            Told.Should().Contain("is showing correctly in Plex now.");
+            Told.Should().Contain("Nothing was wrong with **Severance (2022) S1E1** in Plex. If the copy itself is bad, use `/replace`.");
+            Result.Should().Be("nothing was wrong");
             _plex.Did.Should().NotContain(d => d.StartsWith("match") || d.StartsWith("split"));
         }
 
@@ -203,7 +230,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             await Fix();
 
-            Told.Should().Contain("is showing correctly in Plex now.");
+            Told.Should().Contain("It's back");
             _plex.Did.Should().Contain("match 6 tvdb-371980").And.NotContain(d => d.Contains(" 5"));
         }
 
@@ -219,8 +246,8 @@ namespace Requestarr.Core.Test.MediaServers
 
             await Fix();
 
-            Told.Should().Contain("yet. The admins have been told.");
-            AdminNotices.Single().Should().Contain("can't tell if it's this title's folder");
+            Told.Should().Contain("Couldn't repair **Severance (2022) S1E1** by itself. The admins have been told.");
+            Result.Should().Contain("can't tell if it's this title's folder");
             _plex.Did.Should().NotContain(d => d.StartsWith("match") || d.StartsWith("split") || d.StartsWith("refresh"));
         }
 
@@ -257,8 +284,9 @@ namespace Requestarr.Core.Test.MediaServers
 
             await Fix();
 
-            Told.Should().Contain("yet. The admins have been told.");
-            AdminNotices.Single().Should().Contain("in more than one folder named \"Severance (2022)\"");
+            Told.Should().Contain("Couldn't repair **Severance (2022) S1E1** by itself. The admins have been told.");
+            Asked.Single().Askers.Should().Equal(new RepairAsker(Asked[0].Askers[0].UserId, "alice", RepairReason.Missing, Asked[0].Askers[0].FeedCardId));
+            Result.Should().Contain("in more than one folder named \"Severance (2022)\"");
             _plex.Did.Should().BeEmpty();
         }
 
@@ -270,7 +298,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             var fix = await FixEverythingAsync(ContentType.Tv, Instance("Sonarr").Id, _series);
 
-            fix.Message.Should().Be("Plex shows **Severance (2022)** now, except for files that look bad. Use /replace with another reason to get new copies.");
+            fix.Message.Should().Be("Plex shows **Severance (2022)** now, except for files that look bad. Use /replace to get new copies.");
             _plex.Did.Should().ContainInOrder("match 5 tvdb-371980", "refresh 5");
             AdminNotices.Single().Should().Contain("e2.mkv");
         }
@@ -302,9 +330,9 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         // The show is there, and one episode is under another show with nothing else, or with episodes of its own.
-        [TestCase(false, "Removed the wrong entry, Severance at Home (2020).")]
-        [TestCase(true, "Its files are out of Severance at Home (2020), which keeps its own.")]
-        public async Task an_episode_under_another_show_joins_the_rest_and_the_answer_says_what_was_cleared(bool holdsOthers, string cleared)
+        [TestCase(false, "It's back, and the wrong entry is gone.")]
+        [TestCase(true, "It's back.")]
+        public async Task an_episode_under_another_show_joins_the_rest_and_the_answer_says_what_was_cleared(bool holdsOthers, string ending)
         {
             const string Theirs = $"{FakePlexServer.Tv}/Severance at Home (2020)/Season 1/e1.mkv";
             ShowTwice();
@@ -319,10 +347,10 @@ namespace Requestarr.Core.Test.MediaServers
 
             await Fix();
 
-            Told.Should().Contain($"**Severance (2022) S1E1** is showing correctly in Plex now. {cleared}");
+            Told.Should().EndWith($"Repaired **Severance (2022) S1E1**: it was under Severance at Home (2020). {ending}");
             _plex.Under[First].Should().Be("5");
             _plex.Items.Should().HaveCount(holdsOthers ? 2 : 1);
-            AuditTrail.Last(a => a.Action == MediaServerFixes.ResultAction).Detail.Should().EndWith(cleared);
+            AuditTrail.Last(a => a.Action == MediaServerFixes.ResultAction).Detail.Should().EndWith("moved back from Severance at Home (2020)");
             holdsOthers.Should().Be(_plex.Under.GetValueOrDefault(Theirs) == "6");
             _plex.Disk.Should().ContainKey(First).And.ContainKey(Second);
         }
@@ -340,7 +368,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             await Fix();
 
-            Told.Should().Contain("Removed the wrong entry, Severance at Home (2020).");
+            Told.Should().Contain("the wrong entry, Severance at Home (2020), is gone.");
             _plex.Items.Should().ContainSingle(i => i.Key == "5");
         }
 
@@ -352,7 +380,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             await Fix();
 
-            Told.Should().Contain("is showing correctly in Plex now. It was there twice.");
+            Told.Should().Contain("it was there twice. It's one entry now.");
             _plex.Items.Should().ContainSingle();
             _plex.Did.Should().ContainSingle(d => d.StartsWith("merge"));
         }
@@ -489,8 +517,8 @@ namespace Requestarr.Core.Test.MediaServers
 
             await Fix();
 
-            Told.Should().Contain("Plex can't show **Severance (2022) S1E1** yet. The admins have been told.");
-            AdminNotices.Single().Should().Contain("none of Plex's libraries has the folder \"Severance (2022)\"");
+            Told.Should().Contain("Couldn't repair **Severance (2022) S1E1** by itself. The admins have been told.");
+            Result.Should().Contain("none of Plex's libraries has the folder \"Severance (2022)\"");
         }
 
         [Test]
@@ -501,8 +529,8 @@ namespace Requestarr.Core.Test.MediaServers
 
             await Fix();
 
-            Told.Should().Contain("yet. The admins have been told.");
-            AdminNotices.Single().Should().Contain("tvdb://371980");
+            Told.Should().Contain("Couldn't repair **Severance (2022) S1E1** by itself. The admins have been told.");
+            Result.Should().Contain("tvdb://371980");
         }
 
         [Test]
@@ -510,10 +538,10 @@ namespace Requestarr.Core.Test.MediaServers
         {
             _plex.IsDown = true;
 
-            await Fix();
+            var said = await Fix();
 
-            Told.Should().Contain("Plex can't be reached, so nothing changed.");
-            AdminNotices.Should().ContainSingle();
+            said.Content.Should().Contain("Plex can't be reached, so nothing changed.");
+            Result.Should().Be("nothing changed: Plex can't be reached");
         }
 
         [Test]
@@ -535,7 +563,7 @@ namespace Requestarr.Core.Test.MediaServers
             await Fixes.CheckAsync();
             await Fixes.CheckAsync();
 
-            Told.Should().Contain("is showing correctly in Plex now.");
+            Told.Should().Contain("it was missing. It's in Plex now.");
         }
 
         [Test]
@@ -631,7 +659,7 @@ namespace Requestarr.Core.Test.MediaServers
             ended.IsOpen.Should().BeFalse();
             ended.Succeeded.Should().BeFalse();
             Told.Should().Contain("No media server is connected.");
-            AuditTrail.Last(a => a.Action == MediaServerFixes.ResultAction).Detail.Should().NotContain("right");
+            AuditTrail.Last(a => a.Action == MediaServerFixes.ResultAction).Detail.Should().Contain("nothing changed");
         }
 
         [Test]

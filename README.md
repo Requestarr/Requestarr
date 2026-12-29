@@ -10,7 +10,7 @@ Each member gets a private request channel in Discord. Admins decide what each m
 - A private request channel in Discord that only the member and the admins can see.
 - `/request` for movies, TV and music. Pick seasons, albums and, where there's more than one, the version.
 - One request per title. Anyone else who asks for it is told when it's ready too.
-- `/replace` for a bad copy, `/upgrade` for better quality, and `/subtitles` in any language.
+- `/replace` for a bad copy, `/upgrade` for better quality, `/repair` for a title Plex shows wrong, and `/subtitles` in any language.
 - Ask for Plex access from the same channel.
 
 ### For admins

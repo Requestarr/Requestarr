@@ -75,6 +75,9 @@ namespace Requestarr.Core.MediaServers
         public DateTime? Tried { get; set; }
         public string Reason { get; set; }
 
+        // Who asked for it with /repair, and hears how it ends.
+        public List<RepairAsker> Askers { get; set; } = new();
+
         // What's putting it right (MediaServerFix).
         public int? FixId { get; set; }
 

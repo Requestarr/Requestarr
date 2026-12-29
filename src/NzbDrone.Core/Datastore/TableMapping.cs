@@ -102,6 +102,8 @@ namespace NzbDrone.Core.Datastore
             Mapper.Entity<Requestarr.Core.Upgrades.UpgradeAsk>("UpgradeAsks").RegisterModel();
             Mapper.Entity<Requestarr.Core.Upgrades.TitleUpgrade>("TitleUpgrades").RegisterModel();
             Mapper.Entity<Requestarr.Core.Upgrades.UpgradeProfile>("UpgradeProfiles").RegisterModel();
+            Mapper.Entity<Requestarr.Core.Admin.AdminFeedCard>("AdminFeedCards").RegisterModel();
+            Mapper.Entity<RepairAnswer>("RepairAnswers").RegisterModel();
             Mapper.Entity<Requestarr.Core.TitleSettings.TitleSetting>("TitleSettings").RegisterModel()
                 .Ignore(s => s.IsEmpty);
         }
@@ -121,6 +123,8 @@ namespace NzbDrone.Core.Datastore
             SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<List<string>>());
             SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<List<Requestarr.Core.Users.ContentType>>());
             SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<List<ClearedEntry>>());
+            SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<Repair>());
+            SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<List<RepairAsker>>());
             SqlMapper.AddTypeHandler(new EmbeddedDocumentConverter<HashSet<int>>());
             SqlMapper.AddTypeHandler(new OsPathConverter());
             SqlMapper.RemoveTypeMap(typeof(Guid));

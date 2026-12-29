@@ -21,12 +21,15 @@ namespace Requestarr.Core.Discord.Help
     // Everything is the admin's view of user help and an admin who isn't a user.
     // Tmdb: a The Movie Database key is set, so its credits are shown. PlexServer: a Plex server is connected, so
     // Link Plex is on their panel (the admin's view shows it either way).
-    // Imported: an import brought requests of theirs. Subtitles: a subtitle app is connected, so /subtitles is there.
-    public record HelpViewer(IReadOnlyCollection<ContentType> Types, bool Linked, bool Tmdb = false, bool PlexServer = true, bool Imported = true, bool Subtitles = true)
+    // Imported: an import brought requests of theirs. Subtitles and Repair: what /subtitles and /repair need is
+    // connected, so they're there.
+    public record HelpViewer(IReadOnlyCollection<ContentType> Types, bool Linked, bool Tmdb = false, bool PlexServer = true, bool Imported = true, bool Subtitles = true, bool Repair = true)
     {
         public static HelpViewer Everything => new(ContentTypes.Requestable, false);
 
         public HelpViewer WithTmdb(bool on) => this with { Tmdb = on };
+
+        public HelpViewer With(OptionalCommands commands) => this with { Repair = commands.Repair, Subtitles = commands.Subtitles };
     }
 
     // A topic names the commands and buttons it explains; their usage and labels come from the
@@ -152,9 +155,19 @@ namespace Requestarr.Core.Discord.Help
                 Visible = v => v.Types.Any(),
                 Intro = v => "If an episode, a movie or a song is the wrong version (a different cut or edition) or its picture or sound is broken, `/replace` in your channel replaces it: pick the title, then on the card only you see, the season and episode for TV or the album and track for music, and what's wrong. " +
                              "The bad file goes at once, the release it came from is blocked so it isn't picked again, and a search for another version starts. Your channel says when the new version is in, or that none was found.\n" +
-                             (v.PlexServer ? $"If it's missing in Plex or Plex shows something else, pick **{MediaServers.MediaServerFixText.Reason("Plex")}**: nothing is removed, and your channel says when it's right.\n" : "") +
+                             (v.Repair ? "If the copy is fine but the media server shows it wrong or not at all, use `/repair`.\n" : string.Empty) +
                              $"If someone requested the title and you don't follow it yet, you start following it; **{DiscordText.UnfollowLabel}** on that message undoes it.",
                 Commands = new[] { BadEpisodes.ReplaceRoutes.Command }
+            },
+            new HelpTopic
+            {
+                Key = "repair",
+                Title = "Repairing a title",
+                Summary = "Missing or wrong in the media server",
+                Visible = v => v.Repair && v.Types.Any(),
+                Intro = _ => "`/repair` in your channel puts right a downloaded title that's missing, shows as something else, has the wrong picture or description, or is there twice: pick the title, then on the card only you see, what's wrong, and for a show which episodes. " +
+                             "No file is removed or downloaded. Your channel says what was done, or that nothing was wrong. What can't be repaired by itself goes to the admins, and you hear when they've settled it.",
+                Commands = new[] { MediaServers.RepairRoutes.Command }
             },
             new HelpTopic
             {
@@ -287,7 +300,8 @@ namespace Requestarr.Core.Discord.Help
                 Title = "Request cards and the feed",
                 Summary = "What you can do to a request, and where",
                 Intro = _ => $"A request's card opens from `/admin requests` or from its requester's member card. Its buttons are only the ones that make sense now: **{DiscordText.ApproveLabel}**, **{DiscordText.DenyLabel}** and **{DiscordText.AlreadyAvailableLabel}** while it waits; **{DiscordText.CancelLabel}** while it waits or until something starts downloading (a sent title is then unmonitored in the app that downloads it, never deleted); **{DiscordText.AddSeasonsLabel}** on TV; **{DiscordText.DeleteLabel}** once it's downloaded. The request's page in the web app has the same.\n" +
-                             "In this channel by themselves: requests to approve, one that gets stuck or fails (its card changes where it is until that's over), every removal, bad copies people replaced, and upgrades nothing better turned up for.\n" +
+                             "In this channel by themselves: requests to approve, one that gets stuck or fails (its card changes where it is until that's over), and every removal.\n" +
+                             $"#{ChannelLayout.AdminFeedChannelName} is for admins to read: each repair, replacement and upgrade somebody asked for, who asked, why and how it ended.\n" +
                              $"#{ChannelLayout.FeedChannelName} is for every member: what's being added and how far along it is, with **{DiscordText.FeedFollowLabel}**. It never says who asked or who follows."
             },
             new HelpTopic

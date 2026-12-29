@@ -116,13 +116,13 @@ namespace Requestarr.Core.Test.Welcome
             ConnectedMediaServers.Servers.Add(MediaServerProvider.Plex);
             Welcomes.HandleAsync(new ProviderAddedEvent<IMediaServer>(null));
 
-            WelcomeOf(Alice).Content.Should().EndWith("\n\n" + plexPart);
+            WelcomeOf(Alice).Content.Should().EndWith("\n\n" + plexPart).And.Contain("`/repair` fix a title that's missing or wrong in Plex");
             PanelIn(ChannelFor(Alice)).Buttons.Select(b => b.Label).Should().Contain(DiscordText.PanelLinkPlex, "the panel follows a server connected too");
 
             Mocker.Resolve<IMediaServerAccountRepository>().Insert(new MediaServerAccount { UserId = UserFor(Alice).Id, Provider = MediaServerProvider.Plex, Username = "alice", Added = DateTime.UtcNow });
             Welcomes.HandleAsync(new MediaServerLinkedEvent(UserFor(Alice).Id));
 
-            WelcomeOf(Alice).Content.Should().NotContain("Plex");
+            WelcomeOf(Alice).Content.Should().NotContain("Plex access");
             UserFor(Alice).WelcomeMessageId.Should().Be(id, "edited in place, never posted again");
         }
 

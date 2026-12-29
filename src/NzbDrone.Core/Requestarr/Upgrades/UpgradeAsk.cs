@@ -45,8 +45,9 @@ namespace Requestarr.Core.Upgrades
         public int? DecidedByUserId { get; set; }
         public string DecidedByName { get; set; }
 
-        // Its card in the admin channel.
+        // Its card in the admin channel, and in the admins' feed.
         public string CardMessageId { get; set; }
+        public int? FeedCardId { get; set; }
     }
 
     public interface IUpgradeAskRepository : IBasicRepository<UpgradeAsk>

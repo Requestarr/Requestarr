@@ -88,7 +88,7 @@ namespace Requestarr.Core.Test.Discord
             Body(host, "LeaveServerAsync").Should().Contain("guildId == _settings.Current.GuildId", "the bot never leaves Requestarr's own server");
 
             // Setup, its channels and roles, and the commands: only in the configured server.
-            foreach (var registers in new[] { "SetUpServerAsync", "SubtitlesChangedAsync" })
+            foreach (var registers in new[] { "SetUpServerAsync", "ConnectionsChangedAsync" })
             {
                 Body(host, registers).Should().MatchRegex(@"Client\??\.GetGuild\(_settings\.Current\.GuildId\)").And.Contain("RegisterCommandsAsync(guild)");
             }

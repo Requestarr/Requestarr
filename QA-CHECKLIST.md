@@ -44,6 +44,35 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - The import says it's checking downloads, then its usual line.
   - Checked automatically: the web app requestrr import check.
 
+- **Repair a title**
+  - Steps:
+    1. In your request channel, type /repair and a title.
+    2. Pick what's wrong; press Repair.
+  - Expect:
+    - Your channel says what was done.
+    - If Plex shows it right, it says nothing was wrong.
+    - No file is removed or downloaded.
+  - Checked automatically: the live fix in plex check.
+- **A repair only an admin can settle**
+  - Steps:
+    1. Repair a title whose files look like another title's.
+    2. In Plex problems, press Ignore on it.
+  - Expect:
+    - Plex isn't changed.
+    - Its row says who asked and why.
+    - The member hears both times.
+  - Checked automatically: the live admin feed check.
+- **The admin feed**
+  - Steps:
+    1. As a member, repair, replace and upgrade a title.
+    2. Approve one upgrade and deny another.
+    3. Open the admin feed channel.
+  - Expect:
+    - One card each: who, why and the result.
+    - The upgrade cards say who decided.
+    - Members can't see the channel.
+  - Checked automatically: the live admin feed check.
+
 ## 0.7.0067 (2026-12-29)
 - **Press anywhere on a row**
   - Steps:

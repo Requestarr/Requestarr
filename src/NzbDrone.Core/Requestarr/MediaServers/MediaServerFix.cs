@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Serialization;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Backends;
@@ -87,7 +88,21 @@ namespace Requestarr.Core.MediaServers
     }
 
     // What the server shows for a title. Shown as another: As is that title's name, null for an entry without details.
-    public record MediaServerLook(ShownState State, string As = null, int Missing = 0);
+    public record MediaServerLook(ShownState State, string As = null, int Missing = 0)
+    {
+        // The title's files that are missing or under the other title, from the title's own folder down.
+        [JsonIgnore]
+        public IReadOnlyList<string> Files { get; init; } = Array.Empty<string>();
+    }
+
+    // What a look at a title settles. Gone: it has left the library, or its files have.
+    public enum TitleNow
+    {
+        Unsure,
+        Wrong,
+        Right,
+        Gone
+    }
 
     public enum ShownState
     {
@@ -133,7 +148,7 @@ namespace Requestarr.Core.MediaServers
     // Who a fix is for: they hear how it went.
     public enum MediaServerFixFor
     {
-        // UserId asked with /replace, and hears in their channel.
+        // UserId asked with /repair, and hears in their channel (Repair, RepairEndedEvent).
         Member,
 
         // An admin asked on a request's page, and reads it there.
@@ -177,6 +192,9 @@ namespace Requestarr.Core.MediaServers
 
         // What was under the wrong entry, or there twice: named in the answer.
         public List<ClearedEntry> Found { get; set; } = new();
+
+        // What the member who asked said, and what was wrong then.
+        public Repair Repair { get; set; }
 
         public MediaServerFixActions Done { get; set; }
         public DateTime Asked { get; set; }
