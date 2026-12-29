@@ -1,3 +1,4 @@
 audience: admins
 kind: changed
+build: 0.7.0067
 line: **Rows open wherever you press:** pressing anywhere on a member's row now opens them, not just their name. Requests, the Queue and the other lists of members and requests do the same. While you're selecting, a press ticks the row.
