@@ -50,12 +50,18 @@ namespace Requestarr.Core.Test.Welcome
         public void a_new_members_channel_opens_with_the_approved_welcome()
         {
             WelcomeOf(Alice).Content.Should().Be(
-                $"Welcome, <@{Alice}>! This is your private request channel.\n\n" +
-                "`/request` ask for a movie or show\n" +
-                "`/replace` swap out a broken episode, movie or song\n" +
-                "`/upgrade` get a better-quality copy\n" +
-                "`/help` everything else\n\n" +
-                $"See what's being added in <#{Config.MemberFeedChannelId}>, and press **Follow** to hear when it's ready.");
+                $"Welcome, <@{Alice}>! This is your private request channel. Only you and the admins can see it.\n\n" +
+                "**Make your first request**\n" +
+                "1. Type `/request` and pick movie or TV.\n" +
+                "2. Type a title, send it, and pick it from the results.\n" +
+                "3. Press **Request**, or pick the seasons you want. You're told here when it's ready.\n\n" +
+                "**Fix something in the library**\n" +
+                "- `/replace`\n  Bad picture, bad sound or the wrong version.\n" +
+                "- `/upgrade`\n  Get a better-quality copy.\n\n" +
+                "**Need help?**\n" +
+                "Type `/help`. It lists every command, and has step-by-step guides for everything you can do here.\n\n" +
+                "**See what's being added**\n" +
+                $"Open <#{Config.MemberFeedChannelId}>, and press **Follow** on a title to hear when it's ready.");
             WelcomeOf(Alice).Buttons.Should().BeEmpty();
             ChannelFor(Alice).MessageIds.First().ToString().Should().Be(UserFor(Alice).WelcomeMessageId);
         }
@@ -67,7 +73,7 @@ namespace Requestarr.Core.Test.Welcome
             CommandMentions.Learn(new[] { ("request", 11UL), ("history", 12UL), ("replace", 13UL), ("upgrade", 15UL), ("help", 14UL) });
             await Welcomes.EnsureAsync(UserFor(Alice).Id);
 
-            WelcomeOf(Alice).Content.Should().Contain("</request:11> ask for").And.Contain("</history:12> post what you asked for with the old request bot").And.Contain("</replace:13>").And.Contain("</upgrade:15>").And.Contain("</help:14>");
+            WelcomeOf(Alice).Content.Should().Contain("Type </request:11> and pick").And.Contain("- </history:12>\n  Post what you asked for with the old request bot.").And.Contain("</replace:13>").And.Contain("</upgrade:15>").And.Contain("</help:14>");
         }
 
         [Test]
@@ -77,7 +83,7 @@ namespace Requestarr.Core.Test.Welcome
 
             ConnectedSubtitles.IsConnected = true;
             Welcomes.HandleAsync(new DiscordCommandsChangedEvent());
-            WelcomeOf(Alice).Content.Should().Contain("`/upgrade` get a better-quality copy\n`/subtitles` get subtitles in any language\n`/help`");
+            WelcomeOf(Alice).Content.Should().Contain("- `/upgrade`\n  Get a better-quality copy.\n- `/subtitles`\n  Get subtitles in any language.\n\n**Need help?**");
 
             ConnectedSubtitles.IsConnected = false;
             Welcomes.HandleAsync(new DiscordCommandsChangedEvent());
@@ -88,11 +94,12 @@ namespace Requestarr.Core.Test.Welcome
         [Test]
         public void the_request_line_names_only_what_they_can_request()
         {
-            Text(ContentType.Movie, ContentType.Tv, ContentType.Music).Should().Contain(" ask for a movie, show or music\n");
-            Text(ContentType.Movie, ContentType.Music).Should().Contain(" ask for a movie or music\n");
-            Text(ContentType.Tv).Should().Contain(" ask for a show\n");
-            Text(ContentType.Music).Should().Contain(" ask for music\n");
-            Text().Should().NotContain("/request");
+            Text(ContentType.Movie, ContentType.Tv, ContentType.Music).Should().Contain("pick movie, TV or music.\n2. Type a title or an artist's name, send it, and pick it from the results.\n3. Press **Request**, or pick the seasons or albums you want. You're told");
+            Text(ContentType.Movie).Should().Contain("pick movie.\n2. Type a title, send it, and pick it from the results.\n3. Press **Request**. You're told");
+            Text(ContentType.Movie, ContentType.Music).Should().Contain("pick movie or music.\n").And.Contain("or pick the albums you want.");
+            Text(ContentType.Tv).Should().Contain("pick TV.\n").And.Contain("3. Pick the seasons you want. You're told");
+            Text(ContentType.Music).Should().Contain("pick music.\n2. Type an artist's name, send it").And.Contain("3. Pick the albums you want. You're told");
+            Text().Should().NotContain("/request").And.NotContain("Fix something").And.Contain("**Need help?**");
         }
 
         [Test]
@@ -112,12 +119,12 @@ namespace Requestarr.Core.Test.Welcome
         public void the_plex_part_comes_with_a_connected_server_and_goes_once_they_are_linked()
         {
             var id = UserFor(Alice).WelcomeMessageId;
-            const string plexPart = "No Plex access yet? Press Link Plex below and enter your Plex username or email. An admin will approve it.";
+            const string plexPart = "**No Plex access yet?**\nPress **Link Plex** below and enter your Plex username or email. An admin will approve it.";
 
             ConnectedMediaServers.Servers.Add(MediaServerProvider.Plex);
             Welcomes.HandleAsync(new ProviderAddedEvent<IMediaServer>(null));
 
-            WelcomeOf(Alice).Content.Should().EndWith("\n\n" + plexPart).And.Contain("`/repair` fix a title that's missing or wrong in Plex");
+            WelcomeOf(Alice).Content.Should().EndWith("\n\n" + plexPart).And.Contain("- `/repair`\n  Missing or wrong in Plex.\n- `/upgrade`");
             PanelIn(ChannelFor(Alice)).Buttons.Select(b => b.Label).Should().Contain(DiscordText.PanelLink("Plex"), "the panel follows a server connected too");
 
             Mocker.Resolve<IMediaServerAccountRepository>().Insert(new MediaServerAccount { UserId = UserFor(Alice).Id, Provider = MediaServerProvider.Plex, Username = "alice", Added = DateTime.UtcNow });
@@ -145,7 +152,7 @@ namespace Requestarr.Core.Test.Welcome
             _oldRequests = 3;
             await Welcomes.EnsureAsync(UserFor(Alice).Id);
 
-            WelcomeOf(Alice).Content.Should().EndWith("\n\nNew bot, same requests. This server switched to a new request bot. Your 3 requests from the old one are saved, and you can see them here as cards if you want them.");
+            WelcomeOf(Alice).Content.Should().EndWith("\n\nNew bot, same requests. This server switched to a new request bot. Your 3 requests from the old one are saved, and you can see them here as cards if you want them.\n- `/history`\n  Post what you asked for with the old request bot.");
             WelcomeOf(Alice).Buttons.Should().ContainSingle().Which.Label.Should().Be("Bring over my old requests (3)");
 
             var run = await Harness.SendAsync(BringOver(Alice, by: Alice));
@@ -244,6 +251,6 @@ namespace Requestarr.Core.Test.Welcome
             FakeInteraction.Button($"{MemberWelcomeRoutes.BringOver}:{UserFor(member).Id}").By(by).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(member));
 
         private static string Text(params ContentType[] types) =>
-            DiscordText.MemberWelcome(new DiscordText.MemberWelcomeParts("1", types, null, 0));
+            WelcomeText.Member(new MemberWelcomeParts("1", types, null, 0));
     }
 }

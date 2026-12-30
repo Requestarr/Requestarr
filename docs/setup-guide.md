@@ -624,12 +624,12 @@ Requestarr suspends them and locks their channel. Nothing is deleted. If they re
 
 ### 5.12 The welcome channel and access requests
 
-Everyone in the server sees `#requestarr-welcome`. Its one message says how to join and has one button, **Request access**.
+Everyone in the server sees `#requestarr-welcome`. Its one message has three steps to get in and one button, **Request access**.
 
 1. Someone presses it. Everything you've connected is picked; they press **Send**, or remove what they don't want or add a note first.
 2. You get a card in `#requestarr-admin`. **Approve…** lets you choose their access; **Deny** takes an optional reason.
 3. The bot tells them the answer in a private message.
-4. Once they're in, they ask for media server access from their own channel (5.5).
+4. The first message in their channel takes them through a first request, and says how to ask for media server access (5.5).
 
 While it waits, **Change what I asked for** changes the same request, and the card you have. Each person can have one request open. After a denial they can ask again in 7 days.
 

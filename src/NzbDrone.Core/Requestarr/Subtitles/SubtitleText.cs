@@ -10,7 +10,6 @@ namespace Requestarr.Core.Subtitles
     {
         public const string Command = "Get subtitles in any language";
         public const string OptionTitle = "The title, from what's downloaded";
-        public const string WelcomeLine = "get subtitles in any language";
 
         // How many languages are named when what's typed could be any of them.
         private const int LanguagesNamed = 5;

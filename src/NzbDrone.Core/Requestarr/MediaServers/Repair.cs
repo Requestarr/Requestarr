@@ -94,8 +94,6 @@ namespace Requestarr.Core.MediaServers
         // On the /replace card.
         public static string InsteadOfReplace(string server) => $"Wrong in {server}? Use {CommandMentions.Of(RepairRoutes.Command)}.";
 
-        public static string WelcomeLine(MediaServerProvider server) => $"fix a title that's missing or wrong in {server}";
-
         public static string Why(RepairReason reason) => Reasons.First(r => r.Reason == reason).Label.FirstCharToLower();
 
         // On the problem's row: "Zoe: it's missing".

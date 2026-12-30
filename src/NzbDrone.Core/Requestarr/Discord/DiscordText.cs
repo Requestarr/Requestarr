@@ -731,85 +731,6 @@ namespace Requestarr.Core.Discord
             return $"**Requestarr · {name}**\n{can}";
         }
 
-        // The first message in a member's channel (the wording the owner approved, 2026-12-13): each line only when the
-        // member can use it, commands as mentions they can click. RepairIn: the media server /repair is for, if any.
-        public record MemberWelcomeParts(string DiscordUserId, IReadOnlyList<ContentType> CanRequest, MediaServerProvider? LinkOffer, int OldRequests, bool Subtitles = false, MediaServerProvider? RepairIn = null, string FeedChannelId = null);
-
-        public static string MemberWelcome(MemberWelcomeParts parts)
-        {
-            var commands = new List<string>();
-
-            if (parts.CanRequest.Any())
-            {
-                commands.Add($"{CommandMentions.Of("request")} ask for {RequestableThings(parts.CanRequest)}");
-            }
-
-            // /replace and /upgrade work on whatever the member has access to, as /request does.
-            if (parts.CanRequest.Any())
-            {
-                commands.Add($"{CommandMentions.Of(BadEpisodes.ReplaceRoutes.Command)} swap out a broken episode, movie or song");
-                commands.Add($"{CommandMentions.Of(Upgrades.UpgradeRoutes.Command)} get a better-quality copy");
-            }
-
-            if (parts.RepairIn is { } mediaServer && parts.CanRequest.Any())
-            {
-                commands.Add($"{CommandMentions.Of(MediaServers.RepairRoutes.Command)} {MediaServers.RepairText.WelcomeLine(mediaServer)}");
-            }
-
-            if (parts.Subtitles && parts.CanRequest.Any(t => t != ContentType.Music))
-            {
-                commands.Add($"{CommandMentions.Of(Subtitles.SubtitleRoutes.Command)} {Subtitles.SubtitleText.WelcomeLine}");
-            }
-
-            // Only with old requests not in their channel yet: it posts those, and nothing else.
-            if (parts.OldRequests > 0)
-            {
-                commands.Add($"{CommandMentions.Of("history")} post what you asked for with the old request bot");
-            }
-
-            commands.Add($"{CommandMentions.Of("help")} everything else");
-
-            var sections = new List<string> { $"{MemberWelcomeGreeting(parts.DiscordUserId)} This is your private request channel.", string.Join("\n", commands) };
-
-            if (parts.FeedChannelId is { } feed)
-            {
-                sections.Add($"See what's being added in <#{feed}>, and press **{FeedFollowLabel}** to hear when it's ready.");
-            }
-
-            if (parts.LinkOffer is { } server)
-            {
-                sections.Add($"No {server} access yet? Press {PanelLink(server.ToString())} below and enter your {server} username or email. An admin will approve it.");
-            }
-
-            if (parts.OldRequests > 0)
-            {
-                var yours = parts.OldRequests == 1 ? "Your 1 request from the old one is saved" : $"Your {parts.OldRequests} requests from the old one are saved";
-                sections.Add($"New bot, same requests. This server switched to a new request bot. {yours}, and you can see them here as cards if you want them.");
-            }
-
-            return string.Join("\n\n", sections);
-        }
-
-        // How a member's welcome starts, which also finds it in their channel again.
-        public static string MemberWelcomeGreeting(string discordUserId) => $"Welcome, <@{discordUserId}>!";
-
-        public static string BringOverLabel(int oldRequests) => $"Bring over my old requests ({oldRequests})";
-
-        // "a movie, show or music", "a show", "music": what /request asks for, by what the member can request.
-        private static string RequestableThings(IReadOnlyList<ContentType> types)
-        {
-            var things = types.OrderBy(t => t).Select(t => t switch
-            {
-                ContentType.Movie => "movie",
-                ContentType.Tv => "show",
-                ContentType.Music => "music",
-                _ => Label(t).ToLowerInvariant()
-            }).ToList();
-            var list = Listed(things, "or");
-
-            return things[0] is "movie" or "show" ? "a " + list : list;
-        }
-
         public static string UserLine(RequestarrUser user, IEnumerable<UserMediaAccess> access) =>
             $"• {user.DisplayName} · {Label(user.Status)}{(user.PrivateChannelId != null && user.Status != UserStatus.Removed ? $" · <#{user.PrivateChannelId}>" : string.Empty)} · " +
             string.Join(", ", access.Where(a => ContentTypes.IsOffered(a.ContentType)).OrderBy(a => a.ContentType).Select(a => $"{Label(a.ContentType)}: {Label(a.State)}"));
@@ -1545,20 +1466,8 @@ namespace Requestarr.Core.Discord
         // The welcome channel: what Requestarr is, and the button to ask for access. Everyone in the server reads it.
         public const string RequestAccessLabel = "Request access";
 
-        // The welcome channel's message (the owner's wording, 2026-12-29), a card: a big heading, then normal-size text.
-        public static string WelcomeMessage(IReadOnlyList<ContentType> types) =>
-            "# Welcome to Requestarr\n" +
-            $"Ask for {AskedForThings(types.Count == 0 ? new[] { ContentType.Movie, ContentType.Tv } : types)}, and it's added to the library.\n\n" +
-            "**New here? Start with the button below**\n" +
-            $"1. Press **{RequestAccessLabel}** and send the short form. You don't need a title yet.\n" +
-            "2. An admin lets you in. You'll get a private message.\n" +
-            "3. You get your own private channel. Type **/request** there and pick your first title.\n" +
-            "4. You're told when it's ready.\n\n" +
-            "**Already have access?**\n" +
-            $"Your channel is under **{ChannelLayout.UsersCategoryName}**.";
-
         // "a movie, a show or music".
-        private static string AskedForThings(IReadOnlyList<ContentType> types)
+        public static string AskedForThings(IReadOnlyList<ContentType> types)
         {
             var things = types.OrderBy(t => t).Select(t => t switch
             {

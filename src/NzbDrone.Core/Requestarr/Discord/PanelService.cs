@@ -220,7 +220,7 @@ namespace Requestarr.Core.Discord
                 new InteractionCard
                 {
                     Color = DiscordText.WelcomeColor,
-                    Text = DiscordText.WelcomeMessage(ContentTypes.Requestable.Where(_backends.EverConnected).ToList()),
+                    Text = WelcomeText.Channel(ContentTypes.Requestable.Where(_backends.EverConnected).ToList()),
                     Buttons = new List<InteractionButton> { new() { CustomId = WelcomeRoutes.Request, Label = DiscordText.RequestAccessLabel, Style = ButtonStyle.Primary } }
                 }
             }

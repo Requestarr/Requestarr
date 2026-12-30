@@ -235,6 +235,7 @@ namespace Requestarr.Core.Test.Welcome
                     var shown = await welcomeRest.GetMessageAsync(welcome.Id);
                     Log($"[kinds] {kinds} connected: {CardsOf(shown)} buttons [{string.Join("] [", Buttons(shown))}]");
                     CardsOf(shown).Should().Contain(line);
+                    CardsOf(shown).Should().Contain(kinds == 1 ? "1. Press **Request access**, then **Send**." : "1. Press **Request access**, choose the media types you want access to, and press **Send**.").And.Contain("3. Open your channel.");
                 }
 
                 mediaServers.Servers.Add(MediaServerProvider.Plex);
@@ -325,7 +326,7 @@ namespace Requestarr.Core.Test.Welcome
                 await Mocker.Resolve<MemberWelcome>().EnsureAsync(user.Id);
                 var own = (await theirChannel.GetMessagesAsync(20).FlattenAsync()).Single(m => m.Content.StartsWith("Welcome, "));
                 Log($"[own welcome] {own.Content.Replace("\n", " | ")}");
-                own.Content.Should().Contain($"See what's being added in <#{guildSetup.GetConfig().MemberFeedChannelId}>").And.Contain("No Plex access yet? Press Link Plex below");
+                own.Content.Should().Contain("**Make your first request**").And.Contain($"Open <#{guildSetup.GetConfig().MemberFeedChannelId}>").And.Contain("**No Plex access yet?**\nPress **Link Plex** below");
                 var linkAsked = await Send(dispatcher, FakeInteraction.ModalSubmit(PanelRoutes.LinkAccountForm).WithField(PanelRoutes.UsernameField, "live-check").By(member.Id, member.Username).InGuild(guild.Id).InChannel(theirChannel.Id));
                 var linkCard = (await adminRest.GetMessagesAsync(10).FlattenAsync()).First(m => m.Content.Contains("live-check"));
                 Log($"[own welcome] Link Plex: \"{linkAsked.LastReply.Content}\"; the admins' card: \"{linkCard.Content.Replace("\n", " | ")}\"");

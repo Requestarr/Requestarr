@@ -39,11 +39,10 @@ namespace Requestarr.Core.Test.Welcome
             WelcomeMessage.Cards.Single().Text.Should().Be(
                 "# Welcome to Requestarr\n" +
                 "Ask for a movie or a show, and it's added to the library.\n\n" +
-                "**New here? Start with the button below**\n" +
-                "1. Press **Request access** and send the short form. You don't need a title yet.\n" +
-                "2. An admin lets you in. You'll get a private message.\n" +
-                "3. You get your own private channel. Type **/request** there and pick your first title.\n" +
-                "4. You're told when it's ready.\n\n" +
+                "**Get started in 3 steps**\n" +
+                "1. Press **Request access**, choose the media types you want access to, and press **Send**.\n" +
+                "2. An admin reviews your request. When it's approved, you get a private message with a link to your own private channel.\n" +
+                "3. Open your channel. A welcome message there shows you how to make requests and use the help guide.\n\n" +
                 "**Already have access?**\n" +
                 "Your channel is under **Requestarr Users**.");
             WelcomeMessage.Cards.Single().Color.Should().Be(DiscordText.WelcomeColor);
@@ -59,7 +58,13 @@ namespace Requestarr.Core.Test.Welcome
         [TestCase("Ask for a movie or a show, and it's added to the library.")]
         public void the_first_line_names_only_whats_offered(string line, params ContentType[] offered)
         {
-            DiscordText.WelcomeMessage(offered).Split('\n')[1].Should().Be(line);
+            WelcomeText.Channel(offered).Split('\n')[1].Should().Be(line);
+        }
+
+        [Test]
+        public void with_one_kind_there_is_nothing_to_choose()
+        {
+            WelcomeText.Channel(new[] { ContentType.Tv }).Should().Contain("\n1. Press **Request access**, then **Send**.\n2. An admin");
         }
 
         [Test]

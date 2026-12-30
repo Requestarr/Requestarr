@@ -172,12 +172,12 @@ namespace Requestarr.Core.Test.Welcome
             _welcomeId = welcome.Id;
             Log($"[new] the channel's posts: {posts.Count}; the first, the welcome:\n{welcome.Content}");
             welcome.Id.ToString().Should().Be(Member().WelcomeMessageId);
-            welcome.Content.Should().StartWith($"Welcome, <@{_discordId}>! This is your private request channel.")
-                .And.Contain($"</request:{CommandId("request")}> ask for a movie, show or music")
+            welcome.Content.Should().StartWith($"Welcome, <@{_discordId}>! This is your private request channel. Only you and the admins can see it.\n\n**Make your first request**\n1. Type </request:{CommandId("request")}> and pick movie, TV or music.\n2. Type a title or an artist's name, send it, and pick it from the results.\n3. Press **Request**, or pick the seasons or albums you want. You're told here when it's ready.")
                 .And.NotContain("</history:", "it posts requests from the old bot, and they have none")
-                .And.Contain($"</replace:{CommandId("replace")}> swap out a broken episode, movie or song")
-                .And.Contain($"</upgrade:{CommandId("upgrade")}> get a better-quality copy")
-                .And.EndWith($"</help:{CommandId("help")}> everything else\n\nSee what's being added in <#{_channel}>, and press **Follow** to hear when it's ready.");
+                .And.Contain($"</replace:{CommandId("replace")}>\n  Bad picture, bad sound or the wrong version.")
+                .And.Contain($"</upgrade:{CommandId("upgrade")}>\n  Get a better-quality copy.")
+                .And.Contain($"**Need help?**\nType </help:{CommandId("help")}>. It lists every command")
+                .And.EndWith($"**See what's being added**\nOpen <#{_channel}>, and press **Follow** on a title to hear when it's ready.");
             welcome.MentionedUserIds.Should().Contain(_discordId, "it greets the member by name");
             welcome.Components.Should().BeEmpty("no old requests, no button");
             posts[^1].Content.Should().StartWith("**Requestarr · ", "the panel comes after it");
@@ -196,13 +196,13 @@ namespace Requestarr.Core.Test.Welcome
             }
 
             var welcome = await WelcomeAsync("[access] movies only");
-            welcome.Content.Should().Contain("> ask for a movie\n").And.Contain($"</replace:{CommandId("replace")}>");
+            welcome.Content.Should().Contain("> and pick movie.\n").And.Contain("3. Press **Request**. You're told here").And.Contain($"</replace:{CommandId("replace")}>");
         }
 
         // A Plex server connected: the Plex part and the panel's Link Plex button. Linked: both go. Removed: still none.
         private async Task PlexAsync()
         {
-            const string plexPart = "No Plex access yet? Press Link Plex below and enter your Plex username or email. An admin will approve it.";
+            const string plexPart = "**No Plex access yet?**\nPress **Link Plex** below and enter your Plex username or email. An admin will approve it.";
 
             _servers.Servers.Add(MediaServerProvider.Plex);
             _welcome.HandleAsync(new ProviderAddedEvent<IMediaServer>(null));
@@ -233,8 +233,8 @@ namespace Requestarr.Core.Test.Welcome
 
             await _welcome.EnsureAsync(_member.Id);
             var welcome = await WelcomeAsync("[old] three old requests");
-            welcome.Content.Should().EndWith("New bot, same requests. This server switched to a new request bot. Your 3 requests from the old one are saved, and you can see them here as cards if you want them.");
-            welcome.Content.Should().Contain($"</history:{CommandId("history")}> post what you asked for with the old request bot");
+            welcome.Content.Should().EndWith("New bot, same requests. This server switched to a new request bot. Your 3 requests from the old one are saved, and you can see them here as cards if you want them." +
+                                               $"\n- </history:{CommandId("history")}>\n  Post what you asked for with the old request bot.");
             var button = welcome.Components.OfType<ActionRowComponent>().SelectMany(r => r.Components).OfType<ButtonComponent>().Should().ContainSingle().Subject;
             button.Label.Should().Be("Bring over my old requests (3)");
 
