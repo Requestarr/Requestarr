@@ -210,8 +210,7 @@ namespace Requestarr.Core.Discord
         {
             var canRequest = CanRequest(user);
             var oldRequests = _history.NotInChannel(user.Id);
-            var servers = _mediaServers.Connected();
-            var parts = new DiscordText.MemberWelcomeParts(discordId, canRequest, _panels.LinkOffer(user), oldRequests, _subtitles.IsConnected, servers.Count == 0 ? null : servers[0]);
+            var parts = new DiscordText.MemberWelcomeParts(discordId, canRequest, _panels.LinkOffer(user), oldRequests, _subtitles.IsConnected, _mediaServers.ToLinkOn());
             var buttons = new List<InteractionButton>();
 
             if (oldRequests > 0)

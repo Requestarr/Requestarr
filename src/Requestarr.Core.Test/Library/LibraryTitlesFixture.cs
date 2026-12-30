@@ -7,6 +7,7 @@ using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Lifecycle;
+using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Library;
 using Requestarr.Core.Test.Framework;
@@ -62,7 +63,7 @@ namespace Requestarr.Core.Test.Library
         private void IsDown(BackendInstance app) => _apps[app.Id] = () => throw new BackendException("Down");
 
         // Requestarr started (again).
-        private void Start() => _titles = new LibraryTitles(Mocker.GetMock<IBackendService>().Object, Subject, TestLogger)
+        private void Start() => _titles = new LibraryTitles(Mocker.GetMock<IBackendService>().Object, Subject, Mocker.GetMock<IEventAggregator>().Object, TestLogger)
         {
             Clock = () => _now,
             FirstWait = TimeSpan.FromMilliseconds(300),
@@ -146,6 +147,17 @@ namespace Requestarr.Core.Test.Library
 
             Func<Task> listed = async () => (await List("dune")).Should().Equal("Dune: Part Two (2024) · movie");
             await listed.Should().NotThrowAfterAsync(TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(20));
+            Mocker.GetMock<IEventAggregator>().Verify(e => e.PublishEvent(new LibraryChangedEvent()), Times.Exactly(3), "open pages ask again after each app's first reading and the change");
+        }
+
+        [Test]
+        public async Task a_connection_never_read_says_so_until_it_is()
+        {
+            Hangs(Movies);
+
+            var known = await _titles.KnownAsync(new[] { Movies, Shows });
+
+            known.Select(l => l.IsRead).Should().Equal(false, true);
         }
 
         [Test]

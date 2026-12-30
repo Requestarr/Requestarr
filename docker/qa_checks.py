@@ -144,7 +144,7 @@ CHECKS = {
     "live similar titles": Check("live", "LiveSimilarTitlesFixture", "requests", ("[the pair]", "[only one]", "[A, and the year]", "[ordinary]", "[shows]", "[caught]", "[stuck]", "[can't tell]", "[plex]")),
     "live fix in plex": Check("live", "LiveFixInPlexFixture", "requests", ("[list]", "[sent]", "[missing]", "[wrong information]", "[damaged file]", "[new copy]", "[unreachable]")),
     "live plex problems": Check("live", "LivePlexCheckFixture", "requests", ("[stray episode]", "[own files]", "[twice]", "[shown as another]", "[left over]", "[ignored]", "[disk away]")),
-    "live library title": Check("live", "LiveLibraryTitleFixture", "requests", ("[movie]", "[show]", "[artist]", "[missing show fixed]", "[wrong movie fixed]", "[removed]")),
+    "live library title": Check("live", "LiveLibraryTitleFixture", "requests", ("[movie]", "[show]", "[artist]", "[not requested]", "[missing show fixed]", "[wrong movie fixed]", "[removed]")),
     "live plex problem rows": Check("live", "LivePlexRowsFixture", "requests", ("[rows]", "[music laid out]")),
     "live deleted movie": Check("live", "LiveDeletedTitleFixture", "requests", ("[gone]",)),
     "live anime language": Check("live", "LiveBackendFixture", "requests", ("[default]", "[ask]", "[approve]", "[deny]", "[switch]", "[choice]")),

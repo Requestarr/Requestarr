@@ -93,10 +93,15 @@ const historyFilters = [
   }
 ];
 
+// Titles by type.
+const typeFilters = [
+  ...onlyAll,
+  ...['movie', 'tv', 'music'].map((key) => ({ key, label: () => contentTypeText(key), filters: filterOn('contentType', key) }))
+];
+
 // What's wrong on the media server, by type, and what the admin said to leave alone.
 const problemFilters = [
-  ...onlyAll,
-  ...['movie', 'tv', 'music'].map((key) => ({ key, label: () => contentTypeText(key), filters: filterOn('contentType', key) })),
+  ...typeFilters,
   { key: 'ignored', label: () => translate('PortalIgnored'), filters: filterOn('ignored', true) }
 ];
 
@@ -155,6 +160,19 @@ const LISTS = {
       column('who', 'PortalWho'),
       actionsColumn
     ]
+  },
+  notRequested: {
+    url: '/portal/library/not-requested',
+    columns: [
+      { ...column('title', 'PortalTitle', true), isModifiable: false },
+      column('contentType', 'PortalType', true),
+      column('instance', 'PortalIn', true),
+      column('downloaded', 'PortalDownloaded', true),
+      column('added', 'PortalAdded', true),
+      optionsColumn
+    ],
+    filters: typeFilters,
+    sortKey: 'title'
   },
   mediaServerProblems: {
     url: '/portal/media-server/problems',
@@ -248,7 +266,8 @@ export function showList(name, query) {
 const LIVE_GROUPS = {
   requests: { fetchAll: fetchRequests, section: 'requests', lists: ['memberRequests', 'memberFollowing', 'requestTimeline', 'requestFollowers', 'audit'] },
   members: { fetchAll: fetchMembers, section: 'members', lists: ['memberHistory', 'memberRemovals'] },
-  queue: { lists: ['queue', 'accessWaiting', 'accessPaused', 'outageHistory', 'mediaServerProblems'] }
+  queue: { lists: ['queue', 'accessWaiting', 'accessPaused', 'outageHistory', 'mediaServerProblems'] },
+  library: { lists: ['notRequested'] }
 };
 
 // Reads again what's shown of a live message's group, as Servarr's SignalRConnector reads its sections again on a

@@ -23,7 +23,7 @@ namespace Requestarr.Core.MediaServers
     }
 
     // Once a day, or with Check now: what the apps have, next to what the media server shows.
-    public class MediaServerLibraryCheckCommand : Command
+    public class LibraryRepairCommand : Command
     {
         public override bool SendUpdatesToClient => true;
     }
@@ -59,7 +59,7 @@ namespace Requestarr.Core.MediaServers
         void Asked(MediaServerFix repair, RepairAsker asker);
     }
 
-    public class MediaServerProblems : IMediaServerProblems, IExecute<MediaServerLibraryCheckCommand>, IExecute<MediaServerFixCheckCommand>
+    public class MediaServerProblems : IMediaServerProblems, IExecute<LibraryRepairCommand>, IExecute<MediaServerFixCheckCommand>
     {
         public const string IgnoreAction = "mediaserver.problem.ignore";
         public const string StopIgnoringAction = "mediaserver.problem.stopignoring";
@@ -133,7 +133,7 @@ namespace Requestarr.Core.MediaServers
         // Repairs outlast the check and the button press. Tests run them in line.
         public Func<Func<Task>, Task> Background { get; set; } = work => Task.Run(work);
 
-        public void Execute(MediaServerLibraryCheckCommand message)
+        public void Execute(LibraryRepairCommand message)
         {
             try
             {
@@ -690,7 +690,7 @@ namespace Requestarr.Core.MediaServers
         // Nothing is posted about what they've heard of before. What can't be posted now is kept for later.
         private async Task TellAdminsAsync()
         {
-            if (_fixes.ServerName is not { } server || !ulong.TryParse(_guildSetup.GetConfig()?.AdminChannelId, out var channel) || StartTelling() is not { } news)
+            if (_fixes.ServerName == null || !ulong.TryParse(_guildSetup.GetConfig()?.AdminChannelId, out var channel) || StartTelling() is not { } news)
             {
                 return;
             }
@@ -699,7 +699,7 @@ namespace Requestarr.Core.MediaServers
 
             try
             {
-                await _gateway.SendMessageAsync(channel, MediaServerProblemText.Summary(server, news.Count(p => p.State == MediaServerProblemState.Fixed), news.Count(p => p.State == MediaServerProblemState.Open)));
+                await _gateway.SendMessageAsync(channel, MediaServerProblemText.Summary(news.Count(p => p.State == MediaServerProblemState.Fixed), news.Count(p => p.State == MediaServerProblemState.Open)));
                 isTold = true;
             }
             catch (Exception ex)

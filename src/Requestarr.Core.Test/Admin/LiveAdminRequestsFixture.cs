@@ -196,7 +196,7 @@ namespace Requestarr.Core.Test.Admin
                 // 2. Two pending requests from two members and one Plex link, walked through /admin requests.
                 await RequestInRealMessage(dispatcher, gateway, guild.Id, channelOne, one.Id, Shawshank);
                 await RequestInRealMessage(dispatcher, gateway, guild.Id, channelTwo, two.Id, Heat);
-                await Send(dispatcher, FakeInteraction.ModalSubmit(PanelRoutes.LinkPlexForm).WithField(PanelRoutes.PlexUsernameField, "live_walk_plex").By(one.Id).InGuild(guild.Id).InChannel(channelOne));
+                await Send(dispatcher, FakeInteraction.ModalSubmit(PanelRoutes.LinkAccountForm).WithField(PanelRoutes.UsernameField, "live_walk_plex").By(one.Id).InGuild(guild.Id).InChannel(channelOne));
 
                 var adminPanel = await adminRest.GetMessageAsync(ulong.Parse(guildSetup.GetConfig().AdminPanelMessageId));
                 Log($"[panel] admin panel buttons, read back: [{string.Join("] [", Buttons(adminPanel))}]");
@@ -212,8 +212,8 @@ namespace Requestarr.Core.Test.Admin
                 Log($"[walk] Deny opened the form {form.Responder.LastModal?.CustomId}");
                 var third = await Send(dispatcher, AsOwner(FakeInteraction.ModalSubmit(form.Responder.LastModal.CustomId).WithField(RequestRoutes.ReasonField, "live walk check")));
                 LogCard("walk 3", third.LastReply);
-                third.LastReply.Buttons.Select(b => b.Label).Should().Contain(DiscordText.ApproveLinkLabel);
-                var done = await Press(dispatcher, AsOwner, third.LastReply, DiscordText.ApproveLinkLabel);
+                third.LastReply.Buttons.Select(b => b.Label).Should().Contain(DiscordText.ApproveLinkLabel("Plex"));
+                var done = await Press(dispatcher, AsOwner, third.LastReply, DiscordText.ApproveLinkLabel("Plex"));
                 Log($"[walk] end: {done.LastReply.Content.Replace("\n", " | ")}");
                 done.LastReply.Content.Should().EndWith(DiscordText.WalkDone);
 

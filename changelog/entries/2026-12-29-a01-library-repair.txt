@@ -1,0 +1,5 @@
+audience: admins
+kind: changed
+replaces: 2026-12-27-a03-plex-problems
+line_if_seen: **Library repair replaces Plex problems:** it's under Requests now, and each row says what type of title it is, what's wrong, what your app and media server each say, and what Fix will do. Filter by type, press a row for details, or ignore it.
+line: **Library repair:** once a day Requestarr compares your libraries with your media server and repairs requested titles that are missing, there twice or shown as something else. Everything else waits under Requests with what's wrong and what Fix will do. No file is ever deleted.

@@ -101,7 +101,7 @@ namespace Requestarr.Core.MediaServers
             MediaServerFixState.BadFile => new RepairOutcome(MediaServerFixText.BadFile(fix.Label, server), fix.Reason),
             MediaServerFixState.SomeBad => new RepairOutcome(MediaServerFixText.SomeBad(fix.Label, server), fix.Reason),
             MediaServerFixState.Right => Right(fix, server),
-            _ => NotRepaired(fix, server)
+            _ => NotRepaired(fix)
         };
 
         // The title is right, though something of it may be left over (the fix's Reason).
@@ -115,7 +115,7 @@ namespace Requestarr.Core.MediaServers
                 // An entry left over may be just what they see, unless they said it's missing.
                 return fix.Reason == null || fix.Repair.Reason == RepairReason.Missing
                     ? new RepairOutcome(NothingWrong(fix.Label, server), "nothing was wrong" + left)
-                    : NotRepaired(fix, server);
+                    : NotRepaired(fix);
             }
 
             var said = string.Join(". ", done.Select((d, n) => n == 0 ? d.Said : d.Said.FirstCharToUpper()));
@@ -125,8 +125,8 @@ namespace Requestarr.Core.MediaServers
 
         public static string Unreached(string name) => $"nothing changed: {name} can't be reached";
 
-        private static RepairOutcome NotRepaired(MediaServerFix fix, string server) =>
-            new($"Couldn't repair **{fix.Label}** by itself. The admins have been told.", $"not repaired: {fix.Reason} It's on the {server} problems page.", NeedsAdmin: true);
+        private static RepairOutcome NotRepaired(MediaServerFix fix) =>
+            new($"Couldn't repair **{fix.Label}** by itself. The admins have been told.", $"not repaired: {fix.Reason} It's on the {MediaServerProblemText.Name} page.", NeedsAdmin: true);
 
         private static string NothingWrong(string title, string server) => $"Nothing was wrong with **{title}** in {server}. If the copy itself is bad, use {Discord.CommandMentions.Of(BadEpisodes.ReplaceRoutes.Command)}.";
 

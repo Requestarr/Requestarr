@@ -35,9 +35,9 @@ namespace Requestarr.Core.MediaServers
 
         public override MediaServerDefinition Create(MediaServerDefinition definition)
         {
-            if (All().Any(d => string.Equals(d.Implementation, definition.Implementation, StringComparison.OrdinalIgnoreCase)))
+            if (All().FirstOrDefault(d => string.Equals(d.Implementation, definition.Implementation, StringComparison.OrdinalIgnoreCase)) is { } connected)
             {
-                throw new ValidationException(new[] { new ValidationFailure(string.Empty, MediaServerText.AlreadyConnected) });
+                throw new ValidationException(new[] { new ValidationFailure(string.Empty, MediaServerText.AlreadyConnected(connected.Implementation)) });
             }
 
             var saved = base.Create(definition);

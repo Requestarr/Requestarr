@@ -25,7 +25,7 @@ namespace NzbDrone.Core.Jobs
 
     public class TaskManager : ITaskManager, IHandle<ApplicationStartedEvent>, IHandle<CommandExecutedEvent>, IHandleAsync<ConfigSavedEvent>
     {
-        private static readonly string LibraryCheck = typeof(Requestarr.Core.MediaServers.MediaServerLibraryCheckCommand).FullName;
+        private static readonly string LibraryCheck = typeof(Requestarr.Core.MediaServers.LibraryRepairCommand).FullName;
         private static readonly TimeSpan LibraryCheckFirstAfter = TimeSpan.FromMinutes(5);
 
         private readonly IScheduledTaskRepository _scheduledTaskRepository;

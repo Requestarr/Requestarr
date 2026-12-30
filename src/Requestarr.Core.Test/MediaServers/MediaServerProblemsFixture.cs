@@ -63,7 +63,7 @@ namespace Requestarr.Core.Test.MediaServers
             Plex.Under.Values.Should().AllBe("5");
             Problems.All().Should().BeEmpty();
             Posts.Should().ContainSingle();
-            Posts[0].Content.Should().Be("**Plex check:** fixed 1 title.");
+            Posts[0].Content.Should().Be("**Library repair:** fixed 1 title.");
             Posts[0].Buttons.Should().BeEmpty();
             AuditTrail.Last(a => a.Action == MediaServerFixes.ResultAction).Detail.Should().Be("Severance (2022): right. Removed the wrong entry, Severance at Home (2020).");
 
@@ -78,14 +78,14 @@ namespace Requestarr.Core.Test.MediaServers
 
             Problems.All().Single().Should().BeEquivalentTo(new { Title = "Severance (2022)", Problem = "1 episode is under the wrong show.", State = MediaServerProblemState.Open });
             Plex.Did.Should().BeEmpty();
-            Posts.Single().Content.Should().Be("**Plex check:** 1 title needs a look.");
+            Posts.Single().Content.Should().Be("**Library repair:** 1 title needs a look.");
 
             var list = (await Press(Posts[0].Buttons.Single().CustomId)).LastReply;
             list.Ephemeral.Should().BeTrue();
             list.Cards.Single().Text.Should().Be("**Severance (2022)** · TV\n1 episode is under the wrong show.\nSonarr: Severance (2022). Plex: Severance at Home (2020).\nThe file is Severance (2022): 1 release name says 2022, and 1 release name says Severance.\nMove 1 episode to Severance (2022).");
 
             var after = (await Press(list.Cards[0].Buttons.Single().CustomId)).LastReply;
-            after.Cards.Single().Text.Should().Be("Nothing is wrong in Plex.");
+            after.Cards.Single().Text.Should().Be("Nothing needs repair.");
             Plex.Under[First].Should().Be("5");
             Posts.Should().ContainSingle("whoever pressed Fix saw it work");
         }
@@ -103,7 +103,7 @@ namespace Requestarr.Core.Test.MediaServers
             Problems.All().Single().Reason.Should().Contain($"tvdb://{Severance}");
             AuditTrail.Last(a => a.Action == MediaServerFixes.ResultAction).Detail.Should().NotContain("Removed");
             Plex.Did.Should().HaveCount(did);
-            Posts.Single().Content.Should().Be("**Plex check:** 1 title needs a look.");
+            Posts.Single().Content.Should().Be("**Library repair:** 1 title needs a look.");
         }
 
         [Test]
@@ -170,7 +170,7 @@ namespace Requestarr.Core.Test.MediaServers
             Plex.IsDown = false;
             problems.Execute(new MediaServerFixCheckCommand());
             Plex.Under[First].Should().Be("5");
-            Posts.Single().Content.Should().Be("**Plex check:** fixed 1 title.");
+            Posts.Single().Content.Should().Be("**Library repair:** fixed 1 title.");
         }
 
         // Found long ago; the disks of six shows went away since, with this one's folder.

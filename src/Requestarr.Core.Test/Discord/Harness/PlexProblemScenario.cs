@@ -24,7 +24,7 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         protected IMediaServerProblems Problems => Mocker.Resolve<IMediaServerProblems>();
 
-        protected List<InteractionReply> Posts => Discord.Channels[AdminChannel].Messages.Where(m => m.Content?.StartsWith("**Plex check:**") == true).ToList();
+        protected List<InteractionReply> Posts => Discord.Channels[AdminChannel].Messages.Where(m => m.Content?.StartsWith("**Library repair:**") == true).ToList();
 
         [SetUp]
         public void ConnectPlex()

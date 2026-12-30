@@ -1001,6 +1001,8 @@ namespace Requestarr.Core.Removals
             {
                 await ((ISonarrApi)_backends.ApiFor(instance)).DeleteSeasonsAsync(instance.Config, itemId, proposal.Seasons);
             }
+
+            _events.PublishEvent(new Library.AppNewsEvent(instance));
         }
 
         private int? KeyOf(LibraryTitle artist) => artist.MusicBrainzId == null ? null : _musicKeys.KeyFor(artist.MusicBrainzId);

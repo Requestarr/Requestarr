@@ -77,7 +77,7 @@ namespace Requestarr.Core.Test.Admin
 
             var fourth = (await Press(third, DiscordText.SkipLabel)).LastReply;
             fourth.Content.Should().Contain(DiscordText.PlexLinkWaiting("alice", Alice.ToString(), MediaServerProvider.Plex, "alice_plex", Mocker.Resolve<IMediaServerAccessRequestRepository>().Get(1).Requested));
-            fourth.Buttons.Select(b => b.Label).Should().Equal(DiscordText.ApproveLinkLabel, DiscordText.DenyLinkLabel, DiscordText.SkipLabel, DiscordText.BackLabel);
+            fourth.Buttons.Select(b => b.Label).Should().Equal(DiscordText.ApproveLinkLabel("Plex"), DiscordText.DenyLinkLabel("Plex"), DiscordText.SkipLabel, DiscordText.BackLabel);
 
             var end = (await Press(fourth, DiscordText.SkipLabel)).LastReply;
             end.Content.Should().Be(DiscordText.WalkEnd(4));
@@ -243,7 +243,7 @@ namespace Requestarr.Core.Test.Admin
 
             var card = (await Walk()).LastReply;
             card.Content.Should().Contain("Movies: needs approval");
-            var done = (await Press(card, DiscordText.ApproveLinkLabel)).LastReply;
+            var done = (await Press(card, DiscordText.ApproveLinkLabel("Plex"))).LastReply;
 
             Mocker.Resolve<IMediaServerAccountRepository>().GetForUser(UserFor(Alice).Id).Single().Username.Should().Be("alice_plex");
             done.Content.Should().EndWith(DiscordText.WalkDone);

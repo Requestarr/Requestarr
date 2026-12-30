@@ -706,13 +706,12 @@ namespace Requestarr.Core.Discord
         // Panels and the single /request command
         public const string PanelMyRequests = "My requests";
         public const string PanelMyLimits = "My limits";
-        public const string PanelLinkPlex = "Link Plex";
+        public static string PanelLink(string server) => $"Link {server}";
         public const string PanelHelp = "Help";
         public const string PanelPendingQueue = "Pending queue";
         public const string PanelUsers = "Users";
         public const string AdminPanel = "**Requestarr admin**\nApproval cards for requests, access requests from the welcome channel and media server access appear in this channel.";
-        public const string LinkPlexTitle = "Link your Plex account";
-        public const string LinkPlexLabel = "Your Plex username or email";
+        public static string LinkAccountTitle(MediaServerProvider server) => $"Link your {server} account";
         public const string CancelLabel = "Cancel request";
         public const string NoUsers = "No Requestarr users yet. Add someone with Add or find a member.";
         public const string MissingPinMessages = "The Discord bot is missing the Pin Messages permission, so outage notices are posted but not pinned while an outage lasts. Turn on Pin Messages for the bot's role in Server Settings, Roles.";
@@ -769,7 +768,7 @@ namespace Requestarr.Core.Discord
 
             if (parts.LinkOffer is { } server)
             {
-                sections.Add($"No {server} access yet? Press {PanelLinkPlex} below and enter your {server} username or email. An admin will approve it.");
+                sections.Add($"No {server} access yet? Press {PanelLink(server.ToString())} below and enter your {server} username or email. An admin will approve it.");
             }
 
             if (parts.OldRequests > 0)
@@ -1353,8 +1352,8 @@ namespace Requestarr.Core.Discord
         public const string ConfirmRemoveLabel = "Yes, remove";
         public const string KeepLabel = "Keep";
         public const string TheirRequestsLabel = "Their requests";
-        public const string ApproveLinkLabel = "Approve Plex link";
-        public const string DenyLinkLabel = "Deny Plex link";
+        public static string ApproveLinkLabel(string server) => $"Approve {server} link";
+        public static string DenyLinkLabel(string server) => $"Deny {server} link";
         public const string LimitTitle = "Request limit";
         public const string LimitField = "Requests allowed (0 = no limit)";
         public const string DaysField = "Per how many days";
@@ -1597,6 +1596,11 @@ namespace Requestarr.Core.Discord
 
         private static string Wait(TimeSpan left) =>
             left.TotalSeconds < 90 ? $"{Math.Max(1, (int)Math.Ceiling(left.TotalSeconds))} seconds" : Duration(left);
+
+        // What an admin's help calls a media server while none is connected.
+        public const string AnyMediaServer = "media server";
+
+        public const string NoMediaServer = "No media server is connected to Requestarr, so there's nothing to ask for there yet.";
 
         public static string MediaServerNotConnected(MediaServerProvider provider) => $"{provider} isn't connected to Requestarr, so there's nothing to ask for there yet.";
 
@@ -1855,7 +1859,7 @@ namespace Requestarr.Core.Discord
         public static class Commands
         {
             public const string Admin = "Requestarr admin commands";
-            public const string AdminUser = "Open a member's card: add, access, limits, Plex, suspend, remove";
+            public const string AdminUser = "Open a member's card: add, access, limits, media server, suspend, remove";
             public const string AdminRequests = "Go through everything waiting on you, one at a time";
             public const string RequestOne = "Request a movie or TV show";
             public const string History = "Post your imported requests from before in your channel, once";

@@ -503,8 +503,8 @@ namespace Requestarr.Core.Discord.Handlers
 
             foreach (var link in pending.Take(1))
             {
-                buttons.Add(new InteractionButton { CustomId = $"{AdminRoutes.Link}:{member}:{link.Id}:a", Label = DiscordText.ApproveLinkLabel, Style = ButtonStyle.Success });
-                buttons.Add(new InteractionButton { CustomId = $"{AdminRoutes.Link}:{member}:{link.Id}:d", Label = DiscordText.DenyLinkLabel, Style = ButtonStyle.Danger });
+                buttons.Add(new InteractionButton { CustomId = $"{AdminRoutes.Link}:{member}:{link.Id}:a", Label = DiscordText.ApproveLinkLabel(link.Provider.ToString()), Style = ButtonStyle.Success });
+                buttons.Add(new InteractionButton { CustomId = $"{AdminRoutes.Link}:{member}:{link.Id}:d", Label = DiscordText.DenyLinkLabel(link.Provider.ToString()), Style = ButtonStyle.Danger });
             }
 
             return buttons;

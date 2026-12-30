@@ -4,13 +4,23 @@ import { seasonsText } from '../portalText';
 import {
   ContentType,
   PortalDownloaded,
-  PortalLibraryRef,
   PortalServerLook,
 } from '../PortalTypes';
 
+// Where a title is, or a route's names for that.
+interface TitlePlace {
+  instanceId: number | string;
+  itemId: number | string;
+}
+
 // A library title's own page, which goes on to its request's page once it has one.
-export function libraryPath({ instanceId, itemId }: PortalLibraryRef) {
-  return `/library/${instanceId}/${itemId}`;
+export function libraryPath({ instanceId, itemId }: TitlePlace) {
+  return `/requests/not-requested/${instanceId}/${itemId}`;
+}
+
+// The title in the API.
+export function libraryApi({ instanceId, itemId }: TitlePlace) {
+  return `library/${instanceId}/${itemId}`;
 }
 
 // "1 episode", "26 episodes"; nothing for none.

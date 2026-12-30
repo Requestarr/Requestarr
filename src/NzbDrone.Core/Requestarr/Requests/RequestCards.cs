@@ -1040,11 +1040,11 @@ namespace Requestarr.Core.Requests
         public static InteractionButton CancelButton(int requestId) =>
             new() { CustomId = $"{RequestRoutes.Cancel}:{requestId}", Label = DiscordText.CancelLabel, Style = ButtonStyle.Danger };
 
-        public static InteractionModal LinkPlex() => new()
+        public static InteractionModal LinkAccount(MediaServers.MediaServerProvider server) => new()
         {
-            CustomId = PanelRoutes.LinkPlexForm,
-            Title = DiscordText.LinkPlexTitle,
-            Fields = new List<InteractionTextField> { new(PanelRoutes.PlexUsernameField, DiscordText.LinkPlexLabel, Required: true, MaxLength: 100, Paragraph: false) }
+            CustomId = PanelRoutes.LinkAccountForm,
+            Title = DiscordText.LinkAccountTitle(server),
+            Fields = new List<InteractionTextField> { new(PanelRoutes.UsernameField, DiscordText.MediaUsernameLabel(server), Required: true, MaxLength: 100, Paragraph: false) }
         };
 
         public static InteractionModal DenyReason(int requestId)

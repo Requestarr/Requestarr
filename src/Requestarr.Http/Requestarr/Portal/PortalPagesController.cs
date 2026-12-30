@@ -20,14 +20,16 @@ namespace Requestarr.Http.Portal
         private readonly IPortalRecords _records;
         private readonly IPortalMediaServerProblems _problems;
         private readonly IPortalLibrary _library;
+        private readonly IPortalNotRequested _notRequested;
         private readonly PortalSorts _sorts;
 
-        public PortalPagesController(IPortalQueries portal, IPortalRecords records, IPortalMediaServerProblems problems, IPortalLibrary library, ILocalizationService localization)
+        public PortalPagesController(IPortalQueries portal, IPortalRecords records, IPortalMediaServerProblems problems, IPortalLibrary library, IPortalNotRequested notRequested, ILocalizationService localization)
         {
             _portal = portal;
             _records = records;
             _problems = problems;
             _library = library;
+            _notRequested = notRequested;
             _sorts = new PortalSorts(localization.GetLocalizedString);
         }
 
@@ -89,6 +91,15 @@ namespace Requestarr.Http.Portal
         [HttpGet("/api/v1/portal/media-server/problems/{id:int}")]
         [Produces("application/json")]
         public async Task<IActionResult> MediaServerProblem(int id) => await _problems.DetailsAsync(id) is { } details ? Json(details) : NotFound();
+
+        [HttpGet("/api/v1/portal/library/not-requested")]
+        [Produces("application/json")]
+        public async Task<IActionResult> NotRequested([FromQuery] int? page, [FromQuery] int? pageSize, [FromQuery] string sortKey, [FromQuery] string sortDirection, [FromQuery] ContentType? contentType)
+        {
+            var found = await _notRequested.TitlesAsync(contentType);
+
+            return Json(PortalPaging.Of(found.Titles, Asked(page, pageSize, sortKey, sortDirection), PortalSorts.NotRequested) with { StillReading = found.StillReading });
+        }
 
         // A title in an app's library, which has no request's page: 404 once the app doesn't have it any more.
         [HttpGet("/api/v1/portal/library/{instanceId:int}/{itemId:int}")]

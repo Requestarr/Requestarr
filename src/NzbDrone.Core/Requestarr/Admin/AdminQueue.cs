@@ -11,7 +11,7 @@ using Requestarr.Core.Requests;
 namespace Requestarr.Core.Admin
 {
     // One thing waiting on an admin decision. Key: what it is ("r12" request 12, "t12" request 12
-    // in trouble, "p3" Plex link request 3, "i2" instance 2 down, "x4" removal 4, "a5" access request 5
+    // in trouble, "p3" media server link request 3, "i2" instance 2 down, "x4" removal 4, "a5" access request 5
     // from the welcome channel, "l6" ask 6 to switch an anime show's language, "q7" ask 7 to lower an artist's quality,
     // "u8" /upgrade ask 8). Since: how long it has waited, which orders the walk (oldest first).
     public record QueueItem(string Key, DateTime Since)
@@ -101,7 +101,7 @@ namespace Requestarr.Core.Admin
                 .Select(r => new QueueItem($"t{r.Id}", r.ProgressSince ?? r.Decided ?? r.Requested));
     }
 
-    // Plex link requests from members.
+    // Media server link requests from members.
     public class PlexLinkSource : IAdminQueueSource
     {
         private readonly IMediaServerAccessRequestRepository _accessRequests;

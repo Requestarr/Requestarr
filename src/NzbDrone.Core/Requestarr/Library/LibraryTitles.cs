@@ -44,6 +44,9 @@ namespace Requestarr.Core.Library
     // An app told Requestarr about something it grabbed or brought in, through its webhook.
     public record AppNewsEvent(BackendInstance Instance) : IEvent;
 
+    // A connection's titles were read and differ from what was known.
+    public record LibraryChangedEvent : IEvent;
+
     // Every connection's titles, kept in memory. An app takes seconds to send a real library, Discord waits three for a
     // list and asks at every letter: so the list is answered from here, and the apps are read behind it, all at once.
     public interface ILibraryTitles
@@ -56,7 +59,8 @@ namespace Requestarr.Core.Library
         Task<IReadOnlyList<KnownLibrary>> LatestAsync(IReadOnlyCollection<BackendInstance> instances);
     }
 
-    public record KnownLibrary(BackendInstance Instance, IReadOnlyList<LibraryTitle> Titles);
+    // IsRead: false while the connection has never been read, so its titles aren't known yet.
+    public record KnownLibrary(BackendInstance Instance, IReadOnlyList<LibraryTitle> Titles, bool IsRead = true);
 
     public class LibraryTitles : ILibraryTitles, IExecute<LibraryTitlesRefreshCommand>, IHandleAsync<ApplicationStartedEvent>, IHandle<AppNewsEvent>
     {
@@ -67,12 +71,14 @@ namespace Requestarr.Core.Library
         private readonly ConcurrentDictionary<int, Shelf> _shelves = new();
         private readonly IBackendService _backends;
         private readonly ISavedLibraryRepository _saved;
+        private readonly IEventAggregator _events;
         private readonly Logger _logger;
 
-        public LibraryTitles(IBackendService backends, ISavedLibraryRepository saved, Logger logger)
+        public LibraryTitles(IBackendService backends, ISavedLibraryRepository saved, IEventAggregator events, Logger logger)
         {
             _backends = backends;
             _saved = saved;
+            _events = events;
             _logger = logger;
         }
 
@@ -133,7 +139,7 @@ namespace Requestarr.Core.Library
 
             await Task.WhenAny(Task.WhenAll(readings.Where(r => isWaitedFor(r.Shelf)).Select(r => r.Reading)), Task.Delay(atMost));
 
-            return shelves.Select(s => new KnownLibrary(s.Instance, s.Shelf.Titles ?? Array.Empty<LibraryTitle>())).ToList();
+            return shelves.Select(s => new KnownLibrary(s.Instance, s.Shelf.Titles ?? Array.Empty<LibraryTitle>(), s.Shelf.Titles != null)).ToList();
         }
 
         private async Task ReadAllAsync()
@@ -174,7 +180,7 @@ namespace Requestarr.Core.Library
 
                 // Nobody picks from a poster here, and they'd be most of what's saved.
                 shelf.Titles = (await api.GetLibraryAsync(instance.Config)).Select(t => t with { PosterUrl = null }).ToList();
-                Save(instance.Id, shelf);
+                Save(instance, shelf);
             }
             catch (BackendException ex)
             {
@@ -186,7 +192,7 @@ namespace Requestarr.Core.Library
             }
         }
 
-        private void Save(int backendId, Shelf shelf)
+        private void Save(BackendInstance instance, Shelf shelf)
         {
             var titles = JsonConvert.SerializeObject(shelf.Titles, Compact);
 
@@ -195,9 +201,10 @@ namespace Requestarr.Core.Library
                 return;
             }
 
-            shelf.Saved.BackendId = backendId;
+            shelf.Saved.BackendId = instance.Id;
             shelf.Saved.Titles = titles;
             _saved.Upsert(shelf.Saved);
+            _events.PublishEvent(new LibraryChangedEvent());
         }
 
         // One connection's titles (null: never read), its row, and the reading going on or last done.

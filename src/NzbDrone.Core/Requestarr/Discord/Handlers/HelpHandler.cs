@@ -95,8 +95,10 @@ namespace Requestarr.Core.Discord.Handlers
                 ? HelpCatalog.Home(HelpTree.AdminUser, Everything.WithTmdb(_metadata.CastEnabled))
                 : HelpCatalog.Topic(tree, viewer, picked);
 
-        // What every user could see: each type whose app has connected.
-        private HelpViewer Everything => new HelpViewer(ContentTypes.Requestable.Where(_backends.EverConnected).ToList(), false).With(_optionalCommands.Now());
+        private string MediaServer => _mediaServers.ToLinkOn()?.ToString();
+
+        // What every user could see, linking included: each type whose app has connected.
+        private HelpViewer Everything => new HelpViewer(ContentTypes.Requestable.Where(_backends.EverConnected).ToList(), false, MediaServer: MediaServer ?? DiscordText.AnyMediaServer).With(_optionalCommands.Now());
 
         // An active user sees topics for their own access; an admin who isn't a user sees everything.
         private HelpViewer Viewer(CallerContext caller)
@@ -114,7 +116,7 @@ namespace Requestarr.Core.Discord.Handlers
                 var types = ContentTypes.Offered.Where(t => _backends.EverConnected(t) && (access.FirstOrDefault(a => a.ContentType == t)?.State ?? _backends.DefaultAccess(t)) != AccessState.Off).ToList();
                 var imported = _requests.All().Any(r => r.Imported && r.OwnerUserId == user.Id);
 
-                return new HelpViewer(types, _accounts.GetForUser(user.Id).Any(), PlexServer: _mediaServers.IsConnected(MediaServers.MediaServerProvider.Plex), Imported: imported).With(_optionalCommands.Now());
+                return new HelpViewer(types, _accounts.GetForUser(user.Id).Any(), MediaServer: MediaServer, Imported: imported).With(_optionalCommands.Now());
             }
 
             return caller.IsAdmin ? Everything : null;

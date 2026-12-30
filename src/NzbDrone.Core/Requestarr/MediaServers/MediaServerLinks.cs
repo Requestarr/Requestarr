@@ -221,7 +221,7 @@ namespace Requestarr.Core.MediaServers
                 .FirstOrDefault();
 
         private MediaServerProvider? ProviderFor(int memberId) =>
-            AccountOf(memberId)?.Provider ?? _connections.Connected().Select(p => (MediaServerProvider?)p).FirstOrDefault();
+            AccountOf(memberId)?.Provider ?? _connections.ToLinkOn();
 
         private MediaServerAccount AccountOf(int memberId) => _accounts.GetForUser(memberId).FirstOrDefault();
 

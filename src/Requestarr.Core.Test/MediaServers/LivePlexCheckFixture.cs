@@ -50,7 +50,7 @@ namespace Requestarr.Core.Test.MediaServers
 
         private IMediaServerProblems Problems => Mocker.Resolve<IMediaServerProblems>();
 
-        private List<string> Told => Admins.Messages.Select(m => m.Content).Where(c => c?.StartsWith("**Plex check:**") == true).ToList();
+        private List<string> Told => Admins.Messages.Select(m => m.Content).Where(c => c?.StartsWith("**Library repair:**") == true).ToList();
 
         [SetUp]
         public async Task StartClean()
@@ -130,7 +130,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             shown.Single(s => s.StartsWith($"{ShowName}:")).Should().Contain("S01E01").And.Contain("S01E02");
             shown.Should().HaveCount(keepsItsOwn ? 2 : 1);
-            Told.Last().Should().Be("**Plex check:** fixed 1 title.");
+            Told.Last().Should().Be("**Library repair:** fixed 1 title.");
 
             if (keepsItsOwn)
             {
@@ -189,7 +189,7 @@ namespace Requestarr.Core.Test.MediaServers
             LiveStackScript.Run(Script, "remove", LeftOver);
 
             (await CheckAsync("left over", MoviesAsync)).Should().HaveCount(2, "nobody requested it, so it's an admin's to press");
-            Told.Last().Should().Be("**Plex check:** 1 title needs a look.");
+            Told.Last().Should().Be("**Library repair:** 1 title needs a look.");
             var list = await PressAsync(Admins.Messages.Last(m => m.Content == Told.Last()).Buttons.Single().CustomId);
             Log($"[left over] the private list: {list.Cards.Single().Text.Replace("\n", " | ")}");
             list.Cards.Single().Text.Should().Be("**Heat (1995)** \u00b7 Movie\nPlex still lists it, but the file is gone.\nNo app has it.\nRemove the empty entry from Plex.");

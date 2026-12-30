@@ -207,7 +207,7 @@ namespace Requestarr.Core.Test.Welcome
             _servers.Servers.Add(MediaServerProvider.Plex);
             _welcome.HandleAsync(new ProviderAddedEvent<IMediaServer>(null));
             (await WelcomeAsync("[plex] a Plex server connected")).Content.Should().EndWith(plexPart);
-            (await OwnAsync())[^1].Components.OfType<ActionRowComponent>().SelectMany(r => r.Components).OfType<ButtonComponent>().Select(b => b.Label).Should().Contain(DiscordText.PanelLinkPlex);
+            (await OwnAsync())[^1].Components.OfType<ActionRowComponent>().SelectMany(r => r.Components).OfType<ButtonComponent>().Select(b => b.Label).Should().Contain(DiscordText.PanelLink("Plex"));
 
             Mocker.Resolve<IMediaServerAccountRepository>().Insert(new MediaServerAccount { UserId = _member.Id, Provider = MediaServerProvider.Plex, Username = "welcome-check", Added = DateTime.UtcNow });
             _welcome.HandleAsync(new MediaServerLinkedEvent(_member.Id));

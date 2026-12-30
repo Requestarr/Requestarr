@@ -55,7 +55,7 @@ namespace Requestarr.Core.Test.Welcome
 
             await AddUser(Alice);
 
-            PanelIn(ChannelFor(Alice)).Buttons.Select(b => b.CustomId).Contains(PanelRoutes.LinkPlex).Should().Be(connected);
+            PanelIn(ChannelFor(Alice)).Buttons.Select(b => b.CustomId).Contains(PanelRoutes.LinkAccount).Should().Be(connected);
             (await HelpTopics(Alice)).Contains("plex").Should().Be(connected);
         }
 

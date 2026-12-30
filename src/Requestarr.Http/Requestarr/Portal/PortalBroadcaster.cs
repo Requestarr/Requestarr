@@ -32,7 +32,8 @@ namespace Requestarr.Http.Portal
                                      IHandle<MediaServerLinkedEvent>,
                                      IHandle<MediaServerUnlinkedEvent>,
                                      IHandle<AdminQueueChangedEvent>,
-                                     IHandle<AppNewsEvent>
+                                     IHandle<AppNewsEvent>,
+                                     IHandle<LibraryChangedEvent>
     {
         // How long the portal must be quiet before the pages are told.
         private static readonly TimeSpan Settle = TimeSpan.FromSeconds(1);
@@ -84,6 +85,8 @@ namespace Requestarr.Http.Portal
         public void Handle(AdminQueueChangedEvent message) => _queue.Execute();
 
         public void Handle(AppNewsEvent message) => _library.Execute();
+
+        public void Handle(LibraryChangedEvent message) => _library.Execute();
 
         // A request's change shows in Requests, in its requester's and followers' counts, and in the queue.
         private void RequestsChanged()

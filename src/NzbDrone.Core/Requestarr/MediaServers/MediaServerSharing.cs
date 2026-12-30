@@ -300,7 +300,7 @@ namespace Requestarr.Core.MediaServers
             }
 
             return owner.MayBeRenamed(account)
-                ? throw new MediaServerException(MediaServerText.OwnerUnclear(account.Username))
+                ? throw new MediaServerException(MediaServerText.OwnerUnclear(account.Provider, account.Username))
                 : false;
         }
 

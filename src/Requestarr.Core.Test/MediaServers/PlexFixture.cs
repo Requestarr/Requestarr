@@ -364,7 +364,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             var act = () => Subject.Create(second);
 
-            act.Should().Throw<ValidationException>().WithMessage($"*{MediaServerText.AlreadyConnected}*");
+            act.Should().Throw<ValidationException>().WithMessage($"*{MediaServerText.AlreadyConnected("Plex")}*");
         }
 
         [Test]

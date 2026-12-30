@@ -97,6 +97,8 @@ namespace Requestarr.Core.Test.Portal
             var artists = await PageAsync("artist", LidarrInstance, artist, null);
             artists.Downloaded.Should().BeNull("nothing of it has come in");
 
+            await ListedAsync("Heat (1995)", "Portishead");
+
             await FixAsync(MissingShow, SonarrInstance, show);
             await PageAsync($"{MissingShow} fixed", SonarrInstance, show, ShownState.Right);
 
@@ -111,6 +113,18 @@ namespace Requestarr.Core.Test.Portal
             removed.Success.Should().BeTrue();
             gone.Error.Should().BeNull();
             gone.Value.Should().BeNull();
+        }
+
+        private async Task<IReadOnlyList<PortalNotRequestedTitle>> ListAsync() => (await Mocker.Resolve<PortalNotRequested>().TitlesAsync(null)).Titles;
+
+        // Requests, then Not requested: from the apps' own lists, with a size once something is in.
+        private async Task ListedAsync(string withFiles, string empty)
+        {
+            var listed = await UntilAsync(() => ListAsync(), all => all.Any(t => t.Title == withFiles && t.Downloaded > 0) && all.Any(t => t.Title == empty), Within);
+            var (there, none) = (listed.Single(t => t.Title == withFiles), listed.Single(t => t.Title == empty));
+            Log($"[not requested] {there.Title} in {there.Instance}, {there.Downloaded} bytes, added {there.Added:u}; {none.Title}: {none.Downloaded?.ToString() ?? "nothing yet"}");
+            there.Added.Should().BeAfter(DateTime.UtcNow.AddHours(-1));
+            none.Downloaded.Should().BeNull();
         }
 
         // Downloaded by Radarr itself: its release says which movie the file is, which a fix goes by.

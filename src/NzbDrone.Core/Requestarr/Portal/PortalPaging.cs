@@ -7,7 +7,11 @@ namespace Requestarr.Core.Portal
 {
     // One page of a list, as the web app's pager shows it: its number (from 1), how many a page, how many there are in
     // all, and the rows on it.
-    public record PortalPage<T>(int Page, int PageSize, int TotalRecords, IReadOnlyList<T> Records);
+    public record PortalPage<T>(int Page, int PageSize, int TotalRecords, IReadOnlyList<T> Records)
+    {
+        // The connections whose part of the list isn't known yet, by name; null for a list that's always whole.
+        public IReadOnlyList<string> StillReading { get; init; }
+    }
 
     // The page asked for: its number, how many a page, and the order (a column's name, and which way).
     public record PortalPageRequest(int Page, int PageSize, string SortKey, bool Descending)

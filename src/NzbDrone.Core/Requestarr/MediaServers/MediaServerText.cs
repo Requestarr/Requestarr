@@ -8,14 +8,14 @@ namespace Requestarr.Core.MediaServers
         public const string SignInFirst = "Sign in with Plex first.";
         public const string SignInNotFinished = "Plex's sign-in wasn't finished. Sign in again.";
         public const string PickServer = "Pick one of your Plex servers.";
-        public const string AlreadyConnected = "Plex is already connected. Change the connection that's there instead.";
+        public static string AlreadyConnected(string server) => $"{server} is already connected. Change the connection that's there instead.";
 
         // A share Plex lists without a username or an email.
         public const string InviteNotAccepted = "Invite not accepted yet";
         public const string NoNameFromPlex = "No name from Plex";
 
-        public static string OwnerUnclear(string account) =>
-            $"Plex can't tell whether {account} still owns the server. Unlink that account and link the right one.";
+        public static string OwnerUnclear(MediaServerProvider server, string account) =>
+            $"{server} can't tell whether {account} still owns the server. Unlink that account and link the right one.";
 
         public static string NoAddress(string server) =>
             $"Plex doesn't know an address for {server}. Type the address Requestarr reaches it at.";
