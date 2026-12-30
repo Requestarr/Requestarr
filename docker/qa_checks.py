@@ -193,9 +193,10 @@ GH_WAIT_SECONDS = 30
 # takes to get ready), and the checks that sign the bot in kept to as few lanes as that allows: they take turns.
 LIVE_LANES = [
     # The Plex checks use the dev stack's test Plex and its plex.tv stand-in, which only the dev stack has, and real plex.tv
-    # with the throwaway Plex test accounts, one after another (they share the test member's Plex account).
-    ["LivePlexSharingFixture", "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture",
-     "LivePlexTvSharingFixture"],  # 136, 178, 22, 49, 152 (after the dev stack is up: 65)
+    # with the throwaway Plex test accounts, one after another (they share the test member's Plex account). Those that
+    # don't sign the bot in go first: at the start every other lane waits its turn with the bot, and this is the longest.
+    ["LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexSharingFixture",
+     "LivePlexTvSharingFixture"],  # 178, 22, 49, 142, 152 (after the dev stack is up: 65)
     # No bot in these four lanes, but for Fix in Plex's own. Several start a Plex or a second app beside their lane's own.
     ["LiveSimilarTitlesFixture", "LivePlexRowsFixture"],  # 490, 88
     ["LiveFixInPlexFixture", "LivePlexCheckFixture"],  # 350, 223
@@ -791,13 +792,14 @@ def reset_dev_after(env):
         stack(["reset-dev"])
 
 
-def run_all_web(out, env, commit, timings, stack_up):
+def run_all_web(out, env, commit, timings, stack_up, built):
     """The dev stack up at the commit (which builds the image), then side by side: the web checks on the owner's dev data
     there, and those that need a Requestarr just set up on a second one."""
     password = secrets.token_urlsafe(24)
     timed("dev stack up at the commit, signed in", timings, lambda: stack(["up"], login_env(password), ref=commit))
     # No check may depend on what the owner's indexers have that day, should the real download test have been left on.
     stack(["real-apps", "unlink"])
+    built.result()
     stack_up.set()
     with ThreadPoolExecutor(max_workers=1) as pool:
         fresh = pool.submit(timed, "web app checks on a Requestarr just set up (the test member's made-up history)", timings,
@@ -1104,16 +1106,15 @@ def run(args):
     with open(os.path.join(REPO, "QA-CHECKLIST.md"), encoding="utf-8") as handle:
         items = checklist_items(handle.read())
     try:
-        timed("build", timings, lambda: subprocess.run(["dotnet", "build", os.path.join(REPO, "src", "Requestarr.sln"), "-v", "q", "-nologo"], check=True))
-        clean_lanes_in_discord(env)
         waits = Waits()
         with ThreadPoolExecutor(max_workers=2) as pool:
+            # The checks are built while the dev stack comes up: its image is built apart, from the commit.
+            built = pool.submit(timed, "build", timings, lambda: build_checks(env))
             live_part = None
             if only in (None, "live"):
-                live_part = pool.submit(timed, "live Discord checks (dev server, bot and test member, in %d lanes)" % len(LIVE_LANES),
-                                        timings, lambda: run_live(out, env, commit, waits))
+                live_part = pool.submit(live_once_built, built, out, env, commit, waits, timings)
             try:
-                web = run_all_web(out, env, commit, timings, waits.stack_up) if only in (None, "web") else {}
+                web = run_all_web(out, env, commit, timings, waits.stack_up, built) if only in (None, "web") else {}
             finally:
                 waits.over()
             live = live_part.result() if live_part else {}
@@ -1132,6 +1133,18 @@ def run(args):
     finally:
         timed("dev stack reset", timings, lambda: reset_dev_after(env))
     return 1 if failed or not all(r["passed"] for r in results) else 0
+
+
+def build_checks(env):
+    """The checks built from the checkout, and what an earlier run's lanes left in Discord removed."""
+    subprocess.run(["dotnet", "build", os.path.join(REPO, "src", "Requestarr.sln"), "-v", "q", "-nologo"], check=True)
+    clean_lanes_in_discord(env)
+
+
+def live_once_built(built, out, env, commit, waits, timings):
+    built.result()
+    return timed("live Discord checks (dev server, bot and test member, in %d lanes)" % len(LIVE_LANES), timings,
+                 lambda: run_live(out, env, commit, waits))
 
 
 def not_rerunnable(run_data, commit):
@@ -1170,8 +1183,7 @@ def rerun(args):
     env = dict(os.environ, **secrets_env())
     waits = Waits()
     waits.over()
-    subprocess.run(["dotnet", "build", os.path.join(REPO, "src", "Requestarr.sln"), "-v", "q", "-nologo"], check=True)
-    clean_lanes_in_discord(env)
+    build_checks(env)
     try:
         live = run_live(out, env, commit, waits, checks)
         if LIVE_ON_RUNNING_STACK in checks:
