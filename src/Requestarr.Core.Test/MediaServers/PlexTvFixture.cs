@@ -135,6 +135,15 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void without_the_waiting_invites_everyone_else_is_listed_unless_nobody_may_be_missed()
+        {
+            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, Shares), (HttpMethod.Get, "/owned/pending", HttpStatusCode.InternalServerError, ""));
+
+            Subject.Shares("token", "abc").Select(s => s.Id).Should().Contain("41");
+            Subject.Invoking(p => p.EveryShare("token", "abc")).Should().Throw<MediaServerException>();
+        }
+
+        [Test]
         public void turning_downloads_on_or_off_sends_only_that_for_the_account_or_the_email_invited()
         {
             Answers((HttpMethod.Post, "/api/v2/sharing_settings", HttpStatusCode.Created, "{}"));

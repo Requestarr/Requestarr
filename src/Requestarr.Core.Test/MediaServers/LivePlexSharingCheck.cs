@@ -28,9 +28,10 @@ namespace Requestarr.Core.Test.MediaServers
     // from their panel's form, and the portal approving it. The account then has exactly the movie and TV libraries, and
     // the member's channel and the admin channel say so. Once the invite is accepted, with the bot off, the member gets
     // Plex's setup steps in their channel, once, when it's back. They can't download until an admin allows it; allowed, they
-    // still can after each change below, and one made in Plex itself shows in Requestarr. TV turned off leaves only movies; suspending ends the share and
-    // restoring shares again; removing ends it and keeps the link. What the account has is read back after each step,
-    // each check its own way. Needs the stack's Requestarr stopped (it uses the dev bot) and the dev stack's Plex up.
+    // still can after each change below, and one made in Plex itself shows in Requestarr. TV turned off leaves only
+    // movies; suspending ends the share and restoring shares again; removing ends it and keeps the link. What the account
+    // has is read back after each step, each check its own way. Needs the stack's Requestarr stopped (it uses the dev bot)
+    // and the dev stack's Plex up.
     public abstract class LivePlexSharingCheck : DbTest
     {
         protected static readonly Actor Admin = Actor.Web("qa-checks");

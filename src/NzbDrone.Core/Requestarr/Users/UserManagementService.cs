@@ -659,9 +659,14 @@ namespace Requestarr.Core.Users
 
             // Only the name: a share already made stays on the account (sharing moves it if this is another account),
             // and sharing may be saving it right now. Another account doesn't get the old one's download setting either.
-            account.Downloads = string.Equals(account.Username, username, StringComparison.OrdinalIgnoreCase) ? account.Downloads : null;
+            if (!string.Equals(account.Username, username, StringComparison.OrdinalIgnoreCase))
+            {
+                account.Downloads = null;
+                _accounts.SetFields(account, a => a.Downloads);
+            }
+
             account.Username = username;
-            _accounts.SetFields(account, a => a.Username, a => a.Downloads);
+            _accounts.SetFields(account, a => a.Username);
         }
 
         private (RequestarrUser User, string Error) Lookup(ulong discordUserId, bool anyRecord = false)

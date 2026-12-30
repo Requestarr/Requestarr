@@ -169,6 +169,8 @@ namespace Requestarr.Core.MediaServers
                 .ToList();
         }
 
+        public override IReadOnlyList<MediaServerShare> EveryShare() => _plexTv.EveryShare(Settings.AuthToken, Settings.ServerId);
+
         // The libraries as the server names them now, or as they were when mapped while it can't be reached.
         public override MediaServerSetup Setup(IReadOnlyCollection<string> libraries)
         {

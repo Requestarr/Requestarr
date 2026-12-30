@@ -53,13 +53,14 @@ function DiscordId({ id }: { id: string }) {
 interface SummaryProps {
   detail: PortalMemberDetail;
   server?: string;
+  round: number;
   onDone: () => void;
 }
 
 // The member's rows, title then value: their account on the media server, who they are, then one row per type they have
 // a setting for; a row with nothing to show is left out.
 function memberRows(
-  { detail, server, onDone }: SummaryProps,
+  { detail, server, round, onDone }: SummaryProps,
   dateText: (date: string | null) => string
 ): [string, ReactNode][] {
   const { member } = detail;
@@ -69,8 +70,10 @@ function memberRows(
       server &&
         (member.mediaAccount ? (
           <MediaAccountDetail
+            key={member.mediaAccount}
             memberId={member.id}
             account={member.mediaAccount}
+            round={round}
             onDone={onDone}
           />
         ) : (
@@ -230,7 +233,12 @@ function MemberDetail({ detail, round, onDone }: MemberDetailProps) {
           }
         />
         <div className={detailsStyles.contentContainer}>
-          <Summary detail={detail} server={server} onDone={onDone} />
+          <Summary
+            detail={detail}
+            server={server}
+            round={round}
+            onDone={onDone}
+          />
           <MemberSections detail={detail} round={round} />
         </div>
       </PageContentBody>

@@ -6,6 +6,7 @@ using NUnit.Framework;
 using Requestarr.Core.Audit;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Test.Framework;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Test.MediaServers
 {
@@ -18,6 +19,7 @@ namespace Requestarr.Core.Test.MediaServers
 
         private readonly MediaServerAccount _linked = new() { Id = 1, UserId = MemberId, Provider = MediaServerProvider.Plex, Username = "alice", RemoteShareId = "41", SharedWith = "alice" };
 
+        private RequestarrUser _member;
         private Mock<IMediaServer> _server;
         private List<MediaServerShare> _shares;
 
@@ -25,6 +27,9 @@ namespace Requestarr.Core.Test.MediaServers
         public void Setup()
         {
             _linked.Downloads = null;
+            _linked.RemoteShareId = "41";
+            _linked.ShareStatus = ShareStatus.Active;
+            _member = new RequestarrUser { Id = MemberId, Status = UserStatus.Suspended };
             _shares = new List<MediaServerShare>
             {
                 new("41", "alice", "alice@example.com") { Downloads = true },
@@ -40,6 +45,8 @@ namespace Requestarr.Core.Test.MediaServers
             _server.SetupGet(s => s.OffersDownloads).Returns(true);
             _server.SetupGet(s => s.Definition).Returns(plex);
             _server.Setup(s => s.Shares()).Returns(() => _shares.ToList());
+            _server.Setup(s => s.EveryShare()).Returns(() => _shares.ToList());
+            Mocker.GetMock<IRequestarrUserRepository>().Setup(r => r.All()).Returns(new List<RequestarrUser> { _member });
             _server.Setup(s => s.SetDownloads(It.IsAny<MediaServerShare>(), It.IsAny<bool>()))
                 .Callback((MediaServerShare share, bool allowed) => _shares[_shares.FindIndex(s => s.Id == share.Id)] = share with { Downloads = allowed });
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition> { plex });
@@ -90,6 +97,30 @@ namespace Requestarr.Core.Test.MediaServers
             Subject.TurnOffForEveryone(Admin).Message.Should().Be("Downloads are off for 3 people.");
 
             _linked.Downloads.Should().BeFalse();
+        }
+
+        [TestCase(UserStatus.Suspended, false)]
+        [TestCase(UserStatus.Removed, null)]
+        public void someone_whose_share_ended_without_its_setting_known_is_off_too_unless_removed(UserStatus status, bool? expected)
+        {
+            _member.Status = status;
+            _linked.RemoteShareId = null;
+            _linked.ShareStatus = ShareStatus.Revoked;
+
+            Subject.TurnOffForEveryone(Admin);
+
+            _linked.Downloads.Should().Be(expected);
+        }
+
+        [Test]
+        public void waiting_invites_that_cant_be_read_are_said_not_missed()
+        {
+            _server.Setup(s => s.EveryShare()).Throws(new MediaServerException("away"));
+            _shares.RemoveAll(s => s.Id == "43");
+
+            Subject.TurnOffForEveryone(Admin).Should().BeEquivalentTo(new { Success = false, Message = "away" });
+            Subject.Set("43", false, Admin).Should().BeEquivalentTo(new { Success = false, Message = "away" });
+            Subject.Set("41", false, Admin).Success.Should().BeTrue("theirs was read");
         }
 
         [Test]

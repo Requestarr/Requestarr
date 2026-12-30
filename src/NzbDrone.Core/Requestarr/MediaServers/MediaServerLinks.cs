@@ -100,7 +100,7 @@ namespace Requestarr.Core.MediaServers
 
         public MediaServerLinkList All()
         {
-            if (Connected() is not { } server)
+            if (_servers.FirstConnected() is not { } server)
             {
                 return null;
             }
@@ -215,8 +215,6 @@ namespace Requestarr.Core.MediaServers
             _panels.RefreshUserPanelAsync(user).GetAwaiter().GetResult();
             _events.PublishEvent(new MediaServerUnlinkedEvent(user.Id));
         }
-
-        private IMediaServer Connected() => _servers.FirstConnected();
 
         private MediaServerProvider? ProviderFor(int memberId) =>
             AccountOf(memberId)?.Provider ?? _connections.ToLinkOn();

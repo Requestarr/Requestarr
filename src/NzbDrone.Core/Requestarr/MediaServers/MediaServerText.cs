@@ -37,8 +37,12 @@ namespace Requestarr.Core.MediaServers
         public static string NoPlexPass(string server) =>
             $"{server}: Editions is on, but the account has no Plex Pass, so request cards offer no versions.";
 
-        public static string PlexTvRefused(int status) =>
-            $"Plex's account service refused the request ({status}).{(status == (int)HttpStatusCode.Unauthorized ? " Sign in again." : string.Empty)}";
+        public static string PlexTvRefused(int status)
+        {
+            var refused = $"Plex's account service refused the request ({status}).";
+
+            return status == (int)HttpStatusCode.Unauthorized ? $"{refused} Sign in again." : refused;
+        }
 
         public const string PlexTvAnsweredOddly = "Plex's account service answered with something Requestarr couldn't read. Try again in a minute.";
 

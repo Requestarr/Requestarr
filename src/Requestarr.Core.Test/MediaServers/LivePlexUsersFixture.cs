@@ -27,8 +27,9 @@ namespace Requestarr.Core.Test.MediaServers
     // share left. The server's owner, who isn't anyone here, is listed first and linked to an admin's member and to an
     // ordinary one; access off, suspended, removed and unlinked, everything the stand-in shares reads back unchanged.
     // Downloads are switched for one account at a time, stay as they are while it's linked and unlinked, and are turned off
-    // for everyone but the one the stand-in refuses, which is named. Accounts without a name say what's known of them. The check's shares end afterwards, pass or fail. Never runs in CI
-    // (ManualTest). Needs the dev stack's Plex up (docker\dev.ps1 -Stack dev up); Discord isn't used.
+    // for everyone but the one the stand-in refuses, which is named. Accounts without a name say what's known of them. The
+    // check's shares end afterwards, pass or fail. Never runs in CI (ManualTest). Needs the dev stack's Plex up
+    // (docker\dev.ps1 -Stack dev up); Discord isn't used.
     //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LivePlexUsersFixture" --logger "console;verbosity=detailed"
     [TestFixture]
     [ManualTest]

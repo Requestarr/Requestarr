@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useEffect } from 'react';
 import Alert from 'Components/Alert';
 import { kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
@@ -10,20 +10,25 @@ import useDownloads from '../ServerUsers/useDownloads';
 interface MediaAccountDetailProps {
   memberId: number;
   account: string;
+
+  // Counts the page's actions, so the server is asked again after each (another account linked, access changed).
+  round: number;
   onDone: () => void;
 }
 
 // A member's account on the media server and, once the server has answered, whether it may download.
 function MediaAccountDetail(props: MediaAccountDetailProps) {
-  const { memberId, account, onDone } = props;
+  const { memberId, account, round, onDone } = props;
   const { data, reload } = usePortal<MemberLinkChoices>(
     `members/${memberId}/media-link`
   );
-  const onChanged = useCallback(() => {
-    reload();
-    onDone();
-  }, [reload, onDone]);
-  const downloads = useDownloads(data, onChanged);
+  const downloads = useDownloads(data, onDone);
+
+  useEffect(() => {
+    if (round) {
+      reload();
+    }
+  }, [round, reload]);
 
   return (
     <>

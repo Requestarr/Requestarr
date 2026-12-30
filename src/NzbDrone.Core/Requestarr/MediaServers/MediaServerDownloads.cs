@@ -23,12 +23,14 @@ namespace Requestarr.Core.MediaServers
 
         private readonly IMediaServerFactory _servers;
         private readonly IMediaServerAccountRepository _accounts;
+        private readonly IRequestarrUserRepository _users;
         private readonly IAuditService _audit;
 
-        public MediaServerDownloads(IMediaServerFactory servers, IMediaServerAccountRepository accounts, IAuditService audit)
+        public MediaServerDownloads(IMediaServerFactory servers, IMediaServerAccountRepository accounts, IRequestarrUserRepository users, IAuditService audit)
         {
             _servers = servers;
             _accounts = accounts;
+            _users = users;
             _audit = audit;
         }
 
@@ -41,7 +43,7 @@ namespace Requestarr.Core.MediaServers
 
             try
             {
-                if (server.Shares().FirstOrDefault(s => s.Id == shareId) is not { } share)
+                if ((In(server.Shares()) ?? In(server.EveryShare())) is not { } share)
                 {
                     return ServiceResult.Fail(MediaServerText.NoAccessNow);
                 }
@@ -54,6 +56,8 @@ namespace Requestarr.Core.MediaServers
             {
                 return ServiceResult.Fail(ex.Message);
             }
+
+            MediaServerShare In(IReadOnlyList<MediaServerShare> shares) => shares.FirstOrDefault(s => s.Id == shareId);
         }
 
         public ServiceResult TurnOffForEveryone(Actor admin)
@@ -67,7 +71,7 @@ namespace Requestarr.Core.MediaServers
 
             try
             {
-                allowed = server.Shares().Where(s => s.Downloads == true).ToList();
+                allowed = server.EveryShare().Where(s => s.Downloads == true).ToList();
             }
             catch (MediaServerException ex)
             {
@@ -95,15 +99,21 @@ namespace Requestarr.Core.MediaServers
             return failed.Count == 0 ? ServiceResult.Ok(done) : ServiceResult.Fail($"{done} Not changed: {string.Join(" ", failed)}");
         }
 
-        // Someone suspended gets their share back as it was, but not with downloads after this.
+        // Someone suspended gets their share back as it was, but not with downloads after this. Removed, they're new if they
+        // come back.
         private void ForgetAllowed()
         {
-            foreach (var account in _accounts.Linked().Where(a => a.Downloads == true))
+            var members = _users.All().Where(u => u.Status != UserStatus.Removed).Select(u => u.Id).ToHashSet();
+
+            foreach (var account in _accounts.Linked().Where(a => members.Contains(a.UserId.Value) && HadAccess(a)))
             {
                 account.Downloads = false;
                 _accounts.SetFields(account, a => a.Downloads);
             }
         }
+
+        private static bool HadAccess(MediaServerAccount account) =>
+            account.Downloads == true || (account.RemoteShareId == null && account.ShareStatus == ShareStatus.Revoked);
 
         private IMediaServer Offering() => _servers.FirstConnected() is { OffersDownloads: true } server ? server : null;
 

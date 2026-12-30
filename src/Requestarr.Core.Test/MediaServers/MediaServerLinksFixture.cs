@@ -31,6 +31,9 @@ namespace Requestarr.Core.Test.MediaServers
 
         // The connection's own setting for someone new.
         private bool _allowsDownloads;
+
+        // Ending a share is done, but its answer never comes.
+        private bool _losesAnswer;
         private MediaServerSharing _sharing;
 
         [SetUp]
@@ -42,6 +45,7 @@ namespace Requestarr.Core.Test.MediaServers
             _isDown = false;
             _invites = 0;
             _allowsDownloads = false;
+            _losesAnswer = false;
 
             Mocker.SetConstant<IRequestarrUserRepository>(Mocker.Resolve<RequestarrUserRepository>());
             Mocker.SetConstant<IUserIdentityRepository>(Mocker.Resolve<UserIdentityRepository>());
@@ -150,6 +154,41 @@ namespace Requestarr.Core.Test.MediaServers
 
             _shares.Values.Should().ContainSingle().Which.Downloads.Should().Be(before);
             AllStoredModels.Single().Downloads.Should().BeNull("the server keeps it again");
+        }
+
+        [Test]
+        public async Task someone_whose_share_ended_without_an_answer_still_comes_back_as_they_were()
+        {
+            var member = Member("Bob", ContentType.Movie);
+            Subject.Link(member, "bob", Admin);
+            var first = _shares.Single();
+            _shares[first.Key] = first.Value with { Downloads = true };
+
+            _losesAnswer = true;
+            SetStatus(member, UserStatus.Suspended);
+            await _sharing.SyncAsync(member);
+            AllStoredModels.Single().ShareError.Should().NotBeNull();
+            ExceptionVerification.ExpectedWarns(1);
+            _losesAnswer = false;
+            await _sharing.SyncAsync(member);
+            SetStatus(member, UserStatus.Active);
+            await _sharing.SyncAsync(member);
+
+            _shares.Values.Should().ContainSingle().Which.Downloads.Should().BeTrue();
+        }
+
+        [Test]
+        public void the_same_account_linked_by_its_email_keeps_its_share_and_downloads()
+        {
+            var member = Member("Bob", ContentType.Movie);
+            Subject.Link(member, "bob", Admin);
+            var first = _shares.Single();
+            _shares[first.Key] = first.Value with { Email = "bob@example.com", Downloads = true };
+
+            Subject.Link(member, "Bob@example.com", Admin);
+
+            _shares.Should().ContainSingle().Which.Should().BeEquivalentTo(new { first.Key, Value = new { Downloads = true } });
+            Subject.All().Linked.Should().ContainSingle().Which.ShareId.Should().Be(first.Key);
         }
 
         [TestCase(false)]
@@ -733,7 +772,7 @@ namespace Requestarr.Core.Test.MediaServers
                 _changes++;
                 _shares.Remove(id ?? string.Empty);
 
-                return null;
+                return _losesAnswer ? throw new MediaServerException("no answer") : null;
             }
 
             if (id == null)

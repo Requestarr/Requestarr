@@ -57,6 +57,9 @@ namespace Requestarr.Core.MediaServers
         // Every account the server is shared with, invites not yet accepted included.
         IReadOnlyList<MediaServerShare> Shares(string token, string serverId);
 
+        // The same, failing when plex.tv won't say which invites wait, where Shares lists everyone else.
+        IReadOnlyList<MediaServerShare> EveryShare(string token, string serverId);
+
         // Whether the share's account may download. Plex keeps one such setting for a person, whichever of the owner's
         // servers they use.
         void SetDownloads(string token, MediaServerShare share, bool allowed);
@@ -187,10 +190,14 @@ namespace Requestarr.Core.MediaServers
         }
 
         // Each share with the libraries it holds, by plex.tv's own section numbers (allLibraries: every one).
-        public IReadOnlyList<MediaServerShare> Shares(string token, string serverId)
+        public IReadOnlyList<MediaServerShare> Shares(string token, string serverId) => Shares(token, serverId, InvitedEmailsOrNone);
+
+        public IReadOnlyList<MediaServerShare> EveryShare(string token, string serverId) => Shares(token, serverId, InvitedEmails);
+
+        private IReadOnlyList<MediaServerShare> Shares(string token, string serverId, Func<string, string, IReadOnlyList<MediaServerShare>> invitedEmails)
         {
             var listed = ReadXml(XmlRequest($"api/servers/{serverId}/shared_servers", token), xml => xml.Descendants("SharedServer").Select(ShareOf).ToList());
-            var waiting = InvitedEmails(token, serverId).ExceptBy(listed.Select(s => s.Id), s => s.Id);
+            var waiting = invitedEmails(token, serverId).ExceptBy(listed.Select(s => s.Id), s => s.Id);
             var shares = listed.Concat(waiting).ToList();
 
             if (shares.All(s => !string.IsNullOrEmpty(s.Account)))
@@ -214,20 +221,22 @@ namespace Requestarr.Core.MediaServers
                 Downloads = (string)share.Attribute("allowSync") switch { "1" => true, "0" => false, _ => null }
             };
 
-        // An invite sent to an email with no Plex account yet is only on plex.tv's list of waiting ones. Without that list,
-        // everyone else is still there.
-        private IReadOnlyList<MediaServerShare> InvitedEmails(string token, string serverId)
+        // An invite sent to an email with no Plex account yet is only on plex.tv's list of waiting ones.
+        private IReadOnlyList<MediaServerShare> InvitedEmails(string token, string serverId) =>
+            Read(Builder("api/v2/shared_servers/owned/pending", token).Build(), invites => invites
+                .Where(i => (string)i["machineIdentifier"] == serverId)
+                .Select(i => new MediaServerShare((string)i["id"], string.Empty, (string)i["invitedEmail"] ?? string.Empty, i.SelectTokens("libraries[*].id").Select(l => (string)l).ToList())
+                {
+                    AccountId = (string)i["invitedId"],
+                    Downloads = (bool?)i.SelectToken("sharingSettings.allowSync")
+                })
+                .ToList());
+
+        private IReadOnlyList<MediaServerShare> InvitedEmailsOrNone(string token, string serverId)
         {
             try
             {
-                return Read(Builder("api/v2/shared_servers/owned/pending", token).Build(), invites => invites
-                    .Where(i => (string)i["machineIdentifier"] == serverId)
-                    .Select(i => new MediaServerShare((string)i["id"], string.Empty, (string)i["invitedEmail"] ?? string.Empty, i.SelectTokens("libraries[*].id").Select(l => (string)l).ToList())
-                    {
-                        AccountId = (string)i["invitedId"],
-                        Downloads = (bool?)i.SelectToken("sharingSettings.allowSync")
-                    })
-                    .ToList());
+                return InvitedEmails(token, serverId);
             }
             catch (MediaServerException)
             {

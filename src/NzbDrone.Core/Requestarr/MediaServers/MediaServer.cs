@@ -100,6 +100,9 @@ namespace Requestarr.Core.MediaServers
         // Everyone the server is shared with, as the server lists them. Its owner isn't one of them.
         IReadOnlyList<MediaServerShare> Shares();
 
+        // The same, for what must miss nobody: a failure when any of them can't be read, where Shares lists the rest.
+        IReadOnlyList<MediaServerShare> EveryShare();
+
         // Whether each person's downloads can be turned on and off here.
         bool OffersDownloads { get; }
 
@@ -191,6 +194,8 @@ namespace Requestarr.Core.MediaServers
         public abstract string Adopt(string shareId, IReadOnlyCollection<string> libraries);
 
         public abstract IReadOnlyList<MediaServerShare> Shares();
+
+        public virtual IReadOnlyList<MediaServerShare> EveryShare() => Shares();
 
         public abstract MediaServerShare Owner();
 

@@ -305,7 +305,8 @@ namespace Requestarr.Core.MediaServers
         {
             if (user.Status != UserStatus.Removed && account.HasOwnShare() && Target(account, keys).Count == 0)
             {
-                account.Downloads = server.Shares().FirstOrDefault(s => s.Id == account.RemoteShareId)?.Downloads;
+                // Tried again after the share did end, it isn't listed: what was remembered then stays.
+                account.Downloads = server.Shares().FirstOrDefault(s => s.Id == account.RemoteShareId)?.Downloads ?? account.Downloads;
             }
         }
 
@@ -399,7 +400,7 @@ namespace Requestarr.Core.MediaServers
             var wasShared = account.RemoteShareId != null;
 
             // Relinked to another account: the old account's share is let go before the new one's starts.
-            if (wasShared && account.SharedWith != account.Username)
+            if (wasShared && account.SharedWith != account.Username && !IsUnderItsOtherName(server, account))
             {
                 Release(server, account);
             }
@@ -435,6 +436,10 @@ namespace Requestarr.Core.MediaServers
 
             return invited;
         }
+
+        // Relinked by the name or email the same account also goes by: its share, and its settings, stay as they are.
+        private static bool IsUnderItsOtherName(IMediaServer server, MediaServerAccount account) =>
+            server.Shares().Any(s => s.Id == account.RemoteShareId && s.IsFor(account.Username));
 
         private static void SetStatus(MediaServerAccount account, bool invited, MediaServerShare takenOver, bool ended)
         {
