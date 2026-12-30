@@ -4,6 +4,7 @@ suite, every live Discord check and the automated checklist items, on dev at the
 only once all of it passed; QA's checklist shows only the owner's items, and nothing here touches the QA server.
 
     python3 docker/qa_checks.py run [--commit SHA] [--out DIR] [--only suite|web|live]
+    python3 docker/qa_checks.py rerun --because "What outside Requestarr failed"
     python3 docker/qa_checks.py record [--out DIR] [--fail "Item name=what is wrong"]...
     python3 docker/qa_checks.py verify SHA
     python3 docker/qa_checks.py summary SHA
@@ -17,6 +18,9 @@ run: the checkout must be at the commit (the checks are built from it). It has G
      included, then reset the dev stack for the checks that need it just reset; and every live check runs on the dev
      server, in LIVE_LANES side by side. At the end it resets the dev stack and runs the read-back of the running stack.
      Results, read-backs and screenshots go in DIR (default _qa-checks/<short commit>).
+rerun: only the live checks that failed in the last full run of the checkout's commit, when what failed was outside
+     Requestarr (a public service's error, a dropped connection). Everything else in that run stands. The reason and the
+     first log are kept and shown in the promotion pull request. Once per check: one that fails again needs a full run.
 record: after the automation has looked at every screenshot against its item's Expect (one that doesn't match
      is --fail), records the results on the dev stack's checklist (the automation's server; it must run that commit) and
      marks the run reviewed. QA never takes them.
@@ -656,13 +660,15 @@ class Bots:
             yield
 
 
-def run_live(out, env, commit, web_done):
-    """Every lane at once: {fixture: (passed, log)}. web_done is set once the web checks have ended."""
+def run_live(out, env, commit, web_done, chosen=None):
+    """Every lane at once: {fixture: (passed, log)}. web_done is set once the web checks have ended. chosen: only these
+    checks, each in its own lane."""
     os.makedirs(os.path.join(out, "live"), exist_ok=True)
     live_env = live_env_for(out, env, commit)
     bots = Bots()
+    chosen_lanes = [(number, [f for f in fixtures if chosen is None or f in chosen]) for number, fixtures in enumerate(LIVE_LANES, 1)]
     with ThreadPoolExecutor(max_workers=len(LIVE_LANES)) as pool:
-        lanes = [pool.submit(run_lane, number, fixtures, out, live_env, web_done, bots) for number, fixtures in enumerate(LIVE_LANES, 1)]
+        lanes = [pool.submit(run_lane, number, fixtures, out, live_env, web_done, bots) for number, fixtures in chosen_lanes if fixtures]
         return {fixture: result for lane in lanes for fixture, result in lane.result().items()}
 
 
@@ -1083,12 +1089,73 @@ def run(args):
     results = results_for(items, web, live)
     # The parts overlap, so the run's time is the clock's, not the sum of theirs.
     total = time.monotonic() - started
-    with open(os.path.join(out, "results.json"), "w", encoding="utf-8") as handle:
-        json.dump({"commit": commit, "only": only, "suite": suite, "live": {f: passed for f, (passed, _) in live.items()},
-                   "results": results, "reviewed": False, "timings": timings, "seconds": round(total)}, handle, indent=2)
+    save_run(out, {"commit": commit, "only": only, "suite": suite, "live": {f: passed for f, (passed, _) in live.items()},
+                   "results": results, "reviewed": False, "timings": timings, "seconds": round(total)})
     failed = failures(suite, live)
     report(results, failed, out, total)
     return 1 if failed or not all(r["passed"] for r in results) else 0
+
+
+def not_rerunnable(run_data, commit):
+    """Why a run's failed checks can't be run again on their own (nothing when they can)."""
+    if run_data is None or run_data["commit"] != commit or run_data.get("only"):
+        return "There's no full run of %s to finish: python3 docker/qa_checks.py run" % commit[:7]
+    if not (run_data.get("suite") or {}).get("ok"):
+        return "The full suite failed: fix it on dev and run everything again."
+    if any(r["kind"] != "live" and not r["passed"] for r in run_data["results"]):
+        return "A web check failed: only live checks can be run again on their own."
+    failed = failed_live(run_data)
+    if not failed:
+        return "Nothing failed in that run."
+    again = failed & {f for earlier in run_data.get("reruns", []) for f in earlier["checks"]}
+    return "Failed again: %s. Run everything again." % ", ".join(sorted(again)) if again else None
+
+
+def failed_live(run_data):
+    return {fixture for fixture, passed in run_data["live"].items() if not passed}
+
+
+def rerun(args):
+    because = option(args, "--because")
+    if not because:
+        sys.exit('Say what outside Requestarr failed: rerun --because "...". A failure of its own is fixed on dev first.')
+    commit = git("rev-parse", "HEAD")
+    run_data = load_run(commit)
+    refused = not_rerunnable(run_data, commit)
+    if refused:
+        sys.exit(refused)
+    out = os.path.join(REPO, "_qa-checks", commit[:7])
+    checks = failed_live(run_data)
+    for fixture in checks:
+        shutil.copyfile(os.path.join(out, "live", fixture + ".log"), os.path.join(out, "live", fixture + ".first.log"))
+    started = time.monotonic()
+    env = dict(os.environ, **secrets_env())
+    web_done = threading.Event()
+    web_done.set()
+    subprocess.run(["dotnet", "build", os.path.join(REPO, "src", "Requestarr.sln"), "-v", "q", "-nologo"], check=True)
+    clean_lanes_in_discord(env)
+    try:
+        live = run_live(out, env, commit, web_done, checks)
+    finally:
+        reset_dev_after(env)
+    # The stack was just reset again, so its read-back is too.
+    time.sleep(READ_BACK_AFTER_SECONDS)
+    live[LIVE_ON_RUNNING_STACK] = run_one_live(LIVE_ON_RUNNING_STACK, out, live_env_for(out, env, commit))
+    finish_run(run_data, live, sorted(checks), because, time.monotonic() - started)
+    save_run(out, run_data)
+    report(run_data["results"], failures(run_data["suite"], live), out, run_data["seconds"])
+    return 1 if failed_live(run_data) else 0
+
+
+def finish_run(run_data, live, checks, because, seconds):
+    """The checks run again take their place in the run, which says so."""
+    run_data["live"].update({fixture: passed for fixture, (passed, _) in live.items()})
+    for result in run_data["results"]:
+        check = CHECKS[result["check"]]
+        if check.target in live:
+            result["passed"], result["evidence"] = live_result(*live[check.target], check.tags)
+    run_data.setdefault("reruns", []).append({"checks": checks, "because": because})
+    run_data["seconds"] += round(seconds)
 
 
 def failures(suite, live):
@@ -1187,6 +1254,10 @@ def mark_reviewed(out, run_data, failed):
     """The automation has looked at the screenshots: the run says so, with any it found don't match, for verify."""
     run_data["results"] = apply_overrides(run_data["results"], failed)
     run_data["reviewed"] = True
+    save_run(out, run_data)
+
+
+def save_run(out, run_data):
     with open(os.path.join(out, "results.json"), "w", encoding="utf-8") as handle:
         json.dump(run_data, handle, indent=2)
 
@@ -1242,6 +1313,8 @@ def summary_text(run_data):
              "- **Live checks on the dev server:** %d of %d passed (%s)." % (sum(live.values()), len(live), ", ".join(sorted(live))),
              "- **Checklist items:** %d of %d passed, screenshots looked at:" % (sum(1 for r in run_data["results"] if r["passed"]), len(run_data["results"]))]
     lines += ["  - %s: %s" % (r["name"], r["evidence"].strip().splitlines()[0]) for r in run_data["results"]]
+    lines += ["- **Run again:** %s, which first failed for a reason outside Requestarr: %s" % (", ".join(r["checks"]), r["because"])
+              for r in run_data.get("reruns", [])]
     lines.append("- **Time:** %d minutes. Screenshots and the full read-backs are in the promotion's reply." % round(run_data["seconds"] / 60))
     return "\n".join(lines)
 
@@ -1324,7 +1397,7 @@ Tests	Test	2026-11-24T06:08:59Z Tests (full): 1 failed, 683 passed, 14 skipped""
 def a_ready_run():
     return {"commit": "abc", "only": None, "suite": {"passed": 683, "failed": 0, "skipped": 14, "ok": True, "url": "the run"},
             "live": {f: True for f in LIVE + [LIVE_ON_RUNNING_STACK]}, "reviewed": True, "seconds": 1800,
-            "results": [{"name": "Build number", "check": "web app status page", "passed": True, "evidence": "Version shown 0.7.0005-dev.abc\nmore"}]}
+            "results": [{"name": "Build number", "check": "web app status page", "kind": "web", "passed": True, "evidence": "Version shown 0.7.0005-dev.abc\nmore"}]}
 
 
 # The tables seed_check_rows and remove_check_data touch, with the columns they use.
@@ -1386,6 +1459,10 @@ def self_test():
     live = {"LiveQaFixture": (True, "noise\n[pass] the owner presses Passes\n[fail] not this one\n")}
     results = {r["name"]: r for r in results_for(items, web, live)}
     failed = apply_overrides([dict(results["Build number"])], {"Build number": "the logo is on black"})[0]
+    one_failed = dict(ready, live=dict(ready["live"], LiveHelpFixture=False),
+                      results=[{"name": "Help", "check": "live help", "kind": "live", "passed": False, "evidence": ""}])
+    finished = json.loads(json.dumps(one_failed))
+    finish_run(finished, {"LiveHelpFixture": (True, "[everything] read back")}, ["LiveHelpFixture"], "Discord was down", 60)
     lanes = [lane_env(n, {}) for n in range(1, len(LIVE_LANES) + 1)]
     lane_ports = {lane[port] for lane in lanes for port in ("DEV_RADARR_TEST_PORT", "DEV_SONARR_TEST_PORT", "DEV_LIDARR_TEST_PORT")}
     with_series = seeded_and_cleaned({"id": 17, "titleSlug": "severance", "title": "Severance", "year": 2022, "overview": "Work.",
@@ -1441,6 +1518,14 @@ def self_test():
         ("and everything the checks did removed, the owner's own kept",
          with_series[1:3] == (1, {"RequestarrUsers": 1, "Requests": 1, "RemovalProposals": 1, "RemovalFlags": 0, "RequestSubscribers": 0, "LanguageSwitches": 0,
                                  "AuditEntries": 1})),
+        ("a failed live check can run again on its own", not_rerunnable(one_failed, "abc") is None),
+        ("but not in another commit's run, or a partial one", all(not_rerunnable(r, "abc") for r in (None, dict(one_failed, commit="def"), dict(one_failed, only="live")))),
+        ("nor when the full suite failed", "full suite" in not_rerunnable(dict(one_failed, suite={"ok": False}), "abc")),
+        ("nor when a web check failed", "web check" in not_rerunnable(dict(one_failed, results=[{"kind": "web", "passed": False}]), "abc")),
+        ("nor when nothing failed", "Nothing" in not_rerunnable(ready, "abc")),
+        ("nor twice", "again" in not_rerunnable(dict(one_failed, reruns=finished["reruns"]), "abc")),
+        ("run again and passed, the run is ready", not_ready(finished, "abc") == [] and finished["results"][0]["passed"]),
+        ("and says what ran again and why", "LiveHelpFixture, which first failed for a reason outside Requestarr: Discord was down" in summary_text(finished)),
         ("the summary for the pull request", "- **Full suite:** 683 passed" in summary_text(ready) and "  - Build number: Version shown" in summary_text(ready)),
     ]
     wrong = [name for name, ok in expected if not ok]
@@ -1455,6 +1540,8 @@ def main(argv):
         return self_test()
     if argv[1:2] == ["run"]:
         return run(argv[2:])
+    if argv[1:2] == ["rerun"]:
+        return rerun(argv[2:])
     if argv[1:2] == ["record"]:
         record(argv[2:])
         return 0
