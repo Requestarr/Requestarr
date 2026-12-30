@@ -46,6 +46,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Missing titles are found again:** one empty Plex library kept them all off the list. Titles in a folder none of your Plex libraries has are now one row that says which folder to add.
 - **Search kept old answers:** after an import, a title you'd just searched for still showed as not requested until you typed it again. Search now asks again each time it opens, and when something changes while it's open.
 - **Search on a phone:** the box and its results no longer run off the screen, and long titles stay on one line.
+- **The first title in a new Plex library:** Fix in Plex and /repair could say its file looked bad when it was fine, because Plex skips single folders in an empty library. Requestarr now has Plex look through the whole library then.
 
 #### Changed
 - **Library repair replaces Plex problems:** it's under Requests now, and each row says what type of title it is, what's wrong, what your app and media server each say, and what Fix will do. Filter by type, press a row for details, or ignore it.

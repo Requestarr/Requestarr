@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **The first title in a new Plex library:** Fix in Plex and /repair could say its file looked bad when it was fine, because Plex skips single folders in an empty library. Requestarr now has Plex look through the whole library then.

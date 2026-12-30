@@ -213,7 +213,7 @@ namespace Requestarr.Core.Test.MediaServers
             fix = (await PressAsync(MediaServerProblemRoutes.Show)).Cards[0].Buttons.Single().CustomId;
             var after = await PressAsync(fix);
             Log($"[left over] after Fix: {after.Cards.Single().Text}; Plex: {string.Join("; ", await MoviesAsync())}");
-            after.Cards.Single().Text.Should().Be("Nothing is wrong in Plex.");
+            after.Cards.Single().Text.Should().Be(MediaServerProblemText.NothingToRepair);
             (await MoviesAsync()).Should().ContainSingle(m => m.StartsWith("Runner"));
             Files().Should().Equal(before);
         }

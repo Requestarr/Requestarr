@@ -56,6 +56,18 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.Resolve<IPlexServerApi>().Owner(Address, "token").Should().Be("boss");
         }
 
+        // A real Plex passes over a folder of a library that has nothing in it yet.
+        [TestCase(0, "")]
+        [TestCase(1, "?path=%2Fmovies%2FRunner%20%282026%29")]
+        public void a_folder_is_scanned_on_its_own_unless_the_library_is_still_empty(int titles, string scanned)
+        {
+            _answers["/library/sections/1/all?X-Plex-Container-Start=0&X-Plex-Container-Size=1"] = $"{{\"MediaContainer\":{{\"totalSize\":{titles}}}}}";
+            _answers[$"/library/sections/1/refresh{scanned}"] = string.Empty;
+
+            // Any other address has no answer here.
+            FluentActions.Invoking(() => Mocker.Resolve<IPlexServerApi>().Scan(Address, "token", "1", "/movies/Runner (2026)")).Should().NotThrow();
+        }
+
         [Test]
         public void the_right_title_is_left_alone()
         {

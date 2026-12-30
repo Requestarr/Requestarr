@@ -250,8 +250,9 @@ namespace Requestarr.Core.MediaServers
             return (listing["Path"] ?? new JArray()).Concat(listing["File"] ?? new JArray()).Select(f => (string)f["path"]).ToList();
         }
 
+        // Plex passes over a folder of a library that has nothing in it yet, so it looks through all of that one.
         public void Scan(string url, string token, string section, string folder) =>
-            Send(url, $"library/sections/{section}/refresh?path={Uri.EscapeDataString(folder)}", token, HttpMethod.Get);
+            Send(url, $"library/sections/{section}/refresh{(IsEmpty(url, token, section) ? string.Empty : $"?path={Uri.EscapeDataString(folder)}")}", token, HttpMethod.Get);
 
         public bool IsBusy(string url, string token) =>
             (Read(url, "activities", token)["Activity"] ?? new JArray()).Any(a => ((string)a["type"])?.StartsWith("library.update", StringComparison.Ordinal) == true);
@@ -296,6 +297,9 @@ namespace Requestarr.Core.MediaServers
                 Thread.Sleep(PageRest);
             }
         }
+
+        private bool IsEmpty(string url, string token, string section) =>
+            (int?)Read(url, $"library/sections/{section}/all?X-Plex-Container-Start=0&X-Plex-Container-Size=1", token)["totalSize"] == 0;
 
         private IEnumerable<JToken> Entries(string url, string resource, string token) => Read(url, resource, token)["Metadata"] ?? new JArray();
 
