@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Requestarr.Core.Discord.Help;
+using Requestarr.Core.Discord.Help.Admins;
 using Requestarr.Core.Discord.Help.Members;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Users;
@@ -12,6 +13,10 @@ namespace Requestarr.Core.Discord.Handlers
     // kept apart: user help never shows admin topics, even to an admin. Visible only to the asker.
     public class HelpHandler : IInteractionHandler
     {
+        // The menu and Back of help from before it had cards.
+        private const string OldMenu = "help";
+        private const string OldBack = "help-home";
+
         private readonly ICallerResolver _callers;
         private readonly IHelpViewers _viewers;
 
@@ -29,8 +34,8 @@ namespace Requestarr.Core.Discord.Handlers
             (InteractionKind.Button, PanelRoutes.AdminHelp),
             (InteractionKind.Button, HelpCards.RouteOpen),
             (InteractionKind.SelectMenu, HelpCards.RouteTopic),
-            (InteractionKind.SelectMenu, HelpCatalog.RouteTopic),
-            (InteractionKind.Button, HelpCatalog.RouteHome)
+            (InteractionKind.SelectMenu, OldMenu),
+            (InteractionKind.Button, OldBack)
         };
 
         public async Task HandleAsync(DiscordInteraction interaction, IInteractionResponder responder)
@@ -44,21 +49,20 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
-            var viewer = tree == HelpTree.User ? Viewer(caller) : _viewers.Everything();
-
-            if (viewer == null)
+            if (BookOf(tree, caller) is not { } book)
             {
                 await responder.Ephemeral(caller.RightServer ? DiscordText.NotAUser : DiscordText.WrongServer);
                 return;
             }
 
-            if (tree == HelpTree.Admin)
+            await (interaction.Route switch
             {
-                await AdminHelpAsync(interaction, responder, viewer);
-                return;
-            }
+                HelpCards.RouteOpen => responder.UpdateMessageAsync(HelpCards.Show(book, interaction.CustomIdArgs.ElementAtOrDefault(1))),
+                HelpCards.RouteTopic => responder.UpdateMessageAsync(HelpCards.Show(book, interaction.Values.ElementAtOrDefault(0))),
 
-            await MemberHelpAsync(interaction, responder, MemberHelp.Book(viewer, tree));
+                // Opened anew, also from the old menu or Back: a plain message can't become a card.
+                _ => responder.RespondAsync(HelpCards.First(book))
+            });
         }
 
         // Which help was opened, or the one the pressed button or menu belongs to.
@@ -70,42 +74,13 @@ namespace Requestarr.Core.Discord.Handlers
             _ => HelpTrees.Parse(interaction.CustomIdArgs.ElementAtOrDefault(0))
         };
 
-        private static async Task MemberHelpAsync(DiscordInteraction interaction, IInteractionResponder responder, HelpBook book)
+        // Null when there's none for them.
+        private HelpBook BookOf(HelpTree tree, CallerContext caller) => tree switch
         {
-            switch (interaction.Route)
-            {
-                case HelpCards.RouteOpen:
-                    await responder.UpdateMessageAsync(HelpCards.Show(book, interaction.CustomIdArgs.ElementAtOrDefault(1)));
-                    break;
-
-                case HelpCards.RouteTopic:
-                    await responder.UpdateMessageAsync(HelpCards.Show(book, interaction.Values.ElementAtOrDefault(0)));
-                    break;
-
-                // Opened anew, also from a menu or Back of help from before it had cards: a plain message can't become one.
-                default:
-                    await responder.RespondAsync(HelpCards.First(book));
-                    break;
-            }
-        }
-
-        private static async Task AdminHelpAsync(DiscordInteraction interaction, IInteractionResponder responder, HelpViewer viewer)
-        {
-            var picked = interaction.Values.ElementAtOrDefault(0);
-
-            if (picked == HelpCatalog.UsersBranchKey)
-            {
-                await responder.RespondAsync(HelpCards.First(MemberHelp.Book(viewer, HelpTree.AdminUser)));
-                return;
-            }
-
-            await (interaction.Route switch
-            {
-                HelpCatalog.RouteTopic => responder.UpdateMessageAsync(HelpCatalog.Topic(viewer, picked)),
-                HelpCatalog.RouteHome => responder.UpdateMessageAsync(HelpCatalog.Home(viewer)),
-                _ => responder.RespondAsync(HelpCatalog.Home(viewer))
-            });
-        }
+            HelpTree.Admin => AdminHelp.Book(_viewers.ForAdmins()),
+            HelpTree.AdminUser => AdminHelp.MembersBook(_viewers.ForAdmins()),
+            _ => Viewer(caller) is { } viewer ? MemberHelp.Book(viewer) : null
+        };
 
         // An active member reads about what they have; an admin who isn't a member about everything.
         private HelpViewer Viewer(CallerContext caller)

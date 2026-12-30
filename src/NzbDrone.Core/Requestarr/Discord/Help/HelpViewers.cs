@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
+using Requestarr.Core.Access;
 using Requestarr.Core.Anime;
+using Requestarr.Core.Availability;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Editions;
 using Requestarr.Core.Imports;
@@ -19,6 +21,8 @@ namespace Requestarr.Core.Discord.Help
 
         // Everything a member could have here: what an admin sees of members' help.
         HelpViewer Everything();
+
+        AdminHelpViewer ForAdmins();
     }
 
     public class HelpViewers : IHelpViewers
@@ -34,6 +38,8 @@ namespace Requestarr.Core.Discord.Help
         private readonly IMetadataService _metadata;
         private readonly IRemovalSettings _removals;
         private readonly IGuildSetupService _guildSetup;
+        private readonly IAccessSettings _accessSettings;
+        private readonly IAvailabilitySettingsStore _availability;
 
         public HelpViewers(IUserMediaAccessRepository access,
                            IMediaServerAccountRepository accounts,
@@ -45,7 +51,9 @@ namespace Requestarr.Core.Discord.Help
                            ISubtitleConnection subtitles,
                            IMetadataService metadata,
                            IRemovalSettings removals,
-                           IGuildSetupService guildSetup)
+                           IGuildSetupService guildSetup,
+                           IAccessSettings accessSettings,
+                           IAvailabilitySettingsStore availability)
         {
             _access = access;
             _accounts = accounts;
@@ -58,6 +66,8 @@ namespace Requestarr.Core.Discord.Help
             _metadata = metadata;
             _removals = removals;
             _guildSetup = guildSetup;
+            _accessSettings = accessSettings;
+            _availability = availability;
         }
 
         public HelpViewer Everything() => WithKinds(ContentTypes.Requestable) with { HasOldRequests = true };
@@ -71,6 +81,18 @@ namespace Requestarr.Core.Discord.Help
             {
                 IsLinked = _accounts.GetForUser(member.Id).Any(),
                 HasOldRequests = _history.NotInChannel(member.Id) > 0
+            };
+        }
+
+        public AdminHelpViewer ForAdmins()
+        {
+            return new AdminHelpViewer(Everything())
+            {
+                Apps = _backends.All().Where(b => b.Enable).Select(b => b.Implementation).Distinct().ToList(),
+                DaysToAskAgain = _accessSettings.DenialCooldownDays,
+                RequesterHas = DiscordText.FastDuration(_removals.RequesterTimeout),
+                PollMinutes = _availability.PollMinutes,
+                AdminRole = AdminHelpViewer.RoleOf(_guildSetup.GetConfig())
             };
         }
 

@@ -6,6 +6,8 @@ namespace Requestarr.Core.Discord.Help.Members
 {
     public static class NewsGuides
     {
+        public const string ReportsArePublic = "Reports can be public on GitHub, with your Discord name. You're told before you write one if they are. Don't include anything private.";
+
         private const string Key = "news";
 
         public static HelpIndex Topic(HelpViewer viewer) => HelpIndex.Of(Key, "News and problems", "What's new, and how to report a problem.", News(viewer), Report(viewer));
@@ -21,7 +23,7 @@ namespace Requestarr.Core.Discord.Help.Members
             GoodToKnow = HelpLines.Of("When something is down and requests are paused, an admin can post that there too.")
         };
 
-        private static HelpGuide Report(HelpViewer viewer) => new("report", "Report a problem", "Something in Requestarr isn't working.")
+        public static HelpGuide Report(HelpViewer viewer) => new("report", "Report a problem", "Something in Requestarr isn't working.")
         {
             Title = "How to report a problem",
             Steps = HelpLines.Of(
@@ -32,7 +34,7 @@ namespace Requestarr.Core.Discord.Help.Members
                 "Send it."),
             Next = HelpLines.Of("It goes to the people who build Requestarr."),
             GoodToKnow = HelpLines.Of(
-                "Reports can be public on GitHub, with your Discord name. You're told before you write one if they are. Don't include anything private.",
+                ReportsArePublic,
                 NotForTitles(viewer))
         };
 

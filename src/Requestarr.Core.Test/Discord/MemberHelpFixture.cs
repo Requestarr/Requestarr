@@ -42,14 +42,14 @@ namespace Requestarr.Core.Test.Discord
 
         private static InteractionReply Show(HelpViewer viewer, string path) => HelpCards.Show(Book(viewer), path);
 
-        private static string[] Names(InteractionReply card) => card.Cards.Single().Rows.Select(r => r.Text.Split("**")[1]).ToArray();
+        private static string[] Names(InteractionReply card) => HelpWalk.Names(card);
 
         private static string[] Topics(InteractionReply card) => card.Cards.Single().Menu.Options.Select(o => o.Label).ToArray();
 
         // Every card there is for a reader, by its path: pressed from the first page and from All guides down.
         private static Dictionary<string, InteractionReply> Cards(HelpViewer viewer) => HelpWalk.Cards(Book(viewer));
 
-        private static string AllText(HelpViewer viewer) => string.Join("\n", Cards(viewer).Values.Select(HelpWalk.Text));
+        private static string AllText(HelpViewer viewer) => HelpWalk.AllText(Book(viewer));
 
         private static IEnumerable<HelpViewer> Readers()
         {
@@ -150,15 +150,7 @@ namespace Requestarr.Core.Test.Discord
 
             foreach (var (path, reply) in Cards(viewer))
             {
-                var card = reply.Cards.Single();
-                var first = path == HelpCards.FirstPage;
-
-                Topics(reply).Should().Equal(topics, path);
-                card.Menu.Options.Count(o => o.Default).Should().Be(first || path == HelpCards.AllGuides ? 0 : 1, path);
-                card.Buttons.Select(b => b.Label).Should().Equal(first ? "All guides" : "Back");
-                HelpWalk.Ids(card).Should().OnlyHaveUniqueItems(path).And.OnlyContain(id => id.Length <= DiscordLimits.CustomIdLength);
-                HelpWalk.Text(reply).Length.Should().BeLessThan(DiscordLimits.CardTextLength, path);
-                HelpWalk.Parts(DiscordNetResponder.Components(reply).Components).Should().BeLessThanOrEqualTo(DiscordLimits.CardParts, path);
+                HelpWalk.ShouldFit(path, reply, topics);
             }
         }
 
@@ -238,7 +230,7 @@ namespace Requestarr.Core.Test.Discord
         public void every_member_command_and_panel_button_is_explained()
         {
             var text = AllText(Everything);
-            var commands = DiscordCommandDefinitions.Leaves().Select(l => l.Path).ToList();
+            var commands = DiscordCommandDefinitions.Paths();
 
             commands.Where(c => !c.StartsWith("admin") && c != "help").Should().OnlyContain(c => text.Contains($"`/{c}`"), "every command needs a guide");
             PanelButtons.User.Where(b => b != PanelButtons.Help).Should().OnlyContain(b => text.Contains($"**{b.Label("Plex")}**"), "every panel button needs a guide");

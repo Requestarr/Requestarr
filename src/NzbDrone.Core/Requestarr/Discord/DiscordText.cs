@@ -268,8 +268,6 @@ namespace Requestarr.Core.Discord
         // TMDB's approved "alt short" logo, rendered unaltered to PNG (Discord can't show SVG) and
         // served from this project's public repository. Shown small: never larger than Requestarr's own mark.
         public const string TmdbLogoUrl = DiscordAssets.Scheme + DiscordAssets.TmdbLogo;
-        public const string TmdbName = "The Movie Database (TMDB)";
-        public const string TmdbSite = "https://www.themoviedb.org";
 
         // Card fields
         public const string FieldGenres = "Genres";

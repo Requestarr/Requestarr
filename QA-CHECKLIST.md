@@ -16,6 +16,18 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Back goes up one level each time.
     - Only what this member can use, with the connected media server's name.
   - Checked automatically: the live help check.
+- **Help for admins**
+  - Steps:
+    1. In the admin channel, press Help on the panel.
+    2. Press Open beside a row, then beside a guide.
+    3. Press Back until the first page.
+    4. Pick What members see from the menu.
+    5. Press Back.
+  - Expect:
+    - What works in this channel first, then lists, then one task with numbered steps.
+    - Your own channels, media server and numbers in the guides.
+    - Members' help opens, and Back returns to admin help.
+  - Checked automatically: the live help check.
 - **Updates in a channel of their own**
   - Steps:
     1. Open the admin updates channel, in Requestarr Admin.

@@ -1,8 +1,8 @@
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
+using Requestarr.Core.Availability;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Help;
 using Requestarr.Core.Test.Discord.Harness;
@@ -16,16 +16,14 @@ namespace Requestarr.Core.Test.Availability
     public class AvailabilityHelpFixture : FeedScenario
     {
         [Test]
-        public async Task admins_get_the_feed_and_downloads_topics()
+        public async Task admins_get_guides_for_the_feed_and_for_slow_progress()
         {
-            var feed = await Harness.SendAsync(AsAdmin(FakeInteraction.SelectMenu("help:admin", "cards")));
-            feed.LastReply.Content.Should().StartWith("**Request cards and the feed**").And.Contain(ChannelLayout.FeedChannelName).And.Contain("never deleted");
+            var channels = await Harness.SendAsync(AsAdmin(FakeInteraction.Button("help-open:admin:channels/each:0")));
+            HelpWalk.Text(channels.LastReply).Should().Contain(HelpChannels.Of(Mocker.Resolve<IGuildSetupService>().GetConfig()).Feed);
 
-            var downloads = await Harness.SendAsync(AsAdmin(FakeInteraction.SelectMenu("help:admin", "downloads")));
-            downloads.LastReply.Content.Should().Contain("availability.webhookUrl").And.Contain(Requestarr.Core.Backends.ArrApiBase.WebhookName).And.Contain("pollingOnly");
-
-            HelpCatalog.AdminTopics.Select(t => t.Key).Should().Contain(new[] { "cards", "downloads" });
-            HelpCatalog.AdminTopics.Should().OnlyContain(t => t.Intro(new HelpViewer()).Length < DiscordLimits.MessageLength - 200);
+            Mocker.GetMock<IAvailabilitySettingsStore>().SetupGet(s => s.PollMinutes).Returns(20);
+            var slow = await Harness.SendAsync(AsAdmin(FakeInteraction.Button("help-open:admin:problems/slow:0")));
+            HelpWalk.Text(slow.LastReply).Should().Contain("checks every 20 minutes");
         }
 
         [Test]

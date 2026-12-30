@@ -10,6 +10,7 @@ using NUnit.Framework;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Help;
+using Requestarr.Core.Discord.Help.Admins;
 using Requestarr.Core.Discord.Help.Members;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.MediaServers;
@@ -21,9 +22,10 @@ using ChannelPermissions = Requestarr.Core.Discord.Gateway.ChannelPermissions;
 namespace Requestarr.Core.Test.Discord
 {
     // Live: help's cards, one message changed in place in a hidden channel on the dev server (the bot's only), read back from
-    // Discord: its text, its buttons, its menu, and the logo on the first card only. Every list and the longest guide for
-    // someone with everything, and where other readers start; what every guide says is MemberHelpFixture's. Nobody is
-    // messaged; the channel is removed afterwards, pass or fail.
+    // Discord: its text, its buttons, its menu, and the logo on the first card only. Of members' help for someone with
+    // everything and of admins' help: every list and the longest guide. Of help for other readers: where it starts. What
+    // every guide says is MemberHelpFixture's and AdminHelpFixture's. Nobody is messaged; the channel is removed
+    // afterwards, pass or fail.
     //   set -a; . docker/secrets.env; set +a
     //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LiveHelpFixture" --logger "console;verbosity=detailed"
     [TestFixture]
@@ -55,6 +57,11 @@ namespace Requestarr.Core.Test.Discord
                 await ReadAsync("[no server]", MemberHelp.Book(everything with { Server = null }), Start);
                 await ReadAsync("[tv only]", MemberHelp.Book(everything with { Kinds = new[] { ContentType.Tv } }), Start);
                 await ReadAsync("[music only]", MemberHelp.Book(everything with { Kinds = new[] { ContentType.Music } }), Start);
+
+                // What members see is the last page of admins' help: its own first card, with Back.
+                var admins = new AdminHelpViewer(everything) { Apps = new[] { "Sonarr", "Radarr", "Lidarr" } };
+                await ReadAsync("[admins]", AdminHelp.Book(admins), ListsAndTheLongestGuide);
+                await ReadAsync("[admins, no server]", AdminHelp.Book(admins with { Members = everything with { Server = null } }), Start);
             }
             finally
             {

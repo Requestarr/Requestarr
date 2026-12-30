@@ -4,6 +4,7 @@ using FluentAssertions;
 using NUnit.Framework;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Help;
+using Requestarr.Core.Discord.Help.Admins;
 using Requestarr.Core.Discord.Help.Members;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Test.Discord.Harness;
@@ -46,8 +47,8 @@ namespace Requestarr.Core.Test.MediaServers
         {
             var viewer = new HelpViewer { Server = ConnectedMediaServers.Help() };
 
-            HelpCatalog.Body(HelpCatalog.AdminTopics.Single(t => t.Key == "mediaserver"), viewer).Should().Contain($"Link {Another}").And.NotContain("Plex");
-            string.Join("\n", HelpWalk.Cards(MemberHelp.Book(viewer)).Values.Select(HelpWalk.Text)).Should().Contain($"Link {Another}").And.NotContain("Plex");
+            HelpWalk.AllText(AdminHelp.Book(new AdminHelpViewer(viewer))).Should().Contain($"Link {Another}").And.NotContain("Plex");
+            HelpWalk.AllText(MemberHelp.Book(viewer)).Should().Contain($"Link {Another}").And.NotContain("Plex");
             MediaServerProblemText.Summary(1, 2).Content.Should().Be("**Library repair:** fixed 1 title. 2 more need a look.");
             MediaServerText.AlreadyConnected(Another).Should().StartWith($"{Another} is already connected");
         }

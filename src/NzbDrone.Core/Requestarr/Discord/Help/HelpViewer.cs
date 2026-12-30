@@ -53,15 +53,26 @@ namespace Requestarr.Core.Discord.Help
         public static HelpRemovals Default => new(DiscordText.Plural(Core.Removals.RemovalSettings.DefaultVoteDays, "day"), HasReminder: true, DeletesFiles: true);
     }
 
-    // The channels members' help sends people to: links once Requestarr has made them, their names until then.
+    // The channels help sends people to: links once Requestarr has made them, their names until then.
     public record HelpChannels(string Feed, string Announcements, string BugReports)
     {
+        public string Welcome { get; private init; }
+        public string Admin { get; private init; }
+        public string AdminFeed { get; private init; }
+        public string AdminUpdates { get; private init; }
+
         public static HelpChannels ByName => Of(null);
 
         public static HelpChannels Of(DiscordGuildConfig config) => new(
             Link(config?.MemberFeedChannelId, ChannelLayout.FeedChannelName),
             Link(config?.AnnouncementsChannelId, ChannelLayout.AnnouncementsChannelName),
-            Link(config?.BugReportsChannelId, Qa.QaText.BugReportsChannelName));
+            Link(config?.BugReportsChannelId, Qa.QaText.BugReportsChannelName))
+        {
+            Welcome = Link(config?.WelcomeChannelId, ChannelLayout.WelcomeChannelName),
+            Admin = Link(config?.AdminChannelId, ChannelLayout.AdminChannelName),
+            AdminFeed = Link(config?.AdminFeedChannelId, ChannelLayout.AdminFeedChannelName),
+            AdminUpdates = Link(config?.AdminUpdatesChannelId, ChannelLayout.AdminUpdatesChannelName)
+        };
 
         private static string Link(string id, string name) => string.IsNullOrEmpty(id) ? $"#{name}" : $"<#{id}>";
     }
