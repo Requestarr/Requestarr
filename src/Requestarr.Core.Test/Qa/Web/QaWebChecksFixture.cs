@@ -836,11 +836,12 @@ namespace Requestarr.Core.Test.Qa.Web
             var toolbar = await browser.EvalAsync<string>("document.querySelector('[class*=\"PageToolbar-toolbar\"]').innerText.replace(/\\s+/g, ' ')");
             check.Saw($"connections ({theme}): sections {string.Join(", ", legends)}; cards {string.Join(" | ", cards)}; {adds} \"+\" card; toolbar: {toolbar}");
 
-            legends.Should().ContainInOrder("Discord", "Media managers", "Media servers", "Options");
+            legends.Should().ContainInOrder("Discord", "Media managers", "Media servers", "Subtitles", "Options");
             cards.Should().HaveCountGreaterThanOrEqualTo(3, "the bot and both test instances");
             string.Join(" ", cards).Should().NotContain("GitHub").And.NotContain("The Movie Database");
             cards.Count(c => c.Contains("Connected")).Should().BeGreaterThanOrEqualTo(2, "the bot and the test instances are connected");
-            adds.Should().Be(3, "Discord, Media managers and Media servers each add through a \"+\" card");
+            var subtitles = cards.Any(c => c.Contains("Bazarr"));
+            adds.Should().Be(subtitles ? 3 : 4, "every section adds through a \"+\" card, and Subtitles takes one app");
             toolbar.Should().NotContain("Show Advanced", "each card's window has it").And.Contain("No Changes").And.Contain("Test All Connections").And.NotContain("Add Sonarr");
 
             await browser.RunAsync($"{AddCardIn("Media managers")}.click()");
