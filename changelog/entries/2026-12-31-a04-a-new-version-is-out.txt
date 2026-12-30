@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **When a new version is out:** the admin channel says so a day later, with anything to do before you upgrade. The Updates page lists what it changes. Nothing is ever installed for you, and a switch in the general settings turns the messages off.

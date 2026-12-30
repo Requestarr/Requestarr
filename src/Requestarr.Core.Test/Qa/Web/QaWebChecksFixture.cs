@@ -157,6 +157,37 @@ namespace Requestarr.Core.Test.Qa.Web
             install.Should().BeFalse("a container is updated from its image, never from inside");
         });
 
+        // System, Updates marks the version running; the switch for the messages about newer ones is on Settings, General
+        // without Show Advanced, and saves.
+        [Test]
+        public Task new_versions() => CheckAsync(nameof(new_versions), async (browser, check) =>
+        {
+            const string Installed = "[...document.querySelectorAll('legend')].filter(l => l.querySelector('[class*=\"Label-label\"]')).map(l => l.innerText.replace(/\\s+/g, ' ').trim())";
+            const string Switch = "document.querySelector('input[name=tellNewVersions]')";
+            await SignInAsync(browser);
+
+            foreach (var theme in Themes)
+            {
+                await browser.SetThemeAsync(theme);
+                await browser.GoAsync(Url + "/system/updates");
+                await browser.WaitForAsync("document.querySelector('legend')");
+                await check.ShotAsync(browser, $"updates-{theme}");
+                await browser.GoAsync(Url + "/settings/general");
+                await browser.WaitForAsync(Switch);
+                await browser.RunAsync($"{Switch}.scrollIntoView({{ block: 'center' }})");
+                await check.ShotAsync(browser, $"switch-{theme}");
+            }
+
+            var isOn = await browser.EvalAsync<bool>($"{Switch}.checked");
+            await browser.GoAsync(Url + "/system/updates");
+            await browser.WaitForAsync("document.querySelector('legend')");
+            var installed = await browser.EvalAsync<string[]>(Installed);
+            check.Saw($"Marked on System, Updates: {string.Join("; ", installed)}. The switch is {(isOn ? "on" : "off")}.");
+
+            installed.Should().ContainSingle().Which.ToUpperInvariant().Should().Contain("CURRENTLY INSTALLED");
+            isOn.Should().BeTrue();
+        });
+
         // The admin portal's pages: Requests, Members, Activity (Queue, Access requests, History) and System (Outages,
         // What's new) load in both themes
         // with their tables or their "nothing yet" lines, and a request's and a member's own page open from the lists

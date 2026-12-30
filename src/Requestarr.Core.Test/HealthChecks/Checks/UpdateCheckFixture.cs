@@ -29,6 +29,7 @@ namespace Requestarr.Core.Test.HealthChecks.Checks
         [Test]
         public void should_warn_when_a_newer_version_is_out()
         {
+            Mocker.GetMock<IAppFolderInfo>().Setup(s => s.StartUpFolder).Returns(@"C:\NzbDrone".AsOsAgnostic());
             Mocker.GetMock<ICheckUpdateService>().Setup(c => c.AvailableUpdate()).Returns(new UpdatePackage { Version = new Version(0, 7, 73) });
             Mocker.GetMock<ILocalizationService>()
                   .Setup(s => s.GetLocalizedString("UpdateAvailableHealthCheckMessage", It.IsAny<Dictionary<string, object>>()))

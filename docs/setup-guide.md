@@ -113,6 +113,8 @@ History is kept for 1 year. Change that under **Settings → Requests**, **Keep 
 
 ### 3.4 Updating
 
+Once a version has been out for a day, `#requestarr-admin` gets a message that it's out, and **System → Updates** lists what it changes. If the message says **Before you upgrade**, do that first. To stop these messages, turn off **Tell me about new versions** in **Settings → General**. Requestarr reads this from GitHub once a day and sends nothing about your server.
+
 Requestarr never updates itself inside the container. Your settings and data stay in the `config` folder.
 
 **With Docker Compose,** in the folder with `compose.yaml`:
@@ -507,7 +509,7 @@ Requestarr creates these on its first start, in three channel groups:
 
 | Channel | Group | What it's for |
 |---|---|---|
-| `#requestarr-admin` | Requestarr Admin | The admin panel, approvals, anything stuck or being removed, and news about members. Only admins see it. |
+| `#requestarr-admin` | Requestarr Admin | The admin panel, approvals, anything stuck or being removed, news about members, and when a new version is out. Only admins see it. |
 | `#requestarr-admin-feed` | Requestarr Admin | Who asked to repair, replace or upgrade what, why, and how it ended, and who was sent a media server invite. Only admins see it, and only Requestarr posts there. |
 | `#requestarr-admin-updates` | Requestarr Admin | What's new in each version. Only admins see it, and only Requestarr posts there. |
 | `#requestarr-welcome` | Requestarr Info | Where people ask to join (5.12). Everyone sees it. |

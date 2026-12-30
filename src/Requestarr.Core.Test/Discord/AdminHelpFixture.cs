@@ -84,7 +84,7 @@ namespace Requestarr.Core.Test.Discord
                 "Approve a Plex request", "Link an account yourself", "Change or unlink", "Turn downloads on or off", "Fix titles that are wrong");
             HelpWalk.Names(Show(Everything, "remove")).Should().Equal("Ask members first", "Delete it now", "Call off a removal", "Deleting is turned off");
             HelpWalk.Names(Show(Everything, "problems")).Should().Equal(
-                "A download is stuck or failed", "An app is down", "Progress is slow to show", "Switch anime to Dub or Sub", "Report a problem");
+                "A download is stuck or failed", "An app is down", "Progress is slow to show", "Switch anime to Dub or Sub", "Update Requestarr", "Report a problem");
             HelpWalk.Names(Show(Everything, "channels")).Should().Equal("What each channel is for", "Post news to members", "Make someone an admin");
         }
 
