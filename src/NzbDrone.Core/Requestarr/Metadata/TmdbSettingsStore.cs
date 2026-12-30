@@ -48,7 +48,6 @@ namespace Requestarr.Core.Metadata
 
         private readonly object _reportLock = new();
         private string _key;
-        private string _keyProblem;
         private Lazy<string> _builtIn = new(ReadBuiltIn);
 
         public Func<string, string> Variable { get; set; } = Environment.GetEnvironmentVariable;
@@ -66,7 +65,7 @@ namespace Requestarr.Core.Metadata
 
         public TmdbKeySource Source => InUse().Source;
 
-        public string KeyProblem => _keyProblem;
+        public string KeyProblem { get; private set; }
 
         public void Set(string apiKey)
         {
@@ -78,7 +77,7 @@ namespace Requestarr.Core.Metadata
                 // What was said about one key isn't true of the next.
                 if (ApiKey != used)
                 {
-                    _keyProblem = null;
+                    KeyProblem = null;
                 }
             }
         }
@@ -88,12 +87,12 @@ namespace Requestarr.Core.Metadata
         {
             lock (_reportLock)
             {
-                if (problem == _keyProblem)
+                if (problem == KeyProblem)
                 {
                     return false;
                 }
 
-                _keyProblem = problem;
+                KeyProblem = problem;
                 return true;
             }
         }
@@ -144,8 +143,8 @@ namespace Requestarr.Core.Metadata
         public static string Message(TmdbKeySource source, string problem) => source == TmdbKeySource.BuiltIn
             ? $"Requestarr's built-in key for The Movie Database stopped working ({problem}), so search results and cards show no cast. " +
               $"To use your own key, set {TmdbSettingsStore.KeyVariable} on the container and restart Requestarr."
-            : $"Your own key for The Movie Database doesn't work ({problem}), so search results and cards show no cast. " +
-              "Correct it, or remove it to use Requestarr's, then restart Requestarr.";
+            : $"The Movie Database refused your own key ({problem}), so search results and cards show no cast. " +
+              "If this stays, correct the key and restart Requestarr.";
 
         public override HealthCheck Check() =>
             _settings.KeyProblem is { } problem

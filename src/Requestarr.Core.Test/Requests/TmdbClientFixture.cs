@@ -19,7 +19,7 @@ using Requestarr.Core.Users;
 namespace Requestarr.Core.Test.Requests
 {
     // The Movie Database client behind cast and years: how it authenticates, what it reads, where its key comes from,
-    // and the health warning when the built-in key is refused. The key never reaches the log.
+    // and the health warning when the key in use is refused. The key never reaches the log.
     [TestFixture]
     public class TmdbClientFixture : CoreTest
     {
@@ -160,7 +160,7 @@ namespace Requestarr.Core.Test.Requests
             await client.GetAsync(ContentType.Movie, 603, CancellationToken.None);
 
             new TmdbKeyCheck(store, Mock.Of<ILocalizationService>()).Check().Message.Should()
-                .StartWith("Your own key for The Movie Database doesn't work (HTTP 429)").And.NotContain("built-in").And.NotContain("their-own");
+                .StartWith("The Movie Database refused your own key (HTTP 429)").And.NotContain("built-in").And.NotContain("their-own");
 
             store.Set("another");
             store.KeyProblem.Should().BeNull("nothing is known about the new one yet");

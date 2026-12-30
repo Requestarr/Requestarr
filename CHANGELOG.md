@@ -54,7 +54,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **The first title in a new Plex library:** Fix in Plex and /repair could say its file looked bad when it was fine, because Plex skips single folders in an empty library. Requestarr now has Plex look through the whole library then.
 - **Help beside a warning:** the book icon on the status page opened a page that doesn't exist. It now opens the part of the setup guide on that problem. The warning for a bot that isn't set up says where to add it.
 - **A new connection reaches members right away:** the first message in each member's channel now offers its type as soon as it connects. It used to wait until Requestarr started again.
-- **Your own Movie Database key:** a wrong one was never mentioned, and the cast was just missing. The status page now says it doesn't work.
+- **Your own Movie Database key:** a wrong one was never mentioned, and the cast was just missing. The status page now says it was refused.
 
 #### Changed
 - **Library repair replaces the problems list:** it's under Requests now, and each row says what type of title it is, what's wrong, what your app and media server each say, and what Fix will do. Filter by type, press a row for details, or ignore it.
