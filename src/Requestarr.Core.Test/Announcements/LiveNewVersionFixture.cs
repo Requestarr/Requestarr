@@ -13,6 +13,7 @@ using NzbDrone.Core.Configuration;
 using Requestarr.Core.Announcements;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Test.Framework;
 using Requestarr.Test.Common.Categories;
@@ -72,6 +73,7 @@ namespace Requestarr.Core.Test.Announcements
 
         private async Task GitHubAsync()
         {
+            Mocker.SetConstant<IConfigRepository>(Mocker.Resolve<ConfigRepository>());
             UseRealHttp();
             Mocker.GetMock<IReleaseEnvironment>().Setup(e => e.IconSet).Returns(ReleaseEnvironment.Beta);
             var published = await Mocker.Resolve<ReleaseFeed>().ReadAsync();
@@ -114,6 +116,7 @@ namespace Requestarr.Core.Test.Announcements
             Mocker.GetMock<IReleaseEnvironment>().Setup(e => e.IconSet).Returns(ReleaseEnvironment.Production);
             Mocker.GetMock<IReleaseFeed>().Setup(f => f.ReadAsync()).ReturnsAsync(() => new PublishedChangelog(DateTime.UtcNow, ChangelogSource.FromMarkdown(_published)));
             Mocker.SetConstant<IConfigService>(Mocker.Resolve<ConfigService>());
+            Mocker.SetConstant<IMediaServerConnections>(new FakeMediaServers());
             _versions = Mocker.Resolve<NewVersionService>();
             Mocker.SetConstant<INewVersionService>(_versions);
             _notice = Mocker.Resolve<NewVersionNotice>();
@@ -133,7 +136,7 @@ namespace Requestarr.Core.Test.Announcements
             await _notice.CheckAsync();
             var told = await OnlyAsync("[told]");
             told.Embeds.Single().Title.Should().Be("Requestarr 1.1 is out");
-            told.Embeds.Single().Description.Should().Be("Members page, and 6 more changes.\n**Before you upgrade:** Update Radarr to version 6 first.");
+            told.Embeds.Single().Description.Should().Be("Watch history, and 6 more changes.\n**Before you upgrade:** Update Radarr to version 6 first.");
             told.Flags.Should().HaveFlag(MessageFlags.SuppressNotification, "it's posted silently");
             told.EditedTimestamp.Should().BeNull("a second look changes nothing");
             var buttons = told.Components.OfType<ActionRowComponent>().SelectMany(r => r.Components).OfType<ButtonComponent>().ToList();

@@ -7,13 +7,15 @@ A version that doesn't exist, for the stacks: read as what's published (docs/dev
 ### For users
 
 #### New
-- **Watch history:** see what you've watched, with its own command.
 - **Lists:** save titles for later.
 
 #### Changed
 - **Request cards:** the poster is larger.
 
 ### For admins
+
+#### New
+- **Watch history:** see what anyone has watched.
 
 #### Changed
 - **Before you upgrade:** update Radarr to version 6 first.
