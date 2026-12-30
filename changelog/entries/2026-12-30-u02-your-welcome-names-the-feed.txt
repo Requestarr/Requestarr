@@ -1,3 +1,3 @@
 audience: users
 kind: changed
-line: **Your channel's first message** now links to the feed of what's being added, where Follow tells you when something is ready.
+line: **Your channel's first message** takes you through a first request in three steps. It also has the commands that fix something, how to open help, and a link to the feed of what's being added.

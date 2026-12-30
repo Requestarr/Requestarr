@@ -162,7 +162,7 @@ namespace Requestarr.Core.Discord
                 return;
             }
 
-            var kept = await KeepExistingAsync(channel, stored, DiscordText.MemberWelcomeGreeting(discordId), welcome);
+            var kept = await KeepExistingAsync(channel, stored, WelcomeText.MemberGreeting(discordId), welcome);
 
             // None yet, or someone deleted it: a new one, only where one may be posted. Only a new channel's comes first; an
             // older channel's is posted below what's there (Discord can't put a message above earlier ones), and its panel
@@ -213,15 +213,15 @@ namespace Requestarr.Core.Discord
         {
             var canRequest = CanRequest(user);
             var oldRequests = _history.NotInChannel(user.Id);
-            var parts = new DiscordText.MemberWelcomeParts(discordId, canRequest, _panels.LinkOffer(user), oldRequests, _subtitles.IsConnected, _mediaServers.ToLinkOn(), _guildSetup.GetConfig()?.MemberFeedChannelId);
+            var parts = new MemberWelcomeParts(discordId, canRequest, _panels.LinkOffer(user), oldRequests, _subtitles.IsConnected, _mediaServers.ToLinkOn(), _guildSetup.GetConfig()?.MemberFeedChannelId);
             var buttons = new List<InteractionButton>();
 
             if (oldRequests > 0)
             {
-                buttons.Add(new InteractionButton { CustomId = $"{MemberWelcomeRoutes.BringOver}:{user.Id}", Label = DiscordText.BringOverLabel(oldRequests), Style = ButtonStyle.Primary });
+                buttons.Add(new InteractionButton { CustomId = $"{MemberWelcomeRoutes.BringOver}:{user.Id}", Label = WelcomeText.BringOverLabel(oldRequests), Style = ButtonStyle.Primary });
             }
 
-            return new InteractionReply { Content = DiscordText.MemberWelcome(parts), Buttons = buttons, Quiet = !ping };
+            return new InteractionReply { Content = WelcomeText.Member(parts), Buttons = buttons, Quiet = !ping };
         }
 
         // As /request decides: a type whose app has connected at least once, and that their access doesn't turn off.

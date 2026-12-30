@@ -108,7 +108,7 @@ For TV, the status repeats which seasons were requested.
 
 ### Your welcome
 
-The first message in your channel says what you can do there: the commands you can use (click one to start it), where to see what's being added, and how to ask for media server access while you don't have it. It changes in place when your access, your linked account or the server's media server changes. If the server's old request bot had requests of yours, it says so, with **Bring over my old requests**: press it and each one is posted in your channel as a card, oldest first, once. Then the note and the button go.
+The first message in your channel takes you through a first request in three steps. Below that are the commands that fix something in the library (click one to start it), how to open help, where to see what's being added, and how to ask for media server access while you don't have it. It changes in place when your access, your linked account or the server's media server changes. If the server's old request bot had requests of yours, it says so, with **Bring over my old requests**: press it and each one is posted in your channel as a card, oldest first, once. Then the note and the button go.
 
 ### Your panel
 
@@ -320,7 +320,7 @@ Deleting removes the files and the title from Sonarr or Radarr without excluding
 
 ### The welcome channel
 
-`#requestarr-welcome` is open to everyone in the server; only Requestarr posts there.
+`#requestarr-welcome` is open to everyone in the server; only Requestarr posts there. Its one message has the three steps to get in: ask, hear back in a private message, open your channel.
 
 | Button | Who | What it does |
 |---|---|---|

@@ -112,7 +112,7 @@ namespace Requestarr.Core.Test.Discord
             ChannelFor(Alice).Messages.Should().HaveCount(2);
             var welcome = ChannelFor(Alice).Messages[0];
             welcome.Quiet.Should().BeFalse();
-            welcome.Content.Should().StartWith($"Welcome, <@{Alice}>!").And.Contain("ask for a movie or show").And.NotContain("music");
+            welcome.Content.Should().StartWith($"Welcome, <@{Alice}>!").And.Contain("pick movie or TV.").And.NotContain("music");
             ChannelFor(Alice).MessageIds[0].ToString().Should().Be(UserFor(Alice).WelcomeMessageId);
             PanelIn(ChannelFor(Alice)).Content.Should().Contain("Movies (needs approval)").And.NotContain("Music").And.NotContain("Comics");
         }

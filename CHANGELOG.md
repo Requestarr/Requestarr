@@ -29,7 +29,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 #### Changed
 - **Asking for access is one button:** press Request access, then Send. Everything is picked already, a note is optional, and you can change what you asked for while you wait. Once you're in, you ask for your media server from your own channel.
-- **Your channel's first message** now links to the feed of what's being added, where Follow tells you when something is ready.
+- **Your channel's first message** takes you through a first request in three steps. It also has the commands that fix something, how to open help, and a link to the feed of what's being added.
 - **Help is now a guide:** it opens on the commands you can use, and Open takes you to the steps for that task. All guides is the full index, from asking for something to removing it. You only see what you can use.
 
 ### For admins
@@ -56,7 +56,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Importing from Requestrr:** the page now says how many requests are in as soon as they are, while it goes on checking their downloads.
 - **History names the title:** repairs, replacements and upgrades in History now say which title it was, who asked, why and how it ended, and link to the title's page.
 - **Fixing a title says why:** when your media server can't show a title, the page you pressed it on now gives the reason. It used to say only that the admins had been told.
-- **The welcome channel's message** is shorter, with one button. Someone waiting can change what they asked for, and the card you have changes with it. Members ask for a connected media server from their own channel only.
+- **The welcome channel's message** says how to get in, in three steps, with one button. Someone waiting can change what they asked for, and the card you have changes with it. Members ask for a connected media server from their own channel only.
 - **Admin help is now a guide:** it opens on what works in the admin channel, and Open takes you to the steps for that task. It uses your own channels, media server and numbers. What members see shows you their help, and brings you back.
 
 ## 0.7.0067 (2026-12-29)

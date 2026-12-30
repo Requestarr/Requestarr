@@ -44,7 +44,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     2. Press Send without changing anything.
     3. Press Change what I asked for, remove a type, press Send.
   - Expect:
-    - The welcome message has one button.
+    - The welcome message has three steps and one button.
     - The answer names every type you asked for.
     - The admin channel has one card, with the latest picks.
   - Checked automatically: the live access requests check.
@@ -55,7 +55,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     3. Press Link Plex on their panel.
   - Expect:
     - A private message links to their channel.
-    - The first message links to the feed and says how to ask for Plex.
+    - The first message has three steps for a first request, and how to ask for Plex.
     - The admin channel has a card for the Plex request.
   - Checked automatically: the live access requests check.
 - **Setting up Plex after accepting**

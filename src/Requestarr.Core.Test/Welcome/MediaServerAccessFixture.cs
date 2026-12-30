@@ -69,7 +69,7 @@ namespace Requestarr.Core.Test.Welcome
             await AskForAccess(Carol, null);
             await Approve(LastRequest.Id, ("movie", "auto"));
 
-            ChannelFor(Carol).Messages.First(m => m.Content.StartsWith("Welcome, ")).Content.Should().Contain("No Plex access yet? Press Link Plex below");
+            ChannelFor(Carol).Messages.First(m => m.Content.StartsWith("Welcome, ")).Content.Should().Contain("**No Plex access yet?**\nPress **Link Plex** below");
             PanelIn(ChannelFor(Carol)).Buttons.Select(b => b.CustomId).Should().Contain(PanelRoutes.LinkAccount);
 
             var sent = await Harness.SendAsync(FakeInteraction.ModalSubmit(PanelRoutes.LinkAccountForm).WithField(PanelRoutes.UsernameField, "carol_plex").By(Carol, "carol").InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Carol)));
