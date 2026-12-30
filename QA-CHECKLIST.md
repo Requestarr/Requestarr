@@ -28,6 +28,17 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Your own channels, media server and numbers in the guides.
     - Members' help opens, and Back returns to admin help.
   - Checked automatically: the live help check.
+- **Help on a phone and a computer**
+  - Steps:
+    1. On a phone, type `/help` in the admin channel.
+    2. Press Open beside a command, then beside a guide.
+    3. Type `/admin help` and do the same.
+    4. Do it all again on a computer.
+  - Expect:
+    - Nothing is cut off.
+    - Every Open button is beside its own line.
+    - The steps are easy to read.
+  - Checked by the owner, needs human eyes: how the cards look only shows in Discord's own app.
 - **Updates in a channel of their own**
   - Steps:
     1. Open the admin updates channel, in Requestarr Admin.
