@@ -50,7 +50,7 @@ namespace Requestarr.Core.Updates
             var origin = new DatabaseOrigin(LastRunVersion.Read(_config), _database.Migration);
 
             return origin.IsNewerThan(BuildInfo.Version)
-                ? new HealthCheck(GetType(), HealthCheckResult.Error, HealthCheckReason.DatabaseNewerThanBuild, NewerDatabase.Message(origin), "#database-newer-than-this-build")
+                ? new HealthCheck(GetType(), HealthCheckResult.Error, HealthCheckReason.DatabaseNewerThanBuild, NewerDatabase.Message(origin), "#35-going-back-to-an-older-version")
                 : new HealthCheck(GetType());
         }
     }

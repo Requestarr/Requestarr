@@ -23,12 +23,12 @@ namespace Requestarr.Core.Discord
         {
             return _host.State switch
             {
-                DiscordBotState.Connected when _gateway.IsConnected && !_gateway.CanPinMessages => Problem(HealthCheckResult.Warning, HealthCheckReason.DiscordMissingPermission, DiscordText.MissingPinMessages, "#discord-missing-permission"),
-                DiscordBotState.Connected when _guildSetup.IsUpdatesChannelRefused => Problem(HealthCheckResult.Warning, HealthCheckReason.DiscordMissingPermission, DiscordText.NoUpdatesChannel, "#discord-missing-permission"),
+                DiscordBotState.Connected when _gateway.IsConnected && !_gateway.CanPinMessages => Problem(HealthCheckResult.Warning, HealthCheckReason.DiscordMissingPermission, DiscordText.MissingPinMessages, HealthCheck.Troubleshooting),
+                DiscordBotState.Connected when _guildSetup.IsUpdatesChannelRefused => Problem(HealthCheckResult.Warning, HealthCheckReason.DiscordMissingPermission, DiscordText.NoUpdatesChannel, HealthCheck.Troubleshooting),
                 DiscordBotState.Connected => new HealthCheck(GetType()),
-                DiscordBotState.NotConfigured => Problem(HealthCheckResult.Warning, HealthCheckReason.DiscordNotConfigured, "The Discord bot is not configured. Add the discord section and bot token to the provisioning file.", "#discord-not-configured"),
-                DiscordBotState.Connecting => Problem(HealthCheckResult.Warning, HealthCheckReason.DiscordDisconnected, "The Discord bot is connecting.", "#discord-disconnected"),
-                _ => Problem(HealthCheckResult.Error, HealthCheckReason.DiscordDisconnected, $"The Discord bot is not connected{(_host.LastError != null ? ": " + _host.LastError : string.Empty)}", "#discord-disconnected")
+                DiscordBotState.NotConfigured => Problem(HealthCheckResult.Warning, HealthCheckReason.DiscordNotConfigured, "The Discord bot isn't set up yet. Add its token under Settings, Connections, Discord bot.", "#51-connect-the-bot"),
+                DiscordBotState.Connecting => Problem(HealthCheckResult.Warning, HealthCheckReason.DiscordDisconnected, "The Discord bot is connecting.", "#51-connect-the-bot"),
+                _ => Problem(HealthCheckResult.Error, HealthCheckReason.DiscordDisconnected, $"The Discord bot is not connected{(_host.LastError != null ? ": " + _host.LastError : string.Empty)}", "#51-connect-the-bot")
             };
         }
 

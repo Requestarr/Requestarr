@@ -711,7 +711,7 @@ namespace Requestarr.Core.Availability
 
             var message = string.Join("; ", problems.Select(p => $"{p.Key}: {p.Value}"));
 
-            return new HealthCheck(GetType(), HealthCheckResult.Warning, HealthCheckReason.WebhookUnreachable, message, "#webhook-unreachable");
+            return new HealthCheck(GetType(), HealthCheckResult.Warning, HealthCheckReason.WebhookUnreachable, message, "#49-downloads-and-availability");
         }
     }
 }

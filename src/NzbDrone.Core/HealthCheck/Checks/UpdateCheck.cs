@@ -73,7 +73,7 @@ namespace NzbDrone.Core.HealthCheck.Checks
                                 { "startupFolder", startupFolder },
                                 { "userName", Environment.UserName }
                             }),
-                        "#cannot-install-update-because-startup-folder-is-not-writable-by-the-user");
+                        HealthCheck.Troubleshooting);
                 }
 
                 if (!_diskProvider.FolderWritable(uiFolder))
@@ -88,7 +88,7 @@ namespace NzbDrone.Core.HealthCheck.Checks
                                 { "uiFolder", uiFolder },
                                 { "userName", Environment.UserName }
                             }),
-                        "#cannot-install-update-because-ui-folder-is-not-writable-by-the-user");
+                        HealthCheck.Troubleshooting);
                 }
             }
 
@@ -105,7 +105,7 @@ namespace NzbDrone.Core.HealthCheck.Checks
                     {
                         { "version", BuildInfo.Display(latestAvailable.Version) }
                     }),
-                    "#new-update-is-available");
+                    "#34-updating");
             }
 
             return new HealthCheck(GetType());

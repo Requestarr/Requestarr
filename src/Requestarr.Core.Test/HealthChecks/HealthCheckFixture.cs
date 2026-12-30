@@ -8,14 +8,13 @@ namespace Requestarr.Core.Test.HealthChecks
     [TestFixture]
     public class HealthCheckFixture : CoreTest
     {
-        private const string WikiRoot = "https://github.com/Requestarr/Requestarr/wiki/";
+        private const string Guide = "https://github.com/Requestarr/Requestarr/blob/HEAD/docs/setup-guide.md";
 
-        [TestCase("I blew up because of some weird user mistake", null, WikiRoot + "Health-Checks#i-blew-up-because-of-some-weird-user-mistake")]
-        [TestCase("I blew up because of some weird user mistake", "#my-health-check", WikiRoot + "Health-Checks#my-health-check")]
-        [TestCase("I blew up because of some weird user mistake", "custom-page#my-health-check", WikiRoot + "custom-page#my-health-check")]
-        public void should_format_wiki_url(string message, string wikiFragment, string expectedUrl)
+        [TestCase(null, Guide + "#9-troubleshooting")]
+        [TestCase("#34-updating", Guide + "#34-updating")]
+        public void a_problem_opens_its_part_of_the_setup_guide(string wikiFragment, string expectedUrl)
         {
-            var subject = new NzbDrone.Core.HealthCheck.HealthCheck(typeof(HealthCheckBase), HealthCheckResult.Warning, HealthCheckReason.ServerNotification, message, wikiFragment);
+            var subject = new NzbDrone.Core.HealthCheck.HealthCheck(typeof(HealthCheckBase), HealthCheckResult.Warning, HealthCheckReason.ServerNotification, "I blew up", wikiFragment);
 
             subject.WikiUrl.Should().Be(expectedUrl);
         }

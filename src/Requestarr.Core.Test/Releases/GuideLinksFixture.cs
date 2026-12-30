@@ -59,6 +59,22 @@ namespace Requestarr.Core.Test.Releases
             }
         }
 
+        // The book icon beside each message on System, Status.
+        [Test]
+        public void every_health_message_opens_a_part_that_is_there()
+        {
+            var core = RepoFiles.Path("src", "NzbDrone.Core");
+            var parts = Directory.GetFiles(core, "*.cs", SearchOption.AllDirectories)
+                .Select(File.ReadAllText)
+                .Where(code => code.Contains("HealthCheckReason."))
+                .SelectMany(code => Regex.Matches(code, "\"#(?<part>[a-z0-9-]+)\"").Select(m => m.Groups["part"].Value))
+                .Append(NzbDrone.Core.HealthCheck.HealthCheck.Troubleshooting.TrimStart('#'))
+                .Distinct()
+                .ToList();
+
+            parts.Should().HaveCountGreaterThan(5).And.BeSubsetOf(Anchors("docs/setup-guide.md"));
+        }
+
         [TestCase("what-you-need")]
         [TestCase("b1-download-the-image")]
         [TestCase("b2-run-it")]

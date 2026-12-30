@@ -155,7 +155,7 @@ Your settings and data stay in the `config` folder, and Requestarr backs them up
 An older version can't always read a newer one's data, so go back to the backup from before the update too:
 
 1. In `compose.yaml`, change `latest` to the older version's number, then run `docker compose up -d`.
-2. In the web app, open **System → Backup** and press **Restore** on the **Update** backup from just before the update.
+2. In the web app, open **System → Backup**. Each update makes a backup first, named after the version it updated to. Press the restore icon beside the oldest one with a newer number than the version you're going back to, then **Restore**.
 
 Anything done since that update is lost. Requestarr stays on that version until you change the number back to `latest`.
 
@@ -179,7 +179,7 @@ If you forgot the web app's username or password, choose new ones. Requests, mem
 **Can't open or save the file?** Leave Requestarr running and do this instead of steps 1 to 4. It makes the copy too.
 
 ```bash
-docker compose exec requestarr sed -i.copy 's/AuthenticationMethod>.*</AuthenticationMethod>None</' /config/config.xml
+docker compose exec requestarr sed '-i.copy' 's/AuthenticationMethod>.*</AuthenticationMethod>None</' /config/config.xml
 docker compose restart
 ```
 
@@ -215,7 +215,7 @@ The beta gets each new version first. Things can break in it, so run it beside y
 
 3. Do 3.1 from step 2 on, in this folder. Then do 3.2 and the rest of this guide, with port 9798 instead of 9797.
 
-A BETA strip across the web app tells the two apart.
+The beta's logo says BETA, so you can tell the two apart.
 
 **Your library.** The beta can use the same Sonarr, Radarr and Lidarr as your released Requestarr. Its connection there is named "Requestarr Beta (availability)". Leave **Delete files in media managers** off ([5.9](#59-removing-titles)), as it is on every new install: then a fault in the beta can't delete anything from your library.
 
@@ -1000,7 +1000,7 @@ Upgrades and Plex are set in the web app only.
 
 ### 10.4 Every other setting
 
-All optional. The values here are the defaults, except where a comment says otherwise.
+All optional. The values here are the defaults, except where a comment says otherwise. If your file already has a heading, such as `general:`, add the line under that one.
 
 ```yaml
 general:

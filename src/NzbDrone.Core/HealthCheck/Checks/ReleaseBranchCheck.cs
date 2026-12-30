@@ -27,7 +27,7 @@ namespace NzbDrone.Core.HealthCheck.Checks
                     HealthCheckResult.Warning,
                     HealthCheckReason.ReleaseBranch,
                     string.Format(_localizationService.GetLocalizedString("ReleaseBranchCheckOfficialBranchMessage"), _configFileService.Branch),
-                    "#branch-is-not-a-valid-release-branch");
+                    HealthCheck.Troubleshooting);
             }
 
             return new HealthCheck(GetType());

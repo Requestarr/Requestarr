@@ -137,7 +137,7 @@ namespace Requestarr.Core.Metadata
 
         public override HealthCheck Check() =>
             _settings.BuiltInProblem is { } problem
-                ? new HealthCheck(GetType(), HealthCheckResult.Warning, HealthCheckReason.TmdbBuiltInKeyFailing, Message(problem), "#the-movie-database-key")
+                ? new HealthCheck(GetType(), HealthCheckResult.Warning, HealthCheckReason.TmdbBuiltInKeyFailing, Message(problem), "#46-cast-from-the-movie-database-optional")
                 : new HealthCheck(GetType());
     }
 

@@ -38,7 +38,7 @@ namespace NzbDrone.Core.HealthCheck.Checks
                     HealthCheckResult.Warning,
                     HealthCheckReason.AllowedHostsNotConfigured,
                     _localizationService.GetLocalizedString("AllowedHostsNotConfiguredHealthCheckMessage"),
-                    "#allowed-hosts-not-configured");
+                    "#104-every-other-setting");
             }
 
             return new HealthCheck(GetType());

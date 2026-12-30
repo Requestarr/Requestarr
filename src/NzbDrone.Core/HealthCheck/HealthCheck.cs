@@ -1,5 +1,4 @@
 using System;
-using System.Text.RegularExpressions;
 using NzbDrone.Common.Http;
 using NzbDrone.Core.Datastore;
 
@@ -7,7 +6,8 @@ namespace NzbDrone.Core.HealthCheck
 {
     public class HealthCheck : ModelBase
     {
-        private static readonly Regex CleanFragmentRegex = new Regex("[^a-z ]", RegexOptions.Compiled);
+        // The setup guide's part on problems, for a check that names no other part.
+        public const string Troubleshooting = "#9-troubleshooting";
 
         public Type Source { get; set; }
         public HealthCheckResult Type { get; set; }
@@ -31,17 +31,12 @@ namespace NzbDrone.Core.HealthCheck
             Type = type;
             Reason = reason;
             Message = message;
-            WikiUrl = MakeWikiUrl(wikiFragment ?? MakeWikiFragment(message));
-        }
-
-        private static string MakeWikiFragment(string message)
-        {
-            return "#" + CleanFragmentRegex.Replace(message.ToLower(), string.Empty).Replace(' ', '-');
+            WikiUrl = MakeWikiUrl(wikiFragment ?? Troubleshooting);
         }
 
         private static HttpUri MakeWikiUrl(string fragment)
         {
-            return new HttpUri("https://github.com/Requestarr/Requestarr/wiki/Health-Checks#") + new HttpUri(fragment);
+            return new HttpUri("https://github.com/Requestarr/Requestarr/blob/HEAD/docs/setup-guide.md#") + new HttpUri(fragment);
         }
     }
 

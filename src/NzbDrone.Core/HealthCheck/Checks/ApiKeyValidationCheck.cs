@@ -34,7 +34,7 @@ namespace NzbDrone.Core.HealthCheck.Checks
                     HealthCheckReason.MinimumApiKeyLength,
                     _localizationService.GetLocalizedString("ApiKeyValidationHealthCheckMessage",
                         new Dictionary<string, object> { { "length", MinimumLength } }),
-                    "#invalid-api-key");
+                    HealthCheck.Troubleshooting);
             }
 
             return new HealthCheck(GetType());

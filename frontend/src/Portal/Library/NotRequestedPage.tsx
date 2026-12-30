@@ -23,8 +23,9 @@ import { libraryPath } from './libraryText';
 const LIST = 'notRequested';
 const LISTS = [LIST];
 
-function sizeText(downloaded: number | null) {
-  if (downloaded === null) {
+// The API leaves out what there's none of.
+function sizeText(downloaded?: number) {
+  if (downloaded === undefined) {
     return translate('PortalNothingYet');
   }
 
