@@ -29,7 +29,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             var link = PanelIn(ChannelFor(Alice)).Buttons.Single(b => b.CustomId == PanelRoutes.LinkAccount);
             link.Label.Should().Be($"Link {Another}");
-            ChannelFor(Alice).Messages[0].Content.Should().Contain($"No {Another} access yet? Press Link {Another} below").And.NotContain("Plex");
+            ChannelFor(Alice).Messages[0].Content.Should().Contain($"**No {Another} access yet?**\nPress **Link {Another}** below").And.NotContain("Plex");
 
             var form = (await Harness.SendAsync(PanelButton(Alice, PanelRoutes.LinkAccount))).Responder.LastModal;
             form.Title.Should().Be($"Link your {Another} account");
