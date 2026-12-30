@@ -29,7 +29,8 @@ namespace Requestarr.Core.Qa
         public static bool IsKnown(string key) => All.Any(c => c.Key == key);
     }
 
-    // Anything but Filed is a report Requestarr hasn't put on GitHub; it tries again each time it starts.
+    // Failed and Pending are tried again each time the bot connects. Off and NoToken stay on the server for good: whoever
+    // sent one was told it's for the server's admins only.
     public enum BugReportFiling
     {
         // Filing is off on this install (the default for other people's installs; always on for the test servers).

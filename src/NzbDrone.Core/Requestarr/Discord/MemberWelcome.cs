@@ -67,8 +67,10 @@ namespace Requestarr.Core.Discord
         private readonly ConcurrentDictionary<int, SemaphoreSlim> _gates = new();
         private readonly ConcurrentDictionary<int, (ulong Channel, ulong MessageId, string Shows)> _shown = new();
 
+        private readonly object _offerLock = new();
+
         // What this server offered when the welcomes were last kept, null until the bot is in its server.
-        private volatile string _offered;
+        private string _offered;
 
         public MemberWelcome(IRequestarrUserRepository users,
                              IUserIdentityRepository identities,
@@ -120,7 +122,11 @@ namespace Requestarr.Core.Discord
         // Every member's welcome once the bot is in its server and knows its commands: existing channels get theirs here.
         public void HandleAsync(DiscordReadyEvent message)
         {
-            _offered = Offered();
+            lock (_offerLock)
+            {
+                _offered = Offered();
+            }
+
             KeepAll(refreshPanels: false, post: true);
         }
 
@@ -254,14 +260,18 @@ namespace Requestarr.Core.Discord
         // connections are checked on every settings save, so nothing is read from Discord while the offer is the same.
         private void FollowOffer()
         {
-            var offered = Offered();
-
-            if (_offered == null || _offered == offered)
+            lock (_offerLock)
             {
-                return;
+                var offered = Offered();
+
+                if (_offered == null || _offered == offered)
+                {
+                    return;
+                }
+
+                _offered = offered;
             }
 
-            _offered = offered;
             KeepAll(refreshPanels: true, post: false);
         }
 

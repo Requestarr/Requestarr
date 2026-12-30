@@ -23,7 +23,7 @@ their items under "## Unreleased", the way they add changelog lines; the staging
     desired behavior. Whatever the owner must look at or decide is an item here, never a question elsewhere (owner,
     2026-12-30). "couldn't verify" is only in numbered versions: a new item gets a check on dev instead (owner, 2026-11-27);
   - plain words, as in the changelog: no backticks, file names, paths, command flags, settings keys or environment
-    variable names, since the owner reads these in Discord;
+    variable names, since the owner reads these in Discord. A link shows only its words there, so its address may be any;
   - only what the QA server can test (owner, 2026-11-20): no Unreleased item needs the beta or production server
     (installing or updating beta or production). Those come only after a staging promotion, so as a QA item they would
     block the promotion they need; they go in the staging promotion's reply instead.
@@ -42,6 +42,7 @@ FIRST = (0, 4, 3)
 # A version heading; the changelog's for a staging build may name the goals' builds it includes after the day.
 VERSION = re.compile(r"^## (\d+)\.(\d+)\.(\d+) \((\d{4}-\d{2}-\d{2})\)(?:, with \d+\.\d+\.\d{4,} to \d+\.\d+\.\d{4,})?$")
 UNRELEASED = "## Unreleased"
+LINK = re.compile(r"\[([^\]]+)\]\(https://[^)\s]+\)")
 MAX_STEPS = 5
 MAX_EXPECT = 4
 MAX_SENTENCE_WORDS = 20
@@ -87,7 +88,7 @@ def check(checklist, changelog):
             continue
         if current is None or not text:
             continue
-        problems += [(number, "plain words only: line has %s" % what) for pattern, what in CODE if pattern.search(line)]
+        problems += [(number, "plain words only: line has %s" % what) for pattern, what in CODE if pattern.search(LINK.sub(r"\1", line))]
         if text.startswith("#"):
             problems.append((number, "only version headings: '%s'" % text))
             continue
@@ -221,7 +222,7 @@ Intro text is free.
   - Checked automatically: the web app status page check.
 - **Bot picture**
   - Steps:
-    1. Open the bot's profile in Discord.
+    1. Open [the bot's profile](https://example.com/docs/profile.md) in Discord.
     2. Look at its picture.
   - Expect:
     - The plain picture.

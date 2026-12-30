@@ -59,6 +59,19 @@ namespace Requestarr.Core.Test.Releases
             }
         }
 
+        // Headings earlier guides had, on main and staging.
+        [TestCase("3-install-requestarr-docker-compose")]
+        [TestCase("33-first-start")]
+        [TestCase("35-open-the-web-portal")]
+        [TestCase("36-updating")]
+        [TestCase("41-api-keys")]
+        [TestCase("42-provisioning-entries")]
+        [TestCase("44-which-instance-a-users-requests-go-to")]
+        [TestCase("48-downloads-and-availability")]
+        [TestCase("414-plex-problems")]
+        [TestCase("8-troubleshooting")]
+        public void a_saved_link_to_an_older_setup_guide_still_lands_on_its_part(string part) => Anchors("docs/setup-guide.md").Should().Contain(part);
+
         // The book icon beside each message on System, Status.
         [Test]
         public void every_health_message_opens_a_part_that_is_there()

@@ -93,7 +93,8 @@ namespace Requestarr.Core.Test.Qa
             var token = Environment.GetEnvironmentVariable("DEV_GITHUB_ISSUES_TOKEN");
             var bugSettings = Mocker.Resolve<BugReportSettings>();
             bugSettings.Variable = _ => null;
-            bugSettings.Apply(new Requestarr.Core.Provisioning.BugReportsProvisioning { GithubToken = token, ReportsPerDay = 2, MinutesBetween = 2 });
+            void UseKey(string key) => bugSettings.Apply(new Requestarr.Core.Provisioning.BugReportsProvisioning { GithubToken = key, ReportsPerDay = 2, MinutesBetween = 2 });
+            UseKey(token);
             Mocker.SetConstant<IBugReportSettings>(bugSettings);
             Mocker.SetConstant<IGitHubIssues>(new GitHubIssues(LogManager.GetLogger("LiveGitHub")));
 
@@ -260,7 +261,17 @@ namespace Requestarr.Core.Test.Qa
                 // 5. The bug reports channel: the panel, the owner's report card, and the test member's own report.
                 var panel = (await reportsRest.GetMessagesAsync(20).FlattenAsync()).First(m => Buttons(m).Contains(QaText.ReportLabel));
                 Log($"[reports] panel: {Text(panel)}");
+
+                // The member's is on a server without an access key: it stays there, with a link an admin sends it by.
+                UseKey(null);
                 var memberSent = await Report(dispatcher, AsMember, "web-app", "Live check: a report from the test member.");
+                UseKey(token);
+                var kept = Mocker.Resolve<IBugReportRepository>().All().Single(r => r.WhatHappened == "Live check: a report from the test member.");
+                var keptCard = Text(await reportsRest.GetMessageAsync(ulong.Parse(kept.MessageId)));
+                Log($"[reports] without an access key: {kept.Filing}; card: {keptCard}");
+                kept.IssueNumber.Should().BeNull();
+                keptCard.Should().Contain("Only on this server").And.Contain($"[{QaText.OpenOnGitHub}](https://github.com/{bugSettings.Repository}/issues/new?");
+                keptCard.Split("/issues/new?")[1].Should().NotContain(kept.ReporterName, "the link leaves out who reported it");
                 Log($"[reports] the test member's report: answered [{string.Join(", ", memberSent.Responder.Responses.Select(r => r.Kind))}], private menu removed {memberSent.Responder.OriginalDeleted}");
                 memberSent.Responder.OriginalDeleted.Should().BeTrue("the card is the answer; the menu replied to the panel, which moves");
 

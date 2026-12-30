@@ -39,9 +39,13 @@ Every Requestarr install uses its own bot. Discord's own reference is https://di
 
 Don't verify a self-hosted bot. Verification is only for bots in 100 or more servers, and it permanently locks the name and owner.
 
+<a id="3-install-requestarr-docker-compose"></a>
+
 ## 3. Install Requestarr
 
 The image is `requestarr/requestarr` on [Docker Hub](https://hub.docker.com/r/requestarr/requestarr), for x86-64 and ARM. To build it yourself, see the [developer guide](development.md#local-build).
+
+<a id="31-build-the-image"></a><a id="32-create-an-install-folder"></a><a id="34-check-that-it-is-healthy"></a>
 
 ### 3.1 Start it
 
@@ -97,6 +101,8 @@ Portainer, Synology Container Manager, Unraid and other Docker apps run Requesta
 
 Then go on with 3.2.
 
+<a id="33-first-start"></a>
+
 ### 3.2 The first-run setup
 
 Open Requestarr at your server's address and port 9797, for example `http://192.168.1.10:9797`. A new install opens its setup:
@@ -113,6 +119,8 @@ Open Requestarr at your server's address and port 9797, for example `http://192.
 
 Moving from Requestrr? The setup links to the import when it's done (5.15).
 
+<a id="35-open-the-web-portal"></a>
+
 ### 3.3 The web app
 
 Only admins use it. Members never sign in; they use Discord.
@@ -126,6 +134,8 @@ Only admins use it. Members never sign in; they use Discord.
 Press `/` to search requests and members. What you do here shows in Discord as if you had done it there.
 
 History is kept for 1 year. Change that under **Settings → Requests**, **Keep the audit log for**.
+
+<a id="36-updating"></a>
 
 ### 3.4 Updating
 
@@ -217,7 +227,7 @@ The beta gets each new version first. Things can break in it, so run it beside y
 
 The beta's logo says BETA, so you can tell the two apart.
 
-**Your library.** The beta can use the same Sonarr, Radarr and Lidarr as your released Requestarr. Its connection there is named "Requestarr Beta (availability)". Leave **Delete files in media managers** off ([5.9](#59-removing-titles)), as it is on every new install: then a fault in the beta can't delete anything from your library.
+**Your library.** The beta can use the same Sonarr, Radarr and Lidarr as your released Requestarr. Its connection there is named "Requestarr Beta (availability)". Leave **Delete files in media managers** off ([5.9](#59-removing-titles)), as it is on every new install: then removing a title in the beta deletes no files. `/replace`, and switching an artist to a lower quality, still delete the files they replace.
 
 **What's separate.** Requests, members and limits on one aren't known to the other.
 
@@ -238,11 +248,17 @@ It stays on that build until you change the image back to `requestarr/requestarr
 1. In the beta's folder, run `docker compose down`, then delete the folder.
 2. In each app it used, open **Settings → Connect** and delete "Requestarr Beta (availability)".
 
-**To keep the beta's data in the released version,** wait until that version's number is the same as the beta's or higher. Then change `beta` to `latest` in `compose.yaml` and run `docker compose up -d`.
+**To keep the beta's data in the released version:**
+
+1. Wait until the released version's number is the same as the beta's or higher.
+2. If you run the released version too, take that one down first: do **Leaving the beta** for it, where the connection is "Requestarr (availability)".
+3. In the beta's `compose.yaml`, change `beta` to `latest`, then run `docker compose up -d`.
 
 ## 4. Connect Sonarr and Radarr
 
 Movies go to Radarr and TV to Sonarr. Lidarr has its own section (7).
+
+<a id="41-api-keys"></a>
 
 ### 4.1 Add a connection
 
@@ -283,6 +299,8 @@ Add as many as you need, each with its own card. Common setups:
 
 - a separate Sonarr for anime ([4.7](#47-anime-sub-or-dub))
 - a separate Radarr for special editions ([4.11](#411-movie-and-show-versions))
+
+<a id="44-which-instance-a-users-requests-go-to"></a>
 
 ### 4.4 Which instance a request goes to
 
@@ -369,6 +387,8 @@ Some titles get another title's files, because the names clash. Requestarr comes
 - **One title:** **Edit** on its page: **Connection Default**, **On** or **Off**.
 
 A fix is a tag and a release profile in the app, both starting with `requestarr`, made only when a title needs one. Your own tags and profiles are never touched.
+
+<a id="48-downloads-and-availability"></a>
 
 ### 4.9 Downloads and availability
 
@@ -487,6 +507,8 @@ Plex may see your library under another path than your apps do (`/tv` instead of
 | Plex keeps showing it as another title | Use Fix Match on it in Plex. Requestarr never splits an artist's albums apart. |
 | its old entry is still in Plex, with no file | Delete it in Plex, if it's not a title of its own. |
 
+<a id="414-plex-problems"></a>
+
 ### 4.14 Library repair
 
 Once a day, and soon after an update, Requestarr compares what your apps have with what Plex shows. It finds:
@@ -530,7 +552,7 @@ Requestarr works beside what you already have:
 - **Titles it didn't add** stay as they are. Nothing is renamed, moved or removed, whether you added them by hand or another bot did, before or after.
 - **A request for one** says it's already available, and adds nothing. For a show, members can still ask for seasons that aren't there.
 - **Its downloads** aren't announced to anyone.
-- **Removing one** starts only with **Remove a title** on the admin panel ([5.9](#59-removing-titles)).
+- **Removing one** happens only when an admin starts it ([5.9](#59-removing-titles)).
 
 The web app lists them under **Requests → Not requested**.
 
@@ -669,7 +691,7 @@ Nothing leaves the library without asking the people who can watch it. A removal
 |---|---|---|
 | The requester | **Remove…** on their request | The vote starts. |
 | An admin | **Delete** on its request card, or **Remove a title** on the panel | The requester is asked first. No answer in 7 days counts as yes. |
-| An admin, for a title nobody requested | **Remove a title** | The vote starts. |
+| An admin, for a title nobody requested | **Remove a title** on the panel, or **Start removal** on the title's page in the web app | The vote starts. |
 
 **The vote.** Everyone with access to that type gets **Still watching?** in their channel, with **Keep it**. One keep is enough to keep the title. With none in 7 days, it's removed. Nothing changes while the vote is open.
 
@@ -677,7 +699,7 @@ Nothing leaves the library without asking the people who can watch it. A removal
 
 **Force removal** skips or overrides the vote at any stage. It asks first, and the history records who did it.
 
-**Delete files starts off.** Until you turn on **Settings → Requests**, **Delete files in media managers**, Requestarr deletes nothing. A removal that's agreed waits in the queue as **Delete it yourself**:
+**Delete files starts off.** Until you turn on **Settings → Requests**, **Delete files in media managers**, a removal deletes nothing. One that's agreed waits in the queue as **Delete it yourself**:
 
 1. Delete the title in the app the card names.
 2. Press **I deleted it**. Its requests close, and everyone asked is told.
@@ -841,6 +863,8 @@ Members get subtitles themselves, in any language, with `/subtitles`. Bazarr mus
 
 If Bazarr can't do it, the member is told and the admin channel gets the reason.
 
+<a id="8-troubleshooting"></a>
+
 ## 9. Troubleshooting
 
 **Installing**
@@ -959,6 +983,8 @@ Run `docker compose up -d`. The log says `Provisioning applied from /provisionin
 - A change to either file is applied on the next start: `docker compose up -d --force-recreate`.
 - **A mistake in the file** shows under **System → Status** and in the log, with the line or the missing variable.
 - **Changing the web app's password:** change `REQUESTARR_ADMIN_PASSWORD` in `secrets.env` and start it again. The username and API key work the same way.
+
+<a id="42-provisioning-entries"></a>
 
 ### 10.3 Connections
 

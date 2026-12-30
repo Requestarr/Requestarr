@@ -161,23 +161,18 @@ namespace Requestarr.Core.Test.Qa
         }
 
         [Test]
-        public async Task a_report_kept_for_want_of_a_key_is_filed_once_the_key_is_there_and_its_checklist_item_follows()
+        public async Task a_report_kept_on_the_server_is_never_made_public_by_a_key_added_later()
         {
-            var item = new QaChecklistEntry(new Version(0, 4, 16), "0.4.16/one", "One", "Steps:\n1. Do it.\nExpect:\n- It.");
-            Mocker.GetMock<IQaChecklistService>().Setup(c => c.Find(item.Key)).Returns(item);
             Settings(file: true, token: null);
-
-            var report = (await Subject.SubmitAsync(42, "Alex", "admin", "Broken", null, item.Key, limited: false)).Report;
-            report.Filing.Should().Be(BugReportFiling.NoToken);
+            var keyless = (await Subject.SubmitAsync(42, "Alex", "admin", "Broken", null, null, limited: false)).Report;
+            Settings(file: false, token: "secret");
+            var off = (await Subject.SubmitAsync(42, "Alex", "admin", "Broken too", null, null, limited: false)).Report;
 
             Settings(file: true, token: "secret");
-            Mocker.GetMock<IGitHubIssues>()
-                .Setup(g => g.CreateAsync(It.IsAny<string>(), "secret", It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new IssueResult(new FiledIssue(6, "https://github.com/Requestarr/Requestarr/issues/6"), null));
             await Subject.RetryUnfiledAsync();
 
-            report.Filing.Should().Be(BugReportFiling.Filed);
-            Mocker.GetMock<IQaChecklistService>().Verify(c => c.RefreshItemAsync(item.Key), Times.Once());
+            (keyless.Filing, off.Filing).Should().Be((BugReportFiling.NoToken, BugReportFiling.Off));
+            Mocker.GetMock<IGitHubIssues>().VerifyNoOtherCalls();
         }
 
         [Test]
@@ -234,7 +229,7 @@ namespace Requestarr.Core.Test.Qa
             filled["title"].Should().Be("[Production] Web app: The page (Requests) is empty & slow");
             filled["body"].Should().Be("**What happened**\n\nThe page (Requests) is empty & slow\n\n**What they expected**\n\nA list\n\nPart: Web app\nServer: Production, Requestarr 1.0.0001");
 
-            foreach (var letter in new[] { "a", " ", "é", "漢", "😀" })
+            foreach (var letter in new[] { "a", " ", "@", "é", "漢", "😀" })
             {
                 report.WhatHappened = report.Expected = string.Concat(Enumerable.Repeat(letter, BugReportService.FieldLength / letter.Length));
                 NewIssueLink.For(report, BugReportSettings.DefaultRepository).Length.Should().BeLessOrEqualTo(NewIssueLink.MaxLength, letter);

@@ -26,15 +26,16 @@ namespace Requestarr.Core.Qa
         // limited: held to the report limit (members' Report a problem); an admin failing checklist items isn't.
         Task<BugReportResult> SubmitAsync(ulong discordUserId, string reporterName, string component, string whatHappened, string expected, string checklistItemKey, bool limited = true);
 
-        // Every report not on GitHub yet is filed now if it can be, without its reporter sending it again; each card
-        // (and its checklist item) then says where it is, or exactly why it isn't.
+        // Every report GitHub refused, or never answered for, is filed now if it can be, without its reporter sending it
+        // again; each card (and its checklist item) then says where it is, or exactly why it isn't. One kept on this server
+        // stays there: whoever sent it was told so.
         Task RetryUnfiledAsync();
     }
 
     // Bug reports from the Report a problem button: kept in Requestarr's record, posted as a card in the bug reports
     // channel, and filed as a GitHub issue when this install files them (its own access key; off by default, always on
     // for the test servers). A report holds only what the reporter typed plus the environment, version, time, part and
-    // their Discord name. One that couldn't be filed is tried again each time the bot connects.
+    // their Discord name. One GitHub refused is tried again each time the bot connects.
     public class BugReportService : IBugReportService, IHandleAsync<DiscordReadyEvent>
     {
         public const int FieldLength = 1000;
@@ -158,7 +159,7 @@ namespace Requestarr.Core.Qa
 
         public async Task RetryUnfiledAsync()
         {
-            foreach (var id in _reports.All().Where(r => r.Filing != BugReportFiling.Filed).OrderBy(r => r.Id).Select(r => r.Id).ToList())
+            foreach (var id in _reports.All().Where(r => r.Filing is BugReportFiling.Failed or BugReportFiling.Pending).OrderBy(r => r.Id).Select(r => r.Id).ToList())
             {
                 var report = await FileAsync(id);
 

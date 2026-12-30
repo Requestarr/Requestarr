@@ -172,10 +172,13 @@ namespace Requestarr.Core.Qa
         public static string Thanks(BugReport report, ulong channelId) =>
             $"Thanks, your report is in <#{channelId}>{(report.IssueUrl != null ? $" and on GitHub: {report.IssueUrl}" : ".")}";
 
+        // Making text plain can lengthen it: cut, so the link to GitHub at the card's end always fits.
+        private static string Typed(string text) => Shorten(Plain(text), BugReportService.FieldLength + 100);
+
         public static string ReportCard(BugReport report, string repository) =>
             $"**Bug report #{report.Id}** · {BugReportComponents.NameOf(report.Component)}\n" +
-            $"**What happened:** {Plain(report.WhatHappened)}\n" +
-            (string.IsNullOrWhiteSpace(report.Expected) ? string.Empty : $"**Expected:** {Plain(report.Expected)}\n") +
+            $"**What happened:** {Typed(report.WhatHappened)}\n" +
+            (string.IsNullOrWhiteSpace(report.Expected) ? string.Empty : $"**Expected:** {Typed(report.Expected)}\n") +
             $"-# {EnvironmentName(report.Environment)} · Requestarr {report.Version} · <t:{Unix(report.Created)}:f> · reported by {Plain(report.ReporterName)}\n" +
             Filing(report, repository);
 
