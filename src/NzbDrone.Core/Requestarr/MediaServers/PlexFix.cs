@@ -273,7 +273,7 @@ namespace Requestarr.Core.MediaServers
 
         // Another title Plex wrongly shows as this one isn't this one there twice.
         private bool HoldsAnothers(PlexItem twin, PlexPlaces places) =>
-            _server.Files(_url, _token, twin).Any(f => !f.IsGone && !places.Folders.Any(o => o.Contains(f.Path)) && _order.OwnerOf(f.Path) != null);
+            _server.Files(_url, _token, twin).Any(f => !f.IsGone && !places.Folders.Any(o => o.Contains(f.Path)) && _order.OwnerOf(f.Path) is { IsPlain: true });
 
         // The entries that have nothing but the files it kept.
         private IEnumerable<(PlexItem Kept, PlexItem Twin)> PartsOf(ClearedEntry shared, PlexPlaces places)

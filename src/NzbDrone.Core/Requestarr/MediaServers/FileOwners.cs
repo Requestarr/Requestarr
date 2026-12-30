@@ -24,6 +24,10 @@ namespace Requestarr.Core.MediaServers
 
         public bool IsAnApps => BackendId > 0;
 
+        // Not only a name that may be a shorter one of the title's own: an app has it, its year is plainly another, or nobody
+        // can say now.
+        public bool IsPlain => Title == null || IsAnApps || Title.Year != null;
+
         public string Name => Title == null ? null : Titles.WithYear(Title.Title, Title.Year);
     }
 
@@ -38,7 +42,7 @@ namespace Requestarr.Core.MediaServers
     public class FileOwners : IFileOwners
     {
         // "Harry Potter (2026)", with anything an app adds after it.
-        private static readonly Regex NamedWithYear = new(@"^(?<title>.+?) \((?<year>(?:19|20)\d\d)\)", RegexOptions.Compiled);
+        private static readonly Regex NamedWithYear = new(@"^(?!season \d|specials)(?<title>.+?) \((?<year>(?:19|20)\d\d)\)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private readonly IBackendService _backends;
         private readonly IRemakeCheck _remakes;
@@ -53,25 +57,34 @@ namespace Requestarr.Core.MediaServers
 
         public MediaServerFixOrder Knowing(MediaServerFixOrder order)
         {
-            var folders = new Lazy<ILookup<string, FileOwner>>(() => FoldersOfOthers(order.Title));
+            var places = new Lazy<IReadOnlyList<Place>>(() => PlacesOf(order.Title.Type));
+            var folders = new Lazy<ILookup<string, FileOwner>>(() => places.Value.Select(p => p.Owner).ToLookup(o => PlexShelf.NameOf(o.Folder), SamePath.Comparer));
+            var names = new Lazy<IReadOnlyCollection<string>>(() => places.Value.Where(p => IsSameTitle(p.Owner.Title, order.Title)).SelectMany(p => p.OtherNames).Append(order.Title.Title).ToList());
 
             return order with
             {
-                OwnerOf = file => folders.Value == null ? FileOwner.Unknown : AppsOwner(folders.Value, file) ?? NamedOwner(order.Title, file),
+                OwnerOf = file => places.Value == null ? FileOwner.Unknown : OwnerOf(order.Title, names.Value, folders.Value, file),
                 MayGiveBack = (owner, files) => IsTheOwners(owner, order.Title, files)
             };
         }
 
-        // Null when an app can't be asked.
-        private ILookup<string, FileOwner> FoldersOfOthers(MediaServerTitle title)
+        // Another app can have the title as well, in a folder of its own.
+        private static FileOwner OwnerOf(MediaServerTitle title, IReadOnlyCollection<string> names, ILookup<string, FileOwner> folders, string file)
+        {
+            var owner = AppsOwner(folders, file) ?? NamedOwner(title, names, file);
+
+            return owner?.Title != null && IsSameTitle(owner.Title, title) ? null : owner;
+        }
+
+        // Every title of the apps. Null when one can't be asked.
+        private IReadOnlyList<Place> PlacesOf(ContentType type)
         {
             try
             {
-                return _backends.All().Where(b => b.Enable && DiscordText.TypeOf(b) == title.Type)
+                return _backends.All().Where(b => b.Enable && DiscordText.TypeOf(b) == type)
                     .SelectMany(b => _backends.ApiFor(b).GetPlacesAsync(b.Config).GetAwaiter().GetResult().Where(p => p.Path != null)
-                        .Select(p => new FileOwner(MediaServerTitles.Of(title.Type, p.Title), b.Id, p.Title.Id) { Folder = MediaServerTitles.FolderOf(p.Path) }))
-                    .Where(o => !IsSameTitle(o.Title, title))
-                    .ToLookup(o => PlexShelf.NameOf(o.Folder), SamePath.Comparer);
+                        .Select(p => new Place(new FileOwner(MediaServerTitles.Of(type, p.Title), b.Id, p.Title.Id) { Folder = MediaServerTitles.FolderOf(p.Path) }, p.OtherTitles)))
+                    .ToList();
             }
             catch (BackendException ex)
             {
@@ -107,24 +120,40 @@ namespace Requestarr.Core.MediaServers
 
         // For a file no app has: its folder is named with a year that's plainly not this title's, or the file itself is named
         // as another title whose name begins the same.
-        public static FileOwner NamedOwner(MediaServerTitle title, string file) => ByFolder(title, file) ?? ByName(title, PlexShelf.NameOf(file));
+        // Names: every name the title goes by. Music's files are named after songs.
+        public static FileOwner NamedOwner(MediaServerTitle title, IReadOnlyCollection<string> names, string file) =>
+            title.Type == ContentType.Music ? null : ByFolder(title, file) ?? ByName(title, names, PlexShelf.NameOf(file));
 
         private static FileOwner ByFolder(MediaServerTitle title, string file) => file.Split('/')[..^1].Reverse().Select(name => NamedWithYear.Match(name))
             .Where(m => m.Success).Select(m => (Title: m.Groups["title"].Value, Year: int.Parse(m.Groups["year"].Value, CultureInfo.InvariantCulture)))
             .Where(named => TitleNames.IsOtherYear(named.Year, title.Title, title.Year))
             .Select(named => OwnerCalled(title.Type, named.Title, named.Year)).FirstOrDefault();
 
-        private static FileOwner ByName(MediaServerTitle title, string name) =>
-            TitleNames.OtherIn(name, title.Title, title.Year, out var year) is { } other ? OwnerCalled(title.Type, CultureInfo.InvariantCulture.TextInfo.ToTitleCase(other), year) : null;
+        private static FileOwner ByName(MediaServerTitle title, IReadOnlyCollection<string> names, string name) =>
+            TitleNames.OtherIn(name, title.Title, title.Year, names, out var year) is { } other ? OwnerCalled(title.Type, CultureInfo.InvariantCulture.TextInfo.ToTitleCase(other), year) : null;
 
         private static FileOwner OwnerCalled(ContentType type, string title, int? year) => new(new MediaServerTitle(type, title, year, Array.Empty<string>()));
 
         private static bool IsSameTitle(MediaServerTitle one, MediaServerTitle other) => one.Ids.Intersect(other.Ids).Any();
 
         // The files themselves have to agree that they're what their folder says.
-        private bool IsTheOwners(FileOwner owner, MediaServerTitle shown, IReadOnlyList<string> files) =>
-            owner.IsAnApps && _backends.Find(owner.BackendId) is { } instance &&
-            _remakes.IsAppsAsync(instance, shown.Type, owner.ItemId, shown, files.Select(f => InFolder(owner, f)).ToList()).GetAwaiter().GetResult();
+        private bool IsTheOwners(FileOwner owner, MediaServerTitle shown, IReadOnlyList<string> files)
+        {
+            if (!owner.IsAnApps || _backends.Find(owner.BackendId) is not { } instance)
+            {
+                return false;
+            }
+
+            try
+            {
+                return _remakes.IsAppsAsync(instance, shown.Type, owner.ItemId, shown, files.Select(f => InFolder(owner, f)).ToList()).GetAwaiter().GetResult();
+            }
+            catch (BackendException ex)
+            {
+                _logger.Debug(ex, "Whether the files are {0}'s can't be told now", owner.Name);
+                return false;
+            }
+        }
 
         // From the title's own folder down, as the app names it.
         private static string InFolder(FileOwner owner, string file)
@@ -134,5 +163,8 @@ namespace Requestarr.Core.MediaServers
 
             return string.Join('/', parts.Skip(Array.FindLastIndex(parts, p => SamePath.Is(p, name)) + 1).Prepend(name));
         }
+
+        // A title of an app's, and the other names it goes by there.
+        private sealed record Place(FileOwner Owner, IReadOnlyList<string> OtherNames);
     }
 }

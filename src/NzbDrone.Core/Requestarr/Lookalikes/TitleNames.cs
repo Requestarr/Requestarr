@@ -62,6 +62,9 @@ namespace Requestarr.Core.Lookalikes
         // What follows a title's name in a release besides its year: an episode, a season, a resolution or a source.
         private static readonly Regex AfterTitle = new(@"^(?:s\d+(?:e\d+)*|season|e\d+|\d+x\d+|\d{1,4}[pi]?|web|webdl|webrip|bluray|hdtv|dvd\w*|remux|uhd|complete)$", RegexOptions.Compiled);
 
+        // A part's number, as in "John Wick 2".
+        private static readonly Regex PartNumber = new(@"^\d{1,2}$", RegexOptions.Compiled);
+
         // The same for titles that can be mistaken for each other.
         public static string Key(string title)
         {
@@ -113,8 +116,17 @@ namespace Requestarr.Core.Lookalikes
             }
 
             meant = best.Title;
+            var isOthers = ownFit == NotIt && (best.Fit == Exact || best.Title.IsInLibrary) && !IsMaybeAPart(words, own.Title, best.Title.Title);
 
-            return ownFit == NotIt && (best.Fit == Exact || best.Title.IsInLibrary) ? NameVerdict.Other : NameVerdict.Unsure;
+            return isOthers ? NameVerdict.Other : NameVerdict.Unsure;
+        }
+
+        // "John.Wick.2.1080p" can be "John Wick: Chapter 2", though it's named as "John Wick".
+        private static bool IsMaybeAPart(IReadOnlyList<string> release, string own, string other)
+        {
+            var words = Words(WithoutYear(other)).Count;
+
+            return MoreWords(own, other) > 0 && release.Count > words && PartNumber.IsMatch(release[words]);
         }
 
         // Whether a release's name begins with one of these names, and the year it says after it; null when it says none.
@@ -170,11 +182,12 @@ namespace Requestarr.Core.Lookalikes
 
         // The other title a file no app knows is named as, and its year when it says one; null for one that's named as the
         // title, or as neither. One word less can be the title without its country, which only another year tells apart.
-        public static string OtherIn(string file, string title, int? year, out int? otherYear)
+        // names: every name its app knows the title by.
+        public static string OtherIn(string file, string title, int? year, IReadOnlyCollection<string> names, out int? otherYear)
         {
             otherYear = null;
 
-            if (!MayBeAnothers(file, title, year, new[] { title }) || NameIn(file) is not { } name)
+            if (!MayBeAnothers(file, title, year, names) || NameIn(file) is not { } name)
             {
                 return null;
             }
@@ -250,6 +263,12 @@ namespace Requestarr.Core.Lookalikes
             }
 
             if (next != null && !AfterTitle.IsMatch(next))
+            {
+                return NotIt;
+            }
+
+            // "John.Wick.2.2017" isn't "John Wick", which came out in 2014.
+            if (next != null && PartNumber.IsMatch(next) && release.ElementAtOrDefault(words.Count + 1) is { } after && YearWord.IsMatch(after) && FitYear(int.Parse(after, CultureInfo.InvariantCulture), year) == NotIt)
             {
                 return NotIt;
             }

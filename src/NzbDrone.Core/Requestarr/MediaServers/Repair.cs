@@ -176,9 +176,11 @@ namespace Requestarr.Core.MediaServers
         private static string WhoseFiles(MediaServerFix fix) => $"{DiscordText.Plural(fix.Repair.WrongFiles, "file")} {(fix.Repair.WrongFiles == 1 ? "is" : "are")} from {fix.Repair.WrongTitle}";
 
         private static RepairOutcome CannotTell(MediaServerFix fix, string server) => new(
-            $"{server} has it as **{NameOf(fix)}**, but Requestarr can't tell if {(fix.Files.Count == 1 ? "the file is the right one" : "the files are the right ones")}. The admins have been told.",
+            $"{server} has it as **{NameOf(fix)}**, but {CannotTellFiles(fix)} The admins have been told.",
             $"not sure its files are its own. It's on the {MediaServerProblemText.Name} page.",
             NeedsAdmin: true);
+
+        public static string CannotTellFiles(MediaServerFix fix) => $"Requestarr can't tell if {(fix.Files.Count == 1 ? "the file is the right one" : "the files are the right ones")}.";
 
         private static string NameOf(MediaServerFix fix) => Requests.Titles.WithYear(fix.Title, fix.Year);
 

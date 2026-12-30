@@ -106,10 +106,15 @@ namespace Requestarr.Core.MediaServers
                 return new NamesakeAnswer { IsUnread = true };
             }
 
-            var asked = files.Where(f => f.CameAs != null && TitleNames.MayBeAnothers(f.CameAs, title.Title.Title, title.Title.Year, title.Names)).Select(f => f.Path).ToArray();
+            var asked = files.Where(f => f.CameAs != null && MayBeAnothers(title, f.CameAs)).Select(f => f.Path).ToArray();
 
             return asked.Length == 0 ? new NamesakeAnswer() : await AskAsync(title, asked);
         }
+
+        // One of its other names can be another title's own: Sonarr can know "Harry Potter at Home" as "Harry Potter" too.
+        private static bool MayBeAnothers(KnownTitle title, string release) =>
+            TitleNames.MayBeAnothers(release, title.Title.Title, title.Title.Year, title.Names) ||
+            TitleNames.MayBeAnothers(release, title.Title.Title, title.Title.Year, new[] { title.Title.Title });
 
         private Task<NamesakeAnswer> AskAsync(KnownTitle title, IReadOnlyCollection<string> paths) =>
             _namesakes.AskAsync(_backends.Find(title.BackendId), title.Title, title.ItemId, paths);

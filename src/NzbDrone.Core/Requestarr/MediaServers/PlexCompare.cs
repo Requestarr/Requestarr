@@ -170,8 +170,19 @@ namespace Requestarr.Core.MediaServers
 
             // Another title's files, shown as this one: that's the other's to put right.
             bool HoldsAnothers(ShelfEntry twin) =>
-                twin.Files.Except(look.Files).Any(f => !f.IsGone && f.Path.Split('/').Any(name => _byFolder[name].Any(t => !t.Ids.Intersect(look.Title.Title.Ids).Any())));
+                twin.Files.Except(look.Files).Any(f => !f.IsGone && IsAnothers(look, f));
         }
+
+        // As the fix decides it (FileOwner.IsPlain), or it would leave what's listed.
+        private bool IsAnothers(Look look, ShelfFile file)
+        {
+            var folders = file.Path.Split('/').SelectMany(name => _byFolder[name]).ToList();
+
+            return folders.Count > 0 ? folders.Exists(t => !t.Ids.Intersect(look.Title.Title.Ids).Any()) : NobodysOwner(look, file) is { IsPlain: true };
+        }
+
+        // For a file in no app's folder.
+        private static FileOwner NobodysOwner(Look look, ShelfFile file) => FileOwners.NamedOwner(look.Title.Title, look.Title.Names, file.Path);
 
         private LibraryProblem Missing(Look look)
         {
@@ -229,7 +240,7 @@ namespace Requestarr.Core.MediaServers
 
             var others = look.Files.Select(f => f.Entry).Distinct().Where(e => !e.IsWrongFor(look.Title.Title)).SelectMany(e => e.Files.Except(look.Files))
                 .Where(f => !f.IsGone && !f.Path.Split('/').Any(_byFolder.Contains))
-                .Select(f => (File: f, Owner: FileOwners.NamedOwner(look.Title.Title, f.Path))).Where(f => f.Owner != null).ToList();
+                .Select(f => (File: f, Owner: NobodysOwner(look, f))).Where(f => f.Owner != null).ToList();
 
             if (others.Count == 0)
             {

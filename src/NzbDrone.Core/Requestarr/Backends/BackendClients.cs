@@ -92,6 +92,9 @@ namespace Requestarr.Core.Backends
         public DateTime? Added { get; init; }
         public int? SeasonNumber { get; init; }
 
+        // A song's album.
+        public int? AlbumId { get; init; }
+
         // Where the app has it.
         public string Path { get; init; }
         public long Size { get; init; }
@@ -631,6 +634,7 @@ namespace Requestarr.Core.Backends
             Release = Text(file["sceneName"]) ?? Text(file["relativePath"]),
             Added = Date(file["dateAdded"]),
             SeasonNumber = (int?)file["seasonNumber"],
+            AlbumId = (int?)file["albumId"],
             Path = Text(file["path"]),
             Size = (long?)file["size"] ?? 0,
             OriginalName = Text(file["sceneName"]) ?? Text(file["originalFilePath"]),

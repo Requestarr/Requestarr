@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
+using Moq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Requestarr.Core.Audit;
@@ -195,6 +197,49 @@ namespace Requestarr.Core.Test.MediaServers
             Problems.All().Should().ContainSingle().Which.Should().BeEquivalentTo(new { Title = AtHome, Problem = $"Plex has files of {New} under it too, and Requestarr can't tell for sure that they belong there.", Fix = ProblemFix.None });
         }
 
+        // A folder the app doesn't have, with the show's own files by a name the app knows it by.
+        [TestCase("Season 1 (2008)")]
+        [TestCase("Season 1")]
+        public async Task files_by_a_name_the_show_goes_by_are_its_own(string season)
+        {
+            var file = $"{FakePlexServer.Tv}/HP/{season}/Harry.Potter.S01E01.1080p.WEB-DL-GRP.mkv";
+            Sonarr.Catalog.Single(c => c.TvdbId == AtHomeId).OtherTitles.Add("Harry Potter");
+            Plex.Disk[file] = true;
+            Plex.Under[file] = "5";
+
+            (await Repair(_atHome)).Should().StartWith("Nothing was wrong");
+            await Problems.CheckAsync();
+
+            NothingWasTouched();
+            Problems.All().Should().BeEmpty();
+        }
+
+        // The app took it in by a name it knows both shows by.
+        [Test]
+        public async Task the_check_asks_about_a_file_named_as_the_other_show_too()
+        {
+            Sonarr.Catalog.Single(c => c.TvdbId == AtHomeId).OtherTitles.Add("Harry Potter");
+            Files(_atHome, AtHome, AtHomeRelease, "Harry.Potter.S01E0{0}.The.Vanishing.Glass.1080p.WEB-DL-GRP");
+            KnownTitles.Known.RemoveAll(k => k.Ids.Contains($"tvdb://{NewId}"));
+            KnownTitles.Known.Add(new TitleFacts("Harry Potter", 2026) { Ids = new[] { $"tvdb://{NewId}" }, Episodes = new[] { new ListedEpisode(1, 2, "The Vanishing Glass") } });
+
+            await Problems.CheckAsync();
+
+            Problems.All().Should().ContainSingle().Which.Why.Should().Be($"S1E2 is from {New}.");
+            NothingWasTouched();
+        }
+
+        [Test]
+        public void files_go_nowhere_while_the_app_is_away()
+        {
+            var checks = new Mock<IRemakeCheck>();
+            checks.Setup(c => c.CheckAsync(It.IsAny<BackendInstance>(), It.IsAny<ContentType>(), It.IsAny<int>(), It.IsAny<MediaServerTitle>(), It.IsAny<IReadOnlyCollection<string>>())).ThrowsAsync(new BackendException("away"));
+            var owners = new FileOwners(Mocker.Resolve<IBackendService>(), checks.Object, NLog.LogManager.GetCurrentClassLogger());
+            var order = owners.Knowing(new MediaServerFixOrder(new MediaServerTitle(ContentType.Tv, "Harry Potter at Home", 2020, new[] { $"tvdb://{AtHomeId}" }), $"/data/tv/{AtHome}", Array.Empty<string>(), default));
+
+            order.MayGiveBack(order.OwnerOf(OnPlex(New, 1)), new[] { OnPlex(New, 1) }).Should().BeFalse();
+        }
+
         [Test]
         public async Task two_shows_with_nothing_wrong_say_what_was_checked()
         {
@@ -206,12 +251,13 @@ namespace Requestarr.Core.Test.MediaServers
             Problems.All().Should().BeEmpty();
         }
 
+        // Whatever was said to be wrong with it.
         [Test]
-        public async Task a_file_nothing_tells_of_goes_to_the_admins_and_is_never_called_right()
+        public async Task a_file_nothing_tells_of_goes_to_the_admins_and_is_never_called_right([Values(RepairReason.SomethingElse, RepairReason.Missing, RepairReason.Twice)] RepairReason reason)
         {
             Files(_atHome, AtHome, "e1", AtHomeRelease);
 
-            (await Repair(_atHome, season: 1, episode: 1)).Should().Be($"Plex has it as **{AtHome}**, but Requestarr can't tell if the file is the right one. The admins have been told.");
+            (await Repair(_atHome, reason, season: 1, episode: 1)).Should().Be($"Plex has it as **{AtHome}**, but Requestarr can't tell if the file is the right one. The admins have been told.");
 
             Problems.All().Should().ContainSingle().Which.Should().BeEquivalentTo(new { Title = AtHome, Problem = RepairText.UnsureFiles, Plan = RepairText.UnsurePlan, Fix = ProblemFix.None });
             await Problems.CheckAsync();
@@ -249,6 +295,18 @@ namespace Requestarr.Core.Test.MediaServers
 
             Mocker.Resolve<IMediaServerFixes>().LatestFor(Instance("Sonarr").Id, _atHome).Message
                 .Should().Be($"**{AtHome}** is showing correctly in Plex now. But 1 of its files is an episode of **{New}**. Use `/replace` to get the right one.");
+        }
+
+        [Test]
+        public async Task an_admins_repair_on_the_web_says_when_the_files_cannot_be_told()
+        {
+            Files(_atHome, AtHome, "e1", "e2");
+
+            await Mocker.Resolve<ILibraryTitles>().KnownAsync(Mocker.Resolve<IBackendService>().All());
+            await Mocker.Resolve<IMediaServerFixes>().AskAsync(Actor.Web("owner"), ContentType.Tv, Instance("Sonarr").Id, _atHome);
+
+            Mocker.Resolve<IMediaServerFixes>().LatestFor(Instance("Sonarr").Id, _atHome).Message
+                .Should().Be($"**{AtHome}** is showing correctly in Plex now. But Requestarr can't tell if the files are the right ones.");
         }
 
         [Test]

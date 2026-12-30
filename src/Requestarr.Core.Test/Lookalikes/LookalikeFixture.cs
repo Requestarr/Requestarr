@@ -6,7 +6,9 @@ using FluentAssertions;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Requestarr.Core.Backends;
+using Requestarr.Core.BadEpisodes;
 using Requestarr.Core.Lookalikes;
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Users;
@@ -229,6 +231,24 @@ namespace Requestarr.Core.Test.Lookalikes
             Radarr.DeletedMovieFiles.Should().BeEmpty();
             Lines().Should().BeEmpty();
             Reload(request.Id).Status.Should().Be(RequestStatus.Available);
+        }
+
+        // /replace changes only the file, so its new copy sets off nothing on the media server.
+        [Test]
+        public async Task a_new_file_has_its_match_checked_unless_replace_brought_it([Values] bool isReplaced)
+        {
+            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition> { new() { Id = 1, Name = "Attic", Implementation = "Plex", Enable = true } });
+            var request = await SentMovie(Alice, Runner);
+            Arrived(request, RunnerRelease);
+
+            if (isReplaced)
+            {
+                Mocker.Resolve<IEpisodeFlagRepository>().Insert(new EpisodeFlag { ContentType = ContentType.Movie, BackendId = request.BackendId.Value, SeriesId = request.ExternalItemId.Value, Show = "Runner (2026)", Flagged = DateTime.UtcNow });
+            }
+
+            await Availability.CheckAllAsync();
+
+            Mocker.Resolve<IPendingMatchRepository>().All().Should().HaveCount(isReplaced ? 0 : 1);
         }
 
         [Test]

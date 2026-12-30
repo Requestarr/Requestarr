@@ -69,7 +69,7 @@ namespace Requestarr.Core.Remakes
 
             if (type == ContentType.Music)
             {
-                return await ArtistAsync(instance, item, itemId, other);
+                return await ArtistAsync(instance, item, itemId, other, paths);
             }
 
             var files = (await _backends.ApiFor(instance).GetFilesAsync(instance.Config, itemId)).Where(f => IsAsked(item, f, paths)).ToList();
@@ -83,7 +83,7 @@ namespace Requestarr.Core.Remakes
         }
 
         // An app matches music to its artist by the tracks, so an album only one of the two made says whose the folder is.
-        private async Task<RemakeAnswer> ArtistAsync(BackendInstance instance, MediaLookupResult item, int itemId, TitleFacts other)
+        private async Task<RemakeAnswer> ArtistAsync(BackendInstance instance, MediaLookupResult item, int itemId, TitleFacts other, IReadOnlyCollection<string> paths)
         {
             var app = await _titles.FactsAsync(instance, ContentType.Music, MediaServerTitles.Of(ContentType.Music, item));
             var albums = (await _lidarr.GetAlbumsAsync(instance.Config, itemId)).Where(a => a.TrackFiles > 0)
@@ -91,7 +91,20 @@ namespace Requestarr.Core.Remakes
             var shared = albums.Count(a => other.Albums.Any(o => Lookalikes.TitleNames.SameWords(o, a.Album)));
             var isOneTitle = app.Ids.Intersect(other.Ids, StringComparer.OrdinalIgnoreCase).Any() || (shared >= SharedAlbums && shared == albums.Count);
 
-            return AnswerOf(app, other, albums) with { IsOneTitle = isOneTitle };
+            return AnswerOf(app, other, await OnlyAskedAsync(instance, item, itemId, albums, paths)) with { IsOneTitle = isOneTitle };
+        }
+
+        // An artist's other albums say nothing about one made with somebody else.
+        private async Task<IReadOnlyList<SeenFile>> OnlyAskedAsync(BackendInstance instance, MediaLookupResult artist, int itemId, IReadOnlyList<SeenFile> albums, IReadOnlyCollection<string> paths)
+        {
+            if (paths.Count == 0)
+            {
+                return albums;
+            }
+
+            var asked = (await _backends.ApiFor(instance).GetFilesAsync(instance.Config, itemId)).Where(f => IsAsked(artist, f, paths)).Select(f => f.AlbumId).ToHashSet();
+
+            return albums.Where(a => asked.Contains(a.Id)).ToList();
         }
 
         private static RemakeAnswer AnswerOf(TitleFacts app, TitleFacts other, IReadOnlyList<SeenFile> files)

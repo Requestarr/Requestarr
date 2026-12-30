@@ -209,7 +209,7 @@ namespace Requestarr.Core.MediaServers
             {
                 var now = await _fixes.LookAsync(type, asked.BackendId, asked.ItemId);
 
-                var isStillAsked = now == TitleNow.FilesUnsure && asked.Askers.Exists(a => a.Reason == RepairReason.SomethingElse);
+                var isStillAsked = now == TitleNow.FilesUnsure && (asked.Problem == RepairText.UnsureFiles || asked.Askers.Exists(a => a.Reason == RepairReason.SomethingElse));
 
                 if (now is TitleNow.Unsure or TitleNow.Wrong || isStillAsked)
                 {

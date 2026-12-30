@@ -20,6 +20,10 @@ namespace Requestarr.Core.Test.MediaServers
 
         // The name as a word: not in a longer one, a member of something (MediaServerProvider.Plex) or what code calls something.
         private static readonly Regex Named = new($@"(?<![\w.])({string.Join("|", Enum.GetNames<MediaServerProvider>())}|Emby)(?!\w|\s*(=|{{ get))");
+
+        // One put into a text from code: "{MediaServerProvider.Plex}", or a server's own text used anywhere but in its parts.
+        private static readonly Regex PutIn = new($@"\{{MediaServerProvider\.\w+}}|(?<!\w)({string.Join("|", Enum.GetNames<MediaServerProvider>())})Text\.");
+
         private static readonly Regex OwnKey = new("^(Connection|Get)?Plex");
 
         // The list of them itself, and the provisioning file's own headings.
@@ -38,7 +42,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             var found = Directory.GetFiles(Path.Combine(Root, folder), files, SearchOption.AllDirectories)
                 .Where(f => !Path.GetFileName(f).StartsWith("Plex", StringComparison.OrdinalIgnoreCase) && !NotTexts.Contains(Path.GetFileName(f)))
-                .SelectMany(f => File.ReadLines(f).Select(WithoutComment).Where(l => Named.IsMatch(l)).Select(l => $"{Path.GetFileName(f)}: {l.Trim()}"));
+                .SelectMany(f => File.ReadLines(f).Select(WithoutComment).Where(l => Named.IsMatch(l) || PutIn.IsMatch(l)).Select(l => $"{Path.GetFileName(f)}: {l.Trim()}"));
 
             found.Should().BeEmpty("a text takes the connected media server's name (MediaServerDefinition.Kind, IMediaServerConnections)");
         }

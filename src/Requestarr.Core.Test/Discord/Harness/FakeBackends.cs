@@ -297,9 +297,10 @@ namespace Requestarr.Core.Test.Discord.Harness
         public List<int> FilesRead { get; } = new();
 
         public async Task<List<LibraryPlace>> GetPlacesAsync(BackendSettings settings) => (await GetLibraryAsync(settings))
-            .Select(title => (Title: title, Files: FilesOf.GetValueOrDefault(title.Id) ?? new List<LibraryFile>()))
-            .Select(t => new LibraryPlace(t.Title, Catalog.Find(c => (c.LibraryId ?? Library.GetValueOrDefault((settings.Url, Key(c)))) == t.Title.Id)?.Path, t.Files.Count, t.Files.Sum(f => f.Size))
+            .Select(title => (Title: title, Files: FilesOf.GetValueOrDefault(title.Id) ?? new List<LibraryFile>(), Item: Catalog.Find(c => (c.LibraryId ?? Library.GetValueOrDefault((settings.Url, Key(c)))) == title.Id)))
+            .Select(t => new LibraryPlace(t.Title, t.Item?.Path, t.Files.Count, t.Files.Sum(f => f.Size))
             {
+                OtherTitles = t.Item?.OtherTitles ?? new List<string>(),
                 OnlyFile = this is IRadarrApi && t.Files.Count == 1 ? t.Files[0] : null
             }).ToList();
 

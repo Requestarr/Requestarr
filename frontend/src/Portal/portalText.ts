@@ -174,8 +174,8 @@ export function contentTypeIcon(contentType: ContentType) {
   return contentType === 'music' ? icons.AUDIO : icons.FILM;
 }
 
-// Requestarr answers in Discord's words, with Discord's markup: bold, mentions and times. In the web app those are
-// plain text and a readable time.
+// Requestarr answers in Discord's words, with Discord's markup: bold, commands, mentions and times. In the web app
+// those are plain text and a readable time.
 export function plainText(discord: string) {
   return discord
     .replace(/<t:(\d+)(:[a-zA-Z])?>/g, (_, seconds: string) =>
@@ -183,6 +183,7 @@ export function plainText(discord: string) {
     )
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/`(.+?)`/g, '$1')
+    .replace(/<(\/[^:>]+):\d+>/g, '$1')
     .replace(/<#\d+>/g, translate('PortalTheirChannel'))
     .replace(/<@!?\d+>\s*/g, '');
 }

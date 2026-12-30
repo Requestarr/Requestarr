@@ -162,7 +162,7 @@ namespace Requestarr.Core.MediaServers
 
             // An artist's albums are for the admins to move.
             var isTheirs = found.Wrong != null && fix.ContentType == ContentType.Music;
-            repair.IsUnsure = isTheirs || (found.IsUnsure && repair.Reason == RepairReason.SomethingElse);
+            repair.IsUnsure = isTheirs || found.IsUnsure;
 
             if (found.Wrong == null || isTheirs)
             {
@@ -565,9 +565,16 @@ namespace Requestarr.Core.MediaServers
         // For the admin who asked on the web: " But the file is an episode of ..." A member's repair has asked the files already.
         private async Task<string> WrongFilesAsync(MediaServerFix fix, MediaServerFixStep step)
         {
-            if (fix.For != MediaServerFixFor.WebApp || step.State != MediaServerFixState.Right || await AskFilesAsync(fix) is not { Wrong: { } wrong })
+            if (fix.For != MediaServerFixFor.WebApp || step.State != MediaServerFixState.Right)
             {
                 return null;
+            }
+
+            var found = await AskFilesAsync(fix);
+
+            if (found.Wrong is not { } wrong)
+            {
+                return found.IsUnsure ? $" But {RepairText.CannotTellFiles(fix)}" : null;
             }
 
             fix.Repair = new Repair { WrongTitle = wrong.Server.Name, WrongFiles = wrong.Strays.Count };
