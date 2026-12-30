@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -131,7 +132,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             Files(_atHome, AtHome, NewRelease, AtHomeRelease);
 
-            (await Repair(_atHome, reason, season: 1, episode: 1)).Should().Be($"Plex is right, but the file is an episode of **{New}**. Use `/replace` to get the right one.");
+            (await Repair(_atHome, reason, season: 1, episode: 1)).Should().Be($"Plex has the right show, but the file is an episode of **{New}**. Use `/replace` to get the right one.");
 
             NothingWasTouched();
             var row = Problems.All().Should().ContainSingle().Subject;
@@ -170,6 +171,28 @@ namespace Requestarr.Core.Test.MediaServers
 
             NothingWasTouched();
             Problems.All().Should().ContainSingle().Which.Problem.Should().Be($"Plex has files of {New} under it too, and Requestarr can't tell for sure that they belong there.");
+        }
+
+        // Its folder has no year, so only the files' own names tell. The check lists it without anyone asking.
+        [Test]
+        public async Task files_named_as_a_show_no_app_has_are_never_called_right([Values] bool isAsked)
+        {
+            const string file = $"{FakePlexServer.Tv}/Harry Potter/Season 1/Harry.Potter.2026.S01E01.1080p.WEB-DL-GRP.mkv";
+            Sonarr.Catalog.Single(c => c.TvdbId == NewId).LibraryId = null;
+            Plex.Items.RemoveAll(i => i.Key == "6");
+            Plex.Under.Where(u => u.Value == "6").Select(u => u.Key).ToList().ForEach(f => Plex.Under.Remove(f));
+            Plex.Disk[file] = true;
+            Plex.Under[file] = "5";
+
+            if (isAsked)
+            {
+                (await Repair(_atHome)).Should().Be($"Couldn't repair **{AtHome}** by itself. The admins have been told.");
+            }
+
+            await Problems.CheckAsync();
+
+            NothingWasTouched();
+            Problems.All().Should().ContainSingle().Which.Should().BeEquivalentTo(new { Title = AtHome, Problem = $"Plex has files of {New} under it too, and Requestarr can't tell for sure that they belong there.", Fix = ProblemFix.None });
         }
 
         [Test]
@@ -242,6 +265,60 @@ namespace Requestarr.Core.Test.MediaServers
 
             Problems.All().Should().ContainSingle(p => p.BackendId == Instance("Radarr").Id).Which.Should().BeEquivalentTo(new { Title = "Dune (1984)", Problem = "The file is another movie's.", Plan = "Use /replace to get the right one.", Fix = ProblemFix.None });
             NothingWasTouched();
+        }
+
+        [Test]
+        public async Task a_movie_file_nothing_tells_of_goes_to_the_admins()
+        {
+            Radarr.Catalog.Add(new MediaLookupResult { Title = "Dune", Year = 1984, TmdbId = 841, Path = "/data/movies/Dune (1984)", LibraryId = 41, HasFile = true });
+            Radarr.Catalog.Add(new MediaLookupResult { Title = "Dune", Year = 2021, TmdbId = 438631 });
+            Radarr.FilesOf[41] = new() { new LibraryFile(9, new JObject()) { Path = "/data/movies/Dune (1984)/d.mkv", Size = 10, OriginalName = "d" } };
+            Plex.Disk[$"{FakePlexServer.Movies}/Dune (1984)/d.mkv"] = true;
+            Plex.Items.Add(new PlexItem("7", "Dune", 1984, new[] { "tmdb://841" }) { Guid = "plex://movie/841" });
+            Plex.Under[$"{FakePlexServer.Movies}/Dune (1984)/d.mkv"] = "7";
+
+            var asked = await Mocker.Resolve<IRepairs>().AskAsync(Users.FindByDiscordId(Alice), Actor.Discord(Alice, "alice"), new RepairPick(new LibraryKey(ContentType.Movie, Instance("Radarr").Id, 41), RepairReason.SomethingElse));
+
+            asked.Should().NotBeNull();
+            Discord.Channels[ChannelOf(Alice)].Messages[^1].Content.Should().Contain("Plex has it as **Dune (1984)**, but Requestarr can't tell if the file is the right one. The admins have been told.");
+            NothingWasTouched();
+        }
+
+        // What's said has the kind of server that's connected, never what the admin named it or another one.
+        [TestCase("Plex")]
+        [TestCase("Jellyfin")]
+        public async Task every_answer_names_the_server_that_is_connected(string kind)
+        {
+            Server.Implementation = kind;
+            Server.Name = "Attic";
+            var answers = new List<string> { await Repair(_new), await Repair(_new, RepairReason.Missing), await Repair(_new, RepairReason.Picture) };
+
+            Files(_atHome, AtHome, NewRelease, AtHomeRelease);
+            answers.Add(await Repair(_atHome, season: 1, episode: 1));
+            Files(_atHome, AtHome, "e1", AtHomeRelease);
+            answers.Add(await Repair(_atHome, season: 1, episode: 1));
+            Files(_atHome, AtHome, AtHomeRelease, AtHomeRelease);
+            Plex.Under.Remove(OnPlex(AtHome, 1));
+            answers.Add(await Repair(_atHome, RepairReason.Missing));
+            Plex.Disk.Remove(OnPlex(AtHome, 1));
+            answers.Add(await Repair(_atHome, RepairReason.Missing));
+
+            answers.Should().Equal(
+                $"Nothing was wrong: {kind} has it as **{New}**, with only its own files. If the copy itself is bad, use `/replace`.",
+                $"Nothing was wrong with **{New}** in {kind}. If the copy itself is bad, use `/replace`.",
+                $"Repaired **{New}**: its picture and description are refreshed.",
+                $"{kind} has the right show, but the file is an episode of **{New}**. Use `/replace` to get the right one.",
+                $"{kind} has it as **{AtHome}**, but Requestarr can't tell if the file is the right one. The admins have been told.",
+                $"Repaired **{AtHome}**: episode 1 was missing. It's in {kind} now.",
+                $"{kind} shows **{AtHome}** now, except for files that look bad. Use /replace to get new copies.");
+        }
+
+        [Test]
+        public async Task without_a_server_there_is_nothing_to_repair_and_none_is_named()
+        {
+            Server.Enable = false;
+
+            (await Repair(_atHome)).Should().Be(MediaServerFixText.NotConnected);
         }
 
         private void Request(int series, int tvdbId, string title, int year) => Mocker.Resolve<IRequestRepository>().Insert(new Request

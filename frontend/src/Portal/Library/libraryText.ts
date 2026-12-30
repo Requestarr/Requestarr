@@ -68,6 +68,8 @@ export function serverLookText({ look, problem }: PortalServerLook) {
       return look.as
         ? translate('PortalServerAsAnother', { title: look.as })
         : translate('PortalServerNoDetails');
+    case 'holdsAnothers':
+      return translate('PortalServerHoldsAnothers', { title: look.as ?? '' });
     default:
       return translate('PortalServerMissing');
   }

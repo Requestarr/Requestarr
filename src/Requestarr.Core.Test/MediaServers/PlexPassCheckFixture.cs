@@ -42,7 +42,7 @@ namespace Requestarr.Core.Test.MediaServers
             var check = Subject.Check();
 
             check.Type.Should().Be(HealthCheckResult.Warning);
-            check.Message.Should().Be(MediaServerText.NoPlexPass("Plex"));
+            check.Message.Should().Be(PlexText.NoPlexPass("Plex"));
             VerifySaved(Times.Once());
         }
 

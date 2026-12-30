@@ -132,7 +132,7 @@ namespace Requestarr.Core.Portal
                 Titles.WithYear(title.Title, title.Year),
                 requestId,
                 requestId == null ? await DownloadedAsync(instance, type, itemId) : null,
-                Server?.Name,
+                Server?.Kind,
                 new PortalMedia(
                     title.PosterUrl ?? await PictureOfAsync(instance, title.MusicBrainzId),
                     title.Overview,

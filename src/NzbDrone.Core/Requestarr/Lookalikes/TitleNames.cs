@@ -168,6 +168,23 @@ namespace Requestarr.Core.Lookalikes
             return NameIn(release) is { } name && names.Any(n => BeginsWith(n, name) || BeginsWith(name, n));
         }
 
+        // The other title a file no app knows is named as, and its year when it says one; null for one that's named as the
+        // title, or as neither. One word less can be the title without its country, which only another year tells apart.
+        public static string OtherIn(string file, string title, int? year, out int? otherYear)
+        {
+            otherYear = null;
+
+            if (!MayBeAnothers(file, title, year, new[] { title }) || NameIn(file) is not { } name)
+            {
+                return null;
+            }
+
+            IsNamed(file, new[] { name }, out otherYear);
+            var isOtherYear = otherYear is { } said && YearOf(title, year) is { } own && Math.Abs(said - own) > 1;
+
+            return isOtherYear || (otherYear == null && !IsShortenedTo(title, name)) ? name : null;
+        }
+
         // Whether a release or a file has this episode's title right after its number: "S01E03.Thief.of.Budapest.1080p".
         public static bool SaysEpisode(string release, string episodeTitle)
         {

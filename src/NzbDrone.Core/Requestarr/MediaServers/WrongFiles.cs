@@ -73,7 +73,7 @@ namespace Requestarr.Core.MediaServers
                 if (answer.Wrong is { } wrong)
                 {
                     var isWanted = _requests.IsRequested(title.BackendId, title.ItemId) || titles.Any(t => t.Title.Ids.Intersect(wrong.Server.Ids).Any());
-                    found.Add(_judge.OfWrongFiles(_backends.Find(title.BackendId), server.Name, title, wrong, isWanted));
+                    found.Add(_judge.OfWrongFiles(_backends.Find(title.BackendId), server.Kind, title, wrong, isWanted));
                 }
                 else if (!answer.IsUnread)
                 {

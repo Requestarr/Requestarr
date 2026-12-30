@@ -128,7 +128,7 @@ namespace Requestarr.Core.MediaServers
 
         public Func<TimeSpan, Task> Pause { get; set; } = Task.Delay;
 
-        public string ServerName => Server()?.Name;
+        public string ServerName => Server()?.Kind;
 
         public async Task<MediaServerFix> ReadyAsync(RequestarrUser user, RepairPick pick)
         {
@@ -204,9 +204,9 @@ namespace Requestarr.Core.MediaServers
             }
             catch (MediaServerException ex)
             {
-                _logger.Debug(ex, "{0} couldn't be asked about {1}", server.Name, fix.Label);
-                fix.Repair.Away = server.Name;
-                fix.Message = MediaServerFixText.Unreachable(server.Name);
+                _logger.Debug(ex, "{0} couldn't be asked about {1}", server.Kind, fix.Label);
+                fix.Repair.Away = server.Kind;
+                fix.Message = MediaServerFixText.Unreachable(server.Kind);
             }
         }
 
@@ -261,7 +261,7 @@ namespace Requestarr.Core.MediaServers
             }
             catch (MediaServerException ex)
             {
-                _logger.Debug(ex, "{0} couldn't be asked about {1}; the next check tries again", server.Name, fix.Label);
+                _logger.Debug(ex, "{0} couldn't be asked about {1}; the next check tries again", server.Kind, fix.Label);
                 return TitleNow.Unsure;
             }
         }
@@ -381,7 +381,7 @@ namespace Requestarr.Core.MediaServers
             }
             catch (BackendException ex)
             {
-                _logger.Warn(ex, "Reading a title on {0} to put it right on {1} failed", instance.Name, server.Name);
+                _logger.Warn(ex, "Reading a title on {0} to put it right on {1} failed", instance.Name, server.Kind);
                 fix.Unreached = true;
 
                 if (fix.Repair != null)
@@ -536,13 +536,13 @@ namespace Requestarr.Core.MediaServers
             catch (MediaServerException ex) when (fix.Done == MediaServerFixActions.None && !fix.IsUnasked)
             {
                 fix.Unreached = true;
-                await FinishAsync(fix, null, MediaServerFixText.Unreachable(server.Name), ex.Message);
+                await FinishAsync(fix, null, MediaServerFixText.Unreachable(server.Kind), ex.Message);
                 return;
             }
             catch (Exception ex)
             {
-                _logger.Log(ex is MediaServerException ? LogLevel.Debug : LogLevel.Warn, ex, "{0} couldn't be asked about {1}; the next look tries again", server.Name, fix.Label);
-                await TellSlowAsync(fix, server.Name);
+                _logger.Log(ex is MediaServerException ? LogLevel.Debug : LogLevel.Warn, ex, "{0} couldn't be asked about {1}; the next look tries again", server.Kind, fix.Label);
+                await TellSlowAsync(fix, server.Kind);
                 return;
             }
 
@@ -554,12 +554,12 @@ namespace Requestarr.Core.MediaServers
             {
                 // Only what's really gone from there is told as cleared.
                 fix.Found = fix.Found.Where(f => f.Kind == ClearedKind.Returned ? fix.Done.HasFlag(MediaServerFixActions.Sent) : step.Left?.Contains(f.Name) == false).ToList();
-                await FinishAsync(fix, step.State, Answer(fix, step, server.Name) + await WrongFilesAsync(fix, step), step.Problem);
+                await FinishAsync(fix, step.State, Answer(fix, step, server.Kind) + await WrongFilesAsync(fix, step), step.Problem);
                 return;
             }
 
             Note(fix, step);
-            await TellSlowAsync(fix, server.Name);
+            await TellSlowAsync(fix, server.Kind);
         }
 
         // For the admin who asked on the web: " But the file is an episode of ..." A member's repair has asked the files already.

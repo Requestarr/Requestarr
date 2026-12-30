@@ -52,7 +52,7 @@ namespace Requestarr.Core.MediaServers
                         asked.Add((found.BackendId, found.ItemId));
                     }
 
-                    var judged = found.Shown == null ? found : await _judge.JudgeAsync(_backends.Find(found.BackendId), server.Name, found, IsWanted(found, titles));
+                    var judged = found.Shown == null ? found : await _judge.JudgeAsync(_backends.Find(found.BackendId), server.Kind, found, IsWanted(found, titles));
 
                     if (judged != null)
                     {
@@ -68,7 +68,7 @@ namespace Requestarr.Core.MediaServers
             }
             catch (BackendException ex)
             {
-                _logger.Warn(ex, "An app can't be asked for its titles, so they aren't compared with {0} this time", server.Name);
+                _logger.Warn(ex, "An app can't be asked for its titles, so they aren't compared with {0} this time", server.Kind);
                 return null;
             }
         }

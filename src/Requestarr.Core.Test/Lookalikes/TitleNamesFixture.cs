@@ -117,5 +117,21 @@ namespace Requestarr.Core.Test.Lookalikes
 
             return Regex.IsMatch(release, term[1..^2], RegexOptions.IgnoreCase);
         }
+
+        // A file no app knows, found under a title.
+        [TestCase("Harry.Potter.2026.S01E01.1080p-GRP.mkv", "Harry Potter at Home", 2020, "harry potter", 2026)]
+        [TestCase("Harry.Potter.S01E01.1080p-GRP.mkv", "Harry Potter at Home", 2020, "harry potter", null)]
+        [TestCase("Harry.Potter.at.Home.S01E01.1080p-GRP.mkv", "Harry Potter", 2026, "harry potter at home", null)]
+        [TestCase("Dune.2021.1080p.BluRay-GRP.mkv", "Dune", 1984, "dune", 2021)]
+        [TestCase("Dune.1984.2160p.BluRay-GRP.mkv", "Dune", 1984, null, null)]
+        [TestCase("The.Office.S01E01.720p-GRP.mkv", "The Office (US)", 2005, null, null)]
+        [TestCase("The.Office.2001.S01E01.720p-GRP.mkv", "The Office (US)", 2005, "the office", 2001)]
+        [TestCase("Money.Heist.S01E01.1080p-GRP.mkv", "La Casa de Papel", 2017, null, null)]
+        [TestCase("e1.mkv", "Harry Potter at Home", 2020, null, null)]
+        public void a_files_name_can_say_it_is_another_title(string file, string title, int year, string other, int? otherYear)
+        {
+            TitleNames.OtherIn(file, title, year, out var said).Should().Be(other);
+            (other == null ? null : said).Should().Be(otherYear);
+        }
     }
 }

@@ -148,7 +148,7 @@ namespace Requestarr.Core.MediaServers
         }
 
         // Nothing on the server can put that right, so nothing is started.
-        public static RepairOutcome OfWrongFiles(MediaServerFix fix, string server) => new($"{server} is right, but {WrongFiles(fix)}", $"nothing changed: {WhoseFiles(fix)}");
+        public static RepairOutcome OfWrongFiles(MediaServerFix fix, string server) => new($"{server} has the right {LibraryProblemText.KindOf(fix.ContentType)}, but {WrongFiles(fix)}", $"nothing changed: {WhoseFiles(fix)}");
 
         // "the file is an episode of **Harry Potter (2026)**. Use /replace to get the right one."
         public static string WrongFiles(MediaServerFix fix)

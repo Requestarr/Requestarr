@@ -39,7 +39,7 @@ namespace Requestarr.Core.MediaServers
             LeaveToTheirOwn(_looks);
             _looks.Where(l => l.Folders.Count > 0).ToList().ForEach(Read);
 
-            var problems = _looks.Where(l => !l.IsUnread).Select(l => ShownWrong(l) ?? LeftBehind(l) ?? ThereTwice(l) ?? Missing(l)).Where(p => p != null);
+            var problems = _looks.Where(l => !l.IsUnread).Select(l => ShownWrong(l) ?? LeftBehind(l) ?? ThereTwice(l) ?? Missing(l) ?? HoldsNobodys(l)).Where(p => p != null);
 
             return problems.Concat(NotShared()).Concat(NoAppsOwn())
                 .Concat(_shelf.Thinned.Select(l => new LibraryProblem(_type, l.Title, _text.DiskAway) { Library = l.Key, Plan = _text.BringDiskBack })).ToList();
@@ -217,6 +217,28 @@ namespace Requestarr.Core.MediaServers
 
         // How many files Plex has of the title in folders of another name.
         private int ElsewhereCount(Look look) => _shelf.Named(look.Title.Title).SelectMany(e => e.Files).Where(f => !f.IsGone).DistinctBy(f => f.Path).Count();
+
+        // Files under the title that are named as another one no app has: only an admin knows whether they belong there. Another
+        // title of the apps' is told of its own.
+        private LibraryProblem HoldsNobodys(Look look)
+        {
+            if (_type == ContentType.Music)
+            {
+                return null;
+            }
+
+            var others = look.Files.Select(f => f.Entry).Distinct().Where(e => !e.IsWrongFor(look.Title.Title)).SelectMany(e => e.Files.Except(look.Files))
+                .Where(f => !f.IsGone && !f.Path.Split('/').Any(_byFolder.Contains))
+                .Select(f => (File: f, Owner: FileOwners.NamedOwner(look.Title.Title, f.Path))).Where(f => f.Owner != null).ToList();
+
+            return others.Count == 0 ? null : Of(look, MediaServerText.HasOthers(PlexText.Name, others[0].Owner.Name)) with
+            {
+                Plan = PlexText.PartOthers(others[0].Owner.Name),
+                Files = others.Select(o => _shelf.Native(o.File.Path)).Distinct().ToList(),
+                ShownAs = others[0].File.Entry.Item.Name,
+                ShownKey = others[0].File.Entry.Item.Key
+            };
+        }
 
         // Its folder is looked for beside those of the app's other titles there.
         private LibraryProblem WhyMissing(Look look, LibraryProblem found)

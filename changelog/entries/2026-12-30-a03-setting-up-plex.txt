@@ -1,3 +1,3 @@
 audience: admins
 kind: new
-line: **Setting up Plex:** someone who accepts a Plex invite gets the setup steps in their own channel within a few minutes, so you don't have to talk them through it. People who already had access aren't messaged.
+line: **Setting up your media server:** someone who accepts its invite gets the setup steps in their own channel within a few minutes, so you don't have to talk them through it. People who already had access aren't messaged.

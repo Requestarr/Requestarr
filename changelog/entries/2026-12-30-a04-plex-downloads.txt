@@ -1,3 +1,3 @@
 audience: admins
 kind: new
-line: **Downloads from Plex:** choose who can download your movies and shows, with a switch for each person on the Plex users page and on their own page, or turn it off for everyone. People you newly share with can't download unless you turn on Allow downloads. Everyone else keeps what they have.
+line: **Downloads from your media server:** choose who can download your movies and shows, with a switch for each person under Members and on their own page, or turn it off for everyone. People you newly share with can't download unless you turn on Allow downloads. Everyone else keeps what they have.

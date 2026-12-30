@@ -28,7 +28,7 @@ namespace Requestarr.Core.MediaServers
             var without = _factory.All().Where(d => d.Enable && d.Settings is PlexSettings { Editions: true }).ToList().Where(d => !ShowsEditions(d)).ToList();
 
             return without.Any()
-                ? new HealthCheck(GetType(), HealthCheckResult.Warning, HealthCheckReason.PlexPassMissing, string.Join(" ", without.Select(s => MediaServerText.NoPlexPass(s.Name))), "#6-connect-plex-optional")
+                ? new HealthCheck(GetType(), HealthCheckResult.Warning, HealthCheckReason.PlexPassMissing, string.Join(" ", without.Select(s => PlexText.NoPlexPass(s.Name))), "#6-connect-plex-optional")
                 : new HealthCheck(GetType());
         }
 

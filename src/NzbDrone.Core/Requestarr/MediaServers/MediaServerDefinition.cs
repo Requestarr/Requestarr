@@ -12,6 +12,9 @@ namespace Requestarr.Core.MediaServers
         {
             Enable = true;
         }
+
+        // What texts call it: which media server it is, whatever the admin named the connection.
+        public string Kind => Implementation;
     }
 
     public interface IMediaServerRepository : IProviderRepository<MediaServerDefinition>

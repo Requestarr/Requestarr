@@ -147,6 +147,25 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - If Plex shows it right, it says nothing was wrong.
     - No file is removed or downloaded.
   - Checked automatically: the live fix in plex check.
+- **A title that plays another title's episode**
+  - Steps:
+    1. Have two shows whose names start the same, one's episode under the other.
+    2. Repair either one with /repair.
+  - Expect:
+    - Each show plays only its own episodes.
+    - They stay two shows.
+    - No file is removed or downloaded.
+  - Checked automatically: the live other titles files check.
+- **A file that is another title's**
+  - Steps:
+    1. Have an episode file that is really another show's.
+    2. Repair the show with /repair.
+    3. Open Library repair.
+  - Expect:
+    - The answer names the show the file is from, and /replace.
+    - The row says the same and has no Fix.
+    - No file is removed or downloaded.
+  - Checked automatically: the live other titles files check.
 - **A repair only an admin can settle**
   - Steps:
     1. Repair a title whose files look like another title's.

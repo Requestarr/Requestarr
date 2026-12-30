@@ -31,7 +31,7 @@ namespace Requestarr.Core.MediaServers
 
         public override bool OffersDownloads => true;
 
-        public override string DownloadsNote => MediaServerText.PlexDownloadsNote;
+        public override string DownloadsNote => PlexText.DownloadsNote;
 
         public override bool ShowsEditions => Settings.Editions && Settings.PlexPass;
 
@@ -39,12 +39,12 @@ namespace Requestarr.Core.MediaServers
         {
             if (string.IsNullOrWhiteSpace(Settings.AuthToken))
             {
-                return Failed(nameof(PlexSettings.SignIn), MediaServerText.SignInFirst);
+                return Failed(nameof(PlexSettings.SignIn), PlexText.SignInFirst);
             }
 
             if (string.IsNullOrWhiteSpace(Settings.ServerId))
             {
-                return Failed(nameof(PlexSettings.ServerId), MediaServerText.PickServer);
+                return Failed(nameof(PlexSettings.ServerId), PlexText.PickServer);
             }
 
             try
@@ -53,7 +53,7 @@ namespace Requestarr.Core.MediaServers
 
                 if (_server.Identity(url) != Settings.ServerId)
                 {
-                    return Failed(nameof(PlexSettings.Url), MediaServerText.DifferentServer(url));
+                    return Failed(nameof(PlexSettings.Url), MediaServerText.DifferentServer(PlexText.Name, url));
                 }
 
                 _server.Sections(url, Settings.AuthToken);
@@ -350,7 +350,7 @@ namespace Requestarr.Core.MediaServers
 
             var server = _plexTv.Servers(settings.AuthToken).FirstOrDefault(s => s.Id == settings.ServerId);
 
-            return server?.Address ?? throw new MediaServerException(MediaServerText.NoAddress(server?.Name ?? settings.ServerId));
+            return server?.Address ?? throw new MediaServerException(MediaServerText.NoAddress(PlexText.Name, server?.Name ?? settings.ServerId));
         }
 
         private object StartSignIn(string callbackUrl)
@@ -366,7 +366,7 @@ namespace Requestarr.Core.MediaServers
             var token = int.TryParse(pinId, out var id) ? _plexTv.TokenFor(id) : null;
 
             return token == null
-                ? throw new MediaServerException(MediaServerText.SignInNotFinished)
+                ? throw new MediaServerException(PlexText.SignInNotFinished)
                 : new { authToken = token };
         }
 
@@ -374,7 +374,7 @@ namespace Requestarr.Core.MediaServers
         {
             if (string.IsNullOrWhiteSpace(Settings.AuthToken))
             {
-                throw new MediaServerException(MediaServerText.SignInFirst);
+                throw new MediaServerException(PlexText.SignInFirst);
             }
 
             return _plexTv.Servers(Settings.AuthToken);
@@ -386,7 +386,7 @@ namespace Requestarr.Core.MediaServers
         {
             if (string.IsNullOrWhiteSpace(Settings.ServerId))
             {
-                throw new MediaServerException(MediaServerText.PickServer);
+                throw new MediaServerException(PlexText.PickServer);
             }
 
             var saved = (Settings.Libraries ?? new List<PlexLibrary>()).ToDictionary(l => l.Key);

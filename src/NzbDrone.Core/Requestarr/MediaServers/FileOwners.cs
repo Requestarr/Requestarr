@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using NLog;
@@ -106,11 +107,19 @@ namespace Requestarr.Core.MediaServers
             return above.Zip(folder.Split('/').Reverse()).TakeWhile(p => SamePath.Is(p.First, p.Second)).Count();
         }
 
-        // A folder no app has, named with a year that's plainly not this title's.
-        private static FileOwner NamedOwner(MediaServerTitle title, string file) => file.Split('/')[..^1].Reverse().Select(name => NamedWithYear.Match(name))
-            .Where(m => m.Success).Select(m => (Title: m.Groups["title"].Value, Year: int.Parse(m.Groups["year"].Value)))
+        // For a file no app has: its folder is named with a year that's plainly not this title's, or the file itself is named
+        // as another title whose name begins the same.
+        public static FileOwner NamedOwner(MediaServerTitle title, string file) => (ByFolder(title, file) ?? ByName(title, PlexShelf.NameOf(file))) is { } named
+            ? new FileOwner(new MediaServerTitle(title.Type, named.Title, named.Year, Array.Empty<string>()))
+            : null;
+
+        private static (string Title, int? Year)? ByFolder(MediaServerTitle title, string file) => file.Split('/')[..^1].Reverse().Select(name => NamedWithYear.Match(name))
+            .Where(m => m.Success).Select(m => (Title: m.Groups["title"].Value, Year: int.Parse(m.Groups["year"].Value, CultureInfo.InvariantCulture)))
             .Where(named => TitleNames.YearOf(title.Title, title.Year) is { } year && Math.Abs(named.Year - year) >= YearsApart)
-            .Select(named => new FileOwner(new MediaServerTitle(title.Type, named.Title, named.Year, Array.Empty<string>()))).FirstOrDefault();
+            .Select(named => ((string Title, int? Year)?)(named.Title, named.Year)).FirstOrDefault();
+
+        private static (string Title, int? Year)? ByName(MediaServerTitle title, string name) =>
+            TitleNames.OtherIn(name, title.Title, title.Year, out var year) is { } other ? (CultureInfo.InvariantCulture.TextInfo.ToTitleCase(other), year) : null;
 
         private static bool IsSameTitle(MediaServerTitle one, MediaServerTitle other) => one.Ids.Intersect(other.Ids).Any();
 

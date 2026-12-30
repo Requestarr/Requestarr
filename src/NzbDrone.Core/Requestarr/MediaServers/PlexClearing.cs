@@ -31,7 +31,7 @@ namespace Requestarr.Core.MediaServers
 
             if (libraries.FirstOrDefault(l => l.Key == _order.Library) is not { } library)
             {
-                return Settled(MediaServerFixState.NotShown, MediaServerText.LibraryGone);
+                return Settled(MediaServerFixState.NotShown, MediaServerText.LibraryGone(PlexText.Name));
             }
 
             if (_order.Entries.Count > 1)
@@ -54,7 +54,7 @@ namespace Requestarr.Core.MediaServers
 
             if (_order.Has(MediaServerFixActions.Merged) || !others.TrueForAll(kept.IsTwinOf))
             {
-                return Settled(MediaServerFixState.NotShown, MediaServerText.StillTwice(kept.Name));
+                return Settled(MediaServerFixState.NotShown, PlexText.StillTwice(kept.Name));
             }
 
             others.ForEach(e => _server.Merge(_url, _token, kept.Key, e.Key));
@@ -66,7 +66,7 @@ namespace Requestarr.Core.MediaServers
         {
             if (_order.Has(MediaServerFixActions.Scanned))
             {
-                return Settled(MediaServerFixState.NotShown, MediaServerText.KeptInTrash(entry.Name));
+                return Settled(MediaServerFixState.NotShown, PlexText.KeptInTrash(entry.Name));
             }
 
             var folders = _server.Files(_url, _token, entry).Select(f => FolderOf(library, f.Path)).Distinct().ToList();

@@ -62,8 +62,11 @@ namespace Requestarr.Core.Test.MediaServers
             await SecondCopyAsync("a second copy, repaired from the newer", _newer, Newer);
             await WholeEntryAsync("the whole entry, repaired from the older", _older, Older);
             await WholeEntryAsync("the whole entry, repaired from the newer", _newer, Newer);
-            await NothingWrongAsync();
+            await NothingWrongAsync("nothing wrong with the older", _older, Older);
+            await NothingWrongAsync("nothing wrong with the newer", _newer, Newer);
             await WrongFileAsync();
+            await BothAtOnceAsync();
+            await OneInTheLibraryAsync();
 
             _wrong.Should().BeEmpty();
         }
@@ -133,14 +136,14 @@ namespace Requestarr.Core.Test.MediaServers
             }
         }
 
-        private async Task NothingWrongAsync()
+        private async Task NothingWrongAsync(string part, int repaired, string name)
         {
-            var said = await RepairAsync(_older, null);
-            Log($"[nothing wrong] said: {said}");
+            var said = await RepairAsync(repaired, null);
+            Log($"[{part}] said: {said}");
 
-            if (!said.Contains("with only its own files"))
+            if (!said.StartsWith($"Nothing was wrong: Plex has it as **{name}**, with only its own files."))
             {
-                _wrong.Add($"[nothing wrong] {said}");
+                _wrong.Add($"[{part}] {said}");
             }
         }
 
@@ -176,6 +179,52 @@ namespace Requestarr.Core.Test.MediaServers
             if (!rows.Any(p => p.Title == Older && p.Fix == ProblemFix.None && p.Plan.Contains("/replace")))
             {
                 _wrong.Add("[wrong file] not listed");
+            }
+        }
+
+        // The newer show's first episode under the older one, whose third is a file of the newer one: the check does what it can.
+        private async Task BothAtOnceAsync()
+        {
+            var theirs = (await EpisodesAsync(Older)).Single(e => (int)e["index"] == 1);
+            var ours = (await EpisodesAsync(Newer)).Single(e => (int)e["index"] == 1);
+            await PlexAsync(HttpMethod.Put, $"/library/metadata/{theirs["ratingKey"]}/merge?ids={ours["ratingKey"]}");
+            await UntilAsync(ShownFilesAsync, s => s[Older].Count == 4, ShownWithin);
+            var before = Files();
+            Log($"[both at once] Plex before: {Told(await ShownFilesAsync())}");
+
+            await Problems.CheckAsync();
+
+            var after = await UntilAsync(ShownFilesAsync, s => s[Older].Count == 3 && s[Newer].Count == 2, ShownWithin);
+            Log($"[both at once] Plex after: {Told(after)}");
+            Log($"[both at once] listed: {string.Join("; ", Problems.All().Select(p => $"{p.Title}: {p.Problem} {p.Why} {p.Plan}"))}");
+            Files().Should().Equal(before);
+
+            if (after[Newer].Count != 2 || after[Newer].Exists(f => FolderOf(f) != Newer.Split(" (")[0]) || after[Older].Exists(f => FolderOf(f) != Older.Split(" (")[0]))
+            {
+                _wrong.Add($"[both at once] {Told(after)}");
+            }
+        }
+
+        // The app no longer has the newer show, and its episodes are all under the older one.
+        private async Task OneInTheLibraryAsync()
+        {
+            var shows = await ShownAsync(ShowLibrary);
+            await PlexAsync(HttpMethod.Put, $"/library/metadata/{KeyOf(shows, Older)}/merge?ids={KeyOf(shows, Newer)}");
+            await UntilAsync(ShownFilesAsync, s => s.Count == 1, ShownWithin);
+            var folder = (await SonarrLive.GetPlacesAsync(SonarrInstance.Config)).Single(p => p.Title.Id == _newer).Path;
+            await SendAsync(HttpMethod.Delete, $"{LiveDev.SonarrUrl}/api/v3/series/{_newer}?deleteFiles=false", null, LiveDev.SonarrKey);
+            var before = Files();
+
+            var said = await RepairAsync(_older, 1);
+
+            Log($"[one in the library] said: {said}");
+            Log($"[one in the library] Plex after: {Told(await ShownFilesAsync())}");
+            Files().Should().Equal(before);
+            LiveStackScript.Run(Script, "remove", folder);
+
+            if (said.StartsWith("Nothing was wrong"))
+            {
+                _wrong.Add($"[one in the library] {said}");
             }
         }
 

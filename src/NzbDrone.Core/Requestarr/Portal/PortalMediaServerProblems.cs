@@ -47,7 +47,7 @@ namespace Requestarr.Core.Portal
 
         public IEnumerable<PortalMediaServerProblem> Rows(ContentType? type, bool isIgnored)
         {
-            var servers = _servers.All().ToDictionary(s => s.Id, s => s.Name);
+            var servers = _servers.All().ToDictionary(s => s.Id, s => s.Kind);
 
             return (isIgnored ? _problems.Ignored() : _problems.All())
                 .Where(p => type == null || p.ContentType == type)
@@ -65,7 +65,7 @@ namespace Requestarr.Core.Portal
             var server = _servers.All().FirstOrDefault(s => s.Id == problem.ServerId);
 
             return new PortalMediaServerProblemDetails(
-                Row(problem, server?.Name),
+                Row(problem, server?.Kind),
                 problem.Folder,
                 problem.Files,
                 problem.ShownAs,

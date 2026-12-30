@@ -14,7 +14,7 @@ namespace NzbDrone.Core.Datastore.Migration
             Execute.Sql("UPDATE \"MediaServerProblems\" SET \"Fix\" = 0, \"Plan\" = 'Use /replace to get the right one.', \"State\" = CASE \"State\" WHEN 4 THEN 4 ELSE 0 END WHERE \"Fix\" = 7");
             Delete.Column("WrongFiles").FromTable("MediaServerProblems");
 
-            Execute.Sql("INSERT INTO \"RepairLookBacks\" (\"Target\", \"Detail\") SELECT DISTINCT \"TargetId\", \"Detail\" FROM \"AuditEntries\" WHERE \"Action\" IN ('mediaserver.fix.result', 'mediaserver.match')");
+            Execute.Sql("INSERT INTO \"RepairLookBacks\" (\"Target\", \"Detail\") SELECT DISTINCT \"TargetId\", \"Detail\" FROM \"AuditEntries\" WHERE \"Action\" IN ('mediaserver.fix.result', 'mediaserver.match') AND NOT EXISTS (SELECT 1 FROM \"RepairLookBacks\" WHERE \"Target\" = \"TargetId\" AND \"RepairLookBacks\".\"Detail\" = \"AuditEntries\".\"Detail\")");
 
             // Without its last run, the check comes soon after the start.
             Execute.Sql("DELETE FROM \"ScheduledTasks\" WHERE \"TypeName\" = 'Requestarr.Core.MediaServers.LibraryRepairCommand'");

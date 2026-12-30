@@ -509,7 +509,7 @@ namespace Requestarr.Core.Test.MediaServers
             LookAtArtist(order).Did.Should().Be(MediaServerFixActions.Matched);
             order = order with { Done = order.Done | MediaServerFixActions.Matched | MediaServerFixActions.Refreshed };
 
-            LookAtArtist(order).Should().BeEquivalentTo(new { State = MediaServerFixState.NotShown, Problem = MediaServerText.StillAnother("Somebody") });
+            LookAtArtist(order).Should().BeEquivalentTo(new { State = MediaServerFixState.NotShown, Problem = PlexText.StillAnother("Somebody") });
             _plex.Did.Should().Equal($"match 9 mbid-{ArtistId}");
         }
 

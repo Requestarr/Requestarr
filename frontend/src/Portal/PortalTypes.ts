@@ -462,10 +462,10 @@ export interface PortalLibraryPage extends PortalLibraryRef {
   openRemoval?: PortalRemoval;
 }
 
-// What the media server shows for a title: as another's name, null for an entry without details; or why that can't be said.
+// What the media server shows for a title: as the other title's name, null for an entry without details; or why that can't be said.
 export interface PortalServerLook {
   look: {
-    state: 'right' | 'someMissing' | 'missing' | 'asAnother';
+    state: 'right' | 'someMissing' | 'missing' | 'asAnother' | 'holdsAnothers';
     as: string | null;
     missing: number;
   } | null;

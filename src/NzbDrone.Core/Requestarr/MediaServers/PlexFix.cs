@@ -77,18 +77,18 @@ namespace Requestarr.Core.MediaServers
 
             if (places.Folders.Count == 0)
             {
-                return Settled(MediaServerFixState.NotShown, MediaServerText.FolderNotThere(_order.FolderName));
+                return Settled(MediaServerFixState.NotShown, MediaServerText.FolderNotThere(PlexText.Name, _order.FolderName));
             }
 
             if (places.Unclear != null)
             {
-                return Settled(MediaServerFixState.NotShown, MediaServerText.TwoFolders(NameOf(places.Unclear), _order.FolderName));
+                return Settled(MediaServerFixState.NotShown, MediaServerText.TwoFolders(PlexText.Name, NameOf(places.Unclear), _order.FolderName));
             }
 
             // The disk may only be away.
             if (places.Files.Count == 0)
             {
-                return Settled(MediaServerFixState.BadFile, Reason(places.Gone.Select(f => MediaServerText.FileGone(NameOf(f))).ToList()));
+                return Settled(MediaServerFixState.BadFile, Reason(places.Gone.Select(f => MediaServerText.FileGone(PlexText.Name, NameOf(f))).ToList()));
             }
 
             var there = EntriesAt(places);
@@ -98,7 +98,7 @@ namespace Requestarr.Core.MediaServers
             if (_order.IsOnlyScanned && _order.Has(MediaServerFixActions.Scanned))
             {
                 var shown = FilesOf(entries);
-                var late = places.Files.Where(f => !shown.Contains(f)).Select(f => MediaServerText.FileNotTaken(NameOf(f))).ToList();
+                var late = places.Files.Where(f => !shown.Contains(f)).Select(f => MediaServerText.FileNotTaken(PlexText.Name, NameOf(f))).ToList();
 
                 return late.Count == 0 ? Settled(MediaServerFixState.Right) : Settled(MediaServerFixState.BadFile, Reason(late));
             }
@@ -129,8 +129,8 @@ namespace Requestarr.Core.MediaServers
             var hasAny = places.Files.Any(shown.Contains);
 
             // Gone from the disk, or Plex won't take them.
-            var bad = places.Gone.Select(f => MediaServerText.FileGone(NameOf(f)))
-                .Concat(places.Files.Where(f => !shown.Contains(f)).Select(f => MediaServerText.FileNotTaken(NameOf(f))))
+            var bad = places.Gone.Select(f => MediaServerText.FileGone(PlexText.Name, NameOf(f)))
+                .Concat(places.Files.Where(f => !shown.Contains(f)).Select(f => MediaServerText.FileNotTaken(PlexText.Name, NameOf(f))))
                 .ToList();
 
             if (bad.Count > 0 && (!hasAny || !_order.Has(MediaServerFixActions.LeftOut)))
@@ -180,13 +180,13 @@ namespace Requestarr.Core.MediaServers
                 return Settled(MediaServerFixState.NotShown, Reason(stillWrong.Select(e => WhyWrong(e, id, places)).Concat(bad).ToList()));
             }
 
-            bad.AddRange(entries.SelectMany(e => e.Files).Where(f => places.IsOneOfFiles(f) && !f.IsReadable).Select(f => f.Path).Distinct().Select(f => MediaServerText.FileUnreadable(NameOf(f))));
+            bad.AddRange(entries.SelectMany(e => e.Files).Where(f => places.IsOneOfFiles(f) && !f.IsReadable).Select(f => f.Path).Distinct().Select(f => MediaServerText.FileUnreadable(PlexText.Name, NameOf(f))));
 
             if (bad.Count == 0)
             {
                 // A dead entry left over doesn't keep the title from being right; the admins hear of it.
                 var dead = wrong.Concat(entries.Where(e => e.IsDead && !e.HoldsOthers)).FirstOrDefault();
-                return Settled(MediaServerFixState.Right, dead == null ? null : MediaServerText.LeftOver(dead.Item.Name));
+                return Settled(MediaServerFixState.Right, dead == null ? null : MediaServerText.LeftOver(PlexText.Name, dead.Item.Name));
             }
 
             return Settled(bad.Count < _order.Files.Count ? MediaServerFixState.SomeBad : MediaServerFixState.BadFile, Reason(bad));
@@ -312,10 +312,10 @@ namespace Requestarr.Core.MediaServers
         {
             if (entry.Files.FirstOrDefault(f => !places.IsSurelyOurs(f.Path)) is { } file)
             {
-                return MediaServerText.UnsureFolder(places.Folders.First(f => f.Contains(file.Path)).Native, entry.Item.Title);
+                return PlexText.UnsureFolder(places.Folders.First(f => f.Contains(file.Path)).Native, entry.Item.Title);
             }
 
-            return entry.HoldsOthers || _order.Has(MediaServerFixActions.Matched) ? MediaServerText.StillAnother(entry.Item.Title) : MediaServerText.UnknownId(id);
+            return entry.HoldsOthers || _order.Has(MediaServerFixActions.Matched) ? PlexText.StillAnother(entry.Item.Title) : PlexText.UnknownId(id);
         }
 
         // Every entry in the library that has something from the title's folder, or had. Whatever else is in a show's or

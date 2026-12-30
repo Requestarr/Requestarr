@@ -11,6 +11,7 @@ using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Announcements
@@ -50,13 +51,14 @@ namespace Requestarr.Core.Announcements
         private readonly IRequestarrUserRepository _users;
         private readonly IUserIdentityRepository _identities;
         private readonly IConfigService _config;
+        private readonly IMediaServerConnections _servers;
         private readonly VersionPosts _posts;
         private readonly Logger _logger;
 
         // One start at a time: a server chosen while the bot connects never moves or posts a card twice.
         private readonly SemaphoreSlim _posting = new(1, 1);
 
-        public AnnouncementService(IDiscordGuildGateway gateway, IReleaseEnvironment environment, IGuildSetupService guildSetup, IDiscordGuildConfigRepository configs, IRequestarrUserRepository users, IUserIdentityRepository identities, IConfigService config, Logger logger)
+        public AnnouncementService(IDiscordGuildGateway gateway, IReleaseEnvironment environment, IGuildSetupService guildSetup, IDiscordGuildConfigRepository configs, IRequestarrUserRepository users, IUserIdentityRepository identities, IConfigService config, IMediaServerConnections servers, Logger logger)
         {
             _gateway = gateway;
             _environment = environment;
@@ -65,6 +67,7 @@ namespace Requestarr.Core.Announcements
             _users = users;
             _identities = identities;
             _config = config;
+            _servers = servers;
             _posts = new VersionPosts(gateway);
             _logger = logger;
         }
@@ -246,7 +249,7 @@ namespace Requestarr.Core.Announcements
 
             var standing = _environment.VersionPosts == VersionPostMode.Standing;
 
-            return Changelog().Versions(standing ? Posted() : PreviewedAgainst(), standing ? null : current, current);
+            return Changelog().For(_servers.ToLinkOn()?.ToString()).Versions(standing ? Posted() : PreviewedAgainst(), standing ? null : current, current);
         }
 
         // The entries this server has posted. A server that posted versions before entries were recorded counts every

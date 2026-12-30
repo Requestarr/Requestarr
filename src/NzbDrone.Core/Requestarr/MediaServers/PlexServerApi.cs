@@ -351,11 +351,11 @@ namespace Requestarr.Core.MediaServers
             try
             {
                 return JObject.Parse(Send(url, resource, token, HttpMethod.Get))["MediaContainer"]
-                    ?? throw new MediaServerException(MediaServerText.PlexAnsweredOddly(url));
+                    ?? throw new MediaServerException(MediaServerText.AnsweredOddly(PlexText.Name, url));
             }
             catch (Newtonsoft.Json.JsonException ex)
             {
-                throw new MediaServerException(MediaServerText.PlexAnsweredOddly(url), ex);
+                throw new MediaServerException(MediaServerText.AnsweredOddly(PlexText.Name, url), ex);
             }
         }
 
@@ -377,11 +377,11 @@ namespace Requestarr.Core.MediaServers
             }
             catch (HttpException ex)
             {
-                throw new MediaServerException(MediaServerText.PlexServerRefused(url, (int)ex.Response.StatusCode), ex);
+                throw new MediaServerException(MediaServerText.Refused(PlexText.Name, url, (int)ex.Response.StatusCode), ex);
             }
             catch (Exception ex) when (ex is not MediaServerException)
             {
-                throw new MediaServerException(MediaServerText.PlexServerUnreachable(url, ex.Message), ex);
+                throw new MediaServerException(MediaServerText.Unreachable(PlexText.Name, url, ex.Message), ex);
             }
         }
     }

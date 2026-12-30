@@ -1,3 +1,3 @@
 audience: admins
 kind: new
-line: **A page for titles nobody requested:** press one in the header search to see its app, what's downloaded and whether it's right in Plex. Fix it in Plex or remove it from there; the search list itself no longer has removal links.
+line: **A page for titles nobody requested:** press one in the header search to see its app, what's downloaded and whether it's right in your media server. Fix it there or remove it from there; the search list itself no longer has removal links.
