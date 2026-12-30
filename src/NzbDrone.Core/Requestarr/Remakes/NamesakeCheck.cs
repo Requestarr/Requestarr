@@ -98,7 +98,7 @@ namespace Requestarr.Core.Remakes
             var here = await _library.KnownAsync(_backends.All().Where(b => b.Enable && DiscordText.TypeOf(b) == title.Type).ToList());
 
             return here.SelectMany(l => l.Titles).Select(t => MediaServerTitles.Of(title.Type, t)).Concat(found).Where(n => IsNamesake(title, n))
-                .DistinctBy(n => n.Ids.DefaultIfEmpty(n.Title).First())
+                .DistinctBy(n => n.Ids.FirstOrDefault(n.Title))
                 .OrderByDescending(n => releases.Exists(r => TitleNames.IsNamed(r, new[] { n.Title }, out var year) && (year == null || year == n.Year)))
                 .Take(AtMost).ToList();
         }

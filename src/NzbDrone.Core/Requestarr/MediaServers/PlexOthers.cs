@@ -37,7 +37,7 @@ namespace Requestarr.Core.MediaServers
         {
             var there = _server.Files(_url, _token, part).Where(f => !f.IsGone).Select(f => f.Path).ToList();
             var others = there.Where(f => !folders.Any(o => o.Contains(f))).Select(f => (File: f, Owner: _order.OwnerOf(f))).Where(f => f.Owner != null)
-                .GroupBy(f => f.Owner.Name, f => f).Select(g => new OwnersFiles(g.First().Owner, g.Select(f => f.File).ToList())).ToList();
+                .GroupBy(f => f.Owner.Name).Select(g => new OwnersFiles(g.First().Owner, g.Select(f => f.File).ToList())).ToList();
 
             return new OthersHeld(part, others, others.Count == 1 && others[0].Files.Count == there.Count);
         }

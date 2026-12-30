@@ -231,12 +231,20 @@ namespace Requestarr.Core.MediaServers
                 .Where(f => !f.IsGone && !f.Path.Split('/').Any(_byFolder.Contains))
                 .Select(f => (File: f, Owner: FileOwners.NamedOwner(look.Title.Title, f.Path))).Where(f => f.Owner != null).ToList();
 
-            return others.Count == 0 ? null : Of(look, MediaServerText.HasOthers(PlexText.Name, others[0].Owner.Name)) with
+            if (others.Count == 0)
             {
-                Plan = PlexText.PartOthers(others[0].Owner.Name),
+                return null;
+            }
+
+            var other = others[0].Owner.Name;
+            var entry = others[0].File.Entry.Item;
+
+            return Of(look, MediaServerText.HasOthers(PlexText.Name, other)) with
+            {
+                Plan = PlexText.PartOthers(other),
                 Files = others.Select(o => _shelf.Native(o.File.Path)).Distinct().ToList(),
-                ShownAs = others[0].File.Entry.Item.Name,
-                ShownKey = others[0].File.Entry.Item.Key
+                ShownAs = entry.Name,
+                ShownKey = entry.Key
             };
         }
 

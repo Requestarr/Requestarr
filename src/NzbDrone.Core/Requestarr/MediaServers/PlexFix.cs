@@ -97,8 +97,7 @@ namespace Requestarr.Core.MediaServers
 
             if (_order.IsOnlyScanned && _order.Has(MediaServerFixActions.Scanned))
             {
-                var shown = FilesOf(entries);
-                var late = places.Files.Where(f => !shown.Contains(f)).Select(f => MediaServerText.FileNotTaken(PlexText.Name, NameOf(f))).ToList();
+                var late = NotTaken(places, FilesOf(entries)).ToList();
 
                 return late.Count == 0 ? Settled(MediaServerFixState.Right) : Settled(MediaServerFixState.BadFile, Reason(late));
             }
@@ -123,6 +122,9 @@ namespace Requestarr.Core.MediaServers
 
         private static HashSet<string> FilesOf(IEnumerable<Entry> entries) => entries.SelectMany(e => e.Files).Select(f => f.Path).ToHashSet(SamePath.Comparer);
 
+        private static IEnumerable<string> NotTaken(PlexPlaces places, HashSet<string> shown) =>
+            places.Files.Where(f => !shown.Contains(f)).Select(f => MediaServerText.FileNotTaken(PlexText.Name, NameOf(f)));
+
         private MediaServerFixStep Settle(PlexPlaces places, List<Entry> entries)
         {
             var shown = FilesOf(entries);
@@ -130,8 +132,7 @@ namespace Requestarr.Core.MediaServers
 
             // Gone from the disk, or Plex won't take them.
             var bad = places.Gone.Select(f => MediaServerText.FileGone(PlexText.Name, NameOf(f)))
-                .Concat(places.Files.Where(f => !shown.Contains(f)).Select(f => MediaServerText.FileNotTaken(PlexText.Name, NameOf(f))))
-                .ToList();
+                .Concat(NotTaken(places, shown)).ToList();
 
             if (bad.Count > 0 && (!hasAny || !_order.Has(MediaServerFixActions.LeftOut)))
             {

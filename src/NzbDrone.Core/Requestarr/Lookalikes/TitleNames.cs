@@ -162,7 +162,7 @@ namespace Requestarr.Core.Lookalikes
         {
             if (IsNamed(release, names, out var said))
             {
-                return said is { } found && YearOf(title, year) is { } own && Math.Abs(found - own) > 1;
+                return IsOtherYear(said, title, year);
             }
 
             return NameIn(release) is { } name && names.Any(n => BeginsWith(n, name) || BeginsWith(name, n));
@@ -180,9 +180,8 @@ namespace Requestarr.Core.Lookalikes
             }
 
             IsNamed(file, new[] { name }, out otherYear);
-            var isOtherYear = otherYear is { } said && YearOf(title, year) is { } own && Math.Abs(said - own) > 1;
 
-            return isOtherYear || (otherYear == null && !IsShortenedTo(title, name)) ? name : null;
+            return IsOtherYear(otherYear, title, year) || (otherYear == null && !IsShortenedTo(title, name)) ? name : null;
         }
 
         // Whether a release or a file has this episode's title right after its number: "S01E03.Thief.of.Budapest.1080p".
@@ -194,6 +193,9 @@ namespace Requestarr.Core.Lookalikes
 
             return title.Count > 0 && number >= 0 && words.Skip(number + 1).Take(title.Count).SequenceEqual(title);
         }
+
+        // Whether a year is plainly not the title's: sources often disagree by one.
+        public static bool IsOtherYear(int? said, string title, int? year) => said is { } found && YearOf(title, year) is { } own && Math.Abs(found - own) > 1;
 
         // The year a title goes by: the one in its name, else its own.
         public static int? YearOf(string title, int? year) => YearOf(new NamedTitle(title, year));

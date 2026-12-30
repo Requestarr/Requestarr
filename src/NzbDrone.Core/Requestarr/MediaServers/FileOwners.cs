@@ -9,6 +9,7 @@ using Requestarr.Core.Discord;
 using Requestarr.Core.Lookalikes;
 using Requestarr.Core.Remakes;
 using Requestarr.Core.Requests;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.MediaServers
 {
@@ -36,9 +37,6 @@ namespace Requestarr.Core.MediaServers
 
     public class FileOwners : IFileOwners
     {
-        // Two titles this close together can be one, listed a year apart.
-        private const int YearsApart = 2;
-
         // "Harry Potter (2026)", with anything an app adds after it.
         private static readonly Regex NamedWithYear = new(@"^(?<title>.+?) \((?<year>(?:19|20)\d\d)\)", RegexOptions.Compiled);
 
@@ -109,17 +107,17 @@ namespace Requestarr.Core.MediaServers
 
         // For a file no app has: its folder is named with a year that's plainly not this title's, or the file itself is named
         // as another title whose name begins the same.
-        public static FileOwner NamedOwner(MediaServerTitle title, string file) => (ByFolder(title, file) ?? ByName(title, PlexShelf.NameOf(file))) is { } named
-            ? new FileOwner(new MediaServerTitle(title.Type, named.Title, named.Year, Array.Empty<string>()))
-            : null;
+        public static FileOwner NamedOwner(MediaServerTitle title, string file) => ByFolder(title, file) ?? ByName(title, PlexShelf.NameOf(file));
 
-        private static (string Title, int? Year)? ByFolder(MediaServerTitle title, string file) => file.Split('/')[..^1].Reverse().Select(name => NamedWithYear.Match(name))
+        private static FileOwner ByFolder(MediaServerTitle title, string file) => file.Split('/')[..^1].Reverse().Select(name => NamedWithYear.Match(name))
             .Where(m => m.Success).Select(m => (Title: m.Groups["title"].Value, Year: int.Parse(m.Groups["year"].Value, CultureInfo.InvariantCulture)))
-            .Where(named => TitleNames.YearOf(title.Title, title.Year) is { } year && Math.Abs(named.Year - year) >= YearsApart)
-            .Select(named => ((string Title, int? Year)?)(named.Title, named.Year)).FirstOrDefault();
+            .Where(named => TitleNames.IsOtherYear(named.Year, title.Title, title.Year))
+            .Select(named => OwnerCalled(title.Type, named.Title, named.Year)).FirstOrDefault();
 
-        private static (string Title, int? Year)? ByName(MediaServerTitle title, string name) =>
-            TitleNames.OtherIn(name, title.Title, title.Year, out var year) is { } other ? (CultureInfo.InvariantCulture.TextInfo.ToTitleCase(other), year) : null;
+        private static FileOwner ByName(MediaServerTitle title, string name) =>
+            TitleNames.OtherIn(name, title.Title, title.Year, out var year) is { } other ? OwnerCalled(title.Type, CultureInfo.InvariantCulture.TextInfo.ToTitleCase(other), year) : null;
+
+        private static FileOwner OwnerCalled(ContentType type, string title, int? year) => new(new MediaServerTitle(type, title, year, Array.Empty<string>()));
 
         private static bool IsSameTitle(MediaServerTitle one, MediaServerTitle other) => one.Ids.Intersect(other.Ids).Any();
 

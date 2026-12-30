@@ -55,20 +55,21 @@ namespace Requestarr.Core.MediaServers
         {
             var waiting = _waiting.All().ToList();
             var found = new List<LibraryProblem>();
-            var isLeft = new HashSet<LookBack>();
-            var isSettled = new HashSet<LookBack>();
+            var settled = new HashSet<LookBack>();
+            var unsettled = new HashSet<LookBack>();
 
             foreach (var title in titles.Where(t => t.FileCount > 0))
             {
+                var key = (title.BackendId, title.ItemId);
                 var its = waiting.Where(w => w.IsOf(title)).ToList();
 
-                if (its.Count == 0 && _right.TryGetValue((title.BackendId, title.ItemId), out var known) && known == (title.FileCount, title.Size))
+                if (its.Count == 0 && _right.TryGetValue(key, out var known) && known == (title.FileCount, title.Size))
                 {
                     continue;
                 }
 
                 var answer = await LookAtAsync(title, its.Count > 0);
-                (answer is { Wrong: null, IsUnread: false } ? isSettled : isLeft).UnionWith(its);
+                (answer is { Wrong: null, IsUnread: false } ? settled : unsettled).UnionWith(its);
 
                 if (answer.Wrong is { } wrong)
                 {
@@ -77,11 +78,11 @@ namespace Requestarr.Core.MediaServers
                 }
                 else if (!answer.IsUnread)
                 {
-                    _right[(title.BackendId, title.ItemId)] = (title.FileCount, title.Size);
+                    _right[key] = (title.FileCount, title.Size);
                 }
             }
 
-            _waiting.DeleteMany(isSettled.Except(isLeft).ToList());
+            _waiting.DeleteMany(settled.Except(unsettled).ToList());
 
             return found;
         }
@@ -89,30 +90,28 @@ namespace Requestarr.Core.MediaServers
         // Every file of one that's waited for; of any other, only those that came in under a name that isn't quite its own.
         private async Task<NamesakeAnswer> LookAtAsync(KnownTitle title, bool isWaitedFor)
         {
-            var asked = Array.Empty<string>();
-
-            if (!isWaitedFor)
+            if (isWaitedFor)
             {
-                // Lidarr goes by the tracks themselves, not by what a file is called.
-                if (title.Title.Type == ContentType.Music)
-                {
-                    return new NamesakeAnswer();
-                }
-
-                if (title.Files() is not { } files)
-                {
-                    return new NamesakeAnswer { IsUnread = true };
-                }
-
-                asked = files.Where(f => f.CameAs != null && TitleNames.MayBeAnothers(f.CameAs, title.Title.Title, title.Title.Year, title.Names)).Select(f => f.Path).ToArray();
-
-                if (asked.Length == 0)
-                {
-                    return new NamesakeAnswer();
-                }
+                return await AskAsync(title, Array.Empty<string>());
             }
 
-            return await _namesakes.AskAsync(_backends.Find(title.BackendId), title.Title, title.ItemId, asked);
+            // Lidarr goes by the tracks themselves, not by what a file is called.
+            if (title.Title.Type == ContentType.Music)
+            {
+                return new NamesakeAnswer();
+            }
+
+            if (title.Files() is not { } files)
+            {
+                return new NamesakeAnswer { IsUnread = true };
+            }
+
+            var asked = files.Where(f => f.CameAs != null && TitleNames.MayBeAnothers(f.CameAs, title.Title.Title, title.Title.Year, title.Names)).Select(f => f.Path).ToArray();
+
+            return asked.Length == 0 ? new NamesakeAnswer() : await AskAsync(title, asked);
         }
+
+        private Task<NamesakeAnswer> AskAsync(KnownTitle title, IReadOnlyCollection<string> paths) =>
+            _namesakes.AskAsync(_backends.Find(title.BackendId), title.Title, title.ItemId, paths);
     }
 }

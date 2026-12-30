@@ -13,8 +13,7 @@ namespace Requestarr.Core.Remakes
     public interface IRemakeJudge
     {
         // The problem with what the files say; null when nothing's wrong after all. Found: one with another title shown (Shown).
-        // Wanted: someone asked for the app's title, or the
-        // other one is in an app too.
+        // Wanted: someone asked for the app's title, or the other one is in an app too.
         Task<LibraryProblem> JudgeAsync(BackendInstance instance, string server, LibraryProblem found, bool isWanted);
 
         // The problem with a title both show right, some of whose files are another's (its Strays).
@@ -40,7 +39,7 @@ namespace Requestarr.Core.Remakes
             var text = new LibraryProblemText(server, found.Type);
             var says = text.BothSay(instance.Name, RemakeText.Called(answer, true), RemakeText.Called(answer, false));
 
-            return Decide(found with { Says = says, Sides = RemakeText.Sides(answer) }, answer, new Asked(instance.Name, text, !isWanted));
+            return Decide(found with { Says = says, Sides = RemakeText.Sides(answer) }, answer, new Asked(instance.Name, text, isWanted));
         }
 
         public LibraryProblem OfWrongFiles(BackendInstance instance, string server, KnownTitle title, RemakeAnswer answer, bool isWanted)
@@ -60,7 +59,7 @@ namespace Requestarr.Core.Remakes
             };
             var isWrongShow = type == ContentType.Tv && isAll && answer.Strays.Count >= FilesJudge.Several && !isWanted;
 
-            return FilesAreWrong(found, answer, answer.Strays, new Asked(instance.Name, text, type == ContentType.Music || isWrongShow));
+            return FilesAreWrong(found, answer, answer.Strays, new Asked(instance.Name, text, isWanted), type == ContentType.Music || isWrongShow);
         }
 
         private static LibraryProblem Decide(LibraryProblem found, RemakeAnswer answer, Asked asked)
@@ -71,22 +70,22 @@ namespace Requestarr.Core.Remakes
             {
                 FilesAnswer.App => found with { Why = RemakeText.TheyAre(answer, true) },
                 FilesAnswer.Unsure => found with { Why = RemakeText.NotSure(answer.FileCount), Fix = ProblemFix.ChangeAnyway },
-                _ => FilesAreWrong(found, answer, answer.Files.Servers, asked with { IsAppsMistake = IsAppsMistake(found, answer, asked) })
+                _ => FilesAreWrong(found, answer, answer.Files.Servers, asked, IsAppsMistake(found, answer, asked))
             };
         }
 
         // Nobody wants the app's title, or an album says it: it's the app that has the wrong one.
         private static bool IsAppsMistake(LibraryProblem found, RemakeAnswer answer, Asked asked) =>
-            found.Type == ContentType.Music || (answer.Answer == FilesAnswer.Server && found.Files.Count == 0 && asked.IsAppsMistake);
+            found.Type == ContentType.Music || (answer.Answer == FilesAnswer.Server && found.Files.Count == 0 && !asked.IsWanted);
 
         // Whichever files they are, only /replace gets others: nothing of a file is changed from here.
-        private static LibraryProblem FilesAreWrong(LibraryProblem found, RemakeAnswer answer, IReadOnlyList<SeenFile> wrong, Asked asked)
+        private static LibraryProblem FilesAreWrong(LibraryProblem found, RemakeAnswer answer, IReadOnlyList<SeenFile> wrong, Asked asked, bool isAppsMistake)
         {
             var other = RemakeText.Called(answer, false);
             var isAll = found.Answer == FilesAnswer.Server;
             var plan = asked.Text.UseReplace(wrong.Count);
 
-            if (asked.IsAppsMistake)
+            if (isAppsMistake)
             {
                 plan = isAll ? asked.Text.SwapIn(asked.App, other, RemakeText.Called(answer, true)) : asked.Text.MoveAlbums(asked.App, other);
             }
@@ -94,6 +93,6 @@ namespace Requestarr.Core.Remakes
             return found with { Why = isAll ? RemakeText.TheyAre(answer, false) : RemakeText.FromAnother(found.Type, wrong, other), Fix = ProblemFix.None, Plan = plan };
         }
 
-        private sealed record Asked(string App, LibraryProblemText Text, bool IsAppsMistake);
+        private sealed record Asked(string App, LibraryProblemText Text, bool IsWanted);
     }
 }

@@ -121,22 +121,9 @@ namespace Requestarr.Core.MediaServers
             var done = DoneOf(fix, server);
             var left = fix.Reason == null ? null : $". Left over: {fix.Reason}";
 
-            if (done.Count == 0 && fix.Repair.WrongTitle != null)
-            {
-                return OfWrongFiles(fix, server);
-            }
-
-            if (done.Count == 0 && fix.Repair.IsUnsure)
-            {
-                return CannotTell(fix, server);
-            }
-
             if (done.Count == 0)
             {
-                // An entry left over may be just what they see, unless they said it's missing.
-                return fix.Reason == null || fix.Repair.Reason == RepairReason.Missing
-                    ? new RepairOutcome(NothingWrong(fix, server), "nothing was wrong" + left)
-                    : NotRepaired(fix);
+                return NothingDone(fix, server, left);
             }
 
             var said = string.Join(". ", done.Select((d, n) => n == 0 ? d.Said : d.Said.FirstCharToUpper()));
@@ -145,6 +132,25 @@ namespace Requestarr.Core.MediaServers
             var noted = fix.Repair.WrongTitle == null ? null : $". {WhoseFiles(fix)}";
 
             return new RepairOutcome($"Repaired **{fix.Label}**: {said}.{wrong}", string.Join(", ", done.Select(d => d.Result)) + left + noted);
+        }
+
+        // Nothing had to change on the server: if anything is wrong, it's the files or an entry left over.
+        private static RepairOutcome NothingDone(MediaServerFix fix, string server, string left)
+        {
+            if (fix.Repair.WrongTitle != null)
+            {
+                return OfWrongFiles(fix, server);
+            }
+
+            if (fix.Repair.IsUnsure)
+            {
+                return CannotTell(fix, server);
+            }
+
+            // An entry left over may be just what they see, unless they said it's missing.
+            return fix.Reason == null || fix.Repair.Reason == RepairReason.Missing
+                ? new RepairOutcome(NothingWrong(fix, server), "nothing was wrong" + left)
+                : NotRepaired(fix);
         }
 
         // Nothing on the server can put that right, so nothing is started.
@@ -170,7 +176,7 @@ namespace Requestarr.Core.MediaServers
         private static string WhoseFiles(MediaServerFix fix) => $"{DiscordText.Plural(fix.Repair.WrongFiles, "file")} {(fix.Repair.WrongFiles == 1 ? "is" : "are")} from {fix.Repair.WrongTitle}";
 
         private static RepairOutcome CannotTell(MediaServerFix fix, string server) => new(
-            $"{server} has it as **{NameOf(fix)}**, but Requestarr can't tell if {(fix.Files.Count == 1 ? "the file is" : "the files are")} the right {(fix.Files.Count == 1 ? "one" : "ones")}. The admins have been told.",
+            $"{server} has it as **{NameOf(fix)}**, but Requestarr can't tell if {(fix.Files.Count == 1 ? "the file is the right one" : "the files are the right ones")}. The admins have been told.",
             $"not sure its files are its own. It's on the {MediaServerProblemText.Name} page.",
             NeedsAdmin: true);
 
@@ -267,8 +273,9 @@ namespace Requestarr.Core.MediaServers
         {
             var count = other.Files.Count;
             var what = $"{DiscordText.Plural(count, PieceOf(type))} of {other.Name} {(count == 1 ? "was" : "were")} under it";
+            var now = count == 1 ? "it's back under its own title" : "they're back under their own title";
 
-            return count == 1 ? ($"{what}. It's back under its own title", $"{what}, it's back under its own title") : ($"{what}. They're back under their own title", $"{what}, they're back under their own title");
+            return ($"{what}. {now.FirstCharToUpper()}", $"{what}, {now}");
         }
 
         private static string PieceOf(ContentType type) => type == ContentType.Tv ? "episode" : "file";

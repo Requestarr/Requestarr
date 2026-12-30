@@ -739,7 +739,6 @@ namespace Requestarr.Core.MediaServers
             var entries = wrong.Count == 1 ? "entry" : "entries";
             var removed = wrong.Count == 0 ? null : $" Removed the wrong {entries}, {string.Join(" and ", wrong)}.";
             var twice = found.Any(f => f.Kind == ClearedKind.Twin) ? " It was there twice." : null;
-
             var returned = found.Where(f => f.Kind == ClearedKind.Returned).Select(f => $" The files of {f.Name} are back under their own title.");
 
             return $"{removed}{string.Concat(shared)}{twice}{string.Concat(returned)}";

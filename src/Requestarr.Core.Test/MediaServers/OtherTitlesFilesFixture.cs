@@ -254,12 +254,7 @@ namespace Requestarr.Core.Test.MediaServers
         [Test]
         public async Task a_movie_file_that_is_another_movie_is_named()
         {
-            Radarr.Catalog.Add(new MediaLookupResult { Title = "Dune", Year = 1984, TmdbId = 841, Path = "/data/movies/Dune (1984)", LibraryId = 41, HasFile = true });
-            Radarr.Catalog.Add(new MediaLookupResult { Title = "Dune", Year = 2021, TmdbId = 438631 });
-            Radarr.FilesOf[41] = new() { new LibraryFile(9, new JObject()) { Path = "/data/movies/Dune (1984)/d.mkv", Size = 10, OriginalName = "Dune.2021.1080p.BluRay-GRP" } };
-            Plex.Disk[$"{FakePlexServer.Movies}/Dune (1984)/d.mkv"] = true;
-            Plex.Items.Add(new PlexItem("7", "Dune", 1984, new[] { "tmdb://841" }) { Guid = "plex://movie/841" });
-            Plex.Under[$"{FakePlexServer.Movies}/Dune (1984)/d.mkv"] = "7";
+            OlderDuneIsDownloaded("Dune.2021.1080p.BluRay-GRP");
 
             await Problems.CheckAsync();
 
@@ -270,12 +265,7 @@ namespace Requestarr.Core.Test.MediaServers
         [Test]
         public async Task a_movie_file_nothing_tells_of_goes_to_the_admins()
         {
-            Radarr.Catalog.Add(new MediaLookupResult { Title = "Dune", Year = 1984, TmdbId = 841, Path = "/data/movies/Dune (1984)", LibraryId = 41, HasFile = true });
-            Radarr.Catalog.Add(new MediaLookupResult { Title = "Dune", Year = 2021, TmdbId = 438631 });
-            Radarr.FilesOf[41] = new() { new LibraryFile(9, new JObject()) { Path = "/data/movies/Dune (1984)/d.mkv", Size = 10, OriginalName = "d" } };
-            Plex.Disk[$"{FakePlexServer.Movies}/Dune (1984)/d.mkv"] = true;
-            Plex.Items.Add(new PlexItem("7", "Dune", 1984, new[] { "tmdb://841" }) { Guid = "plex://movie/841" });
-            Plex.Under[$"{FakePlexServer.Movies}/Dune (1984)/d.mkv"] = "7";
+            OlderDuneIsDownloaded("d");
 
             var asked = await Mocker.Resolve<IRepairs>().AskAsync(Users.FindByDiscordId(Alice), Actor.Discord(Alice, "alice"), new RepairPick(new LibraryKey(ContentType.Movie, Instance("Radarr").Id, 41), RepairReason.SomethingElse));
 
@@ -319,6 +309,17 @@ namespace Requestarr.Core.Test.MediaServers
             Server.Enable = false;
 
             (await Repair(_atHome)).Should().Be(MediaServerFixText.NotConnected);
+        }
+
+        // By the release its file came as.
+        private void OlderDuneIsDownloaded(string release)
+        {
+            Radarr.Catalog.Add(new MediaLookupResult { Title = "Dune", Year = 1984, TmdbId = 841, Path = "/data/movies/Dune (1984)", LibraryId = 41, HasFile = true });
+            Radarr.Catalog.Add(new MediaLookupResult { Title = "Dune", Year = 2021, TmdbId = 438631 });
+            Radarr.FilesOf[41] = new() { new LibraryFile(9, new JObject()) { Path = "/data/movies/Dune (1984)/d.mkv", Size = 10, OriginalName = release } };
+            Plex.Disk[$"{FakePlexServer.Movies}/Dune (1984)/d.mkv"] = true;
+            Plex.Items.Add(new PlexItem("7", "Dune", 1984, new[] { "tmdb://841" }) { Guid = "plex://movie/841" });
+            Plex.Under[$"{FakePlexServer.Movies}/Dune (1984)/d.mkv"] = "7";
         }
 
         private void Request(int series, int tvdbId, string title, int year) => Mocker.Resolve<IRequestRepository>().Insert(new Request

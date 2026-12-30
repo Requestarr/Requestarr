@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Requestarr.Core.Discord;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Remakes
@@ -34,8 +35,6 @@ namespace Requestarr.Core.Remakes
         // (Brooklyn-based indie pop duo)."
         public static string FromAnother(ContentType type, IReadOnlyList<SeenFile> files, string other)
         {
-            var count = files.Count;
-
             if (type == ContentType.Movie)
             {
                 return $"The file is {other}.";
@@ -43,7 +42,7 @@ namespace Requestarr.Core.Remakes
 
             var (piece, whose) = type == ContentType.Music ? ("album", "by") : ("episode", "from");
 
-            return $"{Named(files) ?? $"{count} {piece}{(count == 1 ? null : "s")}"} {(count == 1 ? "is" : "are")} {whose} {other}.";
+            return $"{Named(files) ?? DiscordText.Plural(files.Count, piece)} {(files.Count == 1 ? "is" : "are")} {whose} {other}.";
         }
 
         // A few episodes by their numbers; null when there are more, or it isn't known which they are.
