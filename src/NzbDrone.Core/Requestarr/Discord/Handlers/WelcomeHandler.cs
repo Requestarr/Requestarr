@@ -48,8 +48,9 @@ namespace Requestarr.Core.Discord.Handlers
                 WelcomeRoutes.Request => RequestAccessAsync(interaction, responder),
                 WelcomeRoutes.Types => PickAsync(interaction, responder),
                 WelcomeRoutes.Send => SendAsync(interaction, responder, note: null, caller.IsAdmin),
+                WelcomeRoutes.Note or WelcomeRoutes.Form when IsEarlierForm(interaction.CustomIdArgs) => responder.Ephemeral(DiscordText.WelcomeFormChanged),
                 WelcomeRoutes.Note => NoteAsync(interaction, responder),
-                WelcomeRoutes.Form => SendWithNoteAsync(interaction, responder, caller.IsAdmin),
+                WelcomeRoutes.Form => SendAsync(interaction, responder, interaction.Fields.GetValueOrDefault(WelcomeRoutes.NoteField) ?? string.Empty, caller.IsAdmin),
                 WelcomeRoutes.Change => ChangeAsync(interaction, responder),
                 WelcomeRoutes.EarlierMedia or WelcomeRoutes.EarlierMediaForm => responder.Ephemeral(DiscordText.MediaAccessAfterApproval),
                 _ => Task.CompletedTask
@@ -72,13 +73,8 @@ namespace Requestarr.Core.Discord.Handlers
 
         private async Task NoteAsync(DiscordInteraction interaction, IInteractionResponder responder)
         {
-            if (IsEarlierForm(interaction.CustomIdArgs))
-            {
-                await responder.Ephemeral(DiscordText.WelcomeFormChanged);
-                return;
-            }
-
-            var (picked, change) = (interaction.CustomIdArgs.ElementAtOrDefault(0), interaction.CustomIdArgs.ElementAtOrDefault(2));
+            var picked = interaction.CustomIdArgs.ElementAtOrDefault(0);
+            var change = interaction.CustomIdArgs.ElementAtOrDefault(2);
 
             await responder.ShowModalAsync(new InteractionModal
             {
@@ -86,17 +82,6 @@ namespace Requestarr.Core.Discord.Handlers
                 Title = DiscordText.AccessFormTitle,
                 Fields = new List<InteractionTextField> { new(WelcomeRoutes.NoteField, DiscordText.AccessNoteLabel, Required: false, Value: Waiting(interaction, change)?.Note) }
             });
-        }
-
-        private async Task SendWithNoteAsync(DiscordInteraction interaction, IInteractionResponder responder, bool isAdmin)
-        {
-            if (IsEarlierForm(interaction.CustomIdArgs))
-            {
-                await responder.Ephemeral(DiscordText.WelcomeFormChanged);
-                return;
-            }
-
-            await SendAsync(interaction, responder, interaction.Fields.GetValueOrDefault(WelcomeRoutes.NoteField) ?? string.Empty, isAdmin);
         }
 
         // The form becomes the answer. note: null when they sent it without opening the note.
@@ -116,17 +101,10 @@ namespace Requestarr.Core.Discord.Handlers
         // Change what I asked for: the form again, with what they asked for.
         private async Task ChangeAsync(DiscordInteraction interaction, IInteractionResponder responder)
         {
-            var asked = Waiting(interaction, interaction.CustomIdArgs.ElementAtOrDefault(0));
+            var answer = _access.Answer(AskId(interaction.CustomIdArgs.ElementAtOrDefault(0)) ?? 0, interaction.UserId);
 
-            if (asked != null)
-            {
-                await responder.UpdateMessageAsync(FormMessage(asked.ContentTypes, asked));
-                return;
-            }
-
-            // Answered meanwhile: they're told the answer.
-            var id = AskId(interaction.CustomIdArgs.ElementAtOrDefault(0)) ?? 0;
-            await responder.UpdateMessageAsync(Reply(_access.Answer(id, interaction.UserId)));
+            // Answered meanwhile: they're told the answer instead.
+            await responder.UpdateMessageAsync(answer.Waiting is { } asked ? FormMessage(asked.ContentTypes, asked) : Reply(answer));
         }
 
         // The private form: what they'll be able to ask for (a menu only when there's a choice), Send, and a note if they
@@ -136,7 +114,9 @@ namespace Requestarr.Core.Discord.Handlers
             var offered = _access.OfferedTypes();
             var shown = offered.Where(t => picked.Contains(t)).ToList();
 
-            if (shown.Count == 0)
+            // Everything is picked to begin with, but never for someone who asked for none of it (only a media server, before
+            // December 2026) and has a menu to pick from.
+            if (shown.Count == 0 && (changing == null || offered.Count < 2))
             {
                 shown = offered.ToList();
             }

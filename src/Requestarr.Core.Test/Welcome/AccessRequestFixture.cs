@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
 using Requestarr.Core.Access;
 using Requestarr.Core.Admin;
+using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
@@ -149,7 +151,7 @@ namespace Requestarr.Core.Test.Welcome
             var form = (await PressOn(Carol, sent, WelcomeRoutes.Change)).LastReply;
             await Approve(LastRequest.Id, ("movie", "auto"));
 
-            var told = $"You're in! Open <#{UserFor(Carol).PrivateChannelId}> and type **/request** to ask for your first title.";
+            var told = DiscordText.WelcomeAlreadyIn(UserFor(Carol).PrivateChannelId);
             (await PressOn(Carol, form, WelcomeRoutes.Send)).LastReply.Content.Should().Be(told);
             (await SendWithNote(Carol, form, "too late")).LastReply.Content.Should().Be(told);
             (await PressOn(Carol, sent, WelcomeRoutes.Change)).LastReply.Content.Should().Be(told);
@@ -165,6 +167,53 @@ namespace Requestarr.Core.Test.Welcome
 
             (await PressOn(Carol, form, WelcomeRoutes.Send)).LastReply.Content.Should().StartWith("Your Requestarr access request was declined: Family only. You can ask again");
             LastRequest.Status.Should().Be(AccessRequestState.Denied);
+        }
+
+        [Test]
+        public async Task someone_an_admin_added_meanwhile_changes_nothing_and_hears_theyre_in()
+        {
+            var sent = (await AskForAccess(Carol, null, "movie")).LastReply;
+            var form = (await PressOn(Carol, sent, WelcomeRoutes.Change)).LastReply;
+            await Mocker.Resolve<IUserManagementService>().AddAsync(Carol, new Dictionary<ContentType, AccessState>(), Actor.System);
+
+            var told = DiscordText.WelcomeAlreadyIn(UserFor(Carol).PrivateChannelId);
+            (await SendWithNote(Carol, form, "too late")).LastReply.Content.Should().Be(told);
+            (await PressOn(Carol, sent, WelcomeRoutes.Change)).LastReply.Content.Should().Be(told);
+            LastRequest.Note.Should().BeNull();
+        }
+
+        [Test]
+        public async Task someone_let_in_and_removed_since_is_sent_back_to_the_button()
+        {
+            var sent = (await AskForAccess(Carol, null, "movie")).LastReply;
+            await Approve(LastRequest.Id, ("movie", "auto"));
+            await Mocker.Resolve<IUserManagementService>().RemoveAsync(Carol, Actor.System);
+
+            (await PressOn(Carol, sent, WelcomeRoutes.Change)).LastReply.Content.Should().Be(DiscordText.WelcomeFormChanged);
+        }
+
+        [Test]
+        public async Task a_request_for_none_of_the_kinds_isnt_changed_to_all_of_them()
+        {
+            var sent = (await AskForAccess(Carol, null, "movie")).LastReply;
+            var waiting = LastRequest;
+            waiting.ContentTypes = new List<ContentType>();
+            Mocker.Resolve<IAccessRequestRepository>().Update(waiting);
+
+            var form = (await PressOn(Carol, sent, WelcomeRoutes.Change)).LastReply;
+
+            form.SelectMenu.Options.Should().NotContain(o => o.Default);
+            form.Content.Should().Contain("Pick what you want");
+        }
+
+        [Test]
+        public void the_first_line_follows_the_connections()
+        {
+            Disconnect("Sonarr");
+
+            Mocker.Resolve<PanelService>().HandleAsync(new BackendsCheckedEvent());
+
+            WelcomeMessage.Cards.Single().Text.Should().Contain("Ask for a movie, and");
         }
 
         [Test]
@@ -238,7 +287,7 @@ namespace Requestarr.Core.Test.Welcome
             (request.DiscordUserId, request.ContentTypes, request.Note, request.Status).Should().Be((Carol.ToString(), request.ContentTypes, "Friend of Alice", AccessRequestState.Pending));
             request.ContentTypes.Should().Equal(ContentType.Movie, ContentType.Tv);
 
-            var card = AdminRoom.Messages.Single(m => m.Content != null && m.Content.StartsWith("🙋"));
+            var card = RequestCards.Single();
             card.Content.Should().Contain("**carol**").And.Contain($"<@{Carol}>").And.Contain("Would like: Movies, TV").And.Contain("Friend of Alice");
             card.Buttons.Select(b => b.CustomId).Should().Equal($"{AccessRoutes.Approve}:{request.Id}", $"{AccessRoutes.Deny}:{request.Id}");
             Mocker.Resolve<IAdminQueue>().Items().Select(i => i.Key).Should().Contain($"a{request.Id}");
@@ -261,7 +310,7 @@ namespace Requestarr.Core.Test.Welcome
             run.LastReply.Content.Should().Contain("Approved by owner").And.Contain($"<#{user.PrivateChannelId}>");
             LastDirectMessage(Carol).Content.Should().Be($"You're in! Open <#{user.PrivateChannelId}> and type **/request** to ask for your first title.");
             LastRequest.Status.Should().Be(AccessRequestState.Approved);
-            AdminRoom.Messages.Single(m => m.Content != null && m.Content.StartsWith("🙋")).Buttons.Should().BeEmpty("the card shows the outcome instead");
+            RequestCards.Single().Buttons.Should().BeEmpty("the card shows the outcome instead");
             Mocker.Resolve<IAdminQueue>().Items().Should().NotContain(i => i.Key == $"a{request.Id}");
         }
 
@@ -278,7 +327,7 @@ namespace Requestarr.Core.Test.Welcome
             var access = Mocker.Resolve<IUserMediaAccessRepository>().GetForUser(user.Id).ToDictionary(a => a.ContentType, a => a.State);
             (access[ContentType.Movie], access[ContentType.Tv]).Should().Be((AccessState.AutoApprove, AccessState.Off));
             LastRequest.Status.Should().Be(AccessRequestState.Approved);
-            AdminRoom.Messages.Should().NotContain(m => m.Content != null && m.Content.StartsWith("🙋"), "nothing for an admin to decide");
+            RequestCards.Should().BeEmpty("nothing for an admin to decide");
             Mocker.Resolve<IAdminQueue>().Items().Should().BeEmpty();
             LastDirectMessage(FakeDiscordGuild.Owner).Should().BeNull("they were told right there");
         }
@@ -324,7 +373,7 @@ namespace Requestarr.Core.Test.Welcome
             again.LastReply.Content.Should().Be(DiscordText.WelcomeSent(new[] { ContentType.Movie }));
             again.LastReply.SelectMenu.Should().BeNull("no second form");
             Mocker.Resolve<IAccessRequestRepository>().All().Should().ContainSingle();
-            AdminRoom.Messages.Count(m => m.Content != null && m.Content.StartsWith("🙋")).Should().Be(1, "no message to the admin per click");
+            RequestCards.Should().ContainSingle("no message to the admin per click");
         }
 
         [Test]

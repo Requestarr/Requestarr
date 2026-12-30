@@ -217,13 +217,12 @@ namespace Requestarr.Core.Access
         public Task<WelcomeAnswer> ChangeAsync(int requestId, ulong discordUserId, IReadOnlyList<ContentType> types, string note) =>
             OneAtATime(_requestLocks, discordUserId, async () =>
             {
-                var request = _requests.Find(requestId);
-
-                if (IsBlocked(discordUserId) || request?.Status != AccessRequestState.Pending || request.DiscordUserId != discordUserId.ToString())
+                if (Answer(requestId, discordUserId) is { Waiting: null } answer)
                 {
-                    return Answer(requestId, discordUserId);
+                    return answer;
                 }
 
+                var request = _requests.Find(requestId);
                 var picked = Offered(types);
                 var newNote = note == null ? request.Note : Trimmed(note);
 
@@ -232,9 +231,9 @@ namespace Requestarr.Core.Access
                     return Sent(request);
                 }
 
-                if (ChangesLeftIn(requestId) is { } left)
+                if (CountChange(requestId) is { } wait)
                 {
-                    return WelcomeAnswer.Say(DiscordText.AccessRequestNotChanged(left)) with { Waiting = request };
+                    return WelcomeAnswer.Say(DiscordText.AccessRequestNotChanged(wait)) with { Waiting = request };
                 }
 
                 request.ContentTypes = picked;
@@ -262,6 +261,12 @@ namespace Requestarr.Core.Access
                 return WelcomeAnswer.Say(DiscordText.WelcomeFormChanged);
             }
 
+            // In already: let in by this request, or added by an admin while it waited.
+            if (MemberAnswer(discordUserId) is { } member)
+            {
+                return member;
+            }
+
             if (request.Status == AccessRequestState.Pending)
             {
                 return Sent(request);
@@ -269,21 +274,23 @@ namespace Requestarr.Core.Access
 
             if (request.Status == AccessRequestState.Denied)
             {
-                return WelcomeAnswer.Say(DiscordText.AccessRequestDeniedMember(request.Reason, AskAgainFrom(request) is { } from && from > Clock() ? from : null));
+                var askAgain = AskAgainFrom(request);
+
+                return WelcomeAnswer.Say(DiscordText.AccessRequestDeniedMember(request.Reason, askAgain > Clock() ? askAgain : null));
             }
 
-            // Approved, and still here: someone removed since asks again.
-            return WelcomeAnswer.Say(_users.FindByDiscordId(discordUserId)?.PrivateChannelId is { } channel ? DiscordText.AccessRequestApprovedMember(channel) : DiscordText.WelcomeFormChanged);
+            // Approved, and removed since: they ask again.
+            return WelcomeAnswer.Say(DiscordText.WelcomeFormChanged);
         }
 
         private static WelcomeAnswer Sent(AccessRequest request) => WelcomeAnswer.Say(DiscordText.WelcomeSent(request.ContentTypes)) with { Waiting = request };
 
         private List<ContentType> Offered(IReadOnlyList<ContentType> types) => OfferedTypes().Where(t => types.Contains(t)).OrderBy(t => t).ToList();
 
-        private static string Trimmed(string note) => string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        private static string Trimmed(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
         // Counts a change, or says how long to wait when there were too many already.
-        private TimeSpan? ChangesLeftIn(int requestId)
+        private TimeSpan? CountChange(int requestId)
         {
             var now = Clock();
             var changes = _changes.GetOrAdd(requestId, _ => new List<DateTime>());
@@ -406,7 +413,7 @@ namespace Requestarr.Core.Access
             request.Decided = Clock();
             request.DecidedByUserId = admin.UserId;
             request.DecidedByName = adminName;
-            request.Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+            request.Reason = Trimmed(reason);
             _requests.Update(request);
 
             var outcome = DiscordText.AccessRequestDeniedCard(request, adminName);
@@ -485,17 +492,9 @@ namespace Requestarr.Core.Access
         // Why this click can't open the form, or null when it can.
         private WelcomeAnswer Status(ulong discordUserId, DateTime now)
         {
-            var user = _users.FindByDiscordId(discordUserId);
-            var member = user != null && user.Status != UserStatus.Removed && user.PrivateChannelId != null;
-
-            if (user?.Status == UserStatus.Suspended && user.PrivateChannelId != null)
+            if (MemberAnswer(discordUserId) is { } member)
             {
-                return WelcomeAnswer.Say(DiscordText.WelcomeSuspended);
-            }
-
-            if (member)
-            {
-                return WelcomeAnswer.Say(DiscordText.WelcomeAlreadyIn(user.PrivateChannelId));
+                return member;
             }
 
             if (PendingFor(discordUserId) is { } pending)
@@ -511,6 +510,19 @@ namespace Requestarr.Core.Access
             }
 
             return null;
+        }
+
+        // What someone who's in already is told, or null for anyone else.
+        private WelcomeAnswer MemberAnswer(ulong discordUserId)
+        {
+            var user = _users.FindByDiscordId(discordUserId);
+
+            if (user?.PrivateChannelId == null || user.Status == UserStatus.Removed)
+            {
+                return null;
+            }
+
+            return WelcomeAnswer.Say(user.Status == UserStatus.Suspended ? DiscordText.WelcomeSuspended : DiscordText.WelcomeAlreadyIn(user.PrivateChannelId));
         }
 
         private DateTime? AskAgainFrom(AccessRequest denied) =>

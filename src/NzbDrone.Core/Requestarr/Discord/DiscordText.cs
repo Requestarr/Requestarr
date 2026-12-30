@@ -1529,7 +1529,7 @@ namespace Requestarr.Core.Discord
 
         public static string VersionNotFound(Version version) => $"Requestarr {BuildInfo.Display(version)}'s changes aren't in this version of Requestarr.";
 
-        // The welcome channel: what Requestarr is, and buttons to ask for access. Everyone in the server reads it.
+        // The welcome channel: what Requestarr is, and the button to ask for access. Everyone in the server reads it.
         public const string RequestAccessLabel = "Request access";
 
         // The welcome channel's message (the owner's wording, 2026-12-29), a card: a big heading, then normal-size text.
@@ -1643,7 +1643,9 @@ namespace Requestarr.Core.Discord
 
             if (offered.Count < 2)
             {
-                return $"You're asking to {(offered.Count == 0 ? "join" : $"request {KindNames(offered)}")}. {titlesLater}{yourNote}";
+                var asking = offered.Count == 0 ? "join" : $"request {KindNames(offered)}";
+
+                return $"You're asking to {asking}. {titlesLater}{yourNote}";
             }
 
             var menu = picked.Count == offered.Count

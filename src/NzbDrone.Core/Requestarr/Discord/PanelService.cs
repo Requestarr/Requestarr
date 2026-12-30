@@ -5,7 +5,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NLog;
+using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Access;
+using Requestarr.Core.Backends;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.MediaServers;
@@ -84,7 +86,7 @@ namespace Requestarr.Core.Discord
     // linked), the welcome message and the blocked message. Edited in place; re-posted at the bottom after anything
     // else the bot posts there. Panels aren't pinned: they're always last anyway, and pinning each re-post would add
     // a "pinned a message" notice every time.
-    public class PanelService : IPanelService, NzbDrone.Core.Messaging.Events.IHandleAsync<Backends.AdminQueueChangedEvent>
+    public class PanelService : IPanelService, IHandleAsync<AdminQueueChangedEvent>, IHandleAsync<BackendsCheckedEvent>
     {
         // How long the panel waits after the bot's last post before moving below it.
         // How many of the bot's newest messages in a channel are read to find its panel again.
@@ -103,7 +105,7 @@ namespace Requestarr.Core.Discord
         private readonly IUserMediaAccessRepository _access;
         private readonly IMediaServerAccountRepository _accounts;
         private readonly IMediaServerConnections _mediaServers;
-        private readonly Backends.IBackendService _backends;
+        private readonly IBackendService _backends;
         private readonly Admin.IAdminQueue _queue;
         private readonly Qa.IBugReportSettings _bugReports;
         private readonly Logger _logger;
@@ -117,7 +119,7 @@ namespace Requestarr.Core.Discord
                             IUserMediaAccessRepository access,
                             IMediaServerAccountRepository accounts,
                             IMediaServerConnections mediaServers,
-                            Backends.IBackendService backends,
+                            IBackendService backends,
                             Admin.IAdminQueue queue,
                             Qa.IBugReportSettings bugReports,
                             Logger logger)
@@ -255,7 +257,10 @@ namespace Requestarr.Core.Discord
         };
 
         // Something waiting on the admin changed: the panel's count follows.
-        public void HandleAsync(Backends.AdminQueueChangedEvent message) => RefreshAdminPanelAsync().GetAwaiter().GetResult();
+        public void HandleAsync(AdminQueueChangedEvent message) => RefreshAdminPanelAsync().GetAwaiter().GetResult();
+
+        // A kind can be asked for once its app has connected: the welcome message names it.
+        public void HandleAsync(BackendsCheckedEvent message) => EnsureWelcomeAsync().GetAwaiter().GetResult();
 
         // Only the count changes: an edit in place, taking turns with the panel being moved to the bottom.
         public async Task RefreshAdminPanelAsync()

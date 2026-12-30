@@ -47,7 +47,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Importing from Requestrr:** the page now says how many requests are in as soon as they are, while it goes on checking their downloads.
 - **History names the title:** repairs, replacements and upgrades in History now say which title it was, who asked, why and how it ended, and link to the title's page.
 - **Fix in Plex says why:** when Plex can't show a title, the page you pressed it on now gives the reason. It used to say only that the admins had been told.
-- **The welcome channel's message** is shorter, with one button. When someone changes what they asked for while it waits, the card you already have changes; you don't get a second one. Media server requests now come only from members' own channels.
+- **The welcome channel's message** is shorter, with one button. Someone waiting can change what they asked for, and the card you have changes with it. Members ask for a connected media server from their own channel only.
 
 ## 0.7.0067 (2026-12-29)
 

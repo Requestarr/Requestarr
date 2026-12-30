@@ -25,7 +25,7 @@ namespace Requestarr.Core.Discord
         public string InfoCategoryId { get; set; }
         public List<string> RequestCategoryIds { get; set; } = new();
 
-        // The welcome channel everyone can read, and its one message with the access request buttons.
+        // The welcome channel everyone can read, and its one message with the access request button.
         public string WelcomeChannelId { get; set; }
         public string WelcomeMessageId { get; set; }
 

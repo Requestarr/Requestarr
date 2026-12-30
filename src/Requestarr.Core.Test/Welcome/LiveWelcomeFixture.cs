@@ -33,11 +33,11 @@ namespace Requestarr.Core.Test.Welcome
 {
     // Live: the real bot in the dev server. Reads back both channel groups and their permissions, the welcome
     // channel (read-only for a non-admin, one button, its first line by what's connected), and the blocked channel. As the
-    // test member: asks for access, changes it while it waits (one card, edited), is denied, is refused within the cooldown, asks again after it and is approved (their channel
-    // appears); then clicks until blocked (the blocked channel shows, the welcome channel hides), is unblocked by the
-    // button and by removing the role by hand. Also: the admin panel moves below a new post, a pin leaves no "pinned a
-    // message" notice, and version cards with Read changes. Clicks are simulated through the real handlers; the effects
-    // are read back from Discord. Needs the dev stack's Requestarr stopped: docker/dev.sh reset-dev --stopped.
+    // test member: asks for access, changes it while it waits (one card, edited), is denied, is refused within the
+    // cooldown, asks again after it and is approved (their channel appears); then clicks until blocked (the blocked
+    // channel shows, the welcome channel hides), is unblocked by the button and by removing the role by hand. Also: the
+    // admin panel moves below a new post, a pin leaves no "pinned a message" notice, and version cards with Read changes.
+    // Clicks are simulated through the real handlers; the effects are read back from Discord. Needs the dev stack's Requestarr stopped: docker/dev.sh reset-dev --stopped.
     [TestFixture]
     [ManualTest]
     public class LiveWelcomeFixture : DbTest

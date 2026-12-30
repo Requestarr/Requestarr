@@ -1,3 +1,4 @@
 audience: admins
 kind: changed
-line: **The welcome channel's message** is shorter, with one button. When someone changes what they asked for while it waits, the card you already have changes; you don't get a second one. Media server requests now come only from members' own channels.
+replaces: 2026-11-22-a48-media-server-buttons-only-when-connected
+line: **The welcome channel's message** is shorter, with one button. Someone waiting can change what they asked for, and the card you have changes with it. Members ask for a connected media server from their own channel only.
