@@ -484,7 +484,7 @@ namespace Requestarr.Core.Backends
                 return WebhookChange.Unchanged;
             }
 
-            // forceSave: keep it even while the instance can't reach Requestarr (Test reports that).
+            // forceSave keeps a changed one the app can't reach. A new one it tries first anyway, and saves nothing then.
             if (ours == null)
             {
                 body.Remove("id");
@@ -521,7 +521,7 @@ namespace Requestarr.Core.Backends
             }
             catch (BackendException ex)
             {
-                return ex.Message;
+                return AppsReason(ex);
             }
         }
 
@@ -530,8 +530,9 @@ namespace Requestarr.Core.Backends
             var body = (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "notification/schema"))?.FirstOrDefault(n => (string)n["implementation"] == "Webhook")
                        ?? throw new BackendException($"{settings.Url}: no Webhook connection type");
 
+            // Nothing is saved, and the app refuses a name that one of its connections already has.
             body.Remove("id");
-            body["name"] = name;
+            body["name"] = $"{name} test";
             body["tags"] = new Newtonsoft.Json.Linq.JArray();
             SetField(body, "url", url);
             SetField(body, "method", 1);
@@ -542,6 +543,22 @@ namespace Requestarr.Core.Backends
                 return null;
             }
             catch (BackendException ex)
+            {
+                return AppsReason(ex);
+            }
+        }
+
+        // The app's own sentence for a failed test ("Connection refused (requestarr:9797)"), without the code around it.
+        private static string AppsReason(BackendException ex)
+        {
+            try
+            {
+                var answer = Newtonsoft.Json.Linq.JToken.Parse((ex.InnerException as HttpException)?.Response?.Content ?? "{}");
+                var reason = answer.SelectToken("[0].errorMessage") ?? answer.SelectToken("message");
+
+                return Text(reason) ?? ex.Message;
+            }
+            catch (Newtonsoft.Json.JsonException)
             {
                 return ex.Message;
             }

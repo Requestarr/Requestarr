@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **A wrong address for Requestarr:** when a media manager could not reach it, nothing said so. The status page now names the media manager and why.

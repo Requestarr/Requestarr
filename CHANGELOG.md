@@ -55,6 +55,8 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Help beside a warning:** the book icon on the status page opened a page that doesn't exist. It now opens the part of the setup guide on that problem. The warning for a bot that isn't set up says where to add it.
 - **A new connection reaches members right away:** the first message in each member's channel now offers its type as soon as it connects. It used to wait until Requestarr started again.
 - **Your own Movie Database key:** a wrong one was never mentioned, and the cast was just missing. The status page now says it was refused.
+- **A wrong address for Requestarr:** when a media manager could not reach it, nothing said so. The status page now names the media manager and why.
+- **Testing Requestarr's address:** a working address was reported as failing for every media manager already connected. The test passes now.
 
 #### Changed
 - **Library repair replaces the problems list:** it's under Requests now, and each row says what type of title it is, what's wrong, what your app and media server each say, and what Fix will do. Filter by type, press a row for details, or ignore it.

@@ -226,6 +226,25 @@ namespace Requestarr.Core.Test.Updates
             sent.Should().BeEmpty("production's connection is left exactly as it was");
         }
 
+        [TestCase("{\"message\":\"Connection refused (requestarr:9797)\",\"description\":\"System.Net.Http.HttpRequestException\"}", "Connection refused (requestarr:9797)")]
+        [TestCase("[{\"propertyName\":\"Url\",\"errorMessage\":\"Unable to send test message\"}]", "Unable to send test message")]
+        [TestCase("[]", "http://arr.test: HTTP request failed*")]
+        [TestCase("\"text\"", "http://arr.test: HTTP request failed*")]
+        [TestCase("<html>", "http://arr.test: HTTP request failed*")]
+        [TestCase("", "http://arr.test: HTTP request failed*")]
+        public async Task a_failed_test_says_why_in_the_apps_own_words(string answer, string expected)
+        {
+            var http = new Mock<IHttpClient>();
+            http.Setup(h => h.GetAsync<List<JObject>>(It.IsAny<HttpRequest>()))
+                .ReturnsAsync((HttpRequest r) => Response<List<JObject>>(r, "[{\"implementation\":\"Webhook\",\"fields\":[{\"name\":\"url\"},{\"name\":\"method\"}]}]"));
+            var sent = new List<HttpRequest>();
+            http.Setup(h => h.ExecuteAsync(It.IsAny<HttpRequest>())).Callback<HttpRequest>(sent.Add)
+                .ThrowsAsync(new HttpException(new HttpResponse(new HttpRequest("http://arr.test"), new HttpHeader(), new System.Net.CookieCollection(), answer, 0, HttpStatusCode.InternalServerError)));
+
+            (await new SonarrApi(http.Object).TestWebhookAtAsync(new BackendSettings { Url = "http://arr.test", ApiKey = "k" }, "Requestarr", "http://requestarr:9797")).Should().Match(expected);
+            JObject.Parse(System.Text.Encoding.UTF8.GetString(sent.Single().ContentData))["name"].Value<string>().Should().NotBe("Requestarr", "the app refuses the name of a connection it has");
+        }
+
         private static HttpResponse<T> Response<T>(HttpRequest request, string json)
             where T : new() =>
             new(new HttpResponse(request, new HttpHeader(), new System.Net.CookieCollection(), json, 0, HttpStatusCode.OK));

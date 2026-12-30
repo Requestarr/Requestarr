@@ -162,10 +162,17 @@ namespace Requestarr.Core.Test.Availability
             ExceptionVerification.ExpectedWarns(2);
         }
 
-        [Test]
-        public async Task an_instance_that_cannot_reach_requestarr_is_a_health_warning_and_polling_covers_it()
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task an_instance_that_cannot_reach_requestarr_is_a_health_warning_and_polling_covers_it(bool reachedItBefore)
         {
             Mocker.Resolve<IAvailabilitySettingsStore>().Set("http://requestarr:9797", 10);
+
+            if (reachedItBefore)
+            {
+                await Availability.SetUpWebhooksAsync();
+            }
+
             Radarr.WebhookUnreachable = true;
 
             await Availability.SetUpWebhooksAsync();
@@ -180,6 +187,20 @@ namespace Requestarr.Core.Test.Availability
             await Availability.SetUpWebhooksAsync();
             Availability.WebhookProblems.Should().BeEmpty();
             ExceptionVerification.ExpectedWarns(2);
+        }
+
+        [Test]
+        public async Task an_instance_that_is_gone_leaves_no_warning_behind()
+        {
+            Mocker.Resolve<IAvailabilitySettingsStore>().Set("http://requestarr:9797", null);
+            Radarr.WebhookUnreachable = true;
+            await Availability.SetUpWebhooksAsync();
+
+            Mocker.Resolve<IBackendRepository>().Delete(Instance("Radarr").Id);
+            await Availability.SetUpWebhooksAsync();
+
+            Availability.WebhookProblems.Keys.Should().Equal("Radarr 4K");
+            ExceptionVerification.ExpectedWarns(3);
         }
     }
 }
