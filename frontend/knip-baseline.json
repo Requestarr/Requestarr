@@ -23,7 +23,6 @@
   "devDependencies: package.json: postcss-mixins",
   "devDependencies: package.json: postcss-nested",
   "devDependencies: package.json: postcss-simple-vars",
-  "devDependencies: package.json: stylelint-order",
   "devDependencies: package.json: ts-loader",
   "exports: frontend/src/Commands/commandNames.js: BACKUP",
   "exports: frontend/src/Commands/commandNames.js: CLEAR_LOGS",
@@ -40,6 +39,5 @@
   "types: frontend/src/App/State/SettingsAppState.ts: UiSettingsAppState",
   "types: frontend/src/App/State/TagsAppState.ts: Tag",
   "types: frontend/src/App/State/TagsAppState.ts: TagDetail",
-  "types: frontend/src/App/State/TagsAppState.ts: TagDetailAppState",
-  "unresolved: frontend/build/webpack.config.js: index.ts"
+  "types: frontend/src/App/State/TagsAppState.ts: TagDetailAppState"
 ]

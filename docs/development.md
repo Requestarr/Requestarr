@@ -2,7 +2,7 @@
 
 ## Local build
 
-Prerequisites: .NET SDK 10 (`global.json` accepts 10.0.100 or any later 10.0 feature band), and Node 20 or later. There is no global yarn; `npx yarn@1.22.22` works.
+Prerequisites: .NET SDK 10 (`global.json` accepts 10.0.100 or any later 10.0 feature band), and Node 24. There is no global yarn; `npx yarn@1.22.22` works.
 
 ```bash
 npx --yes yarn@1.22.22 install --frozen-lockfile
