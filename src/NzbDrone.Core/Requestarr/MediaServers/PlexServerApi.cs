@@ -124,7 +124,7 @@ namespace Requestarr.Core.MediaServers
         // The folders and files the server sees in a folder; none when it isn't there.
         IReadOnlyList<string> Browse(string url, string token, string folder);
 
-        // Has Plex look for new, changed and gone files in one folder of a library.
+        // Has Plex look for new, changed and gone files in one folder of a library, or in all of it while Plex has nothing there.
         void Scan(string url, string token, string section, string folder);
 
         // Whether it's reading a library or a title's information right now.
@@ -251,8 +251,12 @@ namespace Requestarr.Core.MediaServers
         }
 
         // Plex passes over a folder of a library that has nothing in it yet, so it looks through all of that one.
-        public void Scan(string url, string token, string section, string folder) =>
-            Send(url, $"library/sections/{section}/refresh{(IsEmpty(url, token, section) ? string.Empty : $"?path={Uri.EscapeDataString(folder)}")}", token, HttpMethod.Get);
+        public void Scan(string url, string token, string section, string folder)
+        {
+            var onlyFolder = IsEmpty(url, token, section) ? string.Empty : $"?path={Uri.EscapeDataString(folder)}";
+
+            Send(url, $"library/sections/{section}/refresh{onlyFolder}", token, HttpMethod.Get);
+        }
 
         public bool IsBusy(string url, string token) =>
             (Read(url, "activities", token)["Activity"] ?? new JArray()).Any(a => ((string)a["type"])?.StartsWith("library.update", StringComparison.Ordinal) == true);
