@@ -490,7 +490,9 @@ So each kind sends at most one pull request a week for its patch and minor updat
 - The workflow runs when an update opens or changes, when `dev` moves, and every hour as a fallback (GitHub can run scheduled workflows late or skip them). It waits for an update's build itself, because GitHub starts no workflow when a merge it made lands.
 - A package used in more than one project must have its version set in one place, or an update moves only some of them and `build` fails. NUnit, for example, comes only from `Requestarr.Test.Common`.
 
-**Major updates and held updates** wait for review: review the changes, fix what breaks, and merge in a normal task (a pull request into `dev` with its changelog lines if anyone would notice, or the held one finished and merged by hand).
+**Major updates and held updates** are resolved at the start of the next goal, before any new feature: fix what breaks and merge, or close with the reason. A big group is split into pull requests that each pass on their own.
+
+**Versions held to Servarr's.** The packages, .NET and Node that Requestarr shares with Servarr move to a new major version when Servarr does, so code taken from Prowlarr or Sonarr keeps working. `.github/dependabot.yml` ignores the next major version of each; patch and minor updates still come, and GitHub still raises an alert for a security problem in any of them. `python3 .github/held_updates.py`, run at the start of every goal, lists the packages Prowlarr has moved past ours on. .NET, and System.Drawing.Common with it, follows Prowlarr's `global.json`; Node follows the version in Sonarr's `package.json`. FluentAssertions also stays on 7 because 8 needs a paid license for commercial use.
 
 **Security fixes reach the owner** three ways: the pull request carries the **security** label; a fix in something Requestarr ships puts a "Security update" line in the next build's For admins section, so it shows in the admins' version post; and the automation checks for security fixes merged into `dev` that `qa` doesn't have yet at the end of every task and names them in the completion banner's "Needs you" line, so the owner can promote sooner than usual.
 
