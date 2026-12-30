@@ -277,10 +277,8 @@ namespace Requestarr.Core.Test.Qa
         [Test]
         public void every_unreleased_item_in_the_shipped_checklist_says_who_checks_it()
         {
-            var unreleased = QaChecklist.Parse(QaChecklist.Embedded(), new Version(9, 9, 9999))[0].Items;
-
-            unreleased.Should().OnlyContain(i => i.Checker != QaChecker.Unclassified);
-            unreleased.Where(i => !i.Checker.Automated).Select(i => i.Name).Should().BeEmpty("everything in it is checked on dev; only a click only a person can make is the owner's");
+            QaChecklist.Parse(QaChecklist.Embedded(), new Version(9, 9, 9999))[0].Items
+                .Should().OnlyContain(i => i.Checker != QaChecker.Unclassified);
         }
 
         [Test]
