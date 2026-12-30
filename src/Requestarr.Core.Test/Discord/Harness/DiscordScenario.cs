@@ -287,6 +287,18 @@ namespace Requestarr.Core.Test.Discord.Harness
         protected FakeInteraction AsAdmin(FakeInteraction interaction) => interaction.By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel);
 
         // /admin user {member}: the member's card.
+        // A list of titles is answered while an app is still being read behind it, and that reading would outlive the
+        // test and its database. With the clock stopped no new one is due, so only those going on are waited for.
+        [TearDown]
+        public async Task FinishReadingTitles()
+        {
+            if (Mocker.Resolve<Requestarr.Core.Library.ILibraryTitles>() is Requestarr.Core.Library.LibraryTitles titles)
+            {
+                titles.Clock = () => System.DateTime.MinValue;
+                await titles.LatestAsync(Mocker.Resolve<IBackendService>().All());
+            }
+        }
+
         protected Task<InteractionRun> MemberCard(ulong member) =>
             Harness.SendAsync(AsAdmin(FakeInteraction.SlashCommand("admin user").WithOption("member", member)));
 
