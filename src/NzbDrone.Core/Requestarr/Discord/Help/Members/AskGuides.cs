@@ -1,3 +1,4 @@
+using System.Linq;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
 using static Requestarr.Core.Discord.Help.Members.MemberHelpText;
@@ -18,7 +19,7 @@ namespace Requestarr.Core.Discord.Help.Members
             HelpIndex.Of("show", "A TV show", "A whole show, some seasons, or more later.", WholeShow, CertainSeasons, MoreSeasons).When(viewer.Shows),
             HelpIndex.Of("music", "Music", "Everything by an artist, or certain albums.", WholeArtist, CertainAlbums).When(viewer.Music),
             HelpIndex.Of("anime", "Anime", "Dubbed or subtitled.", Anime, SwitchLanguage).When(viewer.HasAnime),
-            Version.When(viewer.HasVersions && viewer.Watches),
+            Version(viewer).When(viewer.Versions.Any()),
             ById(viewer).When(viewer.Watches));
 
         private static string Hint(HelpViewer viewer)
@@ -155,7 +156,7 @@ namespace Requestarr.Core.Discord.Help.Members
                 "Episodes already downloaded stay as they are.")
         };
 
-        private static HelpGuide Version => new("version", "A certain version", "Such as a director's cut.")
+        private static HelpGuide Version(HelpViewer viewer) => new("version", "A certain version", viewer.Versions.Contains(ContentType.Movie) ? "Such as a director's cut." : "Such as extended episodes.")
         {
             Title = "How to ask for a certain version",
             Steps = HelpLines.Of(
@@ -165,7 +166,9 @@ namespace Requestarr.Core.Discord.Help.Members
                 $"Open the **{DiscordText.VersionLabel}** menu on the card and pick the one you want.",
                 "Finish your request as usual."),
             Next = HelpLines.Of(KeepsChanging),
-            GoodToKnow = HelpLines.Of("The menu is only there when there's more than one version to pick from.")
+            GoodToKnow = HelpLines.Of(
+                "The menu can take a moment to appear. Wait for it before you press anything on the card.",
+                "It's only there when there's more than one version to pick from.")
         };
 
         private static HelpGuide ById(HelpViewer viewer)

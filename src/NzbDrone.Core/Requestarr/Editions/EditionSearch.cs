@@ -17,6 +17,9 @@ namespace Requestarr.Core.Editions
     public interface IEditionSearch
     {
         // The versions a title's card offers, from the last search: none until there's more than one to choose from.
+        // Whether any version but the default could be offered for the type at all, wherever its requests go.
+        bool CanOffer(ContentType type);
+
         // home: where the title's requests go; item: the title as it is there.
         IReadOnlyList<Edition> Offered(ContentType type, BackendInstance home, MediaLookupResult item);
 
@@ -88,6 +91,9 @@ namespace Requestarr.Core.Editions
 
         // A title that's in an app only while its releases are searched for.
         private record Visitor(BackendInstance Instance, int ItemId, int TagId);
+
+        public bool CanOffer(ContentType type) =>
+            new[] { false, true }.Select(isAnime => _backends.ForRequest(type, isAnime)).Any(home => home != null && CanOffer(type, home));
 
         public IReadOnlyList<Edition> Offered(ContentType type, BackendInstance home, MediaLookupResult item)
         {

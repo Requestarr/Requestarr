@@ -19,7 +19,10 @@ namespace Requestarr.Core.Discord.Help.Members
         private const string RepairKey = "repair";
         private const string UpgradeKey = "upgrade";
         private const string SubtitlesKey = "subtitles";
-        private const string PickFromList = "Pick it from the list.";
+        private const string PickFromList = "Pick it from the list and send it.";
+
+        // The card starts at the resolution they have, or the next one up when that has nothing better.
+        private const string PickResolution = "Pick the resolution and quality you want. The best quality at your resolution, or the next one up, is picked already.";
 
         public static bool OffersSubtitles(HelpViewer viewer) => viewer.HasSubtitles && viewer.Watches;
 
@@ -98,16 +101,16 @@ namespace Requestarr.Core.Discord.Help.Members
             UpgradeKey,
             "Get better quality",
             "Such as 4K.",
-            UpgradeGuide(new("movie", "A movie", "Upgrade one movie.") { Title = "How to upgrade a movie" }, "resolution and quality").When(viewer.Movies),
-            UpgradeGuide(new("show", "A TV show", "Upgrade a whole show.") { Title = "How to upgrade a show" }, "resolution and quality").When(viewer.Shows),
-            UpgradeGuide(new("music", "Music", "Upgrade everything by an artist.") { Title = "How to upgrade music" }, "quality").When(viewer.Music));
+            UpgradeGuide(new("movie", "A movie", "Upgrade one movie.") { Title = "How to upgrade a movie" }, PickResolution).When(viewer.Movies),
+            UpgradeGuide(new("show", "A TV show", "Upgrade a whole show.") { Title = "How to upgrade a show" }, PickResolution).When(viewer.Shows),
+            UpgradeGuide(new("music", "Music", "Upgrade everything by an artist.") { Title = "How to upgrade music" }, "Pick the quality you want. The best one allowed is picked already.").When(viewer.Music));
 
         private static HelpGuide UpgradeGuide(HelpGuide guide, string choice) => guide with
         {
             Steps = HelpLines.Of(
                 TypeTitle(UpgradeRoutes.Command),
-                "Pick it from the list. The card shows what you have now.",
-                $"Pick the {choice} you want. The best one allowed is picked already.",
+                $"{PickFromList} The card shows what you have now.",
+                choice,
                 $"Press **{UpgradeText.UpgradeLabel}**."),
             Next = HelpLines.Of(
                 "A search for the better copy starts, or your ask goes to an admin first. The choice says so if an admin has to OK it.",
@@ -122,7 +125,7 @@ namespace Requestarr.Core.Discord.Help.Members
             "Get subtitles",
             "In any language.",
             SubtitlesGuide(new("movie", "For a movie", "Find subtitles for a movie.") { Title = "How to get subtitles for a movie" }, "You're told when they're in, or that none turned up.").When(viewer.Movies),
-            SubtitlesGuide(new("show", "For a TV show", "One episode, or all of them.") { Title = "How to get subtitles for a show" }, "You're told which ones are in, and which didn't turn up.", $"Pick a season, then one episode or **{SubtitleText.AllEpisodes}**.").When(viewer.Shows),
+            SubtitlesGuide(new("show", "For a TV show", "One episode, or a whole season.") { Title = "How to get subtitles for a show" }, "You're told how many episodes got them, or that none turned up.", $"Pick a season, then one episode or **{SubtitleText.AllEpisodes}**.").When(viewer.Shows),
             SubtitleTypes).When(OffersSubtitles(viewer));
 
         private static HelpGuide SubtitlesGuide(HelpGuide guide, string next, string part = null) => guide with

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.MediaServers;
@@ -17,12 +18,14 @@ namespace Requestarr.Core.Discord.Help
         // Their account on it is linked.
         public bool IsLinked { get; init; }
 
-        // They have requests from the old bot.
+        // They have requests from the old bot that aren't in their channel yet: posting them happens once.
         public bool HasOldRequests { get; init; }
 
-        // What only some servers have: a subtitle app, versions to pick from, anime in Dub or Sub, a TMDB key.
+        // The kinds a card can offer another version of.
+        public IReadOnlyCollection<ContentType> Versions { get; init; } = Array.Empty<ContentType>();
+
+        // What only some servers have: a subtitle app, anime in Dub or Sub, a TMDB key.
         public bool HasSubtitles { get; init; }
-        public bool HasVersions { get; init; }
         public bool HasDubOrSub { get; init; }
         public bool HasTmdb { get; init; }
 

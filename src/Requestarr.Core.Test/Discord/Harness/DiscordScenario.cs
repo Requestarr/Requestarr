@@ -148,7 +148,6 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<IMediaServerLinks>(Mocker.Resolve<MediaServerLinks>());
             Mocker.SetConstant<Requestarr.Core.Access.IAccessRequestService>(Mocker.Resolve<Requestarr.Core.Access.AccessRequestService>());
             Mocker.SetConstant<IAnimeService>(Mocker.Resolve<AnimeService>());
-            Mocker.SetConstant<Requestarr.Core.Discord.Help.IHelpViewers>(Mocker.Resolve<Requestarr.Core.Discord.Help.HelpViewers>());
             Mocker.SetConstant<IRequestFeed>(Mocker.Resolve<RequestFeed>());
             Mocker.SetConstant<Requestarr.Core.Admin.IAdminCards>(Mocker.Resolve<Requestarr.Core.Admin.AdminCards>());
             Mocker.SetConstant<IPendingMatchRepository>(Mocker.Resolve<PendingMatchRepository>());
@@ -162,6 +161,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             titles.Clock = () => now += Requestarr.Core.Library.LibraryTitles.FreshFor;
             Mocker.SetConstant<Requestarr.Core.Library.ILibraryTitles>(titles);
             Mocker.UseRequestService();
+            Mocker.SetConstant<Requestarr.Core.Discord.Help.IHelpViewers>(Mocker.Resolve<Requestarr.Core.Discord.Help.HelpViewers>());
             Mocker.SetConstant<ILanguageSwitchService>(Mocker.Resolve<LanguageSwitchService>());
             Mocker.SetConstant<Requestarr.Core.Music.IQualitySwitchService>(Mocker.Resolve<Requestarr.Core.Music.QualitySwitchService>());
             Mocker.SetConstant<Requestarr.Core.Removals.IRemovalService>(Mocker.Resolve<Requestarr.Core.Removals.RemovalService>());

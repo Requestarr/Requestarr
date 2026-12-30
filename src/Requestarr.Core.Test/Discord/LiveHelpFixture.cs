@@ -48,7 +48,7 @@ namespace Requestarr.Core.Test.Discord
             try
             {
                 await ConnectAsync();
-                var everything = new HelpViewer { Server = Plex, HasOldRequests = true, HasSubtitles = true, HasVersions = true, HasDubOrSub = true, HasTmdb = true };
+                var everything = new HelpViewer { Server = Plex, HasOldRequests = true, HasSubtitles = true, Versions = new[] { ContentType.Movie, ContentType.Tv }, HasDubOrSub = true, HasTmdb = true };
 
                 await ReadAsync("[everything]", MemberHelp.Book(everything), ListsAndTheLongestGuide);
                 await ReadAsync("[another server]", MemberHelp.Book(everything with { Server = new MediaServerHelp("Shelfstream", false, MediaServerOwnHelp.None) }), Start);

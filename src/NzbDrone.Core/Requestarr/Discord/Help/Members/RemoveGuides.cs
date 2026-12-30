@@ -35,7 +35,7 @@ namespace Requestarr.Core.Discord.Help.Members
                     : $"If nobody presses **{DiscordText.RemovalKeepLabel}**, an admin removes it by hand after the vote closes.",
                 "You're told how it ended."),
             GoodToKnow = HelpLines.Of(
-                $"The vote is open for {removals.VoteLasts}. Nothing is deleted before it closes.",
+                $"The vote is open for {removals.VoteLasts}. Nothing is deleted before it closes, unless an admin decides otherwise.",
                 "The button is there once something has been downloaded.",
                 "It only works on titles you asked for.")
         };
@@ -53,7 +53,7 @@ namespace Requestarr.Core.Discord.Help.Members
                     $"To keep it, press **{DiscordText.RemovalKeepLabel}**.",
                     "If you don't mind losing it, do nothing."),
                 Next = HelpLines.Of(
-                    $"If one person presses **{DiscordText.RemovalKeepLabel}**, the title stays.",
+                    $"If one person presses **{DiscordText.RemovalKeepLabel}**, the title stays unless an admin decides otherwise.",
                     "You're told how it ended."),
                 GoodToKnow = HelpLines.Of(
                     "Other members can't see that you pressed it, but the admins can.",

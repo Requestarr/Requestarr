@@ -1,4 +1,3 @@
-using System;
 using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -6,11 +5,10 @@ using NUnit.Framework;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Help;
+using Requestarr.Core.Imports;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Removals;
-using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
-using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Test.Discord
 {
@@ -56,7 +54,8 @@ namespace Requestarr.Core.Test.Discord
         {
             ConnectedSubtitles.IsConnected = true;
             ConnectedMediaServers.Servers.Add(MediaServerProvider.Plex);
-            Mocker.Resolve<IRequestRepository>().Insert(new Request { OwnerUserId = Users.FindByDiscordId(Alice).Id, Title = "Heat", ContentType = ContentType.Movie, Imported = true, Requested = DateTime.UtcNow });
+            var toPost = 2;
+            Mocker.GetMock<IHistoryPosting>().Setup(p => p.NotInChannel(Users.FindByDiscordId(Alice).Id)).Returns(() => toPost);
 
             Commands(await UserHelp(Alice)).Should().Equal("request", "replace", "repair", "upgrade", "subtitles", "history");
             HelpWalk.Text((await Open("watch")).LastReply).Should().Contain("Get access");
@@ -69,6 +68,21 @@ namespace Requestarr.Core.Test.Discord
 
             await SetAccess(Alice, "movie", "off");
             Commands(await UserHelp(Alice)).Should().Equal("history");
+
+            toPost = 0;
+            Commands(await UserHelp(Alice)).Should().BeEmpty("they're posted, which happens once");
+        }
+
+        // Versions are on, but another cut of a movie needs a connection of its own; a show's replaces its episodes.
+        [Test]
+        public async Task a_certain_version_is_there_only_for_kinds_that_can_have_one()
+        {
+            ConnectedMediaServers.Servers.Add(MediaServerProvider.Plex);
+            ConnectedMediaServers.Editions = true;
+            HelpWalk.Text((await Open("ask")).LastReply).Should().Contain("A certain version").And.Contain("Such as extended episodes.");
+
+            await SetAccess(Alice, "tv", "off");
+            HelpWalk.Text((await Open("ask")).LastReply).Should().NotContain("A certain version");
         }
 
         [Test]

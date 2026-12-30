@@ -190,7 +190,7 @@ Opens help that only you can see: a guide for each thing you can do, with an ind
 - **A guide** is one task: its steps, what happens next, and what's good to know.
 - **More about...**, on every card, goes straight to a topic. **Back** goes up one level.
 
-It only shows what you can use: nothing about a kind you can't request, about a media server or subtitles while none is connected, or about old requests you don't have. Your media server goes by its own name, and how to get access goes once your account is linked. Channel names are links, and commands can be pressed.
+It only shows what you can use: nothing about a kind you can't request, about a media server or subtitles while none is connected, or about old requests once they're posted. Your media server goes by its own name, and how to get access goes once your account is linked. Channel names are links, and commands can be pressed.
 
 Some detail that isn't in the guides:
 

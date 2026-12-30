@@ -28,15 +28,15 @@ namespace Requestarr.Core.Test.Discord
             Server = Plex,
             HasOldRequests = true,
             HasSubtitles = true,
-            HasVersions = true,
+            Versions = new[] { ContentType.Movie, ContentType.Tv },
             HasDubOrSub = true,
             HasTmdb = true
         };
 
-        private static readonly HelpViewer NoServer = Everything with { Server = null, HasVersions = false };
+        private static readonly HelpViewer NoServer = Everything with { Server = null, Versions = Array.Empty<ContentType>() };
 
         // Without what names movies whoever reads: TMDB's own name, and Plex's menus.
-        private static HelpViewer Only(ContentType kind) => Everything with { Kinds = new[] { kind }, HasOldRequests = false, HasTmdb = false, Server = new MediaServerHelp(MadeUp, true, MediaServerOwnHelp.None) };
+        private static HelpViewer Only(ContentType kind) => Everything with { Kinds = new[] { kind }, Versions = Everything.Versions.Intersect(new[] { kind }).ToList(), HasOldRequests = false, HasTmdb = false, Server = new MediaServerHelp(MadeUp, true, MediaServerOwnHelp.None) };
 
         private static HelpBook Book(HelpViewer viewer) => MemberHelp.Book(viewer);
 
@@ -60,7 +60,7 @@ namespace Requestarr.Core.Test.Discord
             yield return Only(ContentType.Movie);
             yield return Only(ContentType.Tv);
             yield return Only(ContentType.Music);
-            yield return Everything with { Kinds = Array.Empty<ContentType>(), HasOldRequests = false };
+            yield return Everything with { Kinds = Array.Empty<ContentType>(), Versions = Array.Empty<ContentType>(), HasOldRequests = false };
         }
 
         [Test]
@@ -103,7 +103,7 @@ namespace Requestarr.Core.Test.Discord
                 "### How to replace a movie\n\n" +
                 "**Steps**\n" +
                 "1. In your channel, type `/replace` and start typing the title.\n" +
-                "2. Pick it from the list.\n" +
+                "2. Pick it from the list and send it.\n" +
                 "3. Pick what's wrong: wrong version, picture problem, audio problem, or other. If you pick other, say what it is.\n" +
                 "4. Press **Replace**.\n\n" +
                 "**What happens next**\n" +
@@ -195,14 +195,14 @@ namespace Requestarr.Core.Test.Discord
             AllText(Only(ContentType.Tv)).ToLowerInvariant().Should().NotContain("movie").And.NotContain("album").And.NotContain("artist").And.NotContain("music").And.NotContain("/history");
             AllText(Only(ContentType.Music)).ToLowerInvariant().Should().NotContain("movie").And.NotContain("season").And.NotContain("episode").And.NotContain("anime").And.NotContain("/subtitles").And.NotContain("tmdb:");
             AllText(Everything with { HasSubtitles = false }).ToLowerInvariant().Should().NotContain("/subtitles");
-            Names(Show(Everything with { HasDubOrSub = false, HasVersions = false }, "ask")).Should().NotContain("Anime").And.NotContain("A certain version");
+            Names(Show(Everything with { HasDubOrSub = false, Versions = Array.Empty<ContentType>() }, "ask")).Should().NotContain("Anime").And.NotContain("A certain version");
             Names(Show(Everything with { IsLinked = true }, "watch")).Should().NotContain("Get access");
         }
 
         [Test]
         public void someone_who_can_ask_for_nothing_still_has_help()
         {
-            var nobody = Everything with { Kinds = Array.Empty<ContentType>(), HasOldRequests = false, Server = null };
+            var nobody = Everything with { Kinds = Array.Empty<ContentType>(), Versions = Array.Empty<ContentType>(), HasOldRequests = false, Server = null };
 
             HelpCards.First(Book(nobody)).Cards.Single().Text.Should().EndWith(DiscordText.NothingToRequest);
             Topics(HelpCards.First(Book(nobody))).Should().Equal("Follow a title", "Limits and approvals", "News and problems");
