@@ -15,10 +15,13 @@ namespace Requestarr.Core.Portal
     // nothing yet, and 0 while the app hasn't said.
     public record PortalNotRequestedTitle(int InstanceId, int ItemId, string Instance, ContentType ContentType, string Title, long? Downloaded, DateTime? Added);
 
+    // StillReading: the connections whose library was never read, by name.
+    public record PortalNotRequestedTitles(IReadOnlyList<PortalNotRequestedTitle> Titles, IReadOnlyList<string> StillReading);
+
     public interface IPortalNotRequested
     {
         // From the lists Requestarr keeps of every library, so thousands of titles are there at once. type: one kind only.
-        Task<IReadOnlyList<PortalNotRequestedTitle>> TitlesAsync(ContentType? type);
+        Task<PortalNotRequestedTitles> TitlesAsync(ContentType? type);
     }
 
     public class PortalNotRequested : IPortalNotRequested
@@ -36,7 +39,7 @@ namespace Requestarr.Core.Portal
             _musicKeys = musicKeys;
         }
 
-        public async Task<IReadOnlyList<PortalNotRequestedTitle>> TitlesAsync(ContentType? type)
+        public async Task<PortalNotRequestedTitles> TitlesAsync(ContentType? type)
         {
             var instances = _backends.All()
                 .Where(b => b.Enable && b.EverConnected && ContentTypes.IsOffered(DiscordText.TypeOf(b)) && (type == null || DiscordText.TypeOf(b) == type))
@@ -44,11 +47,14 @@ namespace Requestarr.Core.Portal
             var libraries = await _titles.KnownAsync(instances);
             var requested = Requested();
 
-            return libraries
+            var unread = libraries.Where(l => !l.IsRead).Select(l => l.Instance.Name).ToList();
+            var titles = libraries
                 .SelectMany(l => l.Titles
                     .Where(t => !requested.Contains((l.Instance.Id, IdOf(l.Instance, t))))
                     .Select(t => Row(l.Instance, t)))
                 .ToList();
+
+            return new PortalNotRequestedTitles(titles, unread);
         }
 
         // Every active request's title on its app, read once: a library is thousands of titles.

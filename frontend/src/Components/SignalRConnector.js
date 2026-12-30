@@ -186,8 +186,10 @@ class SignalRConnector extends Component {
     this.handleLibrary();
   };
 
-  // Something came into a library, or what's shown of one changed: an open search or library title's page asks again.
+  // Something came into a library, or what's shown of one changed: an open search, library title's page or list of
+  // titles nobody requested asks again.
   handleLibrary = () => {
+    this.props.dispatchRefreshLive('library');
     this.props.dispatchSetAppValue({ portalChanged: Date.now() });
   };
 

@@ -17,7 +17,7 @@ Every entry is covered. Discord stays the place members act; the portal never re
 | Approval card (**Approve**, **Deny**, **Already available**) | A request that needs approval | The request's page: Approve, Deny (with a reason), Already available | 5c |
 | Access request card (**Approve…**, **Deny**) | Someone in the welcome channel asking to join | Access requests: Approve (choosing each type's access), Deny (with a reason) | 5c |
 | Paused access requests notice (**Unblock**) | Someone who clicked too often; they aren't a member yet | Access requests, Paused: Unblock | 5c |
-| Media server link request (**Approve Plex link**, **Deny Plex link**) | A member asking to link their Plex account | Queue: Approve and Deny on the item; the member's page shows the account once linked | 5c |
+| Media server link request (**Approve Plex link**, **Deny Plex link**) | A member asking to link their media server account | Queue: Approve and Deny on the item; the member's page shows the account once linked | 5c |
 | Language switch card (**Approve**, **Deny**) | A member asking to switch an anime show to Dub or Sub | Queue: Approve and Deny on the item; the request's page: Approve language switch, Deny language switch | 5c |
 | Download in trouble (**Search again**, **Try adding again**, **Cancel request**) | A sent request that failed, stalled or couldn't be added | The request's page: Search again, Try adding again, Cancel request | 5c |
 | Instance down (**Check now**; the alert's **Announce to users**) | A Sonarr or Radarr that can't be reached | System, Outages, Can't be reached now: Check now, Announce to users | 5c |

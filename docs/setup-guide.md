@@ -101,9 +101,8 @@ Moving from Requestrr? The setup links to the import when it's done (5.15).
 
 Only admins use it. Members never sign in; they use Discord.
 
-- **Requests:** every request. Open one to approve, deny, cancel, add seasons or remove it.
+- **Requests:** every request. Open one to approve, deny, cancel, add seasons or remove it. Below it: **Not requested** (what's in your libraries that nobody asked for) and, while a media server is connected, **Library repair** ([4.14](#414-library-repair)).
 - **Members:** every member. Add, suspend or remove them, and change their access and limits.
-- **Requests:** everything requested, **Not requested** (what's in your libraries that nobody asked for) and, while a media server is connected, **Library repair** ([4.14](#414-library-repair)).
 - **Activity:** the **Queue** of what waits on you, access requests, and **History**, which records everything done, settings changes included.
 - **Settings:** Connections, Requests, Series Fixes, Import from Requestrr, General and UI.
 - **System:** Status, Outages, Tasks, Backup, Updates, Events and Log Files.
@@ -542,7 +541,7 @@ You can rename the channels and reorder them. Deleted ones come back on the next
 2. Press **Add to Requestarr**.
 3. Change their access on the card if you need to (5.6).
 
-They get a private channel with a panel in it: **My requests**, **My limits**, **Help**, and **Link Plex** while a Plex server is connected.
+They get a private channel with a panel in it: **My requests**, **My limits**, **Help**, and **Link Plex** (named after your media server) while one is connected.
 
 In the web app, **Members → Onboard** adds one person or many at once.
 

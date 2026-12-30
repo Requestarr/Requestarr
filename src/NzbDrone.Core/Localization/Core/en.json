@@ -965,6 +965,7 @@
   "PortalLibraryRepairEmpty": "Nothing needs repair.",
   "PortalNotRequested": "Not requested",
   "PortalNotRequestedEmpty": "Everything in your library was requested.",
+  "PortalNotRequestedReading": "Reading {connections}. This list fills in once that's done.",
   "PortalServerUsers": "{server} users",
   "PortalMemberActive": "Active",
   "PortalMemberImported": "Imported, not onboarded",

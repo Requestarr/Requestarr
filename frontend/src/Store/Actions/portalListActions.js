@@ -264,9 +264,10 @@ export function showList(name, query) {
 // The lists each live message from the server (Requestarr.Http PortalBroadcaster) concerns, with the whole list it
 // reads again.
 const LIVE_GROUPS = {
-  requests: { fetchAll: fetchRequests, section: 'requests', lists: ['memberRequests', 'memberFollowing', 'requestTimeline', 'requestFollowers', 'audit', 'notRequested'] },
+  requests: { fetchAll: fetchRequests, section: 'requests', lists: ['memberRequests', 'memberFollowing', 'requestTimeline', 'requestFollowers', 'audit'] },
   members: { fetchAll: fetchMembers, section: 'members', lists: ['memberHistory', 'memberRemovals'] },
-  queue: { lists: ['queue', 'accessWaiting', 'accessPaused', 'outageHistory', 'mediaServerProblems'] }
+  queue: { lists: ['queue', 'accessWaiting', 'accessPaused', 'outageHistory', 'mediaServerProblems'] },
+  library: { lists: ['notRequested'] }
 };
 
 // Reads again what's shown of a live message's group, as Servarr's SignalRConnector reads its sections again on a

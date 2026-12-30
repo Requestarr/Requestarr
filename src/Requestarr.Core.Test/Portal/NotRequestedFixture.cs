@@ -39,7 +39,7 @@ namespace Requestarr.Core.Test.Portal
 
             var titles = Mocker.GetMock<ILibraryTitles>();
             titles.Setup(t => t.KnownAsync(It.IsAny<IReadOnlyCollection<BackendInstance>>()))
-                .ReturnsAsync((IReadOnlyCollection<BackendInstance> asked) => asked.Select(i => new KnownLibrary(i, _libraries[i.Id])).ToList());
+                .ReturnsAsync((IReadOnlyCollection<BackendInstance> asked) => asked.Select(i => new KnownLibrary(i, _libraries.GetValueOrDefault(i.Id) ?? new List<LibraryTitle>(), _libraries.ContainsKey(i.Id))).ToList());
             Subject = new PortalNotRequested(Mocker.Resolve<IBackendService>(), titles.Object, RequestStore, Mocker.Resolve<IMusicKeyService>());
         }
 
@@ -49,12 +49,12 @@ namespace Requestarr.Core.Test.Portal
         private Request Requested(string instance, ContentType type, RequestStatus status = RequestStatus.Available) =>
             RequestStore.Insert(new Request { Title = "Requested", ContentType = type, BackendId = Instance(instance).Id, Status = status, TmdbId = 438631, TvdbId = Severance, ArtistKey = Mocker.Resolve<IMusicKeyService>().KeyFor(ArtistId) });
 
-        private async Task<List<string>> LeftAsync(ContentType? type = null) => (await Subject.TitlesAsync(type)).Select(t => $"{t.Instance}: {t.Title}").ToList();
+        private async Task<List<string>> LeftAsync(ContentType? type = null) => (await Subject.TitlesAsync(type)).Titles.Select(t => $"{t.Instance}: {t.Title}").ToList();
 
         [Test]
         public async Task every_title_is_listed_with_where_it_is_and_what_has_come_in()
         {
-            var titles = await Subject.TitlesAsync(null);
+            var titles = (await Subject.TitlesAsync(null)).Titles;
 
             titles.Should().HaveCount(5);
             titles.Single(t => t.Instance == "Radarr" && t.ItemId == 1).Should().Be(new PortalNotRequestedTitle(MoviesId, 1, "Radarr", ContentType.Movie, "Dune (2021)", 5_000, Added));
@@ -82,6 +82,15 @@ namespace Requestarr.Core.Test.Portal
         }
 
         [Test]
+        public async Task a_library_never_read_is_named_so_the_list_isnt_taken_for_complete()
+        {
+            _libraries.Remove(MoviesId);
+
+            (await Subject.TitlesAsync(null)).StillReading.Should().Equal("Radarr");
+            (await Subject.TitlesAsync(ContentType.Tv)).StillReading.Should().BeEmpty();
+        }
+
+        [Test]
         public async Task thousands_of_titles_are_there_at_once_in_the_order_asked_for()
         {
             _libraries[MoviesId] = Enumerable.Range(1, 20_000).Select(i => Title(i, $"Movie {i:D5}", 2000, i) with { TmdbId = i }).ToList();
@@ -89,7 +98,7 @@ namespace Requestarr.Core.Test.Portal
             await Subject.TitlesAsync(ContentType.Movie);
 
             var watch = Stopwatch.StartNew();
-            var page = PortalPaging.Of(await Subject.TitlesAsync(ContentType.Movie), new PortalPageRequest(1, 25, "downloaded", true), PortalSorts.NotRequested);
+            var page = PortalPaging.Of((await Subject.TitlesAsync(ContentType.Movie)).Titles, new PortalPageRequest(1, 25, "downloaded", true), PortalSorts.NotRequested);
 
             page.TotalRecords.Should().Be(19_501);
             page.Records[0].Title.Should().Be("Movie 20000 (2000)");

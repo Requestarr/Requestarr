@@ -1,4 +1,7 @@
 import React, { useCallback, useState } from 'react';
+import { useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
+import Alert from 'Components/Alert';
 import Label from 'Components/Label';
 import Link from 'Components/Link/Link';
 import PageContent from 'Components/Page/PageContent';
@@ -6,6 +9,7 @@ import PageContentBody from 'Components/Page/PageContentBody';
 import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import Column from 'Components/Table/Column';
+import { kinds } from 'Helpers/Props';
 import formatBytes from 'Utilities/Number/formatBytes';
 import translate from 'Utilities/String/translate';
 import PageRow from '../Components/PageRow';
@@ -56,6 +60,9 @@ function titleRow(title: PortalNotRequested, columns: Column[]) {
 // title with a page of its own, where an admin can do something about it.
 function NotRequestedPage() {
   const [round, setRound] = useState(0);
+  const stillReading = useSelector(
+    (state: AppState) => state.portalLists[LIST].stillReading
+  );
   const onRefreshPress = useCallback(
     () => setRound((current) => current + 1),
     []
@@ -72,6 +79,15 @@ function NotRequestedPage() {
           name={LIST}
           emptyText={translate('PortalNotRequestedEmpty')}
           noMatchText={translate('PortalNothingFound')}
+          notice={
+            stillReading?.length ? (
+              <Alert kind={kinds.INFO}>
+                {translate('PortalNotRequestedReading', {
+                  connections: stillReading.join(', '),
+                })}
+              </Alert>
+            ) : undefined
+          }
           round={round}
           renderRow={titleRow}
         />

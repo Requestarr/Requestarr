@@ -108,7 +108,7 @@ For TV, the status repeats which seasons were requested.
 
 ### Your welcome
 
-The first message in your channel says what you can do there: the commands you can use (click one to start it), and how to ask for Plex access while you don't have it. It changes in place when your access, your Plex link or the server's media server changes. If the server's old request bot had requests of yours, it says so, with **Bring over my old requests**: press it and each one is posted in your channel as a card, oldest first, once. Then the note and the button go.
+The first message in your channel says what you can do there: the commands you can use (click one to start it), and how to ask for media server access while you don't have it. It changes in place when your access, your linked account or the server's media server changes. If the server's old request bot had requests of yours, it says so, with **Bring over my old requests**: press it and each one is posted in your channel as a card, oldest first, once. Then the note and the button go.
 
 ### Your panel
 
@@ -118,7 +118,7 @@ One message, always the newest in your channel. It shows what you can request, a
 |---|---|
 | **My requests** | Lists your requests and the ones you follow (only you see the reply). |
 | **My limits** | Shows your access level and quota usage per type. |
-| **Link Plex** | Opens a form for your Plex username and sends an access request to the admin. It's there only while the admin has a Plex server connected, and disappears once your account is linked. |
+| **Link Plex** | Opens a form for your Plex username and sends an access request to the admin. It's there only while the admin has a media server connected, is named after it, and disappears once your account is linked. |
 | **Help** | Opens help, the same as `/help`. |
 
 ### `/history`
@@ -201,7 +201,7 @@ Opens help that only you can see. It starts with a short overview, then you pick
 - removing and keeping titles
 - announcements
 
-You only see topics you can use: no seasons or anime topic without TV access, no Plex topic once you're linked.
+You only see topics you can use: no seasons or anime topic without TV access, no topic about linking once you're linked.
 
 ## For admins
 
@@ -216,7 +216,7 @@ Opens that member's card, visible only to you, with only what applies to them no
 | Not a Requestarr user (or removed) | **Add to Requestarr**: creates their private channel, which names them directly (members have no role of their own), and their panel. Movies and TV start at their media manager's default access for new members, Music off. |
 | Active | One access menu per type (**Movies access**, **TV access**, **Music access**: auto-approve, needs approval, off, set to the current level); **Limits, their requests…** (a type's limit: requests per window and days, 0 removes it; **Their requests**); **Link Plex…** (pick one of the accounts already on the server, or **Invite someone new…**), which is **Plex…** once linked, to change it or **Unlink** (asks first); **Suspend**, **Remove** (asks first). Granting a type with nothing connected yet says privately that they won't see it until an instance connects. |
 | Suspended | The same, with **Unsuspend** instead of Suspend. Unsuspend opens their channel again, even after they left and rejoined. |
-| Waiting for a Plex link they asked for | Also **Approve Plex link** and **Deny Plex link**. |
+| Waiting for a media server link they asked for | Also **Approve Plex link** and **Deny Plex link**, named after your media server. |
 
 ### `/admin requests`
 
@@ -227,7 +227,7 @@ Goes through everything waiting on you, one private card at a time, oldest first
 | Request waiting for approval | **Approve**, **Deny** (asks for a reason), **Already available**, **Cancel** (asks for an optional reason) |
 | Approved request that failed or is stuck | **Try adding again** (it couldn't be added) or **Search again** (it failed or stalled downloading), **Already available**, **Cancel** |
 | Access request from the welcome channel | **Approve…** (choose their access, then **Add with this access**), **Deny** (asks for an optional reason) |
-| Plex link request | **Approve Plex link**, **Deny Plex link** |
+| Media server link request | **Approve Plex link**, **Deny Plex link**, named after your media server |
 | Ask to switch an anime show's language | **Approve**, **Deny** |
 | Sonarr or Radarr that can't be reached | **Check now** |
 

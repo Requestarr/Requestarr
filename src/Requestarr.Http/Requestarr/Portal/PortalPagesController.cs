@@ -94,8 +94,12 @@ namespace Requestarr.Http.Portal
 
         [HttpGet("/api/v1/portal/library/not-requested")]
         [Produces("application/json")]
-        public async Task<IActionResult> NotRequested([FromQuery] int? page, [FromQuery] int? pageSize, [FromQuery] string sortKey, [FromQuery] string sortDirection, [FromQuery] ContentType? contentType) =>
-            Json(PortalPaging.Of(await _notRequested.TitlesAsync(contentType), Asked(page, pageSize, sortKey, sortDirection), PortalSorts.NotRequested));
+        public async Task<IActionResult> NotRequested([FromQuery] int? page, [FromQuery] int? pageSize, [FromQuery] string sortKey, [FromQuery] string sortDirection, [FromQuery] ContentType? contentType)
+        {
+            var found = await _notRequested.TitlesAsync(contentType);
+
+            return Json(PortalPaging.Of(found.Titles, Asked(page, pageSize, sortKey, sortDirection), PortalSorts.NotRequested) with { StillReading = found.StillReading });
+        }
 
         // A title in an app's library, which has no request's page: 404 once the app doesn't have it any more.
         [HttpGet("/api/v1/portal/library/{instanceId:int}/{itemId:int}")]

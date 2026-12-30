@@ -115,10 +115,12 @@ namespace Requestarr.Core.Test.Portal
             gone.Value.Should().BeNull();
         }
 
+        private async Task<IReadOnlyList<PortalNotRequestedTitle>> ListAsync() => (await Mocker.Resolve<PortalNotRequested>().TitlesAsync(null)).Titles;
+
         // Requests, then Not requested: from the apps' own lists, with a size once something is in.
         private async Task ListedAsync(string withFiles, string empty)
         {
-            var listed = await UntilAsync(() => Mocker.Resolve<PortalNotRequested>().TitlesAsync(null), all => all.Any(t => t.Title == withFiles && t.Downloaded > 0) && all.Any(t => t.Title == empty), Within);
+            var listed = await UntilAsync(() => ListAsync(), all => all.Any(t => t.Title == withFiles && t.Downloaded > 0) && all.Any(t => t.Title == empty), Within);
             var (there, none) = (listed.Single(t => t.Title == withFiles), listed.Single(t => t.Title == empty));
             Log($"[not requested] {there.Title} in {there.Instance}, {there.Downloaded} bytes, added {there.Added:u}; {none.Title}: {none.Downloaded?.ToString() ?? "nothing yet"}");
             there.Added.Should().BeAfter(DateTime.UtcNow.AddHours(-1));

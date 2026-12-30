@@ -70,6 +70,9 @@ interface PortalListAppState
   query: Record<string, unknown>;
   selectedFilterKey: string | number;
   filters: Filter[];
+
+  // The connections whose part of the list isn't known yet (Not requested).
+  stillReading?: string[];
 }
 
 export type PortalListsAppState = Record<string, PortalListAppState>;
