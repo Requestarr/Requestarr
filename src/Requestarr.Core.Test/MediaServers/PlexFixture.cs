@@ -40,6 +40,25 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.GetMock<IPlexServerApi>().Verify(s => s.Sections(Address, "token"), Times.Once());
         }
 
+        [Test]
+        public void the_setup_steps_name_the_libraries_given_as_plex_names_them_now()
+        {
+            _settings.Libraries = new List<PlexLibrary> { new() { Key = "1", Title = "Old name", Type = ContentType.Movie }, new() { Key = "3", Title = "Music", Type = ContentType.Music } };
+            Mocker.GetMock<IPlexServerApi>().Setup(s => s.Sections(Address, "token"))
+                .Returns(new[] { new PlexSection("1", "Films", "movie"), new PlexSection("2", "TV Shows", "show"), new PlexSection("3", "Music", "artist"), new PlexSection("4", "Photos", "photo") });
+
+            var one = Subject.Setup(new[] { "1" });
+            one.Steps.Should().Contain("puts our movies up front").And.Contain("Find Films, open the three dots");
+            one.Links.Select(l => l.Url).Should().Equal("https://app.plex.tv/desktop/#!/settings/online-media-sources", "https://app.plex.tv/desktop/");
+
+            Subject.Setup(new[] { "1", "2", "3" }).Steps.Should().Contain("puts our movies, TV and music up front").And.Contain("Find Films, TV Shows and Music, open");
+            Subject.Setup(new[] { "4" }).Steps.Should().Contain("puts our libraries up front").And.Contain("Find Photos,");
+            Subject.Setup(System.Array.Empty<string>()).Steps.Should().Contain("Find our libraries,");
+
+            Mocker.GetMock<IPlexServerApi>().Setup(s => s.Sections(Address, "token")).Throws(new MediaServerException("away"));
+            Subject.Setup(new[] { "1", "3" }).Steps.Should().Contain("Find Old name and Music,");
+        }
+
         [TestCase(true, true, true)]
         [TestCase(true, false, false)]
         [TestCase(false, true, false)]

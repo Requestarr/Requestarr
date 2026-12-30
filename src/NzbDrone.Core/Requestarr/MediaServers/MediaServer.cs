@@ -39,6 +39,9 @@ namespace Requestarr.Core.MediaServers
         // What's known of an account the server gives no name or email for; null for any other. It can't be linked.
         public string Unnamed { get; init; }
 
+        // When its invite was accepted; null while it waits.
+        public DateTime? Accepted { get; init; }
+
         // The account as people see it: its name, or the email an invite not accepted yet went to.
         public string Account => string.IsNullOrEmpty(Username) ? Email : Username;
 
@@ -89,6 +92,10 @@ namespace Requestarr.Core.MediaServers
         // Everyone the server is shared with, as the server lists them. Its owner isn't one of them.
         IReadOnlyList<MediaServerShare> Shares();
 
+        // What a member does in the server's own apps once they accepted their invite, naming the libraries they were given
+        // (by the server's keys; none for the steps in general). Null when there's nothing to do.
+        MediaServerSetup Setup(IReadOnlyCollection<string> libraries);
+
         // The account that owns the server, whoever is signed in; null when the server doesn't say.
         MediaServerShare Owner();
 
@@ -137,6 +144,8 @@ namespace Requestarr.Core.MediaServers
         public virtual bool ShowsEditions => false;
 
         public virtual bool CheckEditions() => false;
+
+        public virtual MediaServerSetup Setup(IReadOnlyCollection<string> libraries) => null;
 
         public IEnumerable<ProviderDefinition> DefaultDefinitions
         {

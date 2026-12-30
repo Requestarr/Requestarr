@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -13,6 +14,9 @@ namespace Requestarr.Core.MediaServers
 
         // Whether a connected media server lists a title's editions, with its Editions setting on.
         bool ShowEditions();
+
+        // The connected server's setup steps in general; null while none is connected or it has none.
+        MediaServerSetup Setup();
     }
 
     public static class MediaServerConnectionsExtensions
@@ -40,5 +44,8 @@ namespace Requestarr.Core.MediaServers
         public bool IsConnected(MediaServerProvider provider) => Connected().Contains(provider);
 
         public bool ShowEditions() => _factory.All().Any(d => d.Enable && _factory.GetInstance(d).ShowsEditions);
+
+        public MediaServerSetup Setup() =>
+            this.ToLinkOn() is { } provider ? _factory.Connected(provider)?.Setup(Array.Empty<string>()) : null;
     }
 }

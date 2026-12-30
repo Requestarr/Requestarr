@@ -40,13 +40,14 @@ namespace Requestarr.Core.Test.MediaServers
         // Signed in at the stand-in, the test Plex picked, its libraries mapped as Plex names them.
         protected override void ConnectPlex()
         {
+            Mocker.SetConstant<IPlexServerApi>(Mocker.Resolve<PlexServerApi>());
             var token = SignInAtStandIn(Mocker, out var plexTv);
             var server = plexTv.Servers(token).Single();
             var libraries = XDocument.Parse(Get(StandIn, $"/api/servers/{server.Id}", token)).Descendants("Section")
                 .Select(s => new PlexLibrary { Key = (string)s.Attribute("key"), Title = (string)s.Attribute("title"), Type = TypeOf((string)s.Attribute("type")) })
                 .ToList();
 
-            UsePlex(Mocker.Resolve<Plex>(), new MediaServerDefinition { Id = 1, Name = "Plex", Implementation = nameof(Plex), Settings = new PlexSettings { AuthToken = token, ServerId = server.Id, Libraries = libraries } });
+            UsePlex(Mocker.Resolve<Plex>(), new MediaServerDefinition { Id = 1, Name = "Plex", Implementation = nameof(Plex), Settings = new PlexSettings { AuthToken = token, ServerId = server.Id, Url = PlexTvTestAccounts.DevPlexUrl, Libraries = libraries } });
             Log($"[plex] signed in at the stand-in; {server.Name}'s libraries: {string.Join(", ", libraries.Select(l => $"{l.Title} ({l.Type?.ToString() ?? "not shared"})"))}");
         }
 
@@ -59,6 +60,15 @@ namespace Requestarr.Core.Test.MediaServers
                 .Where(s => s.GetProperty("username").GetString() == PlexAccount)
                 .SelectMany(s => s.GetProperty("libraries").EnumerateArray().Select(l => l.GetString()))
                 .ToList();
+        }
+
+        protected override bool InviteWaits => true;
+
+        // As the account's owner would in Plex.
+        protected override async Task AcceptAsync()
+        {
+            using var accepted = await StandIn.PostAsync($"/stand-in/accept?username={PlexAccount}", null);
+            accepted.EnsureSuccessStatusCode();
         }
 
         protected override Task CleanUpAsync() => EndStandInSharesAsync("username", PlexAccount);

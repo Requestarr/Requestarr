@@ -1570,7 +1570,7 @@ namespace Requestarr.Core.Discord
             return Listed(names.ToList(), "and");
         }
 
-        private static string Listed(IReadOnlyList<string> names, string word) =>
+        public static string Listed(IReadOnlyList<string> names, string word) =>
             names.Count == 1 ? names[0] : $"{string.Join(", ", names.SkipLast(1))} {word} {names[^1]}";
 
         // The blocked channel's one message, a card; only someone holding the blocked role sees it. The owner's words:

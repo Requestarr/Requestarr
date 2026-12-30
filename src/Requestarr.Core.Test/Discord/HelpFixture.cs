@@ -6,6 +6,7 @@ using NUnit.Framework;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Help;
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Users;
@@ -75,6 +76,21 @@ namespace Requestarr.Core.Test.Discord
             Mocker.Resolve<IRequestRepository>().Insert(new Request { OwnerUserId = Users.FindByDiscordId(Alice).Id, Title = "Heat", ContentType = ContentType.Movie, Imported = true, Requested = DateTime.UtcNow });
 
             Topics(await UserHelp(Alice)).Should().Contain("history");
+        }
+
+        [Test]
+        public async Task setting_up_the_media_server_is_for_those_linked_and_opens_its_pages()
+        {
+            ConnectedMediaServers.Servers.Add(MediaServerProvider.Plex);
+            Topics(await UserHelp(Alice)).Should().NotContain("setup");
+            Topics(await Harness.SendAsync(FakeInteraction.SlashCommand("help").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel))).Should().Contain("setup");
+
+            await Harness.SendAsync(AdminCommand("user mediaserver", Alice).WithOption("service", "plex").WithOption("username", "alice_plex"));
+            Topics(await UserHelp(Alice)).Should().Contain("setup");
+
+            var topic = (await Harness.SendAsync(FakeInteraction.SelectMenu("help:user", "setup").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)))).LastReply;
+            topic.Content.Should().Contain("**3. Pin our libraries**");
+            topic.Buttons.Select(b => b.Url).Should().Equal(null, PlexSetup.ExtrasUrl, PlexSetup.PlexUrl);
         }
 
         [Test]

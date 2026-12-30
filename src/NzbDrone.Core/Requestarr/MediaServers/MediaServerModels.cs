@@ -54,6 +54,10 @@ namespace Requestarr.Core.MediaServers
         // Why the last update of the share failed; set until one goes through (MediaServerSharing tries again).
         public string ShareError { get; set; }
 
+        // While an invite waits: one accepted before this isn't news, and gets no setup steps (MediaServerInvites). Null
+        // for one sent since they came.
+        public DateTime? SetupFrom { get; set; }
+
         // What letting its share go does: one Requestarr made ends, and the account loses every library with it; one it
         // took over goes back to the libraries that were the account's own.
         public bool LosesLibraries() => RemoteShareId != null && KeptLibraries is not { Count: > 0 };

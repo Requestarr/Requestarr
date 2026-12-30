@@ -51,7 +51,7 @@ namespace Requestarr.Core.MediaServers
         {
             try
             {
-                var server = _servers.All().Where(d => d.Enable).Select(d => _servers.GetInstance(d)).FirstOrDefault(s => s.Provider == provider);
+                var server = _servers.Connected(provider);
 
                 return server == null ? null : ask(server);
             }

@@ -16,5 +16,8 @@ namespace Requestarr.Core.Test.Discord.Harness
         public bool Editions { get; set; }
 
         public bool ShowEditions() => Editions;
+
+        // Only Plex has setup steps.
+        public MediaServerSetup Setup() => IsConnected(MediaServerProvider.Plex) ? PlexSetup.InGeneral : null;
     }
 }

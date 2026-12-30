@@ -198,6 +198,7 @@ Opens help that only you can see. It starts with a short overview, then you pick
 - your requests from before (when you have imported ones)
 - limits
 - linking your media server account
+- setting up the media server, with its steps (once you're linked)
 - removing and keeping titles
 - announcements
 
