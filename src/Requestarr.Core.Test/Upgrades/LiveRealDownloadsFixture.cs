@@ -663,8 +663,6 @@ namespace Requestarr.Core.Test.Upgrades
             Mocker.UseRequestService();
             Mocker.SetConstant<IEnumerable<IReplaceTarget>>(new IReplaceTarget[] { Mocker.Resolve<EpisodeReplaceTarget>(), Mocker.Resolve<MovieReplaceTarget>() });
             Mocker.SetConstant<IEpisodeFlagService>(Mocker.Resolve<EpisodeFlagService>());
-            Mocker.SetConstant<ISavedLibraryRepository>(Mocker.Resolve<SavedLibraryRepository>());
-            Mocker.SetConstant<ILibraryTitles>(Mocker.Resolve<LibraryTitles>());
             Mocker.SetConstant<ILibraryPicker>(Mocker.Resolve<LibraryPicker>());
             Mocker.SetConstant<ITitleUpgradeService>(Mocker.Resolve<TitleUpgradeService>());
             Mocker.SetConstant<IUpgradeService>(Mocker.Resolve<UpgradeService>());
