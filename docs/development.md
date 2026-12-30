@@ -305,6 +305,7 @@ The automation then looks at every screenshot against its item's Expect; one tha
 - At most 5 checks hold the bot at once, signing in at least 8 seconds apart (`MAX_BOTS`, `SIGN_IN_APART_SECONDS`): each sets the server up when it starts, and Discord limits how fast one server gets new channels and messages.
 - The web checks that need a Requestarr just set up run on a second one: `compose.yaml`'s stack under the next lane's project, with the dev bot, a fresh database and the lane's prefix on its Discord names (a local test stack takes it from `REQUESTARR_DISCORD_NAME_PREFIX`; any other install ignores it). It goes, with its data, when they end.
 - A new live check goes into the lane that keeps the lanes about even. It uses only `ChannelLayout`'s names and `LiveDev`'s backends, so it never finds another lane's channels or titles. If it can't share, give it its own titles or channels rather than another serial step.
+- A check that hangs is stopped after 10 minutes and counts as failed, so it can't hold up the run.
 - The Plex checks wait only for the dev stack to be up (they use its test Plex), not for the web checks to end.
 - What lanes still share is the one test member: their nickname and roles are seen by every lane.
 
