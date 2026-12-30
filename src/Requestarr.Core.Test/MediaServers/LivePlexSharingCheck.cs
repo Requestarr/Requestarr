@@ -87,7 +87,7 @@ namespace Requestarr.Core.Test.MediaServers
                 await live.Host.StartAsync(live.Settings.Current);
                 await live.Host.WaitUntilReadyAsync(LiveDev.ReadyTimeout);
                 leftovers = new LiveLeftovers(live.Gateway);
-                await leftovers.NoteAsync(live.AdminChannel);
+                await leftovers.NoteAsync(live.AdminFeedChannel);
                 await Run(live);
             }
             finally
@@ -127,7 +127,7 @@ namespace Requestarr.Core.Test.MediaServers
                 var approved = await people.DecideMediaLinkAsync(request.Id, true, Admin);
                 var shared = await LibrariesAsync("[invite]", MovieAndTv);
                 var told = await Latest(live, channel, "invite sent");
-                var noted = await Latest(live, live.AdminChannel, "invite sent");
+                var noted = await Latest(live, live.AdminFeedChannel, "invite sent");
                 Log($"[invite] asked: {Hidden(asked.Message)} | approved: {Hidden(approved.Message)} | {AccountInLog} has: {Describe(shared)}");
                 Log($"[invite] their channel, read back: \"{Hidden(told)}\" | the admin channel: \"{Hidden(noted)}\"");
                 Stored("[invite]", user.Id);
@@ -290,7 +290,7 @@ namespace Requestarr.Core.Test.MediaServers
 
         protected sealed record Live(DiscordSettingsStore Settings, DiscordClientHost Host, IUserManagementService Users, IDiscordGuildGateway Gateway, IGuildSetupService GuildSetup, MediaServerSharing Sharing)
         {
-            public ulong AdminChannel => ulong.Parse(GuildSetup.GetConfig().AdminChannelId);
+            public ulong AdminFeedChannel => ulong.Parse(GuildSetup.GetConfig().AdminFeedChannelId);
         }
 
         // The services as the app has them, over a real database and the real bot (as LivePortalActionsFixture builds

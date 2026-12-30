@@ -58,6 +58,7 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         // Who asked for what, for the admins to read.
         protected FakeDiscordGuild.FakeChannel AdminFeed => Discord.Channels[ulong.Parse(Config.AdminFeedChannelId)];
+        protected ulong AdminUpdatesChannel => ulong.Parse(Config.AdminUpdatesChannelId);
 
         // The feed every member reads.
         protected ulong FeedChannel => ulong.Parse(Config.MemberFeedChannelId);

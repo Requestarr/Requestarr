@@ -24,6 +24,7 @@ namespace Requestarr.Core.Test.MediaServers
         private const int UserId = 7;
         private const ulong MemberChannel = 555;
         private const ulong AdminChannel = 999;
+        private const ulong AdminFeedChannel = 998;
         private const string ShareId = "share-1";
 
         private static readonly (MediaServerLibrary Library, ContentType Type)[] Mapped =
@@ -70,7 +71,7 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.Unlinked()).Returns(new List<MediaServerAccount>());
             Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.WithShareErrors())
                 .Returns(() => _account.ShareError == null ? new List<MediaServerAccount>() : new List<MediaServerAccount> { _account });
-            Mocker.GetMock<IGuildSetupService>().Setup(g => g.GetConfig()).Returns(new DiscordGuildConfig { AdminChannelId = AdminChannel.ToString() });
+            Mocker.GetMock<IGuildSetupService>().Setup(g => g.GetConfig()).Returns(new DiscordGuildConfig { AdminChannelId = AdminChannel.ToString(), AdminFeedChannelId = AdminFeedChannel.ToString() });
             Subject.QuietPeriod = TimeSpan.Zero;
         }
 
@@ -86,7 +87,8 @@ namespace Requestarr.Core.Test.MediaServers
             _account.ShareStatus.Should().Be(ShareStatus.Invited);
 
             Posted(MemberChannel).Should().ContainSingle().Which.Should().Contain("Movies, TV Shows, Anime").And.Contain("Accept it in Plex");
-            Posted(AdminChannel).Should().ContainSingle().Which.Should().Contain("**Alice**: Plex invite sent to `alice`");
+            Posted(AdminFeedChannel).Should().ContainSingle().Which.Should().Contain("**Alice**: Plex invite sent to `alice`");
+            Posted(AdminChannel).Should().BeEmpty("nothing needs an admin");
             Audited(MediaServerSharing.InviteAction).Should().Be("Plex alice: Movies, TV Shows, Anime");
         }
 
@@ -103,7 +105,7 @@ namespace Requestarr.Core.Test.MediaServers
             _account.RemoteShareId.Should().Be("41");
             _account.ShareStatus.Should().Be(ShareStatus.Active);
             Posted(MemberChannel).Should().BeEmpty();
-            Posted(AdminChannel).Should().BeEmpty();
+            Posted(AdminFeedChannel).Should().BeEmpty();
             Audited(MediaServerSharing.ShareAction).Should().Be("Plex alice: Movies, TV Shows, Anime");
         }
 

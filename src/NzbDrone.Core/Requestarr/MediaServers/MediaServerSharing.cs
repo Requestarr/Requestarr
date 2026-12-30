@@ -551,16 +551,17 @@ namespace Requestarr.Core.MediaServers
             }
         }
 
-        // The member in their channel (what to do next), the admins in the admin channel: an account event, never the feed.
+        // The member in their channel (what to do next), the admins in their feed: nothing needs them. A share that failed
+        // does, and is in the admin channel.
         private async Task ToldInvitedAsync(RequestarrUser user, MediaServerAccount account, IReadOnlyList<MediaServerLibrary> libraries)
         {
             var titles = libraries.Select(l => l.Title).ToList();
 
             await PostAsync(user.PrivateChannelId, DiscordText.MediaServerInviteSent(account.Provider, account.Username, titles));
-            await PostAsync(_guildSetup.GetConfig()?.AdminChannelId, DiscordText.MediaServerInviteAdminNotice(user.DisplayName, account.Provider, account.Username, titles));
+            await PostAsync(_guildSetup.GetConfig()?.AdminFeedChannelId, DiscordText.MediaServerInviteAdminNotice(user.DisplayName, account.Provider, account.Username, titles), isQuiet: true);
         }
 
-        private async Task PostAsync(string channelId, string text)
+        private async Task PostAsync(string channelId, string text, bool isQuiet = false)
         {
             if (!ulong.TryParse(channelId, out var channel))
             {
@@ -569,7 +570,7 @@ namespace Requestarr.Core.MediaServers
 
             try
             {
-                await _gateway.SendMessageAsync(channel, new InteractionReply { Content = text });
+                await _gateway.SendMessageAsync(channel, new InteractionReply { Content = text, Quiet = isQuiet });
             }
             catch (Exception ex)
             {

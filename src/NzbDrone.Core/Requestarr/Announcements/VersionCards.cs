@@ -8,7 +8,7 @@ using Requestarr.Core.Discord.Interactions;
 
 namespace Requestarr.Core.Announcements
 {
-    // Who a version card is for: the admin channel's cards count both sections, the announcements channel's only the
+    // Who a version card is for: the admins' cards count both sections, the announcements channel's only the
     // users' lines.
     public enum VersionAudience
     {
@@ -49,13 +49,13 @@ namespace Requestarr.Core.Announcements
 
         private static bool IsComposeLine(string line) => line.StartsWith(ComposeLead, StringComparison.Ordinal);
 
-        private static bool NeedsCompose(ChangelogVersion version) => version.Admins.Any(l => IsComposeLine(l.Text));
+        public static bool NeedsCompose(ChangelogVersion version) => version.Admins.Any(l => IsComposeLine(l.Text));
 
         private static string WithComposeLink(string line, Version version) =>
             IsComposeLine(line) ? $"{line} [The new compose file]({ComposeFile(version)})" : line;
 
         // shown: how the version reads in the title (the build label for the version running), its number when null.
-        // Readers see the main change in a few words, so they know whether to open it: the admin channel's card covers
+        // Readers see the main change in a few words, so they know whether to open it: the admins' card covers
         // both sections, admins' lines first.
         public static VersionCard Collapsed(ChangelogVersion version, VersionAudience audience, int thisYear, string shown = null)
         {
@@ -68,17 +68,21 @@ namespace Requestarr.Core.Announcements
                 description += "\n" + DiscordText.NewComposeFile(ComposeFile(version.Version));
             }
 
-            var reply = new InteractionReply
-            {
-                Embeds = new List<InteractionEmbed> { new() { Title = title, Description = description, Color = audience == VersionAudience.Admins ? AdminsColor : UsersColor } },
-                Buttons = new List<InteractionButton>
-                {
-                    new() { CustomId = ReadChangesPrefix(audience) + version.Version, Label = DiscordText.ReadChangesLabel, Style = ButtonStyle.Secondary }
-                }
-            };
-
-            return new VersionCard(version.Version, title, description, reply);
+            return new VersionCard(version.Version, title, description, Reply(new VersionCard(version.Version, title, description, null), audience, isQuiet: false));
         }
+
+        // An admins' card as it was posted, for the channel it moves to.
+        public static InteractionReply Again(VersionCard posted) => Reply(posted, VersionAudience.Admins, isQuiet: true);
+
+        private static InteractionReply Reply(VersionCard card, VersionAudience audience, bool isQuiet) => new()
+        {
+            Embeds = new List<InteractionEmbed> { new() { Title = card.Title, Description = card.Description, Color = audience == VersionAudience.Admins ? AdminsColor : UsersColor } },
+            Buttons = new List<InteractionButton>
+            {
+                new() { CustomId = ReadChangesPrefix(audience) + card.Version, Label = DiscordText.ReadChangesLabel, Style = ButtonStyle.Secondary }
+            },
+            Quiet = isQuiet
+        };
 
         // The version a posted card is for, read from its Read changes button, or null when the message isn't one of this
         // audience's cards. The button, unlike the title, has never changed since the first cards.

@@ -127,7 +127,7 @@ docker compose up -d
 1. **Containers**: open `requestarr`.
 2. Press **Recreate**, turn on **Re-pull image**, then press **Recreate**.
 
-**Check:** **System → Status** shows the new version, and `#requestarr-admin` gets its "what's new".
+**Check:** **System → Status** shows the new version, and `#requestarr-admin-updates` gets its "what's new".
 
 ### 3.5 Going back to an older version
 
@@ -503,7 +503,8 @@ Requestarr creates these on its first start, in three channel groups:
 | Channel | Group | What it's for |
 |---|---|---|
 | `#requestarr-admin` | Requestarr Admin | The admin panel, approvals, anything stuck or being removed, and news about members. Only admins see it. |
-| `#requestarr-admin-feed` | Requestarr Admin | Who asked to repair, replace or upgrade what, why, and how it ended. Only admins see it, and only Requestarr posts there. |
+| `#requestarr-admin-feed` | Requestarr Admin | Who asked to repair, replace or upgrade what, why, and how it ended, and who was sent a media server invite. Only admins see it, and only Requestarr posts there. |
+| `#requestarr-admin-updates` | Requestarr Admin | What's new in each version. Only admins see it, and only Requestarr posts there. |
 | `#requestarr-welcome` | Requestarr Info | Where people ask to join (5.12). Everyone sees it. |
 | `#requestarr-announcements` | Requestarr Info | News for members (5.8). |
 | `#requestarr-feed` | Requestarr Info | What's being added, for members: one card a title, with **Follow**. It never says who asked. |
@@ -583,7 +584,7 @@ Members can read `#requestarr-announcements` but not post. Admins can type their
 | An outage you announced ends | That they work again. |
 | Requestarr starts on a new version | A one-line card. **Read changes** shows the rest to whoever presses it. |
 
-`#requestarr-admin` gets the same version card, with the changes for admins too. Version cards stay as a record.
+`#requestarr-admin-updates` gets the same version card, with the changes for admins too; a version that needs a new compose file is also told in `#requestarr-admin`. Version cards stay as a record.
 
 ### 5.9 Removing titles
 

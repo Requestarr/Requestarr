@@ -23,6 +23,7 @@ namespace Requestarr.Core.Discord
 
         public static string AdminChannelName => CheckLane + "requestarr-admin";
         public static string AdminFeedChannelName => CheckLane + "requestarr-admin-feed";
+        public static string AdminUpdatesChannelName => CheckLane + "requestarr-admin-updates";
         public static string FeedChannelName => CheckLane + "requestarr-feed";
         public static string AnnouncementsChannelName => CheckLane + "requestarr-announcements";
 
@@ -32,7 +33,7 @@ namespace Requestarr.Core.Discord
         public static string MembersRoleName => CheckLane + "Requestarr Members";
         public static string BlockedRoleName => CheckLane + "Requestarr Blocked";
 
-        // The admin channel and the admins' feed; then the channels that aren't one member's (welcome, announcements, feed, bug reports, access
+        // The admin channel, the admins' feed and their updates; then the channels that aren't one member's (welcome, announcements, feed, bug reports, access
         // blocked); then every member's private channel, spilling into "Requestarr Users 2", "3" and on. The users groups
         // were once the request groups: they are renamed in place, so nothing moves or loses messages.
         public static string AdminCategoryName => CheckLane + "Requestarr Admin";
@@ -54,8 +55,8 @@ namespace Requestarr.Core.Discord
         // the other groups' channels add their own permissions on top.
         public static IReadOnlyList<PermissionOverwrite> Group(ulong guildId, ulong botUserId, ulong? adminRoleId) => AdminOnly(guildId, botUserId, adminRoleId);
 
-        // The admins read it; nobody but the bot posts.
-        public static IReadOnlyList<PermissionOverwrite> AdminFeed(ulong guildId, ulong botUserId, ulong adminRoleId) => new List<PermissionOverwrite>
+        // The admins' feed and their updates: the admins read them; nobody but the bot posts.
+        public static IReadOnlyList<PermissionOverwrite> AdminsRead(ulong guildId, ulong botUserId, ulong adminRoleId) => new List<PermissionOverwrite>
         {
             new(guildId, OverwriteTarget.Role, ChannelPermissions.None, ChannelPermissions.ViewChannel),
             new(botUserId, OverwriteTarget.Member, Bot, ChannelPermissions.None),

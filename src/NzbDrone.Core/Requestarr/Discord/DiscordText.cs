@@ -715,6 +715,8 @@ namespace Requestarr.Core.Discord
         public const string CancelLabel = "Cancel request";
         public const string NoUsers = "No Requestarr users yet. Add someone with Add or find a member.";
         public const string MissingPinMessages = "The Discord bot is missing the Pin Messages permission, so outage notices are posted but not pinned while an outage lasts. Turn on Pin Messages for the bot's role in Server Settings, Roles.";
+        public static string NoUpdatesChannel =>
+            $"The Discord bot couldn't make #{ChannelLayout.AdminUpdatesChannelName}, so what's new in each version is posted in #{ChannelLayout.AdminChannelName}. Turn on Manage Channels for the bot's role in Server Settings, Roles, then restart Requestarr.";
         public const string NothingToRequest = "You can't request anything yet. Ask the admin for access.";
         public const string ChooseType = "Pick a type from the list (start typing in the type option).";
         public const string TmdbIsForMovies = "tmdb: IDs are for movies. Pick the Movies type, or use tvdb: for TV.";
@@ -973,6 +975,7 @@ namespace Requestarr.Core.Discord
         public const string FeedCardWidthUrl = DiscordAssets.Scheme + DiscordAssets.FeedCardWidth;
 
         public const string AdminFeedChannelTopic = "Who asked for a repair, a new copy or a better one, why, and how it went. Only Requestarr posts here.";
+        public const string AdminUpdatesChannelTopic = "What's new in each version. Only Requestarr posts here.";
         public const string FeedChannelTopic = "What's being added. Press Follow to hear about a title. Only Requestarr posts here.";
         public const string WelcomeChannelTopic = "What Requestarr is, and how to ask for access. Only Requestarr posts here.";
         public const string BlockedChannelTopic = "Why Requestarr has paused your access requests, and how to have the pause lifted.";
@@ -1517,6 +1520,10 @@ namespace Requestarr.Core.Discord
         }
 
         public static string NewComposeFile(string link) => $"📄 **This build needs a new compose file:** [get it here]({link}), paste it over the old one, then Build.";
+
+        // The same in the admin channel, where the build's card isn't.
+        public const string BuildNeedsComposeStart = "📄 **Requestarr ";
+        public static string BuildNeedsComposeFile(string version, string link) => $"{BuildNeedsComposeStart}{version} needs a new compose file:** [get it here]({link}), paste it over the old one, then Build.";
 
         public static string VersionCardSummary(string mainChange, int others) =>
             others > 0 ? $"{mainChange}, and {others} more" : mainChange;

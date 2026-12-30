@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **What's new, in a channel of its own:** each version's card is now in an admin updates channel that only admins see, and the older cards move there by themselves. Plex invites sent are told in the admin feed. The admin channel keeps what needs you, including a build that needs a new compose file.

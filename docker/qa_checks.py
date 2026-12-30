@@ -114,7 +114,7 @@ CHECKS = {
     "live shared library": Check("live", "LiveRemovalFixture", "admin", ("[shared]",)),
     "live deleting turned off": Check("live", "LiveRemovalFixture", "admin", ("[by-hand]",)),
     "live history removal": Check("live", "LiveRemovalFixture", "admin", ("[history]",)),
-    "live update cards": Check("live", "LiveAnnouncementsFixture", "admin", ("[qa]",)),
+    "live update cards": Check("live", "LiveAnnouncementsFixture", "admin", ("[qa]", "[move]")),
     "live Read changes": Check("live", "LiveWelcomeFixture", "admin", ("[cards]",)),
     "live member feed": Check("live", "LiveMemberFeedFixture", "admin", ("[new install]", "[updated]", "[visibility]", "[feed]", "[follow]", "[admin card]")),
     "live admin feed": Check("live", "LiveAdminFeedFixture", "requests", ("[channel]", "[repaired]", "[nothing wrong]", "[to the admins]", "[settled]", "[replaced]", "[upgrade, no approval]", "[upgrade approved]", "[upgrade denied]")),

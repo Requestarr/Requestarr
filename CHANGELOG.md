@@ -38,6 +38,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Everything nobody requested:** open Requests, then Not requested, to see the movies, shows and music in your libraries that no request covers, with their size and when they were added. Sort or filter the list, and press a title for its page.
 - **Setting up Plex:** someone who accepts a Plex invite gets the setup steps in their own channel within a few minutes, so you don't have to talk them through it. People who already had access aren't messaged.
 - **Downloads from Plex:** choose who can download your movies and shows, with a switch for each person on the Plex users page and on their own page, or turn it off for everyone. People you newly share with can't download unless you turn on Allow downloads. Everyone else keeps what they have.
+- **What's new, in a channel of its own:** each version's card is now in an admin updates channel that only admins see, and the older cards move there by themselves. Plex invites sent are told in the admin feed. The admin channel keeps what needs you, including a build that needs a new compose file.
 
 #### Fixed
 - **Fine artists aren't listed as wrong:** this affected artists who only made albums with others, names with accents and folders by another name.

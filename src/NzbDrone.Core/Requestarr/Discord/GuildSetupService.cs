@@ -25,6 +25,9 @@ namespace Requestarr.Core.Discord
         ulong? AnnouncementsChannelId { get; }
         ulong? BlockedRoleId { get; }
 
+        // Discord wouldn't let the bot make the admins' updates channel.
+        bool IsUpdatesChannelRefused { get; }
+
         // A live check on dev tries the QA checklist out in a channel of its own, then removes it with what's in it.
         Task EnsureQaChecklistAsync();
         Task RemoveQaChecklistAsync();
@@ -66,6 +69,8 @@ namespace Requestarr.Core.Discord
 
         public ulong? BlockedRoleId => Parse(GetConfig()?.BlockedRoleId);
 
+        public bool IsUpdatesChannelRefused { get; private set; }
+
         public Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
 
         public DiscordGuildConfig GetConfig()
@@ -84,6 +89,7 @@ namespace Requestarr.Core.Discord
 
             await EnsureAdminGroupAsync(config, settings, group);
             await EnsureAdminFeedAsync(config, adminRoleId);
+            await EnsureAdminUpdatesAsync(config, adminRoleId);
 
             // QA only: the QA checklist, admin-only, in a Requestarr QA group of its own, so testing stays apart from
             // running the server. The dev server had one until November 20, 2026: it goes.
@@ -248,10 +254,49 @@ namespace Requestarr.Core.Discord
         // The admins' feed, below the admin channel. A channel of an earlier version has another name, and is never taken for it.
         private async Task EnsureAdminFeedAsync(DiscordGuildConfig config, ulong adminRoleId)
         {
-            var layout = ChannelLayout.AdminFeed(_gateway.GuildId, _gateway.BotUserId, adminRoleId);
+            var layout = ChannelLayout.AdminsRead(_gateway.GuildId, _gateway.BotUserId, adminRoleId);
             var wanted = new NewChannel(ChannelLayout.AdminFeedChannelName, DiscordText.AdminFeedChannelTopic, "discord.admin-feed-channel.create");
 
             config.AdminFeedChannelId = (await EnsureChannelAsync(ulong.Parse(config.AdminCategoryId), config.AdminFeedChannelId, wanted, layout)).ToString();
+        }
+
+        // What's new in each version, below the feed. The admin channel keeps the cards while Discord refuses this one, so
+        // nothing else stops for it.
+        private async Task EnsureAdminUpdatesAsync(DiscordGuildConfig config, ulong adminRoleId)
+        {
+            var layout = ChannelLayout.AdminsRead(_gateway.GuildId, _gateway.BotUserId, adminRoleId);
+            var wanted = new NewChannel(ChannelLayout.AdminUpdatesChannelName, DiscordText.AdminUpdatesChannelTopic, "discord.admin-updates-channel.create");
+            var before = config.AdminUpdatesChannelId;
+
+            try
+            {
+                config.AdminUpdatesChannelId = (await EnsureChannelAsync(ulong.Parse(config.AdminCategoryId), before, wanted, layout)).ToString();
+                IsUpdatesChannelRefused = false;
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "The admins' updates channel could not be set up; the next start tries again");
+                config.AdminUpdatesChannelId = (await ExistingOrNull(Parse(before)))?.ToString();
+                IsUpdatesChannelRefused = config.AdminUpdatesChannelId == null;
+            }
+
+            // Put in order only when it's new, so an order the admin chose later stays.
+            if (config.AdminUpdatesChannelId != null && config.AdminUpdatesChannelId != before)
+            {
+                await OrderAdminChannelsAsync(new[] { config.AdminChannelId, config.AdminFeedChannelId, config.AdminUpdatesChannelId });
+            }
+        }
+
+        private async Task OrderAdminChannelsAsync(IEnumerable<string> channels)
+        {
+            try
+            {
+                await _gateway.OrderChannelsAsync(channels.Select(ulong.Parse).ToList());
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "The admins' channels could not be put in order");
+            }
         }
 
         // The Requestarr QA group and its checklist channel. An existing checklist channel moves there with its cards,

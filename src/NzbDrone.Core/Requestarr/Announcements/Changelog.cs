@@ -9,7 +9,7 @@ namespace Requestarr.Core.Announcements
     // One line of a version: the entry it comes from, its kind (New, Fixed or Changed) and its words as shown.
     public record ChangelogLine(string Id, ChangeKind Kind, string Text);
 
-    // One version: its users' lines, posted to members in these exact words, and to the admin channel with its admins'
+    // One version: its users' lines, posted to members in these exact words, and to the admins' updates channel with its admins'
     // lines; each list New first, then Fixed, then Changed. A version with nothing for either posts nothing anywhere.
     // Date: the day it was made.
     public record ChangelogVersion(Version Version, IReadOnlyList<ChangelogLine> Users, IReadOnlyList<ChangelogLine> Admins, DateTime? Date = null)
@@ -158,6 +158,8 @@ namespace Requestarr.Core.Announcements
     public sealed class PostedCards
     {
         private readonly SortedDictionary<ulong, SortedSet<Version>> _channels = new();
+
+        public bool IsEmpty => _channels.Count == 0;
 
         public static PostedCards Parse(string text)
         {

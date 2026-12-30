@@ -8,7 +8,7 @@ using Requestarr.Core.Discord.Interactions;
 namespace Requestarr.Core.Discord.Handlers
 {
     // Read changes on a version card: the full card, only to whoever pressed it. Anyone who can see the channel may
-    // press it (the admin channel is admins only; the announcements channel is members and admins).
+    // press it (the admins' updates channel is admins only; the announcements channel is members and admins).
     public class VersionCardHandler : IInteractionHandler
     {
         private readonly ICallerResolver _callers;

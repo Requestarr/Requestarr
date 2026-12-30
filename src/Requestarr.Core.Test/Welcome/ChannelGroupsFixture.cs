@@ -27,7 +27,7 @@ namespace Requestarr.Core.Test.Welcome
             var admin = Discord.ChannelNamed(ChannelLayout.AdminChannelName);
 
             Config.AdminCategoryId.Should().Be(group.Id.ToString());
-            Discord.ChannelsIn(group.Id).Should().Equal(admin, AdminFeed);
+            Discord.ChannelsIn(group.Id).Should().Equal(admin, AdminFeed, Discord.Channels[AdminUpdatesChannel]);
             OverwriteFor(group, FakeDiscordGuild.Guild).Deny.Should().HaveFlag(ChannelPermissions.ViewChannel, "only the admin role and the bot see it");
             OverwriteFor(group, AdminRole).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel);
             OverwriteFor(group, FakeDiscordGuild.Bot).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel);
@@ -48,17 +48,20 @@ namespace Requestarr.Core.Test.Welcome
             Discord.Groups.Select(g => g.Name).Should().Equal(ChannelLayout.AdminCategoryName, ChannelLayout.InfoCategoryName, ChannelLayout.UsersCategoryName);
             Discord.ChannelsIn(Group(ChannelLayout.InfoCategoryName).Id).Select(c => c.Name).Should().Equal(
                 ChannelLayout.WelcomeChannelName, ChannelLayout.AnnouncementsChannelName, ChannelLayout.FeedChannelName, QaText.BugReportsChannelName, ChannelLayout.BlockedChannelName);
-            Discord.ChannelsIn(Group(ChannelLayout.AdminCategoryName).Id).Select(c => c.Name).Should().Equal(ChannelLayout.AdminChannelName, ChannelLayout.AdminFeedChannelName);
+            Discord.ChannelsIn(Group(ChannelLayout.AdminCategoryName).Id).Select(c => c.Name).Should().Equal(ChannelLayout.AdminChannelName, ChannelLayout.AdminFeedChannelName, ChannelLayout.AdminUpdatesChannelName);
         }
 
         [Test]
-        public void the_admins_feed_is_read_by_admins_only_and_only_the_bot_posts()
+        public void the_admins_feed_and_updates_are_read_by_admins_only_and_only_the_bot_posts()
         {
-            OverwriteFor(AdminFeed, FakeDiscordGuild.Guild).Deny.Should().HaveFlag(ChannelPermissions.ViewChannel);
-            OverwriteFor(AdminFeed, AdminRole).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel);
-            OverwriteFor(AdminFeed, AdminRole).Deny.Should().HaveFlag(ChannelPermissions.SendMessages);
-            OverwriteFor(AdminFeed, FakeDiscordGuild.Bot).Allow.Should().HaveFlag(ChannelPermissions.SendMessages);
-            AdminFeed.Overwrites.Select(o => o.TargetId).Should().BeEquivalentTo(new[] { FakeDiscordGuild.Guild, FakeDiscordGuild.Bot, AdminRole });
+            foreach (var channel in new[] { AdminFeed, Discord.Channels[AdminUpdatesChannel] })
+            {
+                OverwriteFor(channel, FakeDiscordGuild.Guild).Deny.Should().HaveFlag(ChannelPermissions.ViewChannel);
+                OverwriteFor(channel, AdminRole).Allow.Should().HaveFlag(ChannelPermissions.ViewChannel);
+                OverwriteFor(channel, AdminRole).Deny.Should().HaveFlag(ChannelPermissions.SendMessages);
+                OverwriteFor(channel, FakeDiscordGuild.Bot).Allow.Should().HaveFlag(ChannelPermissions.SendMessages);
+                channel.Overwrites.Select(o => o.TargetId).Should().BeEquivalentTo(new[] { FakeDiscordGuild.Guild, FakeDiscordGuild.Bot, AdminRole });
+            }
         }
 
         [Test]

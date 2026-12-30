@@ -31,7 +31,7 @@ Every entry is covered. Discord stays the place members act; the portal never re
 | The admin panel's **Users** | Every member, with their card | Members | 5a |
 | Member card: **Their requests** | What one member asked for | The member's page, Requests | 5a |
 | The admin panel's **Remove a title** (**Start removal**, **Start the vote**, **Force: delete now**) | Start a removal of any title in any library | The title's own page, opened from the header search (In your library, not requested): Start removal, Force removal; a requested title's row and page have them too | 5c |
-| Upgrade card (**Read changes**) | What changed in this version | System, Updates | 5c |
+| Version card in `#requestarr-admin-updates` (**Read changes**) | What changed in this version | System, Updates | 5c |
 | The admin panel's **Help** and `/admin help` | How Requestarr works | Each page's own wording; the setup guide | stays in Discord |
 | Account events (member added, access changed, suspended, Plex linked) | A post per change | The member's page, History; Activity, History | 5a, 5c |
 
@@ -52,7 +52,7 @@ Every entry is covered. Discord stays the place members act; the portal never re
 | A follower's own request message | A member who asked for a title someone already requested | Requests (Followers) and the request's page | 5a |
 | Removal votes (**Keep it**) in each member's channel | Who wants to keep a title | The request's page, Removal: Keep it | 5c |
 | The **Library repair** message in `#requestarr-admin` (**Show them**, then **Fix** or **Fix all**) | What the media server shows wrong, once a day | Requests, Library repair (shown while a media server is connected): Check now, Fix all, and Fix and Ignore on each row; a row opens its details | Library repair |
-| `#requestarr-admin-feed`: a card for each `/repair`, `/replace` and `/upgrade` | Who asked, why, and how it ended | Activity, History: who, which title (a link to its page), why and the result; a repair left for an admin is a row on Library repair, with who asked | Repair and admin feed |
+| `#requestarr-admin-feed`: a card for each `/repair`, `/replace` and `/upgrade`, and a message for each media server invite sent | Who asked, why, and how it ended; who was invited | Activity, History: who, which title (a link to its page), why and the result; a repair left for an admin is a row on Library repair, with who asked | Repair and admin feed |
 | The announcements channel: outage notices, recovery, upgrade cards | What members were told | System, Outages (each outage, and who announced it); System, Updates | 5c |
 | The QA checklist and bug reports (QA and dev servers) | Testing a build | Not in the portal: testing stays in Discord | none |
 | Provisioning settings (cooldowns, vote and answer windows, spam thresholds, instances, connections) | How Requestarr behaves | Settings: Connections, Requests; Activity, History: the Settings changes filter | 5b |
