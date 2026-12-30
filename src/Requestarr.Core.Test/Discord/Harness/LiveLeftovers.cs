@@ -47,9 +47,9 @@ namespace Requestarr.Core.Test.Discord.Harness
         }
 
         // The bot finds channels in its own copy of the server, which hears of a deleted one a moment later.
-        public static async Task GoneAsync(Func<Task<bool>> isGone)
+        public static async Task GoneAsync(Func<Task<bool>> isGone, int maxTries = GoneTries)
         {
-            for (var tries = 0; tries < GoneTries && !await isGone(); tries++)
+            for (var tries = 0; tries < maxTries && !await isGone(); tries++)
             {
                 await Task.Delay(GoneCheckEvery);
             }
