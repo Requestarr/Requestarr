@@ -26,7 +26,7 @@ namespace Requestarr.Core.Discord
         public const string AdminHelp = "adminpanel-help";
     }
 
-    // Label: what it says, on a connection whose name it has in it.
+    // Label: what it says, given the connected media server's name (only the link button has it).
     public record PanelButton(string Route, Func<string, string> Label, ButtonStyle Style)
     {
         public PanelButton(string route, string label, ButtonStyle style)

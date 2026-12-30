@@ -81,7 +81,8 @@ namespace Requestarr.Core.Discord.Handlers
 
             interaction.Fields.TryGetValue(PanelRoutes.UsernameField, out var username);
             await responder.DeferAsync(ephemeral: true);
-            await responder.Ephemeral((await _users.RequestMediaServerAccessAsync(user, interaction.UserId, server, username)).Message);
+            var result = await _users.RequestMediaServerAccessAsync(user, interaction.UserId, server, username);
+            await responder.Ephemeral(result.Message);
         }
     }
 }

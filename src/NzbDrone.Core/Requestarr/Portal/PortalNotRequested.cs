@@ -44,15 +44,19 @@ namespace Requestarr.Core.Portal
             var libraries = await _titles.KnownAsync(instances);
             var requested = Requested();
 
-            return libraries.SelectMany(l => l.Titles.Where(t => !requested.Contains((l.Instance.Id, IdOf(l.Instance, t)))).Select(t => Row(l.Instance, t))).ToList();
+            return libraries
+                .SelectMany(l => l.Titles
+                    .Where(t => !requested.Contains((l.Instance.Id, IdOf(l.Instance, t))))
+                    .Select(t => Row(l.Instance, t)))
+                .ToList();
         }
 
         // Every active request's title on its app, read once: a library is thousands of titles.
-        private HashSet<(int Instance, string Title)> Requested() =>
+        private HashSet<(int InstanceId, string TitleId)> Requested() =>
             _requests.All()
                 .Where(r => r.IsActive && r.BackendId != null)
-                .Select(r => (r.BackendId.Value, IdOf(r)))
-                .Where(r => r.Item2 != null)
+                .Select(r => (InstanceId: r.BackendId.Value, TitleId: IdOf(r)))
+                .Where(r => r.TitleId != null)
                 .ToHashSet();
 
         // Music has text for an ID, so every kind's is compared as text.

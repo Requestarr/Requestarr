@@ -34,7 +34,7 @@ namespace Requestarr.Core.Test.MediaServers
             form.Title.Should().Be($"Link your {Another} account");
             form.Fields.Single().Label.Should().Be($"Your {Another} username or email");
 
-            await Harness.SendAsync(FakeInteraction.ModalSubmit(PanelRoutes.LinkAccountForm).WithField(PanelRoutes.UsernameField, "alice").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ulong.Parse(UserFor(Alice).PrivateChannelId)));
+            await Harness.SendAsync(FakeInteraction.ModalSubmit(PanelRoutes.LinkAccountForm).WithField(PanelRoutes.UsernameField, "alice").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
             Discord.Channels[AdminChannel].Messages.Last().Content.Should().Contain(Another).And.NotContain("Plex");
 
             var card = (await Harness.SendAsync(AsAdmin(FakeInteraction.SlashCommand("admin requests")))).LastReply;
