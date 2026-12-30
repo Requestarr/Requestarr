@@ -102,6 +102,7 @@ namespace Requestarr.Core.Portal
             ["mediaserver.invite"] = "Media server invite sent",
             ["mediaserver.share"] = "Media server libraries changed",
             ["mediaserver.unshare"] = "Media server libraries unshared",
+            [MediaServers.MediaServerDownloads.SetAction] = "Media server downloads changed",
             ["mediaserver.share.failed"] = "Media server share couldn't be updated",
             ["seriesfix.applied"] = "Series fix applied",
             ["seriesfix.choice"] = "Series fix changed",

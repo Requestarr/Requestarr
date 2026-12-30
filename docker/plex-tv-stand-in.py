@@ -13,6 +13,8 @@ answers only the calls Requestarr makes, in plex.tv's shapes:
     GET  /api/servers/<id>         the test Plex's libraries, numbered for sharing (XML, as plex.tv answers)
     GET  /api/servers/<id>/shared_servers          who the test Plex is shared with, and which libraries (XML)
     POST /api/servers/<id>/shared_servers          invites an account to libraries; answers with the new share (XML)
+    GET  /api/v2/shared_servers/owned/pending      the invites to an email with no account, waiting
+    POST /api/v2/sharing_settings  changes one account's settings, such as downloads, and nothing else about its share
     PUT/DELETE /api/servers/<id>/shared_servers/<share>   changes or ends a share (its settings, such as downloads,
                                                           only when the call sends them)
 
@@ -23,6 +25,7 @@ Shares are kept in SHARES_FILE (on the stand-in's own volume), so a restart does
 POST /stand-in/nameless shares the test Plex with an account plex.tv gives no name or email for: ?title=Kids as one in a
 Plex Home, without it as an invite nobody accepted. It answers with the share ({"id"}); end it with DELETE ?id=.
 POST /stand-in/accept?username=alice accepts that account's invites, as its owner would in Plex.
+POST /stand-in/refuse-downloads?username=alice refuses to change that account's downloads, until called without a name.
 POST /stand-in/plex-pass?active=true|false says whether the account has Plex Pass; it does after every start.
 /stand-in/ready answers once the test Plex is up and has its libraries. At start it gives the test Plex its libraries,
 one per test media folder, unless they're there (the test Plex lets the stack's containers in by address, claimed or
@@ -76,7 +79,7 @@ SHARES_FILE = os.environ.get("PLEX_TV_STAND_IN_SHARES", "/data/shares.json")
 
 pins = {}
 shares = {}
-state = {"ready": False, "machine": None, "name": SERVER_NAME, "shares_made": 0, "plex_pass": True}
+state = {"ready": False, "machine": None, "name": SERVER_NAME, "shares_made": 0, "plex_pass": True, "refuses_downloads": []}
 lock = threading.Lock()
 
 
@@ -161,16 +164,20 @@ def ending(share, asked):
     usernames, ids = asked.get("username"), asked.get("id")
     if usernames is None and ids is None:
         return True
-    return share["username"] in (usernames or []) or share["id"] in (ids or [])
+    return (share["username"] or share["email"]) in (usernames or []) or share["id"] in (ids or [])
+
+
+def allows_downloads(share):
+    # An invite sends "0" or "1", a change true or false.
+    return share.get("settings", {}).get("allowSync") in (True, "1")
 
 
 def share_xml(container, share):
     # As plex.tv lists a share: when it was invited, when it was accepted (0 while it waits), and each library it shares.
     shared = ElementTree.SubElement(container, "SharedServer", id=share["id"], username=share["username"],
                                     email=share["email"], invitedAt=str(share["invited"]),
-                                    acceptedAt=str(share.get("accepted", 0)))
-    if share.get("title"):
-        shared.set("userID", share["id"])
+                                    acceptedAt=str(share.get("accepted", 0)), userID=share["id"],
+                                    allowSync="1" if allows_downloads(share) else "0")
     for section_id in share["sections"]:
         ElementTree.SubElement(shared, "Section", id=str(section_id), shared="1")
 
@@ -178,8 +185,16 @@ def share_xml(container, share):
 def shares_xml():
     container = ElementTree.Element("MediaContainer")
     for share in shares.values():
-        share_xml(container, share)
+        # As on plex.tv, an invite to an email with no account is only among the waiting ones.
+        if not share["email"]:
+            share_xml(container, share)
     return xml_answer(container)
+
+
+def waiting_emails():
+    return [{"id": int(share["id"]), "invitedId": None, "invitedEmail": share["email"], "accepted": False,
+             "machineIdentifier": state["machine"], "sharingSettings": {"allowSync": allows_downloads(share)},
+             "libraries": [{"id": i} for i in share["sections"]]} for share in shares.values() if share["email"]]
 
 
 def users_xml():
@@ -306,9 +321,30 @@ class StandIn(BaseHTTPRequestHandler):
         if path.path == "/stand-in/plex-pass":
             state["plex_pass"] = urllib.parse.parse_qs(path.query).get("active") == ["true"]
             return self.answer(204, {})
+        if path.path == "/stand-in/refuse-downloads":
+            state["refuses_downloads"] = urllib.parse.parse_qs(path.query).get("username", [])
+            return self.answer(204, {})
+        if path.path == "/api/v2/sharing_settings":
+            return self.change_settings()
         if self.sharing_path() == ["shared_servers"]:
             return self.invite()
         return self.answer(404, {})
+
+    def change_settings(self):
+        # One account's settings, by its id or the email invited: only those sent change.
+        if not self.signed_in():
+            return self.answer(401, {})
+        body = self.body()
+        with lock:
+            share = next((s for s in shares.values() if s["id"] == str(body.get("invitedId"))
+                          or (s["email"] and s["email"] == body.get("invitedEmail"))), None)
+            if share is None:
+                return self.answer(404, {})
+            if share["username"] in state["refuses_downloads"]:
+                return self.answer(500, {})
+            share.setdefault("settings", {}).update(body.get("settings") or {})
+            save_shares()
+        return self.answer(201, {})
 
     def invite(self):
         if not self.signed_in():
@@ -339,7 +375,7 @@ class StandIn(BaseHTTPRequestHandler):
             with lock:
                 listed = [{"id": s["id"], "username": s["username"] or s["email"],
                            "libraries": section_titles(s["sections"]),
-                           "allowSync": str(s.get("settings", {}).get("allowSync", "0"))} for s in shares.values()]
+                           "allowSync": "1" if allows_downloads(s) else "0"} for s in shares.values()]
             return self.answer(200, {"shares": listed})
         rest = self.sharing_path()
         if rest is not None:
@@ -350,6 +386,11 @@ class StandIn(BaseHTTPRequestHandler):
             if rest == ["shared_servers"]:
                 with lock:
                     return self.answer(200, shares_xml(), "application/xml")
+        if path == "/api/v2/shared_servers/owned/pending":
+            if not self.signed_in():
+                return self.answer(401, {})
+            with lock:
+                return self.answer(200, waiting_emails())
         if path == "/api/v2/user":
             return self.answer(200, {**OWNER, "subscription": {"active": state["plex_pass"]}}) if self.signed_in() else self.answer(401, {})
         if path == "/api/users":

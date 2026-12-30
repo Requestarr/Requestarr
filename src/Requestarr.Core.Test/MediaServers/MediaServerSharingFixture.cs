@@ -56,8 +56,8 @@ namespace Requestarr.Core.Test.MediaServers
             _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare>());
             _server.Setup(s => s.LibrariesFor(It.IsAny<IReadOnlyCollection<ContentType>>()))
                 .Returns<IReadOnlyCollection<ContentType>>(types => Mapped.Where(m => types.Contains(m.Type)).Select(m => m.Library).ToList());
-            _server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()))
-                .Returns<string, string, IReadOnlyCollection<string>>((_, shareId, libraries) => libraries.Count == 0 ? null : shareId ?? ShareId);
+            _server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()))
+                .Returns<string, string, IReadOnlyCollection<string>, bool?>((_, shareId, libraries, _) => libraries.Count == 0 ? null : shareId ?? ShareId);
 
             var plex = new MediaServerDefinition { Id = 1, Name = "Plex", Implementation = "Plex" };
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition> { plex });
@@ -79,7 +79,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
 
-            _server.Verify(s => s.Share("alice", null, Keys("1", "2", "3")), Times.Once());
+            _server.Verify(s => s.Share("alice", null, Keys("1", "2", "3"), It.IsAny<bool?>()), Times.Once());
             _account.RemoteShareId.Should().Be(ShareId);
             _account.SharedWith.Should().Be("alice");
             _account.SharedLibraries.Should().Equal("1", "2", "3");
@@ -99,7 +99,7 @@ namespace Requestarr.Core.Test.MediaServers
             Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
 
             _server.Verify(s => s.Adopt("41", Keys("1", "2", "3")), Times.Once());
-            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
+            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()), Times.Never());
             _account.RemoteShareId.Should().Be("41");
             _account.ShareStatus.Should().Be(ShareStatus.Active);
             Posted(MemberChannel).Should().BeEmpty();
@@ -148,7 +148,7 @@ namespace Requestarr.Core.Test.MediaServers
             Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
 
             _account.KeptLibraries.Should().BeEmpty();
-            _server.Verify(s => s.Share("alice", null, Keys("1", "2", "3")), Times.Once());
+            _server.Verify(s => s.Share("alice", null, Keys("1", "2", "3"), It.IsAny<bool?>()), Times.Once());
             _account.SharedLibraries.Should().Equal("1", "2", "3");
         }
 
@@ -174,7 +174,7 @@ namespace Requestarr.Core.Test.MediaServers
             Subject.SyncAsync(UserId).GetAwaiter().GetResult();
 
             _server.Verify(s => s.Adopt("41", Keys("9")), Times.Once());
-            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
+            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()), Times.Never());
             _account.RemoteShareId.Should().Be("41");
             Posted(MemberChannel).Should().BeEmpty();
         }
@@ -188,7 +188,7 @@ namespace Requestarr.Core.Test.MediaServers
             Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
 
             _server.Verify(s => s.Adopt("41", Keys("9")), Times.Once());
-            _server.Verify(s => s.Share("bob", null, Keys("1", "2", "3")), Times.Once());
+            _server.Verify(s => s.Share("bob", null, Keys("1", "2", "3"), It.IsAny<bool?>()), Times.Once());
             _account.KeptLibraries.Should().BeEmpty();
         }
 
@@ -196,7 +196,7 @@ namespace Requestarr.Core.Test.MediaServers
         public void a_share_the_server_no_longer_has_is_replaced_by_an_invite()
         {
             _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new("41", "alice", "") });
-            _server.Setup(s => s.Share("alice", null, It.IsAny<IReadOnlyCollection<string>>())).Returns("42");
+            _server.Setup(s => s.Share("alice", null, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>())).Returns("42");
 
             Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
 
@@ -211,7 +211,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
 
-            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
+            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()), Times.Never());
             Mocker.GetMock<IMediaServerAccountRepository>().Verify(r => r.SetFields(It.IsAny<MediaServerAccount>(), It.IsAny<System.Linq.Expressions.Expression<Func<MediaServerAccount, object>>[]>()), Times.Never());
         }
 
@@ -223,7 +223,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             Subject.HandleAsync(new ModelEvent<UserMediaAccess>(_access[1], ModelAction.Updated));
 
-            _server.Verify(s => s.Share("alice", ShareId, Keys("1")), Times.Once());
+            _server.Verify(s => s.Share("alice", ShareId, Keys("1"), It.IsAny<bool?>()), Times.Once());
             _account.SharedLibraries.Should().Equal("1");
             Audited(MediaServerSharing.ShareAction).Should().Be("Plex alice: Movies");
             Posted(MemberChannel).Should().BeEmpty();
@@ -237,7 +237,7 @@ namespace Requestarr.Core.Test.MediaServers
             _user.Status = UserStatus.Suspended;
             Subject.SyncAsync(UserId).GetAwaiter().GetResult();
 
-            _server.Verify(s => s.Share("alice", ShareId, Keys()), Times.Once());
+            _server.Verify(s => s.Share("alice", ShareId, Keys(), It.IsAny<bool?>()), Times.Once());
             _account.RemoteShareId.Should().BeNull();
             _account.ShareStatus.Should().Be(ShareStatus.Revoked);
             Audited(MediaServerSharing.UnshareAction).Should().Be("Plex alice");
@@ -245,7 +245,7 @@ namespace Requestarr.Core.Test.MediaServers
             _user.Status = UserStatus.Active;
             Subject.SyncAsync(UserId).GetAwaiter().GetResult();
 
-            _server.Verify(s => s.Share("alice", null, Keys("1", "2", "3")), Times.Once());
+            _server.Verify(s => s.Share("alice", null, Keys("1", "2", "3"), It.IsAny<bool?>()), Times.Once());
             _account.ShareStatus.Should().Be(ShareStatus.Invited);
             Posted(MemberChannel).Should().ContainSingle();
         }
@@ -258,7 +258,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             Subject.SyncAsync(UserId).GetAwaiter().GetResult();
 
-            _server.Verify(s => s.Share("alice", ShareId, Keys()), Times.Once());
+            _server.Verify(s => s.Share("alice", ShareId, Keys(), It.IsAny<bool?>()), Times.Once());
             _account.Username.Should().Be("alice");
             _account.ShareStatus.Should().Be(ShareStatus.Revoked);
             Mocker.GetMock<IMediaServerAccountRepository>().Verify(r => r.Delete(It.IsAny<MediaServerAccount>()), Times.Never());
@@ -272,8 +272,8 @@ namespace Requestarr.Core.Test.MediaServers
 
             Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
 
-            _server.Verify(s => s.Share("alice", ShareId, Keys()), Times.Once());
-            _server.Verify(s => s.Share("bob", null, Keys("1", "2", "3")), Times.Once());
+            _server.Verify(s => s.Share("alice", ShareId, Keys(), It.IsAny<bool?>()), Times.Once());
+            _server.Verify(s => s.Share("bob", null, Keys("1", "2", "3"), It.IsAny<bool?>()), Times.Once());
             _account.SharedWith.Should().Be("bob");
             Posted(MemberChannel).Should().ContainSingle().Which.Should().Contain("`bob`");
         }
@@ -283,7 +283,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             Shared("1", "2", "3");
             _access.Single(a => a.ContentType == ContentType.Tv).State = AccessState.Off;
-            _server.Setup(s => s.Share("alice", ShareId, It.IsAny<IReadOnlyCollection<string>>())).Returns("share-2");
+            _server.Setup(s => s.Share("alice", ShareId, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>())).Returns("share-2");
 
             Subject.HandleAsync(new ModelEvent<UserMediaAccess>(_access[1], ModelAction.Updated));
 
@@ -302,7 +302,7 @@ namespace Requestarr.Core.Test.MediaServers
             var second = Task.Run(() => Subject.HandleAsync(new ModelEvent<UserMediaAccess>(_access[1], ModelAction.Updated)));
             Task.WaitAll(first, second);
 
-            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Once());
+            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()), Times.Once());
         }
 
         [Test]
@@ -318,7 +318,7 @@ namespace Requestarr.Core.Test.MediaServers
         [Test]
         public void a_failed_update_is_kept_told_once_and_tried_again()
         {
-            _server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()))
+            _server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()))
                 .Throws(new MediaServerException("Plex's account service refused the request (500)."));
 
             Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
@@ -328,7 +328,7 @@ namespace Requestarr.Core.Test.MediaServers
             Posted(AdminChannel).Should().ContainSingle().Which.Should().Contain("tries again every 15 minutes");
             Audited(MediaServerSharing.FailedAction).Should().Contain("refused");
 
-            _server.Setup(s => s.Share("alice", null, It.IsAny<IReadOnlyCollection<string>>())).Returns(ShareId);
+            _server.Setup(s => s.Share("alice", null, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>())).Returns(ShareId);
             Subject.Execute(new MediaServerShareCheckCommand());
 
             _account.ShareError.Should().BeNull();
@@ -343,7 +343,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
 
-            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
+            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()), Times.Never());
             _account.ShareStatus.Should().Be(ShareStatus.None);
         }
 

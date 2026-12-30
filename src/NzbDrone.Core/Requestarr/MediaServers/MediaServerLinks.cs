@@ -9,13 +9,15 @@ using Requestarr.Core.Users;
 namespace Requestarr.Core.MediaServers
 {
     // A member and the account they're linked to. LosesLibraries: what unlinking does to it (MediaServerAccount). Owner:
-    // the account as the server has it when it owns the server, which nothing here changes; null for any other.
-    public record MediaServerLink(int MemberId, string Member, string Account, bool LosesLibraries, MediaServerShare Owner = null);
+    // the account as the server has it when it owns the server, which nothing here changes; null for any other. ShareId and
+    // Downloads: its share and whether it may download, as the server says now (All, ChoicesFor); null when it doesn't say.
+    public record MediaServerLink(int MemberId, string Member, string Account, bool LosesLibraries, MediaServerShare Owner = null, string ShareId = null, bool? Downloads = null);
 
     // The connected server's accounts nobody is linked to, its owner's first, and everyone who is linked. Owner: null when
     // the server can't say. Error: why the server's own list couldn't be read (only the owner can then be to match; the
-    // links are Requestarr's own).
-    public record MediaServerLinkList(string Server, MediaServerShare Owner, IReadOnlyList<MediaServerShare> Unlinked, IReadOnlyList<MediaServerLink> Linked, string Error);
+    // links are Requestarr's own). OffersDownloads and DownloadsNote: as the server has them (IMediaServer).
+    public record MediaServerLinkList(string Server, MediaServerShare Owner, IReadOnlyList<MediaServerShare> Unlinked, IReadOnlyList<MediaServerLink> Linked, string Error,
+                                      bool OffersDownloads = false, string DownloadsNote = null);
 
     // One member's link (null for none) and the accounts it can be changed to: those with a name to link by.
     public record MemberLinkChoices(string Server, MediaServerLink Link, IReadOnlyList<MediaServerShare> Accounts, string Error);
@@ -120,11 +122,11 @@ namespace Requestarr.Core.MediaServers
             var owner = _directory.OwnerOf(server.Provider);
             var linked = accounts
                 .Where(a => names.ContainsKey(a.UserId.Value))
-                .Select(a => LinkOf(a, names[a.UserId.Value], owner, () => shares))
+                .Select(a => WithShare(LinkOf(a, names[a.UserId.Value], owner, () => shares), ShareOf(a, shares)))
                 .OrderBy(l => l.Account, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            return new MediaServerLinkList(server.Provider.ToString(), owner, ToMatch(shares, owner, accounts), linked, error);
+            return new MediaServerLinkList(server.Provider.ToString(), owner, ToMatch(shares, owner, accounts), linked, error, server.OffersDownloads, server.DownloadsNote);
         }
 
         public MemberLinkChoices ChoicesFor(int memberId)
@@ -214,11 +216,7 @@ namespace Requestarr.Core.MediaServers
             _events.PublishEvent(new MediaServerUnlinkedEvent(user.Id));
         }
 
-        private IMediaServer Connected() =>
-            _servers.All()
-                .Where(d => d.Enable)
-                .Select(d => _servers.GetInstance(d))
-                .FirstOrDefault();
+        private IMediaServer Connected() => _servers.FirstConnected();
 
         private MediaServerProvider? ProviderFor(int memberId) =>
             AccountOf(memberId)?.Provider ?? _connections.ToLinkOn();
@@ -227,6 +225,13 @@ namespace Requestarr.Core.MediaServers
 
         private MediaServerLink LinkOf(MediaServerAccount account, string member) =>
             LinkOf(account, member, _directory.OwnerOf(account.Provider), () => _directory.SharesOf(account.Provider));
+
+        // The account's own share: not the one of the account the member was linked to before.
+        private static MediaServerShare ShareOf(MediaServerAccount account, IReadOnlyList<MediaServerShare> shares) =>
+            shares.FirstOrDefault(s => s.IsFor(account.Username) || (account.HasOwnShare() && s.Id == account.RemoteShareId));
+
+        private static MediaServerLink WithShare(MediaServerLink link, MediaServerShare share) =>
+            share == null || link.Owner != null ? link : link with { ShareId = share.Id, Downloads = share.Downloads };
 
         // While the server can't say who owns it, an account that did still does.
         private static MediaServerLink LinkOf(MediaServerAccount account, string member, MediaServerShare owner, Func<IReadOnlyList<MediaServerShare>> shares)

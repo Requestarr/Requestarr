@@ -28,6 +28,9 @@ namespace Requestarr.Core.Test.MediaServers
         private int _changes;
         private bool _isDown;
         private int _invites;
+
+        // The connection's own setting for someone new.
+        private bool _allowsDownloads;
         private MediaServerSharing _sharing;
 
         [SetUp]
@@ -38,6 +41,7 @@ namespace Requestarr.Core.Test.MediaServers
             _changes = 0;
             _isDown = false;
             _invites = 0;
+            _allowsDownloads = false;
 
             Mocker.SetConstant<IRequestarrUserRepository>(Mocker.Resolve<RequestarrUserRepository>());
             Mocker.SetConstant<IUserIdentityRepository>(Mocker.Resolve<UserIdentityRepository>());
@@ -107,6 +111,86 @@ namespace Requestarr.Core.Test.MediaServers
             _shares.Should().BeEmpty();
             Subject.All().Unlinked.Should().BeEmpty();
             AllStoredModels.Should().BeEmpty();
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task linking_changed_libraries_and_unlinking_leave_a_friends_downloads_as_they_were(bool before)
+        {
+            _allowsDownloads = !before;
+            AdminShared("41", "bob", "9");
+            _shares["41"] = _shares["41"] with { Downloads = before };
+            var member = Member("Bob", ContentType.Movie);
+
+            Subject.Link(member, "bob", Admin);
+            Subject.All().Linked.Should().ContainSingle().Which.Downloads.Should().Be(before);
+            SetAccess(member, ContentType.Tv, AccessState.AutoApprove);
+            await _sharing.SyncAsync(member);
+            _shares["41"].Should().BeEquivalentTo(new { Downloads = before, Libraries = new[] { "1", "2", "9" } });
+            Subject.Unlink(member, Admin);
+
+            _shares["41"].Should().BeEquivalentTo(new { Downloads = before, Libraries = new[] { "9" } });
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task someone_suspended_and_back_can_download_or_not_as_before(bool before)
+        {
+            _allowsDownloads = !before;
+            var member = Member("Bob", ContentType.Movie);
+            Subject.Link(member, "bob", Admin);
+            var first = _shares.Single();
+            _shares[first.Key] = first.Value with { Downloads = before };
+
+            SetStatus(member, UserStatus.Suspended);
+            await _sharing.SyncAsync(member);
+            _shares.Should().BeEmpty();
+            SetStatus(member, UserStatus.Active);
+            await _sharing.SyncAsync(member);
+
+            _shares.Values.Should().ContainSingle().Which.Downloads.Should().Be(before);
+            AllStoredModels.Single().Downloads.Should().BeNull("the server keeps it again");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task someone_removed_and_invited_again_is_new_and_gets_the_connections_setting(bool wasSuspended)
+        {
+            var member = Member("Bob", ContentType.Movie);
+            Subject.Link(member, "bob", Admin);
+            var first = _shares.Single();
+            _shares[first.Key] = first.Value with { Downloads = true };
+
+            if (wasSuspended)
+            {
+                SetStatus(member, UserStatus.Suspended);
+                await _sharing.SyncAsync(member);
+            }
+
+            SetStatus(member, UserStatus.Removed);
+            await _sharing.SyncAsync(member);
+            _shares.Should().BeEmpty();
+            SetStatus(member, UserStatus.Active);
+            await _sharing.SyncAsync(member);
+
+            _shares.Values.Should().ContainSingle().Which.Downloads.Should().BeFalse();
+        }
+
+        [Test]
+        public async Task another_account_linked_while_suspended_doesnt_get_the_first_ones_downloads()
+        {
+            var member = Member("Bob", ContentType.Movie);
+            Subject.Link(member, "bob", Admin);
+            var first = _shares.Single();
+            _shares[first.Key] = first.Value with { Downloads = true };
+            SetStatus(member, UserStatus.Suspended);
+            await _sharing.SyncAsync(member);
+
+            Subject.Link(member, "robert", Admin);
+            SetStatus(member, UserStatus.Active);
+            await _sharing.SyncAsync(member);
+
+            _shares.Values.Should().ContainSingle().Which.Should().BeEquivalentTo(new { Username = "robert", Downloads = false });
         }
 
         [Test]
@@ -581,6 +665,14 @@ namespace Requestarr.Core.Test.MediaServers
             users.Update(user);
         }
 
+        private void SetAccess(int memberId, ContentType type, AccessState state)
+        {
+            var levels = Mocker.Resolve<IUserMediaAccessRepository>();
+            var level = levels.GetForUser(memberId).Single(a => a.ContentType == type);
+            level.State = state;
+            levels.Update(level);
+        }
+
         // A second link to an account, as an install from before could have it.
         private void LinkedBefore(int memberId, string username, string shareId, params string[] kept) =>
             Mocker.Resolve<IMediaServerAccountRepository>().Insert(new MediaServerAccount
@@ -609,8 +701,8 @@ namespace Requestarr.Core.Test.MediaServers
             server.Setup(s => s.Shares()).Returns(() => Answer(() => _shares.Values.ToList()));
             server.Setup(s => s.Owner()).Returns(() => Answer(() => _owner));
             server.Setup(s => s.Adopt(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>())).Returns<string, IReadOnlyCollection<string>>((id, libraries) => Answer(() => Hold(id, libraries)));
-            server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()))
-                .Returns<string, string, IReadOnlyCollection<string>>((account, id, libraries) => Answer(() => Share(account, id, libraries)));
+            server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()))
+                .Returns<string, string, IReadOnlyCollection<string>, bool?>((account, id, libraries, downloads) => Answer(() => Share(account, id, libraries, downloads)));
 
             var plex = new MediaServerDefinition { Id = 1, Name = "Plex", Implementation = "Plex", Enable = true };
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition> { plex });
@@ -634,7 +726,7 @@ namespace Requestarr.Core.Test.MediaServers
             return id;
         }
 
-        private string Share(string account, string id, IReadOnlyCollection<string> libraries)
+        private string Share(string account, string id, IReadOnlyCollection<string> libraries, bool? downloads)
         {
             if (libraries.Count == 0)
             {
@@ -647,7 +739,7 @@ namespace Requestarr.Core.Test.MediaServers
             if (id == null)
             {
                 id = $"invite-{++_invites}";
-                _shares[id] = new MediaServerShare(id, account, null);
+                _shares[id] = new MediaServerShare(id, account, null) { Downloads = downloads ?? _allowsDownloads };
             }
 
             return Hold(id, libraries);

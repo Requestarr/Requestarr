@@ -1,0 +1,6 @@
+/* Wide enough for its label in the two lines a toolbar button has. */
+.turnOff {
+  composes: toolbarButton from '~Components/Page/Toolbar/PageToolbarButton.css';
+
+  width: 80px;
+}

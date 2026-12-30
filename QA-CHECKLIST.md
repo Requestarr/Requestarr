@@ -35,6 +35,27 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Turn off extras and Open Plex open Plex's pages.
     - Their help has the same steps.
   - Checked automatically: the live plex sharing check.
+- **Downloads from Plex**
+  - Steps:
+    1. Open Members, then Plex users.
+    2. Turn Downloads on for one person, then look in Plex.
+    3. Change it in Plex, then press Refresh from Plex.
+    4. Press Turn off for everyone.
+  - Expect:
+    - Plex and the page always show the same.
+    - It asks first, with how many people.
+    - The owner's row says Owner.
+  - Checked automatically: the live plex users check.
+- **Downloads for new people**
+  - Steps:
+    1. Open Settings, then Connections, then the Plex card.
+    2. Look under Editions for Allow downloads.
+    3. Share Plex with someone new.
+  - Expect:
+    - Allow downloads is off.
+    - The new person can't download.
+    - Everyone who had access keeps their setting.
+  - Checked automatically: the live plex sharing check.
 - **Library repair**
   - Steps:
     1. Open Requests, then Library repair.

@@ -13,10 +13,12 @@ import { MediaServerLink, PortalServerUsers } from '../../PortalTypes';
 import { PortalAction } from '../../usePortalAction';
 import UnlinkModal from '../MediaAccount/UnlinkModal';
 import ChangeLinkModal from './ChangeLinkModal';
+import DownloadsSwitch from './DownloadsSwitch';
 import ServerAccount from './ServerAccount';
+import { Downloads } from './useDownloads';
 import styles from './ServerUsersTable.css';
 
-function columns(server: string): Column[] {
+function columns({ server, offersDownloads }: PortalServerUsers): Column[] {
   return [
     {
       name: 'account',
@@ -28,19 +30,27 @@ function columns(server: string): Column[] {
       label: () => translate('PortalDiscordMember'),
       isVisible: true,
     },
+    {
+      name: 'downloads',
+      label: () => translate('PortalDownloads'),
+      isVisible: offersDownloads,
+    },
     { name: 'actions', label: '', isVisible: true },
   ];
 }
 
 interface LinkedRowProps {
   link: MediaServerLink;
+
+  // Null where the server has no download setting.
+  downloads: Downloads | null;
   isBusy: boolean;
   onChangePress: (link: MediaServerLink) => void;
   onUnlinkPress: (link: MediaServerLink) => void;
 }
 
 function LinkedRow(props: LinkedRowProps) {
-  const { link, isBusy, onChangePress, onUnlinkPress } = props;
+  const { link, downloads, isBusy, onChangePress, onUnlinkPress } = props;
   const onChange = useCallback(
     () => onChangePress(link),
     [link, onChangePress]
@@ -63,6 +73,19 @@ function LinkedRow(props: LinkedRowProps) {
       <TableRowCell>
         <Link to={page}>{link.member}</Link>
       </TableRowCell>
+      {downloads && (
+        <TableRowCell>
+          {link.owner ? (
+            translate('PortalDownloadsOwner')
+          ) : (
+            <DownloadsSwitch
+              downloads={downloads}
+              shareId={link.shareId}
+              allowed={link.downloads}
+            />
+          )}
+        </TableRowCell>
+      )}
       <TableRowCell className={styles.actions}>
         <Button size={sizes.SMALL} isDisabled={isBusy} onPress={onChange}>
           {translate('PortalChangeLink')}
@@ -84,10 +107,11 @@ function LinkedRow(props: LinkedRowProps) {
 interface LinkedUsersProps {
   list: PortalServerUsers;
   action: PortalAction;
+  downloads: Downloads;
 }
 
 // Everyone linked, below the ones to match: whose account each is, to change or undo.
-function LinkedUsers({ list, action }: LinkedUsersProps) {
+function LinkedUsers({ list, action, downloads }: LinkedUsersProps) {
   const [changing, setChanging] = useState<MediaServerLink>();
   const [unlinking, setUnlinking] = useState<MediaServerLink>();
   const { act, isBusy } = action;
@@ -112,12 +136,13 @@ function LinkedUsers({ list, action }: LinkedUsersProps) {
   return (
     <div className={styles.linked}>
       <FieldSet legend={translate('PortalLinked')}>
-        <Table columns={columns(list.server)}>
+        <Table columns={columns(list)}>
           <TableBody>
             {list.linked.map((link) => (
               <LinkedRow
                 key={link.memberId}
                 link={link}
+                downloads={list.offersDownloads ? downloads : null}
                 isBusy={isBusy}
                 onChangePress={setChanging}
                 onUnlinkPress={setUnlinking}

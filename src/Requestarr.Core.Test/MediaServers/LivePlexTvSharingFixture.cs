@@ -39,6 +39,9 @@ namespace Requestarr.Core.Test.MediaServers
         private string _member;
         private string _serverId;
 
+        // Whether the member could download before the check: Plex keeps that for the two accounts, not for one server.
+        private bool? _downloadsBefore;
+
         protected override string Account => _member;
         protected override string AccountInLog => "the test member's Plex account";
 
@@ -54,6 +57,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             _member = PlexTvTestAccounts.MemberUsername();
             _serverId = PlexTvTestAccounts.DevServerId();
+            _downloadsBefore = PlexTvTestAccounts.MemberDownloads();
 
             return Task.FromResult(_serverId == null ? "the dev stack's test Plex isn't claimed by the test server owner (docker\\dev.ps1 -Stack dev up)" : null);
         }
@@ -153,9 +157,24 @@ namespace Requestarr.Core.Test.MediaServers
         private static bool Matches(IReadOnlyCollection<string> seen, IReadOnlyCollection<string> expected) =>
             expected == null ? seen.Count == 0 : seen.OrderBy(l => l).SequenceEqual(expected.OrderBy(l => l));
 
+        protected override Task<bool?> DownloadsInPlexAsync() => Task.FromResult(PlexTvTestAccounts.MemberDownloads());
+
+        protected override Task SetDownloadsInPlexAsync(bool allowed)
+        {
+            PlexTvTestAccounts.SetMemberDownloads(allowed);
+
+            return Task.CompletedTask;
+        }
+
         protected override Task CleanUpAsync()
         {
             Log($"[cleanup] {PlexTvTestAccounts.CleanUp(_serverId)}");
+
+            if (_downloadsBefore is { } before)
+            {
+                PlexTvTestAccounts.SetMemberDownloads(before);
+                Log("[cleanup] the member's downloads as they were");
+            }
 
             return Task.CompletedTask;
         }

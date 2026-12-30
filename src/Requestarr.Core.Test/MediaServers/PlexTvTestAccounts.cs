@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Xml.Linq;
@@ -44,6 +45,20 @@ namespace Requestarr.Core.Test.MediaServers
         // The member's Plex account's username.
         public static string MemberUsername() =>
             JsonDocument.Parse(Send(HttpMethod.Get, PlexTvAddress + "/api/v2/user", MemberToken)).RootElement.GetProperty("username").GetString();
+
+        // Whether the owner lets the member download, for every server they share; null while they aren't Plex friends.
+        public static bool? MemberDownloads()
+        {
+            var settings = Send(HttpMethod.Get, $"{PlexTvAddress}/api/v2/sharing_settings?invitedId={MemberId()}", OwnerToken, missingIsFine: true);
+
+            return JsonDocument.Parse(settings).RootElement.TryGetProperty("allowSync", out var allowed) ? allowed.GetBoolean() : null;
+        }
+
+        public static void SetMemberDownloads(bool allowed) =>
+            Send(HttpMethod.Post, PlexTvAddress + "/api/v2/sharing_settings", OwnerToken, body: $"{{\"invitedId\":{MemberId()},\"settings\":{{\"allowSync\":{(allowed ? "true" : "false")}}}}}");
+
+        private static long MemberId() =>
+            JsonDocument.Parse(Send(HttpMethod.Get, PlexTvAddress + "/api/v2/user", MemberToken)).RootElement.GetProperty("id").GetInt64();
 
         // The dev stack's test Plex, as the owner's account lists it: the one online when an older copy is listed too.
         public static string DevServerId() =>
@@ -122,7 +137,7 @@ namespace Requestarr.Core.Test.MediaServers
         // plex.tv (or the test Plex) as Plex's own apps call it. Asked to slow down, it waits as long as plex.tv says (or
         // TooManyWait) and asks again, a few times. An answer that isn't a success says which call and its status, never
         // what came back (it can hold the account's details).
-        private static string Send(HttpMethod method, string address, string token, bool xml = false, bool missingIsFine = false)
+        private static string Send(HttpMethod method, string address, string token, bool xml = false, bool missingIsFine = false, string body = null)
         {
             using var answer = SendPolitely(() =>
             {
@@ -131,6 +146,7 @@ namespace Requestarr.Core.Test.MediaServers
                 request.Headers.Add("X-Plex-Client-Identifier", ClientId);
                 request.Headers.Add("X-Plex-Product", Product);
                 request.Headers.Add("Accept", xml ? "application/xml" : "application/json");
+                request.Content = body == null ? null : new StringContent(body, Encoding.UTF8, "application/json");
                 return request;
             });
 

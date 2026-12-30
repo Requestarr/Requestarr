@@ -51,6 +51,10 @@ namespace Requestarr.Core.MediaServers
         // The account's own ID while it owns the server: renamed there, it's still the owner's and never invited.
         public string OwnerId { get; set; }
 
+        // Whether they could download when their share last ended for a while (suspended, or all their access off): they get
+        // it back so. Null once it's back, or when they're new to the server.
+        public bool? Downloads { get; set; }
+
         // Why the last update of the share failed; set until one goes through (MediaServerSharing tries again).
         public string ShareError { get; set; }
 

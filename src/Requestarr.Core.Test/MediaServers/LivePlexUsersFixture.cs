@@ -26,7 +26,8 @@ namespace Requestarr.Core.Test.MediaServers
     // goes to the right one on the same share, unlinked it holds what it held before, and one Requestarr invited has no
     // share left. The server's owner, who isn't anyone here, is listed first and linked to an admin's member and to an
     // ordinary one; access off, suspended, removed and unlinked, everything the stand-in shares reads back unchanged.
-    // Accounts without a name say what's known of them. The check's shares end afterwards, pass or fail. Never runs in CI
+    // Downloads are switched for one account at a time, stay as they are while it's linked and unlinked, and are turned off
+    // for everyone but the one the stand-in refuses, which is named. Accounts without a name say what's known of them. The check's shares end afterwards, pass or fail. Never runs in CI
     // (ManualTest). Needs the dev stack's Plex up (docker\dev.ps1 -Stack dev up); Discord isn't used.
     //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LivePlexUsersFixture" --logger "console;verbosity=detailed"
     [TestFixture]
@@ -37,6 +38,7 @@ namespace Requestarr.Core.Test.MediaServers
         private const string Near = "automated-check-zoee";
         private const string Nobody = "automated-check-stranger";
         private const string Invited = "automated-check-invited";
+        private const string InvitedEmail = "automated-check@example.com";
         private static readonly Actor Admin = Actor.Web("qa-checks");
 
         [Test]
@@ -117,6 +119,73 @@ namespace Requestarr.Core.Test.MediaServers
 
                 Log("[cleanup] the check's shares are gone from the stand-in");
             }
+        }
+
+        [Test]
+        public async Task downloads_are_switched_for_one_person_and_turned_off_for_everyone_past_a_refusal()
+        {
+            if (!await LivePlexSharingFixture.StandInReadyAsync())
+            {
+                Assert.Ignore("the dev stack's test Plex isn't up (docker\\dev.ps1 -Stack dev up)");
+            }
+
+            var ours = new[] { Same, Near, Nobody, InvitedEmail };
+
+            try
+            {
+                var plexTv = ConnectPlex(out var token, out var serverId);
+                var shares = Share(plexTv, token, serverId);
+                shares[InvitedEmail] = plexTv.Invite(token, serverId, InvitedEmail, plexTv.SectionIds(token, serverId).Values.Take(1).ToList(), false);
+                var members = AddMembers();
+                var downloads = Mocker.Resolve<MediaServerDownloads>();
+
+                foreach (var account in ours.Except(new[] { Nobody }))
+                {
+                    Do("[downloads on]", downloads.Set(shares[account], true, Admin));
+                }
+
+                (await AllowedAsync("[downloads on]")).Should().BeEquivalentTo(Same, Near, InvitedEmail);
+                Mocker.Resolve<PortalServerUsersService>().List().Users.Where(u => u.Downloads == true).Select(u => u.Id).Should().BeEquivalentTo(shares[Same], shares[Near], shares[InvitedEmail]);
+
+                var links = Mocker.Resolve<IMediaServerLinks>();
+                Do("[downloads linked]", links.Link(members["Chad"], Same, Admin));
+                (await AllowedAsync("[downloads linked]")).Should().Contain(Same);
+                Do("[downloads unlinked]", links.Unlink(members["Chad"], Admin));
+                (await AllowedAsync("[downloads unlinked]")).Should().Contain(Same);
+
+                await RefuseDownloadsAsync($"?username={Near}");
+                var everyone = downloads.TurnOffForEveryone(Admin);
+                Log($"[downloads off] {everyone.Message}");
+                everyone.Message.Should().Contain("Downloads are off for 2 people.").And.Contain($"Not changed: {Near}:");
+                (await AllowedAsync("[downloads off]")).Should().Equal(Near);
+            }
+            finally
+            {
+                await RefuseDownloadsAsync(string.Empty);
+
+                foreach (var account in ours)
+                {
+                    await LivePlexSharingFixture.EndStandInSharesAsync("username", account);
+                }
+
+                Log("[cleanup] the check's shares are gone from the stand-in");
+            }
+        }
+
+        private static async Task RefuseDownloadsAsync(string query)
+        {
+            using var answer = await LivePlexSharingFixture.StandIn.PostAsync("/stand-in/refuse-downloads" + query, null);
+            answer.EnsureSuccessStatusCode();
+        }
+
+        // The accounts the stand-in lets download now.
+        private static async Task<List<string>> AllowedAsync(string step)
+        {
+            using var read = JsonDocument.Parse(await SharesAsync());
+            var allowed = read.RootElement.GetProperty("shares").EnumerateArray().Where(s => s.GetProperty("allowSync").GetString() == "1").Select(s => s.GetProperty("username").GetString()).ToList();
+            Log($"{step} may download: {string.Join(", ", allowed)}");
+
+            return allowed;
         }
 
         [Test]
@@ -271,11 +340,12 @@ namespace Requestarr.Core.Test.MediaServers
             return plexTv;
         }
 
-        // The accounts the server already shares, as the admin shared them in Plex before Requestarr.
+        // The accounts the server already shares, as the admin shared them in Plex before Requestarr and each accepted.
         private static Dictionary<string, string> Share(PlexTv plexTv, string token, string serverId)
         {
             var sections = plexTv.SectionIds(token, serverId).Values.Take(1).ToList();
-            var shared = new[] { Same, Near, Nobody }.ToDictionary(a => a, a => plexTv.Invite(token, serverId, a, sections));
+            var shared = new[] { Same, Near, Nobody }.ToDictionary(a => a, a => plexTv.Invite(token, serverId, a, sections, false));
+            LivePlexSharingFixture.AcceptAtStandIn(shared.Keys);
             Log($"[shared] {string.Join(", ", shared.Select(s => $"{s.Key} (share {s.Value})"))}");
 
             return shared;

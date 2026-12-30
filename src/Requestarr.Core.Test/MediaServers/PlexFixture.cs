@@ -32,6 +32,24 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.GetMock<IPlexServerApi>().Setup(s => s.Identity(Address)).Returns(ServerId);
         }
 
+        // Default: the connection's setting. Remembered: what someone back from a suspension had.
+        [TestCase(false, null, false)]
+        [TestCase(true, null, true)]
+        [TestCase(true, false, false)]
+        [TestCase(false, true, true)]
+        public void someone_new_can_download_only_when_the_connection_or_what_they_had_says_so(bool allowed, bool? remembered, bool expected)
+        {
+            _settings.AllowDownloads = allowed;
+            Mocker.GetMock<IPlexTv>().Setup(t => t.SectionIds("token", ServerId)).Returns(new Dictionary<string, int> { ["1"] = 101 });
+
+            Subject.Share("alice", null, new[] { "1" }, remembered);
+
+            Mocker.GetMock<IPlexTv>().Verify(t => t.Invite("token", ServerId, "alice", It.IsAny<IReadOnlyCollection<int>>(), expected), Times.Once());
+        }
+
+        [Test]
+        public void downloads_are_off_for_new_people_until_the_admin_allows_them() => new PlexSettings().AllowDownloads.Should().BeFalse();
+
         [Test]
         public void test_passes_when_the_server_picked_answers_at_its_address_and_takes_the_sign_in()
         {
@@ -256,11 +274,11 @@ namespace Requestarr.Core.Test.MediaServers
         public void sharing_sends_plex_tv_its_own_numbers_for_the_libraries()
         {
             Mocker.GetMock<IPlexTv>().Setup(t => t.SectionIds("token", ServerId)).Returns(new Dictionary<string, int> { ["1"] = 101, ["2"] = 102 });
-            Mocker.GetMock<IPlexTv>().Setup(t => t.Invite("token", ServerId, "alice", It.IsAny<IReadOnlyCollection<int>>())).Returns("share-1");
+            Mocker.GetMock<IPlexTv>().Setup(t => t.Invite("token", ServerId, "alice", It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<bool>())).Returns("share-1");
 
-            Subject.Share("alice", null, new[] { "1", "2" }).Should().Be("share-1");
+            Subject.Share("alice", null, new[] { "1", "2" }, null).Should().Be("share-1");
 
-            Mocker.GetMock<IPlexTv>().Verify(t => t.Invite("token", ServerId, "alice", It.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { 101, 102 }))), Times.Once());
+            Mocker.GetMock<IPlexTv>().Verify(t => t.Invite("token", ServerId, "alice", It.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { 101, 102 })), false), Times.Once());
         }
 
         [Test]
@@ -268,10 +286,10 @@ namespace Requestarr.Core.Test.MediaServers
         {
             Mocker.GetMock<IPlexTv>().Setup(t => t.SectionIds("token", ServerId)).Returns(new Dictionary<string, int> { ["9"] = 109 });
 
-            Subject.Share("alice", "share-1", new[] { "1" }).Should().BeNull();
+            Subject.Share("alice", "share-1", new[] { "1" }, null).Should().BeNull();
 
             Mocker.GetMock<IPlexTv>().Verify(t => t.Unshare("token", ServerId, "share-1"), Times.Once());
-            Mocker.GetMock<IPlexTv>().Verify(t => t.Invite(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<int>>()), Times.Never());
+            Mocker.GetMock<IPlexTv>().Verify(t => t.Invite(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<bool>()), Times.Never());
             Mocker.GetMock<IPlexTv>().Verify(t => t.UpdateShare(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<int>>()), Times.Never());
         }
 
@@ -295,7 +313,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             Mocker.GetMock<IPlexTv>().Verify(t => t.UpdateShare("token", ServerId, "share-1", It.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { 101 }))), Times.Once());
             Mocker.GetMock<IPlexTv>().Verify(t => t.Unshare(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never());
-            Mocker.GetMock<IPlexTv>().Verify(t => t.Invite(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<int>>()), Times.Never());
+            Mocker.GetMock<IPlexTv>().Verify(t => t.Invite(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<bool>()), Times.Never());
         }
 
         [Test]

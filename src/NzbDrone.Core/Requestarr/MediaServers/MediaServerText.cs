@@ -14,6 +14,17 @@ namespace Requestarr.Core.MediaServers
         public const string InviteNotAccepted = "Invite not accepted yet";
         public const string NoNameFromPlex = "No name from Plex";
 
+        // Plex's help, "Downloads Sync FAQ": the person downloading needs Plex Pass, except on accounts from before August 2022.
+        public const string PlexDownloadsNote = "To download, most people also need their own Plex Pass.";
+
+        public const string NoAccessNow = "That account doesn't have access any more.";
+
+        public static string DownloadsSet(string account, bool allowed) => $"Downloads are {OnOrOff(allowed)} for {account}.";
+
+        public static string DownloadsOffFor(int people) => $"Downloads are off for {(people == 1 ? "1 person" : $"{people} people")}.";
+
+        public static string OnOrOff(bool on) => on ? "on" : "off";
+
         public static string OwnerUnclear(MediaServerProvider server, string account) =>
             $"{server} can't tell whether {account} still owns the server. Unlink that account and link the right one.";
 
@@ -26,7 +37,8 @@ namespace Requestarr.Core.MediaServers
         public static string NoPlexPass(string server) =>
             $"{server}: Editions is on, but the account has no Plex Pass, so request cards offer no versions.";
 
-        public static string PlexTvRefused(int status) => $"Plex's account service refused the request ({status}). Sign in again.";
+        public static string PlexTvRefused(int status) =>
+            $"Plex's account service refused the request ({status}).{(status == (int)HttpStatusCode.Unauthorized ? " Sign in again." : string.Empty)}";
 
         public const string PlexTvAnsweredOddly = "Plex's account service answered with something Requestarr couldn't read. Try again in a minute.";
 

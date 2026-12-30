@@ -37,8 +37,12 @@ namespace Requestarr.Core.MediaServers
         [FieldDefinition(5, Label = "PlexEditions", Type = FieldType.Checkbox)]
         public bool Editions { get; set; }
 
+        // Whether someone newly invited may download from the libraries. Nobody who has access already changes with it.
+        [FieldDefinition(6, Label = "PlexAllowDownloads", HelpText = "PlexAllowDownloadsHelpText", Type = FieldType.Checkbox)]
+        public bool AllowDownloads { get; set; }
+
         // Whether the signed-in account has Plex Pass, as Plex last said: read when the connection is tested or saved.
-        [FieldDefinition(6, Label = "PlexPass", Type = FieldType.Checkbox, Hidden = HiddenType.Hidden)]
+        [FieldDefinition(7, Label = "PlexPass", Type = FieldType.Checkbox, Hidden = HiddenType.Hidden)]
         public bool PlexPass { get; set; }
 
         private static readonly PlexSettingsValidator Validator = new();

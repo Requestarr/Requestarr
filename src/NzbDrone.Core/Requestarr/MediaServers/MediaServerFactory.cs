@@ -23,6 +23,10 @@ namespace Requestarr.Core.MediaServers
                 .Where(d => d.Enable)
                 .Select(d => servers.GetInstance(d))
                 .FirstOrDefault(s => s.Provider == provider);
+
+        // The one members link their account on, or null.
+        public static IMediaServer FirstConnected(this IMediaServerFactory servers) =>
+            servers.All().Where(d => d.Enable).Select(d => servers.GetInstance(d)).FirstOrDefault();
     }
 
     // The connected media servers as Servarr providers, as the media managers' factory keeps them: one of each kind (one
