@@ -185,7 +185,7 @@ namespace Requestarr.Core.MediaServers
         public IReadOnlyList<MediaServerShare> Shares(string token, string serverId)
         {
             var listed = ReadXml(XmlRequest($"api/servers/{serverId}/shared_servers", token), xml => xml.Descendants("SharedServer")
-                .Select(s => (Share: ShareOf(s), UserId: (string)s.Attribute("userID"), IsAccepted: IsSet(s.Attribute("acceptedAt"))))
+                .Select(s => (Share: ShareOf(s), UserId: (string)s.Attribute("userID")))
                 .ToList());
 
             if (listed.All(s => !string.IsNullOrEmpty(s.Share.Account)))
@@ -195,16 +195,21 @@ namespace Requestarr.Core.MediaServers
 
             var names = HomeNames(token);
 
-            return listed.Select(s => string.IsNullOrEmpty(s.Share.Account) ? s.Share with { Unnamed = Known(s.UserId, s.IsAccepted) } : s.Share).ToList();
+            return listed.Select(s => string.IsNullOrEmpty(s.Share.Account) ? s.Share with { Unnamed = Known(s.UserId, s.Share.Accepted != null) } : s.Share).ToList();
 
             string Known(string userId, bool isAccepted) =>
                 names.GetValueOrDefault(userId ?? string.Empty) ?? (isAccepted ? MediaServerText.NoNameFromPlex : MediaServerText.InviteNotAccepted);
         }
 
         private static MediaServerShare ShareOf(XElement share) =>
-            new((string)share.Attribute("id"), (string)share.Attribute("username") ?? string.Empty, (string)share.Attribute("email") ?? string.Empty, SharedSections(share));
+            new((string)share.Attribute("id"), (string)share.Attribute("username") ?? string.Empty, (string)share.Attribute("email") ?? string.Empty, SharedSections(share))
+            {
+                Accepted = TimeOf(share.Attribute("acceptedAt"))
+            };
 
-        private static bool IsSet(XAttribute time) => (string)time is { Length: > 0 } and not "0";
+        // plex.tv gives times in seconds, and 0 or nothing for what hasn't happened.
+        private static DateTime? TimeOf(XAttribute time) =>
+            long.TryParse((string)time, out var seconds) && seconds > 0 ? DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime : null;
 
         // What the admin called each member of their Plex Home who has no account of their own. Without the list, the rows
         // that need it still say what they are.

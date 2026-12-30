@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Qa;
 using Requestarr.Core.Users;
 
@@ -22,10 +23,11 @@ namespace Requestarr.Core.Discord.Help
     // Tmdb: a The Movie Database key is set, so its credits are shown. MediaServer: the connected one's
     // name, which their panel's link button and what's said of it have; null while none is.
     // Imported: an import brought requests of theirs. Subtitles and Repair: what /subtitles and /repair need is
-    // connected, so they're there.
-    public record HelpViewer(IReadOnlyCollection<ContentType> Types, bool Linked, bool Tmdb = false, string MediaServer = null, bool Imported = true, bool Subtitles = true, bool Repair = true)
+    // connected, so they're there. Setup: the connected media server's steps for someone who accepted its invite; null when
+    // it has none or they aren't linked.
+    public record HelpViewer(IReadOnlyCollection<ContentType> Types, bool Linked, bool Tmdb = false, string MediaServer = null, bool Imported = true, bool Subtitles = true, bool Repair = true, MediaServerSetup Setup = null)
     {
-        public static HelpViewer Everything => new(ContentTypes.Requestable, false, MediaServer: DiscordText.AnyMediaServer);
+        public static HelpViewer Everything => new(ContentTypes.Requestable, false, MediaServer: DiscordText.AnyMediaServer, Setup: PlexSetup.For(Array.Empty<string>(), Array.Empty<ContentType>()));
 
         public string ServerName => MediaServer ?? DiscordText.AnyMediaServer;
 
@@ -45,6 +47,9 @@ namespace Requestarr.Core.Discord.Help
         public Func<HelpViewer, string> Intro { get; init; }
         public IReadOnlyList<string> Commands { get; init; } = Array.Empty<string>();
         public IReadOnlyList<PanelButton> Buttons { get; init; } = Array.Empty<PanelButton>();
+
+        // Pages it sends people to, as buttons.
+        public Func<HelpViewer, IEnumerable<InteractionButton>> Links { get; init; } = _ => Array.Empty<InteractionButton>();
 
         // The credits topic carries The Movie Database's logo.
         public bool ShowsTmdbLogo { get; init; }
@@ -226,6 +231,15 @@ namespace Requestarr.Core.Discord.Help
                 Visible = v => v.MediaServer != null && !v.Linked,
                 Intro = v => $"Enter your {v.ServerName} username or email. The admin approves it, and the button disappears once your account is linked.",
                 Buttons = new[] { PanelButtons.LinkAccount }
+            },
+            new HelpTopic
+            {
+                Key = "setup",
+                Title = "Setting up the media server",
+                Summary = "After you accept its invite",
+                Visible = v => v.Setup != null,
+                Intro = v => v.Setup.Steps,
+                Links = v => v.Setup.Buttons()
             },
             new HelpTopic
             {
@@ -443,6 +457,8 @@ namespace Requestarr.Core.Discord.Help
                 var backTo = home ? HelpTree.Admin : tree;
                 buttons.Add(new InteractionButton { CustomId = $"{RouteHome}:{Key(backTo)}", Label = DiscordText.BackLabel, Style = ButtonStyle.Secondary });
             }
+
+            buttons.AddRange(topic?.Links(viewer) ?? Array.Empty<InteractionButton>());
 
             return new InteractionReply
             {

@@ -22,6 +22,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 #### New
 - **Repair has its own command:** use /repair instead of picking Missing or wrong in Plex in /replace. It also takes wrong pictures and titles that are there twice, and your channel always says what was done, or that nothing was wrong.
+- **Setting up Plex:** after you accept a Plex invite, your channel gets short steps for hiding Plex's extras and pinning the libraries you were given. The same steps are in your help.
 
 #### Changed
 - **Asking for access is one button:** press Request access, then Send. Everything is picked already, a note is optional, and you can change what you asked for while you wait. Once you're in, you ask for Plex or another media server from your own channel.
@@ -35,6 +36,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Who asked for what, and why:** a new admin feed channel, seen only by admins, has a card for every repair, replacement and upgrade: who, why and how it ended. The admin channel keeps only what needs you, so finished replacements and upgrades no longer land there.
 - **Repairs that need you:** members can repair a title in Plex without asking. When the files don't settle which title it is, nothing changes. It's listed under Library repair with who asked and why, and they hear when you've settled it.
 - **Everything nobody requested:** open Requests, then Not requested, to see the movies, shows and music in your libraries that no request covers, with their size and when they were added. Sort or filter the list, and press a title for its page.
+- **Setting up Plex:** someone who accepts a Plex invite gets the setup steps in their own channel within a few minutes, so you don't have to talk them through it. People who already had access aren't messaged.
 
 #### Fixed
 - **Fine artists aren't listed as wrong:** this affected artists who only made albums with others, names with accents and folders by another name.

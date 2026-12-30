@@ -707,7 +707,7 @@ Requestarr shares your Plex libraries with members, by what each may request.
 
 If Requestarr can't reach the server at the address Plex gives, turn on **Show Advanced** and fill in **Address**.
 
-**Share with a member:** approve their **Link Plex** request, or link their account from their card. Plex sends them an invite, and Requestarr tells them to accept it. After that the share follows them:
+**Share with a member:** approve their **Link Plex** request, or link their account from their card. Plex sends them an invite, and Requestarr tells them to accept it. Within a few minutes of accepting, they get short steps in their channel for setting up Plex: turning off its extras and pinning your libraries. After that the share follows them:
 
 - Turning a type's access off unshares its libraries. Turning it on shares them again.
 - Suspending or removing a member unshares everything Requestarr shared.

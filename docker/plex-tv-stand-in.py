@@ -22,6 +22,7 @@ The dev stack's own setup shares the test Plex with the test member (test-member
 Shares are kept in SHARES_FILE (on the stand-in's own volume), so a restart doesn't lose the share Requestarr made.
 POST /stand-in/nameless shares the test Plex with an account plex.tv gives no name or email for: ?title=Kids as one in a
 Plex Home, without it as an invite nobody accepted. It answers with the share ({"id"}); end it with DELETE ?id=.
+POST /stand-in/accept?username=alice accepts that account's invites, as its owner would in Plex.
 POST /stand-in/plex-pass?active=true|false says whether the account has Plex Pass; it does after every start.
 /stand-in/ready answers once the test Plex is up and has its libraries. At start it gives the test Plex its libraries,
 one per test media folder, unless they're there (the test Plex lets the stack's containers in by address, claimed or
@@ -164,12 +165,12 @@ def ending(share, asked):
 
 
 def share_xml(container, share):
-    # As plex.tv lists a share: when it was invited (accepted here only by one in a Plex Home), and each library it shares.
+    # As plex.tv lists a share: when it was invited, when it was accepted (0 while it waits), and each library it shares.
     shared = ElementTree.SubElement(container, "SharedServer", id=share["id"], username=share["username"],
-                                    email=share["email"], invitedAt=str(share["invited"]))
+                                    email=share["email"], invitedAt=str(share["invited"]),
+                                    acceptedAt=str(share.get("accepted", 0)))
     if share.get("title"):
         shared.set("userID", share["id"])
-        shared.set("acceptedAt", str(share["invited"]))
     for section_id in share["sections"]:
         ElementTree.SubElement(shared, "Section", id=str(section_id), shared="1")
 
@@ -291,8 +292,16 @@ class StandIn(BaseHTTPRequestHandler):
             return self.answer(204 if pin else 404, {})
         if path.path == "/stand-in/nameless":
             with lock:
-                share = add_share(title=urllib.parse.parse_qs(path.query).get("title", [""])[0])
+                title = urllib.parse.parse_qs(path.query).get("title", [""])[0]
+                share = add_share(title=title, accepted=int(time.time()) if title else 0)
             return self.answer(201, {"id": share["id"]})
+        if path.path == "/stand-in/accept":
+            with lock:
+                for share in shares.values():
+                    if share["username"] in urllib.parse.parse_qs(path.query).get("username", []):
+                        share["accepted"] = int(time.time())
+                save_shares()
+            return self.answer(204, {})
         if path.path == "/stand-in/plex-pass":
             state["plex_pass"] = urllib.parse.parse_qs(path.query).get("active") == ["true"]
             return self.answer(204, {})

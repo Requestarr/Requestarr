@@ -15,6 +15,16 @@ namespace Requestarr.Core.MediaServers
     {
     }
 
+    public static class MediaServerFactoryExtensions
+    {
+        // The one of this kind that's connected and on, or null.
+        public static IMediaServer Connected(this IMediaServerFactory servers, MediaServerProvider provider) =>
+            servers.All()
+                .Where(d => d.Enable)
+                .Select(d => servers.GetInstance(d))
+                .FirstOrDefault(s => s.Provider == provider);
+    }
+
     // The connected media servers as Servarr providers, as the media managers' factory keeps them: one of each kind (one
     // Plex), each add and change written in the change record as the admin who made it (ActingAdmin); the controller
     // records a delete.

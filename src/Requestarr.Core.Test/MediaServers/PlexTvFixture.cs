@@ -133,6 +133,15 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void a_share_says_when_it_was_accepted()
+        {
+            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK,
+                "<MediaContainer><SharedServer id=\"41\" username=\"alice\" acceptedAt=\"1798594768\" /><SharedServer id=\"42\" username=\"bob\" acceptedAt=\"0\" /><SharedServer id=\"43\" username=\"carol\" acceptedAt=\"\" /></MediaContainer>"));
+
+            Subject.Shares("token", "abc").Select(s => s.Accepted).Should().Equal(new System.DateTime(2026, 12, 30, 1, 39, 28, System.DateTimeKind.Utc), null, null);
+        }
+
+        [Test]
         public void a_share_without_a_name_says_whats_known_of_it()
         {
             Answers(

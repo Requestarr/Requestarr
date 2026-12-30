@@ -93,7 +93,7 @@ namespace Requestarr.Core.Test.MediaServers
         [Test]
         public void an_account_the_server_already_shares_keeps_that_share_and_nobody_hears_of_an_invite()
         {
-            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new("41", "Alice", "alice@example.com") });
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new("41", "Alice", "alice@example.com") { Accepted = DateTime.UtcNow } });
             _server.Setup(s => s.Adopt("41", It.IsAny<IReadOnlyCollection<string>>())).Returns("41");
 
             Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
@@ -105,6 +105,17 @@ namespace Requestarr.Core.Test.MediaServers
             Posted(MemberChannel).Should().BeEmpty();
             Posted(AdminChannel).Should().BeEmpty();
             Audited(MediaServerSharing.ShareAction).Should().Be("Plex alice: Movies, TV Shows, Anime");
+        }
+
+        [Test]
+        public void an_invite_the_admin_sent_in_plex_still_waits_after_its_account_is_linked()
+        {
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new("41", "alice", "", new[] { "1", "2", "3" }) });
+
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            _account.RemoteShareId.Should().Be("41");
+            _account.ShareStatus.Should().Be(ShareStatus.Invited);
         }
 
         [Test]
@@ -339,7 +350,7 @@ namespace Requestarr.Core.Test.MediaServers
         // Alice's account, already shared these libraries by the admin, linked and taken over.
         private void TakenOver(params string[] libraries)
         {
-            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new("41", "alice", "", libraries) });
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new("41", "alice", "", libraries) { Accepted = DateTime.UtcNow } });
             _server.Setup(s => s.Adopt("41", It.IsAny<IReadOnlyCollection<string>>())).Returns("41");
 
             Subject.HandleAsync(new MediaServerLinkedEvent(UserId));

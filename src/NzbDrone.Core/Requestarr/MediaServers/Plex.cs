@@ -163,6 +163,32 @@ namespace Requestarr.Core.MediaServers
                 .ToList();
         }
 
+        // The libraries as the server names them now, or as they were when mapped while it can't be reached.
+        public override MediaServerSetup Setup(IReadOnlyCollection<string> libraries)
+        {
+            if (libraries is not { Count: > 0 })
+            {
+                return PlexSetup.For(Array.Empty<string>(), Array.Empty<ContentType>());
+            }
+
+            var given = NamedNow().Where(l => libraries.Contains(l.Key)).ToList();
+
+            return PlexSetup.For(given.Select(l => l.Title).ToList(), given.Where(l => l.Type != null).Select(l => l.Type.Value));
+        }
+
+        private IReadOnlyList<PlexLibrary> NamedNow()
+        {
+            try
+            {
+                return Libraries();
+            }
+            catch (MediaServerException ex)
+            {
+                _logger.Debug(ex, "Plex couldn't be asked for its libraries' names");
+                return Settings.Libraries ?? new List<PlexLibrary>();
+            }
+        }
+
         // Plex's account service has the owner's name and email when it's the account signed in. Otherwise the server itself
         // says whose it is, by one of the two.
         public override MediaServerShare Owner()

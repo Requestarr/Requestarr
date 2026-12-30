@@ -163,6 +163,13 @@ namespace NzbDrone.Core.Jobs
                         TypeName = typeof(Requestarr.Core.MediaServers.MediaServerShareCheckCommand).FullName
                     },
 
+                    // Requestarr: media server invites members accepted; the server is asked only while one waits.
+                    new ScheduledTask
+                    {
+                        Interval = 2,
+                        TypeName = typeof(Requestarr.Core.MediaServers.MediaServerInviteCheckCommand).FullName
+                    },
+
                     new ScheduledTask
                     {
                         Interval = GetBackupInterval(),

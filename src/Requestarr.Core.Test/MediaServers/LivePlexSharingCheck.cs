@@ -26,7 +26,8 @@ namespace Requestarr.Core.Test.MediaServers
     // The live Plex sharing checks' common run, with the real bot in the dev server: Plex connected (each check its own
     // way), the test member onboarded (movies needing approval, TV automatic, music off), asking to link a Plex account
     // from their panel's form, and the portal approving it. The account then has exactly the movie and TV libraries, and
-    // the member's channel and the admin channel say so. TV turned off leaves only movies; suspending ends the share and
+    // the member's channel and the admin channel say so. Once the invite is accepted, with the bot off, the member gets
+    // Plex's setup steps in their channel, once, when it's back. TV turned off leaves only movies; suspending ends the share and
     // restoring shares again; removing ends it and keeps the link. What the account has is read back after each step,
     // each check its own way. Needs the stack's Requestarr stopped (it uses the dev bot) and the dev stack's Plex up.
     public abstract class LivePlexSharingCheck : DbTest
@@ -48,6 +49,11 @@ namespace Requestarr.Core.Test.MediaServers
 
         // The libraries the account has now, empty for none; expected (null for none) lets a check wait for it.
         protected abstract Task<IReadOnlyList<string>> LibrariesAsync(string step, IReadOnlyCollection<string> expected);
+
+        // Whether the account's invite waits until AcceptAsync; if not, it was accepted by the time its libraries were read.
+        protected virtual bool InviteWaits => false;
+
+        protected virtual Task AcceptAsync() => Task.CompletedTask;
 
         // Every share and invite the check made ended.
         protected abstract Task CleanUpAsync();
@@ -121,6 +127,8 @@ namespace Requestarr.Core.Test.MediaServers
                 told.Should().Contain(Account).And.Contain("Accept it in Plex");
                 noted.Should().Contain(Account);
 
+                await SetupStepsAsync(live, user.Id, channel);
+
                 // 2. TV turned off: only movies stay shared, on the same share.
                 var changed = people.ChangeAccess(user.Id, new[] { new MemberAccessChange(ContentType.Tv, AccessState.Off) }, Admin);
                 shared = await LibrariesAsync("[access]", MoviesOnly);
@@ -137,6 +145,12 @@ namespace Requestarr.Core.Test.MediaServers
                 Stored("[suspend]", user.Id);
                 whileSuspended.Should().BeEmpty();
                 restored.Should().BeEquivalentTo(MoviesOnly);
+
+                // The new invite, sent before an update that brought the steps and accepted after it: one library now.
+                if (InviteWaits)
+                {
+                    await AcceptedAfterAnUpdateAsync(live, user.Id, channel);
+                }
             }
             finally
             {
@@ -151,6 +165,61 @@ namespace Requestarr.Core.Test.MediaServers
             }
         }
 
+        // Nothing while the invite waits, nor while the bot is off when it's accepted; the steps once it's back, and not again
+        // after a restart.
+        private async Task SetupStepsAsync(Live live, int userId, ulong channel)
+        {
+            if (InviteWaits)
+            {
+                live.Sharing.Execute(new MediaServerInviteCheckCommand());
+                (await StepsAsync(live, channel)).Should().BeEmpty("the invite still waits");
+                Stored("[steps] waiting:", userId);
+            }
+
+            await live.Host.StopAsync();
+            await AcceptAsync();
+            live.Sharing.Execute(new MediaServerInviteCheckCommand());
+            Stored("[steps] accepted with the bot off:", userId);
+            Status(userId).Should().Be(ShareStatus.Invited);
+
+            await live.Host.StartAsync(live.Settings.Current);
+            await live.Host.WaitUntilReadyAsync(LiveDev.ReadyTimeout);
+            live.Sharing.Execute(new MediaServerInviteCheckCommand());
+            Mocker.Resolve<MediaServerSharing>().Execute(new MediaServerInviteCheckCommand());
+
+            var steps = (await StepsAsync(live, channel)).Should().ContainSingle("they're posted once").Subject;
+            Log($"[steps] their channel, read back: \"{steps.Content.Replace("\n", " | ")}\"");
+            Log($"[steps] links: {string.Join(", ", Links(steps).Select(l => $"{l.Label} ({l.Url})"))}");
+            Stored("[steps] bot back:", userId);
+            steps.Content.Should().Contain("puts our movies and TV up front").And.ContainAll(MovieAndTv).And.NotContainAny("Music", "Photos");
+            Links(steps).Select(l => l.Url).Should().Equal(PlexSetup.ExtrasUrl, PlexSetup.PlexUrl);
+            Status(userId).Should().Be(ShareStatus.Active);
+        }
+
+        private async Task AcceptedAfterAnUpdateAsync(Live live, int userId, ulong channel)
+        {
+            var accounts = Mocker.Resolve<IMediaServerAccountRepository>();
+            var account = accounts.Find(userId, MediaServerProvider.Plex);
+            account.SetupFrom = DateTime.UtcNow.AddSeconds(-10);
+            accounts.SetFields(account, a => a.SetupFrom);
+            await AcceptAsync();
+            live.Sharing.Execute(new MediaServerInviteCheckCommand());
+
+            var newest = (await StepsAsync(live, channel))[0];
+            Log($"[steps] one library, waiting at an update, read back: \"{newest.Content.Replace("\n", " | ")}\"");
+            newest.Content.Should().Contain("puts our movies up front").And.Contain("Find Movies, open");
+        }
+
+        // The setup steps in the channel now, newest first.
+        private static async Task<List<IMessage>> StepsAsync(Live live, ulong channel) =>
+            (await ((IMessageChannel)await live.Host.Client.Rest.GetChannelAsync(channel)).GetMessagesAsync(30).FlattenAsync())
+                .Where(m => m.Content.Contains("set up Plex", StringComparison.Ordinal)).ToList();
+
+        private static List<ButtonComponent> Links(IMessage message) =>
+            message.Components.OfType<ActionRowComponent>().SelectMany(r => r.Components).OfType<ButtonComponent>().Where(b => b.Url != null).ToList();
+
+        private ShareStatus? Status(int userId) => Mocker.Resolve<IMediaServerAccountRepository>().Find(userId, MediaServerProvider.Plex)?.ShareStatus;
+
         // What Requestarr keeps about the share, for the log: whether it has the share's id, what it shares, any error.
         private void Stored(string step, int userId)
         {
@@ -161,7 +230,7 @@ namespace Requestarr.Core.Test.MediaServers
         // The account's name, wherever it shows in a line for the log.
         private string Hidden(string line) => (line ?? string.Empty).Replace(Account, AccountInLog, StringComparison.OrdinalIgnoreCase);
 
-        protected sealed record Live(DiscordSettingsStore Settings, DiscordClientHost Host, IUserManagementService Users, IDiscordGuildGateway Gateway, IGuildSetupService GuildSetup)
+        protected sealed record Live(DiscordSettingsStore Settings, DiscordClientHost Host, IUserManagementService Users, IDiscordGuildGateway Gateway, IGuildSetupService GuildSetup, MediaServerSharing Sharing)
         {
             public ulong AdminChannel => ulong.Parse(GuildSetup.GetConfig().AdminChannelId);
         }
@@ -216,9 +285,11 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.UseRequestService();
             access = Mocker.Resolve<AccessRequestService>();
             Mocker.SetConstant(access);
-            ForwardToSharing(Mocker.Resolve<MediaServerSharing>());
+            Mocker.SetConstant<IMediaServerInvites>(Mocker.Resolve<MediaServerInvites>());
+            var sharing = Mocker.Resolve<MediaServerSharing>();
+            ForwardToSharing(sharing);
 
-            return new Live(settings, host, users, gateway, guildSetup);
+            return new Live(settings, host, users, gateway, guildSetup, sharing);
         }
 
         // The connected Plex, given to the sharing as the app's media server factory gives it.

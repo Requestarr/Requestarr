@@ -25,6 +25,16 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - The first message links to the feed and says how to ask for Plex.
     - The admin channel has a card for the Plex request.
   - Checked automatically: the live access requests check.
+- **Setting up Plex after accepting**
+  - Steps:
+    1. Give someone Plex access.
+    2. Accept the invite in Plex as them.
+    3. Wait a few minutes, then open their channel.
+  - Expect:
+    - One message with three steps, naming the libraries they were given.
+    - Turn off extras and Open Plex open Plex's pages.
+    - Their help has the same steps.
+  - Checked automatically: the live plex sharing check.
 - **Library repair**
   - Steps:
     1. Open Requests, then Library repair.
