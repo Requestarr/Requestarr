@@ -5,6 +5,25 @@ What the owner tests on the QA server, in Discord, before a build goes to stagin
 Every pull request adds its items under Unreleased, the way it adds its changelog lines. Each item is a bold name, numbered Steps (at most 5, one short action each), Expect bullets (at most 4, one thing to see each) and a line saying who checks it: the automated checks, naming the check that verifies it (run before every promotion to QA), or the owner, with the reason a person has to (it needs human eyes, or the behavior wanted isn't settled). No sentence over 20 words and no item over 80; a longer item is two items. Unreleased is what to test since the last build the beta testers got: a change to something an Unreleased item already tests rewrites that item instead of adding another. The promotion to staging gives them the build's number. See docs/development.md#qa-checklist.
 
 ## Unreleased
+- **Read the setup guide**
+  - Steps:
+    1. Open [the setup guide](https://github.com/Requestarr/Requestarr/blob/qa/docs/setup-guide.md).
+    2. Read it once, from start to finish.
+  - Expect:
+    - Someone who has never seen your server could follow it.
+    - Nothing in it is about your own setup.
+    - Nothing is missing, said twice or hard to follow.
+  - Checked by the owner, needs human eyes: whether it reads well to a person is a judgment.
+- **Where a report goes**
+  - Steps:
+    1. Press Report a problem on a server without a GitHub access key.
+    2. Send a short report.
+    3. On its card, press Open it on GitHub.
+  - Expect:
+    - The form says the report is posted here, for the admins.
+    - The card says it's only on this server.
+    - GitHub opens with the report filled in, without the reporter's name.
+  - Checked automatically: the live bug reports check.
 - **How a new version is told**
   - Steps:
     1. In the admin channel, find the message that Requestarr 1.1 is out. It's made up.
@@ -155,6 +174,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     3. Press a heading, then a row.
   - Expect:
     - Each title says where it is, its size and when it was added.
+    - One with no files says Nothing yet.
     - The row opens the title's page.
     - Requested titles aren't listed.
   - Checked automatically: the live library title check.

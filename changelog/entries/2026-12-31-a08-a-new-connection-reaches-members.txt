@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **A new connection reaches members right away:** the first message in each member's channel now offers its type as soon as it connects. It used to wait until Requestarr started again.
