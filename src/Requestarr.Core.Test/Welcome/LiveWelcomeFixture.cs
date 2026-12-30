@@ -391,10 +391,11 @@ namespace Requestarr.Core.Test.Welcome
 
                 // 7. Version cards, and Read changes.
                 await announcements.PostVersionNotesAsync();
-                var cards = (await adminRest.GetMessagesAsync(20).FlattenAsync()).Where(m => m.Embeds.FirstOrDefault()?.Title?.StartsWith("Requestarr ") == true).ToList();
+                var updatesRest = (IMessageChannel)await host.Client.Rest.GetChannelAsync(ulong.Parse(guildSetup.GetConfig().AdminUpdatesChannelId));
+                var cards = (await updatesRest.GetMessagesAsync(20).FlattenAsync()).Where(m => m.Embeds.FirstOrDefault()?.Title?.StartsWith("Requestarr ") == true).ToList();
                 foreach (var versionCard in cards)
                 {
-                    Log($"[cards] #{ChannelLayout.AdminChannelName}: \"{versionCard.Embeds.First().Title}\" buttons [{string.Join("] [", Buttons(versionCard))}]");
+                    Log($"[cards] #{ChannelLayout.AdminUpdatesChannelName}: \"{versionCard.Embeds.First().Title}\" buttons [{string.Join("] [", Buttons(versionCard))}]");
                 }
 
                 var usersCards = (await ((IMessageChannel)await host.Client.Rest.GetChannelAsync(ulong.Parse(guildSetup.GetConfig().AnnouncementsChannelId))).GetMessagesAsync(20).FlattenAsync())

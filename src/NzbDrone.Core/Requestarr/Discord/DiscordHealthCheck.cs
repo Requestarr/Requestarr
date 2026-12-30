@@ -9,12 +9,14 @@ namespace Requestarr.Core.Discord
     {
         private readonly IDiscordClientHost _host;
         private readonly IDiscordGuildGateway _gateway;
+        private readonly IGuildSetupService _guildSetup;
 
-        public DiscordHealthCheck(IDiscordClientHost host, IDiscordGuildGateway gateway, ILocalizationService localizationService)
+        public DiscordHealthCheck(IDiscordClientHost host, IDiscordGuildGateway gateway, IGuildSetupService guildSetup, ILocalizationService localizationService)
             : base(localizationService)
         {
             _host = host;
             _gateway = gateway;
+            _guildSetup = guildSetup;
         }
 
         public override HealthCheck Check()
@@ -22,6 +24,7 @@ namespace Requestarr.Core.Discord
             return _host.State switch
             {
                 DiscordBotState.Connected when _gateway.IsConnected && !_gateway.CanPinMessages => Problem(HealthCheckResult.Warning, HealthCheckReason.DiscordMissingPermission, DiscordText.MissingPinMessages, "#discord-missing-permission"),
+                DiscordBotState.Connected when _guildSetup.IsUpdatesChannelRefused => Problem(HealthCheckResult.Warning, HealthCheckReason.DiscordMissingPermission, DiscordText.NoUpdatesChannel, "#discord-missing-permission"),
                 DiscordBotState.Connected => new HealthCheck(GetType()),
                 DiscordBotState.NotConfigured => Problem(HealthCheckResult.Warning, HealthCheckReason.DiscordNotConfigured, "The Discord bot is not configured. Add the discord section and bot token to the provisioning file.", "#discord-not-configured"),
                 DiscordBotState.Connecting => Problem(HealthCheckResult.Warning, HealthCheckReason.DiscordDisconnected, "The Discord bot is connecting.", "#discord-disconnected"),

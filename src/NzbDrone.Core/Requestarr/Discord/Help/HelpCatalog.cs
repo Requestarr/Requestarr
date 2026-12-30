@@ -316,7 +316,8 @@ namespace Requestarr.Core.Discord.Help
                 Summary = "What you can do to a request, and where",
                 Intro = _ => $"A request's card opens from `/admin requests` or from its requester's member card. Its buttons are only the ones that make sense now: **{DiscordText.ApproveLabel}**, **{DiscordText.DenyLabel}** and **{DiscordText.AlreadyAvailableLabel}** while it waits; **{DiscordText.CancelLabel}** while it waits or until something starts downloading (a sent title is then unmonitored in the app that downloads it, never deleted); **{DiscordText.AddSeasonsLabel}** on TV; **{DiscordText.DeleteLabel}** once it's downloaded. The request's page in the web app has the same.\n" +
                              "In this channel by themselves: requests to approve, one that gets stuck or fails (its card changes where it is until that's over), and every removal.\n" +
-                             $"#{ChannelLayout.AdminFeedChannelName} is for admins to read: each repair, replacement and upgrade somebody asked for, who asked, why and how it ended.\n" +
+                             $"#{ChannelLayout.AdminFeedChannelName} is for admins to read: each repair, replacement and upgrade somebody asked for, who asked, why and how it ended, and each invite sent to the media server.\n" +
+                             $"#{ChannelLayout.AdminUpdatesChannelName} is for admins to read too: what's new in each version.\n" +
                              $"#{ChannelLayout.FeedChannelName} is for every member: what's being added and how far along it is, with **{DiscordText.FeedFollowLabel}**. It never says who asked or who follows."
             },
             new HelpTopic
@@ -339,7 +340,7 @@ namespace Requestarr.Core.Discord.Help
                 Intro = _ => $"#{ChannelLayout.AnnouncementsChannelName} is for every member: they can read it but not post; admins can post there directly. Members get it through one shared role, **{ChannelLayout.MembersRoleName}**, given when they're added or unsuspended and taken when they're suspended or removed. " +
                              $"Outages: a media manager that can't be reached gets an alert here after {DiscordText.Duration(Backends.ConnectionMonitor.DefaultAlertAfter)}; still down after {DiscordText.Duration(Backends.ConnectionMonitor.DefaultAnnounceAfter)}, the alert offers **{DiscordText.AnnounceLabel}**, which posts a plain notice for users. If you announced it, the recovery is announced too; if not, users never hear about it. " +
                              "While it lasts, the alert (and the notice, if you announced it) is pinned; when the instance is back both are removed and the \"back\" messages are posted. Every outage is also kept in Requestarr's own record: when it started and ended, and whether and by whom it was announced.\n" +
-                             $"Upgrades: when Requestarr starts on a new version, a one-line card here shows its version and date, then the main change and how many more (admins' and users' lines together), and a card in the announcements channel does the same with the users' lines. **{DiscordText.ReadChangesLabel}** shows the full list privately."
+                             $"Upgrades: when Requestarr starts on a new version, a one-line card in #{ChannelLayout.AdminUpdatesChannelName} shows its version and date, then the main change and how many more (admins' and users' lines together), and a card in the announcements channel does the same with the users' lines. **{DiscordText.ReadChangesLabel}** shows the full list privately. A version that needs a new compose file says so in this channel too."
             },
             new HelpTopic
             {
@@ -384,7 +385,7 @@ namespace Requestarr.Core.Discord.Help
                 Key = "channels",
                 Title = "Channel groups and panels",
                 Summary = "Where Requestarr's channels live",
-                Intro = _ => $"Requestarr keeps three channel groups and recreates them if they're deleted. **{ChannelLayout.AdminCategoryName}**: this channel; only admins and the bot see it. " +
+                Intro = _ => $"Requestarr keeps three channel groups and recreates them if they're deleted. **{ChannelLayout.AdminCategoryName}**: this channel, #{ChannelLayout.AdminFeedChannelName} and #{ChannelLayout.AdminUpdatesChannelName}; only admins and the bot see them. " +
                              $"**{ChannelLayout.InfoCategoryName}**: #{ChannelLayout.WelcomeChannelName} for everyone, #{ChannelLayout.AnnouncementsChannelName}, #{ChannelLayout.FeedChannelName} and #{QaText.BugReportsChannelName} for members, and #{ChannelLayout.BlockedChannelName} for blocked people. " +
                              $"**{ChannelLayout.UsersCategoryName}**: every member's private channel; when it's full, new channels go to a new group named for a place from fantasy or science fiction, such as \"{ChannelLayout.NamedCategory("Rivendell")}\".\n" +
                              "Every panel (this one, each member's, the welcome and blocked messages) is always the newest message in its channel: when Requestarr posts something there, the panel moves below it. Panels aren't pinned, so there are no \"pinned a message\" notices."

@@ -52,7 +52,7 @@ namespace Requestarr.Core.Test.Announcements
         public void each_channels_card_is_the_version_and_its_date_then_its_main_change_and_how_many_more(VersionAudience audience, string description, string readChanges)
         {
             var admins = audience == VersionAudience.Admins;
-            var card = Discord.Channels[admins ? AdminChannel : UsersChannel].Messages.Single(m => m.Embeds.Any());
+            var card = Discord.Channels[admins ? AdminUpdatesChannel : UsersChannel].Messages.Single(m => m.Embeds.Any());
 
             card.Content.Should().BeNullOrEmpty();
             card.Embeds.Single().Title.Should().Be(Dated("Requestarr 0.2.0 · October 22"));

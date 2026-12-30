@@ -10,7 +10,7 @@ using Requestarr.Core.Test.Discord.Harness;
 
 namespace Requestarr.Core.Test.Announcements
 {
-    // On a new version, a card to the admin channel and, when it has lines for users, to the announcements channel:
+    // On a new version, a card to the admins' updates channel and, when it has lines for users, to the announcements channel:
     // once per version, across restarts, in order. Production and staging (the default here) keep every post and
     // start with the full history; how the other environments keep them: VersionPostsFixture.
     [TestFixture]
@@ -43,7 +43,7 @@ namespace Requestarr.Core.Test.Announcements
         private AnnouncementService Service => (AnnouncementService)Mocker.Resolve<IAnnouncementService>();
 
         // The version cards' titles, oldest first.
-        private List<string> AdminPosts => Titles(AdminChannel);
+        private List<string> AdminPosts => Titles(AdminUpdatesChannel);
 
         private List<string> UserPosts => Titles(ulong.Parse(Config.AnnouncementsChannelId));
 
@@ -226,7 +226,7 @@ namespace Requestarr.Core.Test.Announcements
         [Test]
         public async Task nothing_is_marked_announced_when_discord_refuses_the_post()
         {
-            Discord.Channels.Remove(AdminChannel);
+            Discord.Channels.Remove(AdminUpdatesChannel);
 
             await StartOn("0.2.0");
 

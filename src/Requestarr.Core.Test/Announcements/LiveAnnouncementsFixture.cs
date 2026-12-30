@@ -184,7 +184,9 @@ namespace Requestarr.Core.Test.Announcements
                 var guild = host.Client.GetGuild(settings.Current.GuildId);
                 var adminChannel = ulong.Parse(guildSetup.GetConfig().AdminChannelId);
                 var adminRest = (IMessageChannel)await host.Client.Rest.GetChannelAsync(adminChannel);
-                await leftovers.NoteAsync(adminChannel, ulong.Parse(guildSetup.GetConfig().AnnouncementsChannelId));
+                var updatesChannel = ulong.Parse(guildSetup.GetConfig().AdminUpdatesChannelId);
+                var updatesRest = (IMessageChannel)await host.Client.Rest.GetChannelAsync(updatesChannel);
+                await leftovers.NoteAsync(adminChannel, updatesChannel, ulong.Parse(guildSetup.GetConfig().AnnouncementsChannelId));
                 FakeInteraction AsOwner(FakeInteraction i) => i.By(guild.OwnerId, "owner").InGuild(guild.Id).InChannel(adminChannel);
                 var restGuild = await host.Client.Rest.GetGuildAsync(guild.Id);
                 string Name(ulong id) => id switch
@@ -212,6 +214,13 @@ namespace Requestarr.Core.Test.Announcements
                 channel.PermissionOverwrites.Single(o => o.TargetId == guildSetup.AdminRoleId.Value).Permissions.SendMessages.Should().Be(PermValue.Allow);
                 Log($"[role] {Name(membersRole)}: roles in the server now {restGuild.Roles.Count}");
 
+                // The admins' updates channel: they read it, nobody but the bot posts, nobody else sees it.
+                var updatesRules = ((global::Discord.Rest.RestTextChannel)updatesRest).PermissionOverwrites;
+                Log($"[channel] #{updatesRest.Name}: {string.Join("; ", updatesRules.Select(o => $"{Name(o.TargetId)} allow [{string.Join(", ", o.Permissions.ToAllowList())}] deny [{string.Join(", ", o.Permissions.ToDenyList())}]"))}");
+                updatesRules.Select(o => o.TargetId).Should().BeEquivalentTo(new[] { guild.Id, host.Client.CurrentUser.Id, guildSetup.AdminRoleId.Value });
+                updatesRules.Single(o => o.TargetId == guild.Id).Permissions.ViewChannel.Should().Be(PermValue.Deny);
+                updatesRules.Single(o => o.TargetId == guildSetup.AdminRoleId.Value).Permissions.SendMessages.Should().Be(PermValue.Deny);
+
                 // 2. Membership on a real member: add, suspend, unsuspend.
                 var member = LiveTestMembers.Pick(await restGuild.GetUsersAsync().FlattenAsync())[0];
                 async Task<bool> HasRole() => (await host.Client.Rest.GetGuildUserAsync(guild.Id, member.Id)).RoleIds.Contains(membersRole);
@@ -237,7 +246,7 @@ namespace Requestarr.Core.Test.Announcements
                     (await Recent(c)).Where(m => VersionCards.Parse(ButtonIds(m), audience) != null).ToList();
                 async Task<List<string>> Cards(IMessageChannel c, VersionAudience audience) =>
                     (await CardMessages(c, audience)).Select(m => $"{m.Embeds.First().Title} | {m.Embeds.First().Description}").ToList();
-                var adminNotes = await Cards(adminRest, VersionAudience.Admins);
+                var adminNotes = await Cards(updatesRest, VersionAudience.Admins);
                 var userNotes = await Cards(channel, VersionAudience.Users);
                 Log($"[upgrade] start on {current}: {adminNotes.Count} admin card(s), {userNotes.Count} user card(s)");
                 adminNotes.ForEach(t => Log($"[upgrade]   admin, read back: \"{t}\""));
@@ -252,13 +261,13 @@ namespace Requestarr.Core.Test.Announcements
                 // a card is posted once for its build, never edited or posted again.
                 if (running?.HasNews == true)
                 {
-                    var posted = (await CardMessages(adminRest, VersionAudience.Admins)).Single();
+                    var posted = (await CardMessages(updatesRest, VersionAudience.Admins)).Single();
                     var fresh = VersionCards.Collapsed(running, VersionAudience.Admins, DateTime.UtcNow.Year, label);
                     var stale = new InteractionReply { Embeds = new List<InteractionEmbed> { new() { Title = $"Requestarr {BuildInfo.Display(current)} · {running.Admins.Count + running.Users.Count} changes for admins", Color = VersionCards.AdminsColor } }, Buttons = fresh.Reply.Buttons };
-                    await gateway.EditMessageAsync(adminChannel, posted.Id, stale);
-                    Log($"[titles] set the posted card back to an old title: \"{(await adminRest.GetMessageAsync(posted.Id)).Embeds.First().Title}\"");
+                    await gateway.EditMessageAsync(updatesChannel, posted.Id, stale);
+                    Log($"[titles] set the posted card back to an old title: \"{(await updatesRest.GetMessageAsync(posted.Id)).Embeds.First().Title}\"");
                     await announcements.PostVersionNotesAsync();
-                    var after = (await CardMessages(adminRest, VersionAudience.Admins)).Single();
+                    var after = (await CardMessages(updatesRest, VersionAudience.Admins)).Single();
                     Log($"[titles] next start: message {(after.Id == posted.Id ? "kept" : "replaced")}, read back: \"{after.Embeds.First().Title} | {after.Embeds.First().Description}\"");
                     after.Id.Should().Be(posted.Id, "the card is never posted again");
                     after.Embeds.First().Title.Should().Be(stale.Embeds[0].Title, "nor edited");
@@ -275,7 +284,7 @@ namespace Requestarr.Core.Test.Announcements
                 announcements.Changelog = () => ChangelogSource.FromMarkdown($"## {BuildInfo.Display(next)} ({today:yyyy-MM-dd})\n\n### For users\n- **Live check:** this is how something new is announced to you.\n- **Several changes:** a card names the main one and says how many more.\n\n### For admins\n- **Full list:** admins get every line.\n\n" + shipped);
                 await announcements.PostVersionNotesAsync();
                 await announcements.PostVersionNotesAsync();
-                var adminAfter = await Cards(adminRest, VersionAudience.Admins);
+                var adminAfter = await Cards(updatesRest, VersionAudience.Admins);
                 var usersAfter = await Cards(channel, VersionAudience.Users);
                 Log($"[upgrade] simulated upgrade to {next}, started twice: admin cards {adminAfter.Count}, user cards {usersAfter.Count}; stored version {guildSetup.GetConfig().AnnouncedVersion}");
                 adminAfter.ForEach(t => Log($"[upgrade]   admin, read back: \"{t}\""));
@@ -303,11 +312,11 @@ namespace Requestarr.Core.Test.Announcements
                 // Every other message stays, known by what it says: a panel moves below new posts as a new message.
                 async Task<List<string>> Others() => (await Recent(adminRest)).Where(m => VersionCards.Parse(ButtonIds(m), VersionAudience.Admins) == null).Select(Said).ToList();
                 var otherBefore = await Others();
-                var qaBefore = await Cards(adminRest, VersionAudience.Admins);
+                var qaBefore = await Cards(updatesRest, VersionAudience.Admins);
                 qaBefore.ForEach(t => Log($"[qa] before the fold, admin card: \"{t}\""));
                 announcements.Changelog = () => ChangelogSource.FromMarkdown(embedded);
                 await announcements.PostVersionNotesAsync();
-                var qaAdmin = await Cards(adminRest, VersionAudience.Admins);
+                var qaAdmin = await Cards(updatesRest, VersionAudience.Admins);
                 var qaUsers = await Cards(channel, VersionAudience.Users);
                 var otherAfter = await Others();
                 qaAdmin.ForEach(t => Log($"[qa] after the fold, admin card: \"{t}\""));
@@ -319,6 +328,25 @@ namespace Requestarr.Core.Test.Announcements
                 qaUsers.Should().HaveCount(hasUserLines ? 1 : 0, "users only hear about versions with changes for them");
                 qaUsers.Where(t => !t.StartsWith($"Requestarr {shownAs} · {DiscordText.SinceLastBeta} | ")).Should().BeEmpty();
                 otherBefore.Should().BeSubsetOf(otherAfter, "only version cards go");
+
+                // 3c. A server from before the updates channel, as beta: its cards are in the admin channel, and a start cut
+                // short has copied the first one already. The next build needs a new compose file.
+                stack = "staging";
+                shownAs = null;
+                await TryTheMoveAsync(gateway, guildSetup, announcements, (adminChannel, updatesChannel));
+                var movedCards = await Cards(updatesRest, VersionAudience.Admins);
+                var stillThere = await Cards(adminRest, VersionAudience.Admins);
+                var compose = (await Recent(adminRest)).Where(m => m.Content.StartsWith(DiscordText.BuildNeedsComposeStart)).Select(m => m.Content).ToList();
+                movedCards.ForEach(t => Log($"[move] updates channel: \"{t}\""));
+                Log($"[move] cards left in the admin channel: {stillThere.Count}; told there: {string.Join(" / ", compose)}");
+                movedCards.Should().HaveCount(3);
+                movedCards.Take(2).Should().Equal("Requestarr 0.1.0 · as posted then | What 0.1.0 said", "Requestarr 0.2.0 · as posted then | What 0.2.0 said");
+                movedCards[2].Should().Contain("New compose file").And.Contain(VersionCards.ComposeFile(new Version(0, 3, 0)));
+                stillThere.Should().BeEmpty();
+                compose.Should().ContainSingle();
+                (await Others()).Where(t => !t.StartsWith(DiscordText.BuildNeedsComposeStart)).Should().BeEquivalentTo(otherAfter, "only version cards go");
+                announcements.CurrentVersion = () => build;
+                announcements.Changelog = () => ChangelogSource.FromMarkdown(embedded);
 
                 // Back to the dev server's own way for the rest (the build's card stays as QA posted it).
                 stack = "dev";
@@ -394,6 +422,32 @@ namespace Requestarr.Core.Test.Announcements
                 Log("[cleanup] bot disconnected (run docker/dev.sh reset-dev to restore the dev stack)");
             }
         }
+
+        // Two old cards in the admin channel, the first one's copy already moved; then two starts on the next build.
+        private async Task TryTheMoveAsync(IDiscordGuildGateway gateway, IGuildSetupService guildSetup, AnnouncementService announcements, (ulong Admin, ulong Updates) channels)
+        {
+            foreach (var card in await gateway.GetOwnMessagesAsync(channels.Updates, 30))
+            {
+                await gateway.DeleteMessageAsync(channels.Updates, card.Id);
+            }
+
+            await gateway.SendMessageAsync(channels.Admin, OldCard("0.1.0"));
+            await gateway.SendMessageAsync(channels.Admin, OldCard("0.2.0"));
+            await gateway.SendMessageAsync(channels.Updates, OldCard("0.1.0"));
+            var config = guildSetup.GetConfig();
+            (config.AnnouncedVersion, config.AdminCardsMoved) = ("0.1.0,0.2.0", false);
+            announcements.Changelog = () => ChangelogSource.FromMarkdown("## 0.3.0\n\n### For admins\n- **New compose file:** it has a new setting.\n\n## 0.2.0\n\n### For admins\n- **Two:** x.\n\n## 0.1.0\n\n### For admins\n- **One:** x.\n");
+            announcements.CurrentVersion = () => new Version(0, 3, 0, 0);
+            Mocker.Resolve<IDiscordGuildConfigRepository>().Upsert(config);
+            await announcements.PostVersionNotesAsync();
+            await announcements.PostVersionNotesAsync();
+        }
+
+        private static InteractionReply OldCard(string version) => new()
+        {
+            Embeds = new List<InteractionEmbed> { new() { Title = $"Requestarr {version} · as posted then", Description = $"What {version} said", Color = VersionCards.AdminsColor } },
+            Buttons = new List<InteractionButton> { new() { CustomId = $"{VersionCardRoutes.ReadChanges}:a:{version}", Label = DiscordText.ReadChangesLabel } }
+        };
 
         // docker stop/start on the dev stack's test Sonarr, found by its compose project and service (never the QA stack's).
         private static void Docker(string verb)

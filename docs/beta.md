@@ -78,7 +78,7 @@ Turn it on once you trust removals on beta. The change is recorded on **Settings
 **Check:**
 
 - In the Requestarr Beta server: the bot is online, `#requestarr-admin` (in the Requestarr Admin group) has the admin panel at the bottom, and `#requestarr-welcome` (in the Requestarr Info group, with `#requestarr-announcements` and `#requestarr-feed`) shows the welcome message with **Request access**.
-- `#requestarr-admin` shows "what's new" for every build, and `#requestarr-announcements` the members' part. On beta these posts stay for good.
+- `#requestarr-admin-updates` shows "what's new" for every build, and `#requestarr-announcements` the members' part. On beta these posts stay for good.
 
 Then add yourself and the testers from the admin panel's member picker ([5.5 of the setup guide](setup-guide.md#55-add-your-first-user)), once they've joined the Requestarr Beta server.
 
@@ -113,7 +113,7 @@ It downloads the newest beta and makes the container again with the same name, p
 4. **Action → Reset**, and confirm. Container Manager makes the container again from the new image with the same settings: name, port, folder, time zone and key. Your data is in the `docker/requestarr-beta` folder, so it stays.
 5. **Action → Start**, if it isn't running already.
 
-**Check:** **System → Status** shows the new build's number, and `#requestarr-admin` gets its "what's new".
+**Check:** **System → Status** shows the new build's number, and `#requestarr-admin-updates` gets its "what's new".
 
 **If it still shows the old number,** make the container again yourself. The folder keeps all the data:
 
@@ -129,7 +129,7 @@ It downloads the newest beta and makes the container again with the same name, p
 
 **Before it changes anything, Requestarr backs up its data.** When it starts on a newer build than the one that last ran, it takes a backup first; the web app lists it under **System → Backup** as an **Update** backup.
 
-**When a build needs a change to how the container runs** (a new port or folder), its "what's new" in `#requestarr-admin` says so in plain words. Container Manager can't change those on a container that exists, so make it again as above, with the change.
+**When a build needs a change to how the container runs** (a new port or folder), its "what's new" in `#requestarr-admin-updates` says so in plain words, and one that needs a new compose file is also told in `#requestarr-admin`. Container Manager can't change those on a container that exists, so make it again as above, with the change.
 
 Each build sent to the beta has its own number, counting every build: 0.7.0005 is the fifth. A release is that same build, with the same number, so what production runs is exactly what the beta testers ran.
 

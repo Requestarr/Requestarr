@@ -263,6 +263,7 @@ Admin help, only you can see it, in `#requestarr-admin` only. Topics:
 - anime, sub/dub and the default language: the Sonarr tags and release profiles, `anime.language`, asks to switch a show, and separate sub and dub instances
 - media server requests
 - the admin feed: who asked to repair, replace or upgrade what, and why
+- the admin updates: what's new in each version
 - channel groups and panels
 - the admin role and command visibility
 - **What users see**: the full user help, so you can walk someone through theirs
@@ -290,11 +291,14 @@ Also posted there by themselves:
 - a request that gets stuck or fails: one card, changed where it is until that's over
 - every removal, at each step
 - what an import found stuck or failed, as one silent card
-- account events: new members, access changes, suspensions, Plex links
+- account events: new members, access changes, suspensions, Plex links, and an invite that couldn't be sent
+- a new version that needs a new compose file, with its link
 
 **A request card's buttons** are only those that apply now: **Approve**, **Deny** and **Already available** while it waits; **Cancel request** until something downloads; **Add seasons** and **Switch to Dub** (or Sub) on TV; **Delete** once it's downloaded; **Force removal** and **Drop removal** while a removal is open; and a link to the title in its app. Open any request's card from `/admin requests`, or from **Their requests** on a member's card.
 
-`#requestarr-admin-feed` is for admins, and nobody writes in it: one silent card for each `/repair`, `/replace` and `/upgrade`, with who asked, why, and how it ended, changed where it is as that changes ("Result: searching", then "Result: a new copy is in"). An upgrade that needs approval has its card with the buttons in `#requestarr-admin`, and its line in the feed says who decided.
+`#requestarr-admin-feed` is for admins, and nobody writes in it: one silent card for each `/repair`, `/replace` and `/upgrade`, with who asked, why, and how it ended, changed where it is as that changes ("Result: searching", then "Result: a new copy is in"). An upgrade that needs approval has its card with the buttons in `#requestarr-admin`, and its line in the feed says who decided. Each media server invite sent is told there too.
+
+`#requestarr-admin-updates` is for admins too, and nobody writes in it: what's new in each version. A server updated from before this channel has its version cards moved here from `#requestarr-admin`, in order.
 
 `#requestarr-feed` is for every member: one card for each title being added, changed where it is, with how far along it is ("TV · Downloading, 4 of 10 episodes") and **Follow**, which stays on a show that still gets episodes and brings news of each new one. It starts with requests approved after it was made. It never says who asked or who follows, and a title removed later leaves it.
 
@@ -316,7 +320,7 @@ Deleting removes the files and the title from Sonarr or Radarr without excluding
 
 - **Announce to users** appears on a Sonarr or Radarr down alert once it has been down for 30 minutes. It posts a plain notice ("TV requests are paused…") and the recovery is then announced automatically. Never pressed: users never hear about it.
 - While an outage lasts, its alert in `#requestarr-admin` (and the notice, if announced) is pinned; when it's over both are removed and the "back" messages posted.
-- On a new version, a one-line card goes to `#requestarr-admin` and one to `#requestarr-announcements`, once per version: the version and its date ("Requestarr 0.4.11 · October 25"), then its main change and how many more ("Softer logo, and 2 more"; the admin card counts both sections). **Read changes** on either shows the full card, only to whoever pressed it.
+- On a new version, a one-line card goes to `#requestarr-admin-updates` and one to `#requestarr-announcements`, once per version: the version and its date ("Requestarr 0.4.11 · October 25"), then its main change and how many more ("Softer logo, and 2 more"; the admins' card counts both sections). **Read changes** on either shows the full card, only to whoever pressed it.
 
 ### The welcome channel
 

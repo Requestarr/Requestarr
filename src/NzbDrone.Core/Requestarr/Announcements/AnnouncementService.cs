@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using NLog;
 using NzbDrone.Common.EnvironmentInfo;
@@ -28,8 +28,8 @@ namespace Requestarr.Core.Announcements
         // Posts in the announcements channel; null when there is none or Discord refused.
         Task<ulong?> PostAsync(string content);
 
-        // What's new, per version, as one-line cards: both sections counted in the admin channel, the users' lines in
-        // the announcements channel. Every server posts a version's card once and never edits or posts it again. Which
+        // What's new, per version, as one-line cards: both sections counted in the admins' updates channel, the users' lines
+        // in the announcements channel. Every server posts a version's card once and never edits or posts it again. Which
         // versions a server shows depends on its environment (VersionPostMode): production and staging keep every
         // version for good, QA shows what staging doesn't have yet, dev only the version running now.
         Task PostVersionNotesAsync();
@@ -41,20 +41,8 @@ namespace Requestarr.Core.Announcements
         IReadOnlyList<InteractionReply> FullCard(VersionAudience audience, Version version);
     }
 
-    // A version post found in a channel: a card, or (Card null) a post from before cards.
-    internal record FoundPost(Version Version, List<ChannelMessage> Messages, VersionCard Card);
-
     public class AnnouncementService : IAnnouncementService, IHandleAsync<DiscordReadyEvent>
     {
-        // How many of a channel's newest messages are read to find this server's version posts again.
-        public const int ScanLimit = 1000;
-
-        // Posts from before version cards (task 4e), found so they can be replaced by cards.
-        private static readonly Regex AdminPost = new(@"^📋 \*\*Requestarr (?<version>\d+\.\d+\.\d+): what's new\*\*");
-
-        // Users' posts carry their version since task 4d; older ones have none.
-        private static readonly Regex UsersPost = new(@"^✨ \*\*What's new in Requestarr(?: (?<version>\d+\.\d+\.\d+))?\*\*");
-
         private readonly IDiscordGuildGateway _gateway;
         private readonly IReleaseEnvironment _environment;
         private readonly IGuildSetupService _guildSetup;
@@ -62,7 +50,11 @@ namespace Requestarr.Core.Announcements
         private readonly IRequestarrUserRepository _users;
         private readonly IUserIdentityRepository _identities;
         private readonly IConfigService _config;
+        private readonly VersionPosts _posts;
         private readonly Logger _logger;
+
+        // One start at a time: a server chosen while the bot connects never moves or posts a card twice.
+        private readonly SemaphoreSlim _posting = new(1, 1);
 
         public AnnouncementService(IDiscordGuildGateway gateway, IReleaseEnvironment environment, IGuildSetupService guildSetup, IDiscordGuildConfigRepository configs, IRequestarrUserRepository users, IUserIdentityRepository identities, IConfigService config, Logger logger)
         {
@@ -73,6 +65,7 @@ namespace Requestarr.Core.Announcements
             _users = users;
             _identities = identities;
             _config = config;
+            _posts = new VersionPosts(gateway);
             _logger = logger;
         }
 
@@ -152,6 +145,20 @@ namespace Requestarr.Core.Announcements
 
         public async Task PostVersionNotesAsync()
         {
+            await _posting.WaitAsync();
+
+            try
+            {
+                await PostNotesAsync();
+            }
+            finally
+            {
+                _posting.Release();
+            }
+        }
+
+        private async Task PostNotesAsync()
+        {
             var config = _guildSetup.GetConfig();
 
             if (config == null || !ulong.TryParse(config.AdminChannelId, out var adminChannel))
@@ -159,6 +166,8 @@ namespace Requestarr.Core.Announcements
                 return;
             }
 
+            // While Discord won't let the bot make the updates channel, the admin channel has the cards.
+            var channels = new AdminChannels(adminChannel, ulong.TryParse(config.AdminUpdatesChannelId, out var updates) ? updates : adminChannel);
             var current = Announcements.Changelog.Release(CurrentVersion());
             var versions = Versions().Where(v => v.Version <= current).OrderBy(v => v.Version).ToList();
             var mode = _environment.VersionPosts;
@@ -167,16 +176,53 @@ namespace Requestarr.Core.Announcements
             {
                 if (mode == VersionPostMode.Standing)
                 {
-                    await PostStandingAsync(config, adminChannel, versions, current);
+                    await PostStandingAsync(config, channels, versions, current);
                     return;
                 }
 
-                await PostPreviewAsync(adminChannel, versions, current, mode);
+                await PostPreviewAsync(config, channels, versions, current, mode);
             }
             catch (Exception ex)
             {
                 // Whatever wasn't posted is tried again on the next start.
                 _logger.Warn(ex, "Could not post what's new in {0}", BuildInfo.Display(current));
+            }
+        }
+
+        // Where the admins act, and where their version cards are: the same channel while there is no updates channel.
+        private record AdminChannels(ulong Admin, ulong Updates)
+        {
+            public bool AreSeparate => Updates != Admin;
+        }
+
+        // The version posts still in the admin channel; none once they have all left it for the updates channel.
+        private async Task<IReadOnlyList<FoundPost>> LeavingAsync(DiscordGuildConfig config, AdminChannels channels)
+        {
+            if (channels.AreSeparate)
+            {
+                return config.AdminCardsMoved ? Array.Empty<FoundPost>() : await _posts.LeavingAsync(channels.Admin);
+            }
+
+            SaveMoved(config, false);
+            return Array.Empty<FoundPost>();
+        }
+
+        private void SaveMoved(DiscordGuildConfig config, bool areMoved)
+        {
+            if (config.AdminCardsMoved != areMoved)
+            {
+                config.AdminCardsMoved = areMoved;
+                _configs.SetFields(config, c => c.AdminCardsMoved);
+            }
+        }
+
+        // The newest build that needs a new compose file, of those this start announces and those whose cards leave the admin
+        // channel: its file replaces the ones before it. Told before any card moves, so a start cut short still tells it.
+        private async Task TellComposeAsync(AdminChannels channels, IEnumerable<ChangelogVersion> versions)
+        {
+            if (channels.AreSeparate && versions.Where(VersionCards.NeedsCompose).MaxBy(v => v.Version) is { } build)
+            {
+                await _posts.TellComposeAsync(channels.Admin, Shown(build), VersionCards.ComposeFile(build.Version));
             }
         }
 
@@ -272,26 +318,29 @@ namespace Requestarr.Core.Announcements
         // already in the channel isn't posted again (a server set up again with its channels kept), and stays as it was
         // posted, whatever its version's words are now. Posts from before version cards are replaced once by cards for
         // the whole history.
-        private async Task PostStandingAsync(DiscordGuildConfig config, ulong adminChannel, List<ChangelogVersion> versions, Version current)
+        private async Task PostStandingAsync(DiscordGuildConfig config, AdminChannels channels, List<ChangelogVersion> versions, Version current)
         {
             var announced = Announced.Parse(config.AnnouncedVersion);
+            var leaving = await LeavingAsync(config, channels);
+
+            // A new server was made with the newest compose file.
+            await TellComposeAsync(channels, versions.Where(v => leaving.Any(p => p.Version == v.Version) || (!announced.IsEmpty && !announced.Contains(v.Version))));
+
             var users = _guildSetup.AnnouncementsChannelId;
-            var inAdmin = await FindPostsAsync(adminChannel, VersionAudience.Admins);
-            var inUsers = users.HasValue ? await FindPostsAsync(users.Value, VersionAudience.Users) : new List<FoundPost>();
+            var hasOldPosts = leaving.Any(p => p.Card == null);
 
-            if (inAdmin.Concat(inUsers).Any(p => p.Card == null))
+            if (!hasOldPosts)
             {
-                var history = versions.Where(v => v.HasNews).ToList();
-                await KeepExactlyAsync(adminChannel, inAdmin, history.Select(v => Card(v, VersionAudience.Admins)).ToList());
-                history.ForEach(v => RecordPosted(v, VersionAudience.Admins));
+                SaveMoved(config, await _posts.MoveAsync(leaving, channels.Admin, channels.Updates) && channels.AreSeparate);
+            }
 
-                if (users.HasValue)
-                {
-                    await KeepExactlyAsync(users.Value, inUsers, history.Where(v => v.Users.Count > 0).Select(v => Card(v, VersionAudience.Users)).ToList());
-                    history.ForEach(v => RecordPosted(v, VersionAudience.Users));
-                }
+            var inAdmin = await _posts.FindAsync(channels.Updates, VersionAudience.Admins);
+            var inUsers = users.HasValue ? await _posts.FindAsync(users.Value, VersionAudience.Users) : new List<FoundPost>();
 
-                _logger.Info("What's new: the history is now shown as cards ({0} versions)", history.Count);
+            if (hasOldPosts || inAdmin.Concat(inUsers).Any(p => p.Card == null))
+            {
+                await ShowHistoryAsync(versions.Where(v => v.HasNews).ToList(), channels.Updates, inAdmin, inUsers);
+                SaveMoved(config, await _posts.DeleteAllAsync(channels.Admin, leaving) && channels.AreSeparate);
                 config.AnnouncedVersion = announced.With(versions.Select(v => v.Version).Append(current)).ToString();
                 _configs.Upsert(config);
                 return;
@@ -304,7 +353,7 @@ namespace Requestarr.Core.Announcements
             {
                 if (version.HasNews)
                 {
-                    await AnnounceAsync(version, adminChannel, VersionAudience.Admins, shownAdmin.Contains(version.Version));
+                    await AnnounceAsync(version, channels.Updates, VersionAudience.Admins, shownAdmin.Contains(version.Version));
                     await AnnounceAsync(version, users, VersionAudience.Users, version.Users.Count == 0 || shownUsers.Contains(version.Version));
                     _logger.Info("Announced what's new in {0} ({1} for users, {2} for admins)", BuildInfo.Display(version.Version), version.Users.Count, version.Admins.Count);
                 }
@@ -322,24 +371,49 @@ namespace Requestarr.Core.Announcements
             }
         }
 
+        private async Task ShowHistoryAsync(List<ChangelogVersion> history, ulong updates, List<FoundPost> inAdmin, List<FoundPost> inUsers)
+        {
+            // What the admins have read before comes back as cards without a notification.
+            var cards = history.Select(v => Card(v, VersionAudience.Admins)).Select(c => c with { Reply = VersionCards.Again(c) }).ToList();
+            await KeepExactlyAsync(updates, inAdmin, cards);
+            history.ForEach(v => RecordPosted(v, VersionAudience.Admins));
+
+            if (_guildSetup.AnnouncementsChannelId is { } users)
+            {
+                await KeepExactlyAsync(users, inUsers, history.Where(v => v.Users.Count > 0).Select(v => Card(v, VersionAudience.Users)).ToList());
+                history.ForEach(v => RecordPosted(v, VersionAudience.Users));
+            }
+
+            _logger.Info("What's new: the history is now shown as cards ({0} versions)", history.Count);
+        }
+
         // Dev and QA: each card is posted once and then stays as posted, whatever its words become, as on staging. The
         // cards each channel got are recorded (a reset wipes the record with the channels, so it all posts again). Which
         // versions show still follows the environment: cards for versions that no longer apply (dev's earlier builds,
         // versions promoted to staging) and posts from before cards are removed. A card already in a channel that the
         // record doesn't list (posted before QA and dev kept one) is recorded, not posted again.
-        private async Task PostPreviewAsync(ulong adminChannel, List<ChangelogVersion> versions, Version current, VersionPostMode mode)
+        private async Task PostPreviewAsync(DiscordGuildConfig config, AdminChannels channels, List<ChangelogVersion> versions, Version current, VersionPostMode mode)
         {
             var staged = _environment.Staged ?? new HashSet<Version>();
             var news = versions.Where(v => v.HasNews && (mode == VersionPostMode.CurrentOnly ? v.Version == current : !staged.Contains(v.Version))).ToList();
             var shown = news.Select(v => v.Version).ToHashSet();
             var users = _guildSetup.AnnouncementsChannelId;
-            var inAdmin = await KeepOnlyAsync(adminChannel, VersionAudience.Admins, shown);
-            var inUsers = users.HasValue ? await KeepOnlyAsync(users.Value, VersionAudience.Users, shown) : new HashSet<Version>();
             var posted = PostedCards.Parse(_config.ChangelogPostedCards);
+            var leaving = await LeavingAsync(config, channels);
+            var newestFile = news.Where(VersionCards.NeedsCompose).MaxBy(v => v.Version);
+            await _posts.ForgetComposeAsync(channels.Admin, newestFile == null ? null : VersionCards.ComposeFile(newestFile.Version));
+            await TellComposeAsync(channels, news.Where(v => leaving.Any(p => p.Version == v.Version) || (!posted.IsEmpty && !posted.Has(channels.Updates, v.Version))));
+
+            var kept = StillShown(leaving, shown);
+            var isCleared = await _posts.DeleteAllAsync(channels.Admin, leaving.Except(kept));
+            SaveMoved(config, await _posts.MoveAsync(kept, channels.Admin, channels.Updates) && isCleared && channels.AreSeparate);
+
+            var inAdmin = await ShownInAsync(channels.Updates, VersionAudience.Admins, shown);
+            var inUsers = users.HasValue ? await ShownInAsync(users.Value, VersionAudience.Users, shown) : new HashSet<Version>();
 
             foreach (var version in news)
             {
-                await PostOnceAsync(posted, version, adminChannel, VersionAudience.Admins, inAdmin);
+                await PostOnceAsync(posted, version, channels.Updates, VersionAudience.Admins, inAdmin);
 
                 if (users.HasValue && version.Users.Count > 0)
                 {
@@ -364,28 +438,24 @@ namespace Requestarr.Core.Announcements
             _config.ChangelogPostedCards = posted.ToString();
         }
 
+        private async Task<HashSet<Version>> ShownInAsync(ulong channel, VersionAudience audience, IReadOnlySet<Version> shown) =>
+            (await KeepOnlyAsync(channel, await _posts.FindAsync(channel, audience), shown)).Select(p => p.Version).ToHashSet();
+
         // Removes a channel's version posts other than the cards of the versions shown (posts from before cards too), and
-        // returns the versions whose cards stay.
-        private async Task<HashSet<Version>> KeepOnlyAsync(ulong channel, VersionAudience audience, IReadOnlySet<Version> shown)
+        // returns the cards that stay.
+        private async Task<List<FoundPost>> KeepOnlyAsync(ulong channel, IReadOnlyList<FoundPost> found, IReadOnlySet<Version> shown)
         {
-            var kept = new HashSet<Version>();
-
-            foreach (var post in await FindPostsAsync(channel, audience))
-            {
-                if (post.Card != null && shown.Contains(post.Version))
-                {
-                    kept.Add(post.Version);
-                    continue;
-                }
-
-                await DeleteAsync(channel, post);
-            }
+            var kept = StillShown(found, shown);
+            await _posts.DeleteAllAsync(channel, found.Except(kept));
 
             return kept;
         }
 
+        private static List<FoundPost> StillShown(IReadOnlyList<FoundPost> found, IReadOnlySet<Version> shown) =>
+            found.Where(p => p.Card != null && shown.Contains(p.Version)).ToList();
+
         // One version's card in one channel (none when there is no such channel), unless it's there already, and its
-        // lines recorded as posted. The announcements channel's cards hold the users' lines, the admin channel's the rest.
+        // lines recorded as posted. The announcements channel's cards hold the users' lines, the admins' the rest.
         private async Task AnnounceAsync(ChangelogVersion version, ulong? channel, VersionAudience audience, bool alreadyThere)
         {
             if (!channel.HasValue)
@@ -395,7 +465,7 @@ namespace Requestarr.Core.Announcements
 
             if (!alreadyThere)
             {
-                await SendAsync(channel.Value, Card(version, audience));
+                await _posts.SendAsync(channel.Value, Card(version, audience));
             }
 
             RecordPosted(version, audience);
@@ -410,7 +480,7 @@ namespace Requestarr.Core.Announcements
 
             foreach (var post in found.Where(p => p.Card == null || !versions.Contains(p.Version)))
             {
-                await DeleteAsync(channel, post);
+                await _posts.DeleteAsync(channel, post);
             }
 
             var kept = found.Where(p => p.Card != null && versions.Contains(p.Version)).ToList();
@@ -423,67 +493,16 @@ namespace Requestarr.Core.Announcements
 
             foreach (var post in kept.Skip(inOrder))
             {
-                await DeleteAsync(channel, post);
+                await _posts.DeleteAsync(channel, post);
             }
 
             foreach (var card in wanted.Skip(inOrder))
             {
-                await SendAsync(channel, card);
+                await _posts.SendAsync(channel, card);
             }
         }
 
         private static bool SaysTheSame(VersionCard posted, VersionCard wanted) =>
             posted.Version == wanted.Version && posted.Title == wanted.Title && posted.Description == wanted.Description;
-
-        // This server's version posts in a channel, oldest first: cards (found by their button), and posts from before
-        // cards (found by their header line; one split over several messages continues in "(continued)" messages).
-        private async Task<List<FoundPost>> FindPostsAsync(ulong channel, VersionAudience audience)
-        {
-            var posts = new List<FoundPost>();
-            var legacy = audience == VersionAudience.Admins ? AdminPost : UsersPost;
-
-            foreach (var message in await _gateway.GetOwnMessagesAsync(channel, ScanLimit))
-            {
-                if (VersionCards.Parse(message.CustomIds, audience) is { } version)
-                {
-                    posts.Add(new FoundPost(version, new List<ChannelMessage> { message }, new VersionCard(version, message.EmbedTitle, message.EmbedDescription, null)));
-                    continue;
-                }
-
-                var match = legacy.Match(message.Content ?? string.Empty);
-
-                if (!match.Success)
-                {
-                    continue;
-                }
-
-                var old = match.Groups["version"].Success ? Version.Parse(match.Groups["version"].Value) : null;
-                var continued = message.Content.Split('\n')[0].EndsWith(" (continued)");
-
-                if (continued && old != null && posts.Count > 0 && posts[^1].Version == old && posts[^1].Card == null)
-                {
-                    posts[^1].Messages.Add(message);
-                }
-                else
-                {
-                    posts.Add(new FoundPost(old, new List<ChannelMessage> { message }, null));
-                }
-            }
-
-            return posts;
-        }
-
-        private async Task SendAsync(ulong channel, VersionCard card)
-        {
-            await _gateway.SendMessageAsync(channel, card.Reply);
-        }
-
-        private async Task DeleteAsync(ulong channel, FoundPost post)
-        {
-            foreach (var message in post.Messages)
-            {
-                await _gateway.DeleteMessageAsync(channel, message.Id);
-            }
-        }
     }
 }

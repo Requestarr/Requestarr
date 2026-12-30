@@ -137,7 +137,7 @@ namespace Requestarr.Core.Test.Requests
                 Log($"{step} {group.Name}: {string.Join(", ", In(channels, group).Select(c => "#" + c.Name))}");
             }
 
-            In(channels, groups[0]).Select(c => c.Name).Should().Equal(ChannelLayout.AdminChannelName, ChannelLayout.AdminFeedChannelName);
+            In(channels, groups[0]).Select(c => c.Name).Should().Equal(ChannelLayout.AdminChannelName, ChannelLayout.AdminFeedChannelName, ChannelLayout.AdminUpdatesChannelName);
             In(channels, groups[1]).Select(c => c.Id.ToString()).Should().Equal(Config.WelcomeChannelId, Config.AnnouncementsChannelId, Config.MemberFeedChannelId, Config.BugReportsChannelId, Config.BlockedChannelId);
             In(channels, groups[2]).Select(c => c.Id).Should().Equal(_memberChannel == 0 ? Array.Empty<ulong>() : new[] { _memberChannel });
         }

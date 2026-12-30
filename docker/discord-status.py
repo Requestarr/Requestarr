@@ -3,7 +3,7 @@
     discord-status.py <compose project>
 
 Prints whether the stack's bot came online (from its Requestarr container's log), the server it's in, the
-slash commands registered there, Requestarr's channel groups, and the latest "what's new" card in #requestarr-admin
+slash commands registered there, Requestarr's channel groups, and the latest "what's new" card in #requestarr-admin-updates
 and #requestarr-announcements. Uses only that stack's own bot (STACK_DISCORD_BOT_TOKEN and STACK_DISCORD_GUILD_ID,
 which the scripts set from docker/secrets.env for the chosen stack) and only reads: it never creates, edits or
 deletes anything. Never prints the token. Exits 1 if the bot isn't online or has no commands registered.
@@ -102,7 +102,7 @@ def main():
     channels = channels if isinstance(channels, list) else []
     groups = sorted(c["name"] for c in channels if c.get("type") == 4 and c.get("name", "").startswith("Requestarr "))
     line("channel groups", ", ".join(groups) or "none yet")
-    line("what's new (admins)", latest(channels, "requestarr-admin"))
+    line("what's new (admins)", latest(channels, "requestarr-admin-updates"))
     line("what's new (users)", latest(channels, "requestarr-announcements"))
     return 0 if ok else 1
 

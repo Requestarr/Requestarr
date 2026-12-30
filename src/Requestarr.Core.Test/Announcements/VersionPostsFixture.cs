@@ -17,7 +17,8 @@ namespace Requestarr.Core.Test.Announcements
     // The "what's new" cards are a standing record, kept in step with each environment, each card posted once and
     // never edited or posted again. Production and staging keep every version for good (UpgradePostsFixture). QA
     // shows what staging doesn't have yet, dev only the version running now, and a reset posts them again. The lists
-    // below are the versions of the cards in each channel, in the order they were posted.
+    // below are the versions of the cards in each channel, in the order they were posted. The admins' cards that leave the
+    // admin channel: AdminUpdatesFixture.
     [TestFixture]
     public class VersionPostsFixture : DiscordScenario
     {
@@ -62,7 +63,7 @@ namespace Requestarr.Core.Test.Announcements
 
         private ulong UsersChannel => ulong.Parse(Config.AnnouncementsChannelId);
 
-        private List<string> AdminHeaders => Cards(AdminChannel, VersionAudience.Admins);
+        private List<string> AdminHeaders => Cards(AdminUpdatesChannel, VersionAudience.Admins);
 
         private List<string> UserHeaders => Cards(UsersChannel, VersionAudience.Users);
 
@@ -100,7 +101,7 @@ namespace Requestarr.Core.Test.Announcements
 
         private void DeleteEveryMessage()
         {
-            foreach (var channel in new[] { AdminChannel, UsersChannel })
+            foreach (var channel in new[] { AdminUpdatesChannel, UsersChannel })
             {
                 foreach (var id in Discord.Channels[channel].MessageIds.ToList())
                 {
@@ -167,17 +168,17 @@ namespace Requestarr.Core.Test.Announcements
         {
             Environment("qa");
             await StartOn("0.2.0");
-            var ids = Discord.Channels[AdminChannel].MessageIds.ToList();
-            var running = Discord.Channels[AdminChannel].Messages[^1].Embeds[0].Title;
+            var ids = Discord.Channels[AdminUpdatesChannel].MessageIds.ToList();
+            var running = Discord.Channels[AdminUpdatesChannel].Messages[^1].Embeds[0].Title;
 
             await StartOn("0.2.0");
-            Discord.Channels[AdminChannel].MessageIds.Should().Equal(ids, "nothing reposted");
+            Discord.Channels[AdminUpdatesChannel].MessageIds.Should().Equal(ids, "nothing reposted");
 
             await StartOn("0.3.0");
             await StartOn("0.3.0");
             AdminHeaders.Should().Equal("0.1.0", "0.2.0", "0.3.0");
-            Discord.Channels[AdminChannel].MessageIds.Should().StartWith(ids).And.HaveCount(ids.Count + 1, "the new build's card, once");
-            Discord.Channels[AdminChannel].Messages[ids.Count - 1].Embeds[0].Title.Should().Be(running, "the build that was running says something else now, but its card stays as posted");
+            Discord.Channels[AdminUpdatesChannel].MessageIds.Should().StartWith(ids).And.HaveCount(ids.Count + 1, "the new build's card, once");
+            Discord.Channels[AdminUpdatesChannel].Messages[ids.Count - 1].Embeds[0].Title.Should().Be(running, "the build that was running says something else now, but its card stays as posted");
         }
 
         // A version QA shows for the first time after a later one (staging went back past it) is posted after the cards
@@ -207,7 +208,7 @@ namespace Requestarr.Core.Test.Announcements
         {
             Environment("dev");
             await StartOn("0.7.4", Pending);
-            var adminIds = Discord.Channels[AdminChannel].MessageIds.ToList();
+            var adminIds = Discord.Channels[AdminUpdatesChannel].MessageIds.ToList();
             UserHeaders.Should().BeEmpty();
 
             var withUsers = Pending.Replace("## Unreleased", "## Unreleased\n\n### For users\n- **Quieter updates:** fewer pings.\n");
@@ -215,7 +216,7 @@ namespace Requestarr.Core.Test.Announcements
             await StartOn("0.7.4", withUsers);
 
             UserHeaders.Should().Equal("0.7.4");
-            Discord.Channels[AdminChannel].MessageIds.Should().Equal(adminIds, "the admin card isn't posted again");
+            Discord.Channels[AdminUpdatesChannel].MessageIds.Should().Equal(adminIds, "the admin card isn't posted again");
         }
 
         // QA's view of what's coming is one card per QA build: Unreleased under the build's number. A promotion to QA
@@ -225,15 +226,15 @@ namespace Requestarr.Core.Test.Announcements
         {
             Environment("qa", "0.6.0");
             await StartOn("0.7.4", Pending);
-            var first = Discord.Channels[AdminChannel].MessageIds.ToList();
+            var first = Discord.Channels[AdminUpdatesChannel].MessageIds.ToList();
 
             await StartOn("0.7.5", Pending);
-            var second = Discord.Channels[AdminChannel].MessageIds.ToList();
+            var second = Discord.Channels[AdminUpdatesChannel].MessageIds.ToList();
             await StartOn("0.7.5", Pending);
 
             AdminHeaders.Should().Equal("0.7.5");
             second.Should().NotIntersectWith(first);
-            Discord.Channels[AdminChannel].MessageIds.Should().Equal(second);
+            Discord.Channels[AdminUpdatesChannel].MessageIds.Should().Equal(second);
         }
 
         [TestCase("qa")]
@@ -242,7 +243,7 @@ namespace Requestarr.Core.Test.Announcements
         {
             Environment(environment, "0.6.0");
             await StartOn("0.7.4", Pending);
-            var admin = Discord.Channels[AdminChannel];
+            var admin = Discord.Channels[AdminUpdatesChannel];
             var ids = admin.MessageIds.ToList();
             var said = admin.Messages.Select(m => (m.Embeds[0].Title, m.Embeds[0].Description)).ToList();
 
@@ -259,33 +260,33 @@ namespace Requestarr.Core.Test.Announcements
         public async Task the_first_start_records_the_cards_already_in_the_channels(string environment)
         {
             Environment(environment, "0.1.0");
-            await Discord.SendMessageAsync(AdminChannel, OldCard("0.2.0", "a", "Requestarr 0.2.0 · 2 changes for admins"));
+            await Discord.SendMessageAsync(AdminUpdatesChannel, OldCard("0.2.0", "a", "Requestarr 0.2.0 · 2 changes for admins"));
             await Discord.SendMessageAsync(UsersChannel, OldCard("0.2.0", "u", "Requestarr 0.2.0 · 1 new thing for you"));
-            var adminIds = Discord.Channels[AdminChannel].MessageIds.ToList();
+            var adminIds = Discord.Channels[AdminUpdatesChannel].MessageIds.ToList();
             var userIds = Discord.Channels[UsersChannel].MessageIds.ToList();
 
             await StartOn("0.2.0");
             await StartOn("0.2.0");
 
-            Discord.Channels[AdminChannel].MessageIds.Should().Equal(adminIds);
+            Discord.Channels[AdminUpdatesChannel].MessageIds.Should().Equal(adminIds);
             Discord.Channels[UsersChannel].MessageIds.Should().Equal(userIds);
             var posted = PostedCards.Parse(Mocker.Resolve<IConfigService>().ChangelogPostedCards);
-            new[] { AdminChannel, UsersChannel }.Should().OnlyContain(c => posted.Has(c, new Version(0, 2, 0)));
+            new[] { AdminUpdatesChannel, UsersChannel }.Should().OnlyContain(c => posted.Has(c, new Version(0, 2, 0)));
         }
 
         [Test]
         public async Task old_style_posts_are_replaced_and_other_messages_left_alone()
         {
             Environment("qa");
-            await Discord.SendMessageAsync(AdminChannel, new InteractionReply { Content = "⚠️ Sonarr (test) can't be reached." });
-            await Discord.SendMessageAsync(AdminChannel, new InteractionReply { Content = "📋 **Requestarr 0.1.0: what's new**\n**For users:** nothing this time, so nothing was posted to users.\n**Internal**\n• x" });
+            await Discord.SendMessageAsync(AdminUpdatesChannel, new InteractionReply { Content = "⚠️ Sonarr (test) can't be reached." });
+            await Discord.SendMessageAsync(AdminUpdatesChannel, new InteractionReply { Content = "📋 **Requestarr 0.1.0: what's new**\n**For users:** nothing this time, so nothing was posted to users.\n**Internal**\n• x" });
             await Discord.SendMessageAsync(UsersChannel, new InteractionReply { Content = "✨ **What's new in Requestarr**\n• Old." });
 
             await StartOn("0.3.0");
 
-            Discord.Channels[AdminChannel].Messages.Select(m => m.Content).Should().Contain("⚠️ Sonarr (test) can't be reached.");
+            Discord.Channels[AdminUpdatesChannel].Messages.Select(m => m.Content).Should().Contain("⚠️ Sonarr (test) can't be reached.");
             AdminHeaders.Should().Equal("0.1.0", "0.2.0", "0.3.0");
-            string.Join("\n", Discord.Channels[AdminChannel].Messages.Select(m => m.Content ?? string.Empty)).Should().NotContain("nothing this time").And.NotContain("Internal");
+            string.Join("\n", Discord.Channels[AdminUpdatesChannel].Messages.Select(m => m.Content ?? string.Empty)).Should().NotContain("nothing this time").And.NotContain("Internal");
             UserHeaders.Should().Equal("0.1.0", "0.2.0");
         }
 
@@ -310,7 +311,7 @@ namespace Requestarr.Core.Test.Announcements
         public async Task staging_never_removes_a_card()
         {
             Environment("staging");
-            await Discord.SendMessageAsync(AdminChannel, OldCard("0.0.9", "a", "Requestarr 0.0.9 · 1 change for admins"));
+            await Discord.SendMessageAsync(AdminUpdatesChannel, OldCard("0.0.9", "a", "Requestarr 0.0.9 · 1 change for admins"));
 
             await StartOn("0.2.0");
             await StartOn("0.3.0");
@@ -328,7 +329,7 @@ namespace Requestarr.Core.Test.Announcements
             await StartOn("0.7.4", Pending);
 
             AdminHeaders.Should().Equal("0.7.4");
-            Discord.Channels[AdminChannel].Messages.Single(m => m.Embeds.Any()).Embeds[0].Title.Should().Be("Requestarr 0.7.0004-dev.4f2a9c1", "Unreleased has no day yet");
+            Discord.Channels[AdminUpdatesChannel].Messages.Single(m => m.Embeds.Any()).Embeds[0].Title.Should().Be("Requestarr 0.7.0004-dev.4f2a9c1", "Unreleased has no day yet");
             Service.FullCard(VersionAudience.Admins, new Version(0, 7, 4))[0].Cards[0].Text.Should().StartWith("## Requestarr 0.7.0004-dev.4f2a9c1\n");
         }
 
@@ -337,7 +338,7 @@ namespace Requestarr.Core.Test.Announcements
         {
             Environment("qa", "0.5.6");
             Mocker.GetMock<IReleaseEnvironment>().Setup(e => e.Shown(It.IsAny<Version>())).Returns<Version>(v => v == new Version(0, 7, 4) ? "0.7.0004-qa.4f2a9c1" : BuildInfo.Display(v));
-            await Discord.SendMessageAsync(AdminChannel, new InteractionReply { Content = "something else in the channel" });
+            await Discord.SendMessageAsync(AdminUpdatesChannel, new InteractionReply { Content = "something else in the channel" });
             await StartOn("0.7.4", Pending + "\n## 0.5.6 (2026-11-13)\n\n### For admins\n- **Testers have it:** yes.\n");
             AdminHeaders.Should().Equal(new[] { "0.6.0", "0.7.4" }, "Unreleased shows with every version staging doesn't have yet");
 
@@ -345,9 +346,9 @@ namespace Requestarr.Core.Test.Announcements
             await StartOn("0.7.4", Pending.Replace("## 0.6.0 (2026-11-13)", "## 0.5.6 (2026-11-13)"));
 
             AdminHeaders.Should().Equal("0.7.4");
-            Discord.Channels[AdminChannel].Messages.Single(m => m.Embeds.Any()).Embeds[0].Title.Should().Be("Requestarr 0.7.0004-qa.4f2a9c1 · since the last beta");
+            Discord.Channels[AdminUpdatesChannel].Messages.Single(m => m.Embeds.Any()).Embeds[0].Title.Should().Be("Requestarr 0.7.0004-qa.4f2a9c1 · since the last beta");
             Service.FullCard(VersionAudience.Admins, new Version(0, 7, 4))[0].Cards[0].Text.Should().StartWith("## Requestarr 0.7.0004-qa.4f2a9c1 · since the last beta\n");
-            Discord.Channels[AdminChannel].Messages.Should().Contain(m => m.Content == "something else in the channel", "only version cards go");
+            Discord.Channels[AdminUpdatesChannel].Messages.Should().Contain(m => m.Content == "something else in the channel", "only version cards go");
         }
 
         [Test]
@@ -361,7 +362,7 @@ namespace Requestarr.Core.Test.Announcements
 
             await StartOn("0.7.4", numbered);
             AdminHeaders.Should().Equal("0.6.0", "0.7.4");
-            Discord.Channels[AdminChannel].Messages.Last(m => m.Embeds.Any()).Embeds[0].Title.Should().Be("Requestarr 0.7.0004 · November 20");
+            Discord.Channels[AdminUpdatesChannel].Messages.Last(m => m.Embeds.Any()).Embeds[0].Title.Should().Be("Requestarr 0.7.0004 · November 20");
         }
 
         [TestCase("staging")]
@@ -372,7 +373,7 @@ namespace Requestarr.Core.Test.Announcements
         {
             Environment(environment);
             await StartOn("0.2.0");
-            var admin = Discord.Channels[AdminChannel];
+            var admin = Discord.Channels[AdminUpdatesChannel];
             var users = Discord.Channels[UsersChannel];
             var adminIds = admin.MessageIds.ToList();
             var userIds = users.MessageIds.ToList();
@@ -381,7 +382,7 @@ namespace Requestarr.Core.Test.Announcements
             foreach (var (id, message) in admin.MessageIds.Zip(admin.Messages).ToList())
             {
                 var version = VersionCards.Parse(message.Buttons.Select(b => b.CustomId), VersionAudience.Admins);
-                await Discord.EditMessageAsync(AdminChannel, id, OldCard(version.ToString(), "a", $"Requestarr {version} · 1 change for admins"));
+                await Discord.EditMessageAsync(AdminUpdatesChannel, id, OldCard(version.ToString(), "a", $"Requestarr {version} · 1 change for admins"));
             }
 
             foreach (var (id, message) in users.MessageIds.Zip(users.Messages).ToList())
@@ -407,7 +408,7 @@ namespace Requestarr.Core.Test.Announcements
             Environment(environment);
             var longer = Text.Replace("- **Follow:** follow a request from its card.", "- **Follow:** follow a request from its card, in a long paragraph.\n- **Panels:** your panel, again.");
             await StartOn("0.3.0", longer);
-            var admin = Discord.Channels[AdminChannel];
+            var admin = Discord.Channels[AdminUpdatesChannel];
             var users = Discord.Channels[UsersChannel];
             var adminIds = admin.MessageIds.ToList();
             var userIds = users.MessageIds.ToList();
@@ -425,20 +426,20 @@ namespace Requestarr.Core.Test.Announcements
         public async Task staging_replaces_its_posts_from_before_cards_once_keeping_the_history()
         {
             Environment("staging");
-            await Discord.SendMessageAsync(AdminChannel, new InteractionReply { Content = "📋 **Requestarr 0.1.0: what's new**\n**For users**\n• Old." });
+            await Discord.SendMessageAsync(AdminUpdatesChannel, new InteractionReply { Content = "📋 **Requestarr 0.1.0: what's new**\n**For users**\n• Old." });
             await Discord.SendMessageAsync(UsersChannel, new InteractionReply { Content = "✨ **What's new in Requestarr 0.1.0**\n• Old." });
             var config = Config;
             config.AnnouncedVersion = "0.2.0";
             Mocker.Resolve<IDiscordGuildConfigRepository>().Upsert(config);
 
             await StartOn("0.2.0");
-            var ids = Discord.Channels[AdminChannel].MessageIds.ToList();
+            var ids = Discord.Channels[AdminUpdatesChannel].MessageIds.ToList();
             await StartOn("0.2.0");
 
             AdminHeaders.Should().Equal("0.1.0", "0.2.0");
             UserHeaders.Should().Equal("0.1.0", "0.2.0");
-            Discord.Channels[AdminChannel].Messages.Should().NotContain(m => m.Content != null && m.Content.StartsWith("📋"));
-            Discord.Channels[AdminChannel].MessageIds.Should().Equal(ids, "converted once");
+            Discord.Channels[AdminUpdatesChannel].Messages.Should().NotContain(m => m.Content != null && m.Content.StartsWith("📋"));
+            Discord.Channels[AdminUpdatesChannel].MessageIds.Should().Equal(ids, "converted once");
         }
 
         [Test]
@@ -448,11 +449,11 @@ namespace Requestarr.Core.Test.Announcements
             var lines = string.Join("\n", Enumerable.Range(1, 60).Select(i => $"- **Change {i}:** with enough words to take some room in the message."));
             var text = $"## 0.9.0\n\n### For admins\n{lines}\n";
             await StartOn("0.9.0", text);
-            var ids = Discord.Channels[AdminChannel].MessageIds.ToList();
+            var ids = Discord.Channels[AdminUpdatesChannel].MessageIds.ToList();
 
             await StartOn("0.9.0", text);
 
-            Discord.Channels[AdminChannel].MessageIds.Should().Equal(ids);
+            Discord.Channels[AdminUpdatesChannel].MessageIds.Should().Equal(ids);
             AdminHeaders.Should().ContainSingle("a long version is still one card").Which.Should().Be("0.9.0");
         }
     }

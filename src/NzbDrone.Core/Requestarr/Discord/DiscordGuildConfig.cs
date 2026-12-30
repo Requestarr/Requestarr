@@ -18,7 +18,12 @@ namespace Requestarr.Core.Discord
         // Who asked for what with /repair, /replace and /upgrade: the admins read it, and only Requestarr posts there.
         public string AdminFeedChannelId { get; set; }
 
-        // The Requestarr Admin group (the admin channel and the admins' feed), the Requestarr Info group (welcome, announcements, feed, bug
+        // What's new in each version, for the admins; empty while Discord won't let the bot make it, and the admin channel
+        // has the cards. AdminCardsMoved: none are left in the admin channel from before.
+        public string AdminUpdatesChannelId { get; set; }
+        public bool AdminCardsMoved { get; set; }
+
+        // The Requestarr Admin group (the admin channel, the admins' feed and their updates), the Requestarr Info group (welcome, announcements, feed, bug
         // reports and access blocked) and the Requestarr Users groups (every member's private channel, spilling into
         // "Requestarr Users 2", "3" and on). InfoCategoryId is empty until setup has put the groups in their order.
         public string AdminCategoryId { get; set; }
