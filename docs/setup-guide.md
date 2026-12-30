@@ -404,11 +404,13 @@ A file can be downloaded and still not show in Plex, or show as something else. 
 1. finds the title's folder in Plex and scans only that folder (the whole library when Plex has nothing in it yet)
 2. looks for every entry in the library that has, or had, a file from that folder, whatever it's called
 3. corrects those by the title's own ID, so its files end up in one entry
-4. refreshes its information, and reads the result back
+4. gives back what isn't its own: another title's file under it goes to that title's entry, and the two stay two
+5. refreshes its information, and reads the result back
+6. asks the files themselves whose they are: the names they came with, how many episodes each season has, and how long they play
 
 An entry left with nothing is gone from Plex then, and the answer names it: "Removed the wrong entry, Harry Potter at Home (2020)." An entry with files of its own keeps them. No file is ever deleted: Requestarr doesn't use Plex's own delete, which can remove files, and never empties its trash. If Plex lists other files with it, they are split off first. That also separates versions of a movie you merged by hand.
 
-A new copy `/replace` brings in is scanned the same way, and checked for 10 minutes.
+A file that turns out to be another title's is named, and nothing else is done: a repair changes only what Plex shows, never a file. `/replace` gets the right one, and changes only the file. The new copy is scanned into Plex; nothing there is repaired unless someone asks.
 
 Plex may see your library under another path than your apps do (`/tv` instead of `/data/tv`). Requestarr finds the folder by looking in Plex's own library folders, so there's nothing to set. When a member asked, their card in `#requestarr-admin-feed` says why Plex can't show a title; **Fix in Plex** says it on the page:
 
@@ -430,6 +432,7 @@ Once a day, and soon after an update, Requestarr compares what your apps have wi
 - a title shown as another one, or episodes under another show
 - a title that's there twice
 - an entry whose files are all gone
+- a title that plays another title's files, because Plex put them under it or because the file itself is another title's
 
 Each row under **Requests → Library repair** says what the title is, what's wrong, what your app and Plex each say, and what **Fix** will do. Filter by type at the top right. Press a row for its folder, its files and what happened last time. A row without **Fix** says what you can do instead.
 
@@ -440,13 +443,15 @@ A title someone requested is put right without asking, as long as its files say 
 | The files are | What you can do |
 | --- | --- |
 | the title in your app | **Fix** changes Plex. |
-| the title in Plex | Nobody requested it: add that one in your app and remove the other. Someone did: **Replace** drops the wrong files and searches again. |
-| some of each | **Replace** drops only the wrong ones and searches again. |
+| the title in Plex | Nobody requested it: add that one in your app and remove the other. Someone did: use `/replace` to get the right files. |
+| some of each | Use `/replace` on the ones the row names. |
 | not clear | **Change Plex** if your app is right, or **Ignore**. Open the row to see what was found for each. |
 
 To tell two titles apart, Requestarr looks up their episodes and albums where Sonarr and Lidarr get theirs. Only the title's ID is sent.
 
-Titles repaired before 0.7.0068 are checked against their files once. Any that were changed wrongly are listed.
+A row whose file is wrong has no **Fix**: Library repair never changes a file. It says which file, what it really is, and to use `/replace`.
+
+After the update that added this, titles repaired before are checked against their files once. Any that were changed wrongly, or have another title's files, are listed.
 
 An entry is only cleared while the other titles beside it can be read, so a drive that's away takes nothing out of Plex.
 

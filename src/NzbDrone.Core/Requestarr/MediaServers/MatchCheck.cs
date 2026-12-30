@@ -56,7 +56,7 @@ namespace Requestarr.Core.MediaServers
         public PendingMatch Find(int backendId, int itemId) => Query(m => m.BackendId == backendId && m.ItemId == itemId).FirstOrDefault();
     }
 
-    // Media servers name a file by guessing from its name. After a title's file is replaced, or one with lookalikes
+    // Media servers name a file by guessing from its name. After a title is upgraded, or one with lookalikes
     // arrives, what the server shows is compared with the title's own ID and corrected by it.
     public interface IMatchCheck
     {
@@ -195,15 +195,15 @@ namespace Requestarr.Core.MediaServers
 
                 if (state == MatchState.Corrected)
                 {
-                    _logger.Info("{0} showed another title for '{1}'; its match is corrected", server.Name, title.Title);
-                    _audit.Record(Actor.System, CorrectedAction, "mediaserver", server.Id.ToString(), $"{Titles.WithYear(title.Title, title.Year)} was matched to another title on {server.Name}");
+                    _logger.Info("{0} showed another title for '{1}'; its match is corrected", server.Kind, title.Title);
+                    _audit.Record(Actor.System, CorrectedAction, "mediaserver", server.Id.ToString(), $"{Titles.WithYear(title.Title, title.Year)} was matched to another title on {server.Kind}");
                 }
 
                 return state;
             }
             catch (MediaServerException ex)
             {
-                _logger.Warn(ex, "Could not check what {0} shows for '{1}'", server.Name, title.Title);
+                _logger.Warn(ex, "Could not check what {0} shows for '{1}'", server.Kind, title.Title);
                 return MatchState.NotThere;
             }
         }

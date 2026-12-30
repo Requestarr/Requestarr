@@ -154,7 +154,7 @@ namespace Requestarr.Core.Test.MediaServers
             var result = Subject.Test();
 
             result.Errors.Single().PropertyName.Should().Be(nameof(PlexSettings.SignIn));
-            result.Errors.Single().ErrorMessage.Should().Be(MediaServerText.SignInFirst);
+            result.Errors.Single().ErrorMessage.Should().Be(PlexText.SignInFirst);
         }
 
         [Test]
@@ -174,7 +174,7 @@ namespace Requestarr.Core.Test.MediaServers
             var result = Subject.Test();
 
             result.Errors.Single().PropertyName.Should().Be(nameof(PlexSettings.Url));
-            result.Errors.Single().ErrorMessage.Should().Be(MediaServerText.DifferentServer("http://other:32400"));
+            result.Errors.Single().ErrorMessage.Should().Be(MediaServerText.DifferentServer(PlexText.Name, "http://other:32400"));
         }
 
         [Test]
@@ -215,7 +215,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             act.Should().Throw<ValidationException>()
                 .Which.Errors.Single().Should().Match<FluentValidation.Results.ValidationFailure>(f =>
-                    f.PropertyName == nameof(PlexSettings.SignIn) && f.ErrorMessage == MediaServerText.SignInNotFinished);
+                    f.PropertyName == nameof(PlexSettings.SignIn) && f.ErrorMessage == PlexText.SignInNotFinished);
         }
 
         [Test]
@@ -237,9 +237,9 @@ namespace Requestarr.Core.Test.MediaServers
         [Test]
         public void an_answer_plex_tv_never_sends_says_so()
         {
-            Mocker.GetMock<IPlexTv>().Setup(t => t.Servers("token")).Throws(new MediaServerException(MediaServerText.PlexTvAnsweredOddly));
+            Mocker.GetMock<IPlexTv>().Setup(t => t.Servers("token")).Throws(new MediaServerException(PlexText.AccountsAnsweredOddly));
 
-            Subject.Test().Errors.Single().ErrorMessage.Should().Be(MediaServerText.PlexTvAnsweredOddly);
+            Subject.Test().Errors.Single().ErrorMessage.Should().Be(PlexText.AccountsAnsweredOddly);
         }
 
         [Test]

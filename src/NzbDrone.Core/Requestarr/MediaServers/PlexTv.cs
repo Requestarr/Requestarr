@@ -149,7 +149,7 @@ namespace Requestarr.Core.MediaServers
             // name yet, so the answer's id is the one to keep; the list is only asked when the answer has none.
             return ShareIdIn(Send(invite).Content)
                 ?? FindShare(token, serverId, username)
-                ?? throw new MediaServerException(MediaServerText.PlexTvAnsweredOddly);
+                ?? throw new MediaServerException(PlexText.AccountsAnsweredOddly);
         }
 
         // The share an invite's answer names, or null when it names none.
@@ -210,7 +210,7 @@ namespace Requestarr.Core.MediaServers
             return shares.Select(s => string.IsNullOrEmpty(s.Account) ? s with { Unnamed = Known(s.AccountId, s.Accepted != null) } : s).ToList();
 
             string Known(string userId, bool isAccepted) =>
-                names.GetValueOrDefault(userId ?? string.Empty) ?? (isAccepted ? MediaServerText.NoNameFromPlex : MediaServerText.InviteNotAccepted);
+                names.GetValueOrDefault(userId ?? string.Empty) ?? (isAccepted ? MediaServerText.NoName(PlexText.Name) : MediaServerText.InviteNotAccepted);
         }
 
         private static MediaServerShare ShareOf(XElement share) =>
@@ -321,7 +321,7 @@ namespace Requestarr.Core.MediaServers
             }
             catch (Exception ex) when (ex is JsonException or FormatException or InvalidCastException or ArgumentException)
             {
-                throw new MediaServerException(MediaServerText.PlexTvAnsweredOddly, ex);
+                throw new MediaServerException(PlexText.AccountsAnsweredOddly, ex);
             }
         }
 
@@ -335,7 +335,7 @@ namespace Requestarr.Core.MediaServers
             }
             catch (Exception ex) when (ex is XmlException or FormatException or ArgumentException)
             {
-                throw new MediaServerException(MediaServerText.PlexTvAnsweredOddly, ex);
+                throw new MediaServerException(PlexText.AccountsAnsweredOddly, ex);
             }
         }
 
@@ -347,11 +347,11 @@ namespace Requestarr.Core.MediaServers
             }
             catch (HttpException ex)
             {
-                throw new MediaServerException(MediaServerText.PlexTvRefused((int)ex.Response.StatusCode), ex);
+                throw new MediaServerException(PlexText.AccountsRefused((int)ex.Response.StatusCode), ex);
             }
             catch (Exception ex) when (ex is not MediaServerException)
             {
-                throw new MediaServerException(MediaServerText.PlexTvUnreachable(ex.Message), ex);
+                throw new MediaServerException(PlexText.AccountsUnreachable(ex.Message), ex);
             }
         }
 

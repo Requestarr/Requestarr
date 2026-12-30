@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Requestarr.Core.Backends;
@@ -7,20 +8,16 @@ using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Remakes
 {
-    // IsUnread: too little could be read of either title now to say anything.
-    public record LookBackAnswer(LibraryProblem Problem, bool IsUnread);
-
     // A media server shows a title as another one. Which of the two is wrong is asked of the files, and that decides what's
-    // done: the server is changed, the files are replaced, the admin adds the other title, or the admin says.
+    // done: the server is changed, the admin gets other files or adds the other title, or the admin says.
     public interface IRemakeJudge
     {
         // The problem with what the files say; null when nothing's wrong after all. Found: one with another title shown (Shown).
-        // Requested: someone asked for the app's title.
-        Task<LibraryProblem> JudgeAsync(BackendInstance instance, string server, LibraryProblem found, bool isRequested);
+        // Wanted: someone asked for the app's title, or the other one is in an app too.
+        Task<LibraryProblem> JudgeAsync(BackendInstance instance, string server, LibraryProblem found, bool isWanted);
 
-        // A title the server was changed to earlier, next to one of nearly the same name: the problem when the files are the
-        // other's, none when they aren't.
-        Task<LookBackAnswer> LookBackAsync(BackendInstance instance, string server, KnownTitle title, MediaServerTitle other, bool isRequested);
+        // The problem with a title both show right, some of whose files are another's (its Strays).
+        LibraryProblem OfWrongFiles(BackendInstance instance, string server, KnownTitle title, RemakeAnswer answer, bool isWanted);
     }
 
     public class RemakeJudge : IRemakeJudge
@@ -32,7 +29,7 @@ namespace Requestarr.Core.Remakes
             _check = check;
         }
 
-        public async Task<LibraryProblem> JudgeAsync(BackendInstance instance, string server, LibraryProblem found, bool isRequested)
+        public async Task<LibraryProblem> JudgeAsync(BackendInstance instance, string server, LibraryProblem found, bool isWanted)
         {
             if (await _check.CheckAsync(instance, found.Type, found.ItemId, found.Shown, found.Files) is not { IsOneTitle: false } answer)
             {
@@ -42,29 +39,27 @@ namespace Requestarr.Core.Remakes
             var text = new LibraryProblemText(server, found.Type);
             var says = text.BothSay(instance.Name, RemakeText.Called(answer, true), RemakeText.Called(answer, false));
 
-            return Decide(found with { Says = says, Sides = RemakeText.Sides(answer) }, answer, new Asked(instance.Name, text, isRequested));
+            return Decide(found with { Says = says, Sides = RemakeText.Sides(answer) }, answer, new Asked(instance.Name, text, isWanted));
         }
 
-        public async Task<LookBackAnswer> LookBackAsync(BackendInstance instance, string server, KnownTitle title, MediaServerTitle other, bool isRequested)
+        public LibraryProblem OfWrongFiles(BackendInstance instance, string server, KnownTitle title, RemakeAnswer answer, bool isWanted)
         {
-            var answer = await _check.CheckAsync(instance, title.Title.Type, title.ItemId, other, Array.Empty<string>());
-
-            if (answer is not { IsOneTitle: false, Answer: FilesAnswer.Server or FilesAnswer.Mixed })
-            {
-                return new LookBackAnswer(null, answer != null && (answer.App.IsUnread || answer.Server.IsUnread));
-            }
-
-            var text = new LibraryProblemText(server, title.Title.Type);
-            var found = new LibraryProblem(title.Title.Type, title.Name, text.WronglyChanged)
+            var type = title.Title.Type;
+            var text = new LibraryProblemText(server, type);
+            var isAll = answer.Strays.Count == title.FileCount;
+            var found = new LibraryProblem(type, title.Name, text.AnothersFiles(answer.Strays.Count))
             {
                 BackendId = title.BackendId,
                 ItemId = title.ItemId,
                 Folder = title.Folder,
-                Shown = other,
-                Sides = RemakeText.Sides(answer)
+                Files = type == ContentType.Music ? Array.Empty<string>() : answer.Strays.Select(f => MediaServerTitles.InLibrary(title.Folder, f.Path)).Where(f => f != null).ToList(),
+                Sides = RemakeText.Sides(answer),
+                Answer = isAll ? FilesAnswer.Server : FilesAnswer.Mixed,
+                IsCertain = false
             };
+            var isWrongShow = type == ContentType.Tv && isAll && answer.Strays.Count >= FilesJudge.Several && !isWanted;
 
-            return new LookBackAnswer(Decide(found, answer, new Asked(instance.Name, text, isRequested)), false);
+            return FilesAreWrong(found, answer, answer.Strays, new Asked(instance.Name, text, isWanted), type == ContentType.Music || isWrongShow);
         }
 
         private static LibraryProblem Decide(LibraryProblem found, RemakeAnswer answer, Asked asked)
@@ -75,34 +70,29 @@ namespace Requestarr.Core.Remakes
             {
                 FilesAnswer.App => found with { Why = RemakeText.TheyAre(answer, true) },
                 FilesAnswer.Unsure => found with { Why = RemakeText.NotSure(answer.FileCount), Fix = ProblemFix.ChangeAnyway },
-                _ => FilesAreWrong(found, answer, asked)
+                _ => FilesAreWrong(found, answer, answer.Files.Servers, asked, IsAppsMistake(found, answer, asked))
             };
         }
 
-        private static LibraryProblem FilesAreWrong(LibraryProblem found, RemakeAnswer answer, Asked asked)
+        // Nobody wants the app's title, or an album says it: it's the app that has the wrong one.
+        private static bool IsAppsMistake(LibraryProblem found, RemakeAnswer answer, Asked asked) =>
+            found.Type == ContentType.Music || (answer.Answer == FilesAnswer.Server && found.Files.Count == 0 && !asked.IsWanted);
+
+        // Whichever files they are, only /replace gets others: nothing of a file is changed from here.
+        private static LibraryProblem FilesAreWrong(LibraryProblem found, RemakeAnswer answer, IReadOnlyList<SeenFile> wrong, Asked asked, bool isAppsMistake)
         {
             var other = RemakeText.Called(answer, false);
-            var isAll = answer.Answer == FilesAnswer.Server;
-            found = found with { Why = isAll ? RemakeText.TheyAre(answer, false) : RemakeText.FromAnother(found.Type, answer.Files.Servers.Count, other) };
-
-            // Nobody asked for the app's title, or an album says it: it's the app that has the wrong one.
-            var isAppsMistake = found.Type == ContentType.Music || (isAll && found.Files.Count == 0 && !asked.IsRequested);
+            var isAll = found.Answer == FilesAnswer.Server;
+            var plan = asked.Text.UseReplace(wrong.Count);
 
             if (isAppsMistake)
             {
-                var plan = isAll ? asked.Text.SwapIn(asked.App, other, RemakeText.Called(answer, true)) : asked.Text.MoveAlbums(asked.App, other);
-
-                return found with { Fix = ProblemFix.None, Plan = plan };
+                plan = isAll ? asked.Text.SwapIn(asked.App, other, RemakeText.Called(answer, true)) : asked.Text.MoveAlbums(asked.App, other);
             }
 
-            return found with
-            {
-                Fix = ProblemFix.Replace,
-                Plan = asked.Text.SearchAgain(answer.Files.Servers.Count, answer.App.Name),
-                Wrong = answer.Files.Servers.Select(f => f.Id).ToList()
-            };
+            return found with { Why = isAll ? RemakeText.TheyAre(answer, false) : RemakeText.FromAnother(found.Type, wrong, other), Fix = ProblemFix.None, Plan = plan };
         }
 
-        private sealed record Asked(string App, LibraryProblemText Text, bool IsRequested);
+        private sealed record Asked(string App, LibraryProblemText Text, bool IsWanted);
     }
 }

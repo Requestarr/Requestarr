@@ -1,3 +1,4 @@
+using Requestarr.Core.BadEpisodes;
 using Requestarr.Core.MediaServers;
 using static Requestarr.Core.Discord.Help.Admins.AdminHelpText;
 
@@ -76,9 +77,9 @@ namespace Requestarr.Core.Discord.Help.Admins
             Next = HelpLines.Of($"{server} is corrected, and the row goes away."),
             GoodToKnow = HelpLines.Of(
                 $"{MediaServerProblemText.FixLabel} never deletes your files.",
-                $"If it's the wrong file, the button is **{MediaServerProblemText.ReplaceLabel}** instead: that one is deleted, and another copy is searched for.",
+                $"If the file itself is another title's, there's no button. Use {CommandMentions.Of(ReplaceRoutes.Command)} to get the right one.",
                 $"If the button is **{MediaServerProblemText.ChangeLabel(server)}**, Requestarr isn't sure which side is right, so it asks you first.",
-                "If there's no button, the row says what you can do instead.")
+                "Without a button, the row says what you can do.")
         };
     }
 }

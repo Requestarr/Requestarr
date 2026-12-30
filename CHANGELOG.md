@@ -21,38 +21,41 @@ promoted to them, and a beta heading names the goals' builds it includes.
 ### For users
 
 #### New
-- **Repair has its own command:** use /repair instead of picking Missing or wrong in Plex in /replace. It also takes wrong pictures and titles that are there twice, and your channel always says what was done, or that nothing was wrong.
+- **Repair has its own command:** use /repair when a title is missing or wrong, instead of /replace. It also takes wrong pictures, titles that are there twice and ones that play another title's episodes. Repair never changes a file, and replace never repairs.
 - **Setting up Plex:** after you accept a Plex invite, your channel gets short steps for hiding Plex's extras and pinning the libraries you were given. The same steps are in your help.
 
+#### Fixed
+- **Shows whose names start the same:** an episode of one could come in for the other and stay. Now it's noticed, taken out, and the right one is searched for.
+
 #### Changed
-- **Asking for access is one button:** press Request access, then Send. Everything is picked already, a note is optional, and you can change what you asked for while you wait. Once you're in, you ask for Plex or another media server from your own channel.
+- **Asking for access is one button:** press Request access, then Send. Everything is picked already, a note is optional, and you can change what you asked for while you wait. Once you're in, you ask for your media server from your own channel.
 - **Your channel's first message** now links to the feed of what's being added, where Follow tells you when something is ready.
 - **Help is now a guide:** it opens on the commands you can use, and Open takes you to the steps for that task. All guides is the full index, from asking for something to removing it. You only see what you can use.
 
 ### For admins
 
 #### New
-- **Your files settle which remake it is:** when your app and Plex say different titles, file names, episodes and running times decide. Plex is only changed by itself when the files match your app. Titles repaired before are checked again once.
-- **A page for titles nobody requested:** press one in the header search to see its app, what's downloaded and whether it's right in Plex. Fix it in Plex or remove it from there; the search list itself no longer has removal links.
+- **Your files settle which remake it is:** when your app and your media server say different titles, file names, episodes and running times decide. It is only changed by itself when the files match your app. A row whose file is another title's says so, and to use /replace.
+- **A page for titles nobody requested:** press one in the header search to see its app, what's downloaded and whether it's right in your media server. Fix it there or remove it from there; the search list itself no longer has removal links.
 - **Who asked for what, and why:** a new admin feed channel, seen only by admins, has a card for every repair, replacement and upgrade: who, why and how it ended. The admin channel keeps only what needs you, so finished replacements and upgrades no longer land there.
-- **Repairs that need you:** members can repair a title in Plex without asking. When the files don't settle which title it is, nothing changes. It's listed under Library repair with who asked and why, and they hear when you've settled it.
+- **Repairs that need you:** members can repair a title in your media server without asking. When the files don't settle which title it is, nothing changes. It's listed under Library repair with who asked and why, and they hear when you've settled it.
 - **Everything nobody requested:** open Requests, then Not requested, to see the movies, shows and music in your libraries that no request covers, with their size and when they were added. Sort or filter the list, and press a title for its page.
-- **Setting up Plex:** someone who accepts a Plex invite gets the setup steps in their own channel within a few minutes, so you don't have to talk them through it. People who already had access aren't messaged.
-- **Downloads from Plex:** choose who can download your movies and shows, with a switch for each person on the Plex users page and on their own page, or turn it off for everyone. People you newly share with can't download unless you turn on Allow downloads. Everyone else keeps what they have.
-- **What's new, in a channel of its own:** each version's card is now in an admin updates channel that only admins see, and the older cards move there by themselves. Plex invites sent are told in the admin feed. The admin channel keeps what needs you, including a build that needs a new compose file.
+- **Setting up your media server:** someone who accepts its invite gets the setup steps in their own channel within a few minutes, so you don't have to talk them through it. People who already had access aren't messaged.
+- **Downloads from your media server:** choose who can download your movies and shows, with a switch for each person under Members and on their own page, or turn it off for everyone. People you newly share with can't download unless you turn on Allow downloads. Everyone else keeps what they have.
+- **What's new, in a channel of its own:** each version's card is now in an admin updates channel that only admins see, and the older cards move there by themselves. Your media server's invites are told in the admin feed. The admin channel keeps what needs you, including a build that needs a new compose file.
 
 #### Fixed
 - **Fine artists aren't listed as wrong:** this affected artists who only made albums with others, names with accents and folders by another name.
-- **Missing titles are found again:** one empty Plex library kept them all off the list. Titles in a folder none of your Plex libraries has are now one row that says which folder to add.
+- **Missing titles are found again:** one empty library kept them all off the list. Titles in a folder your media server has in no library are now one row that says which folder to add.
 - **Search kept old answers:** after an import, a title you'd just searched for still showed as not requested until you typed it again. Search now asks again each time it opens, and when something changes while it's open.
 - **Search on a phone:** the box and its results no longer run off the screen, and long titles stay on one line.
 - **The first title in a new Plex library:** Fix in Plex and /repair could say its file looked bad when it was fine, because Plex skips single folders in an empty library. Requestarr now has Plex look through the whole library then.
 
 #### Changed
-- **Library repair replaces Plex problems:** it's under Requests now, and each row says what type of title it is, what's wrong, what your app and media server each say, and what Fix will do. Filter by type, press a row for details, or ignore it.
+- **Library repair replaces the problems list:** it's under Requests now, and each row says what type of title it is, what's wrong, what your app and media server each say, and what Fix will do. Filter by type, press a row for details, or ignore it.
 - **Importing from Requestrr:** the page now says how many requests are in as soon as they are, while it goes on checking their downloads.
 - **History names the title:** repairs, replacements and upgrades in History now say which title it was, who asked, why and how it ended, and link to the title's page.
-- **Fix in Plex says why:** when Plex can't show a title, the page you pressed it on now gives the reason. It used to say only that the admins had been told.
+- **Fixing a title says why:** when your media server can't show a title, the page you pressed it on now gives the reason. It used to say only that the admins had been told.
 - **The welcome channel's message** is shorter, with one button. Someone waiting can change what they asked for, and the card you have changes with it. Members ask for a connected media server from their own channel only.
 - **Admin help is now a guide:** it opens on what works in the admin channel, and Open takes you to the steps for that task. It uses your own channels, media server and numbers. What members see shows you their help, and brings you back.
 

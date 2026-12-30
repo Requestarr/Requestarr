@@ -175,20 +175,21 @@ namespace Requestarr.Core.Test.Discord.Harness
             });
             Mocker.SetConstant(TitleSource);
             Mocker.SetConstant<IRemakeCheck>(Mocker.Resolve<RemakeCheck>());
+            Mocker.SetConstant<IFileOwners>(Mocker.Resolve<FileOwners>());
             Mocker.SetConstant<IRemakeJudge>(Mocker.Resolve<RemakeJudge>());
-            Mocker.SetConstant<IWrongFiles>(Mocker.Resolve<WrongFiles>());
+            Mocker.SetConstant<INamesakeCheck>(Mocker.Resolve<NamesakeCheck>());
             Mocker.SetConstant<IMediaServerProblemRepository>(Mocker.Resolve<MediaServerProblemRepository>());
-            Mocker.SetConstant<IRepairLookBack>(Mocker.Resolve<RepairLookBack>());
+            Mocker.SetConstant<IWrongFiles>(Mocker.Resolve<WrongFiles>());
             Mocker.SetConstant<ILibraryCheck>(Mocker.Resolve<LibraryCheck>());
             Mocker.SetConstant<IMediaServerFixRepository>(Mocker.Resolve<MediaServerFixRepository>());
             Mocker.SetConstant<IRepairPieces>(Mocker.Resolve<RepairPieces>());
             Mocker.SetConstant<IRepairAnswerRepository>(Mocker.Resolve<RepairAnswerRepository>());
             Mocker.SetConstant<IRepairAskers>(Mocker.Resolve<RepairAskers>());
             var fixes = Mocker.Resolve<MediaServerFixes>();
-            fixes.Background = work => work();
+            fixes.Background = Finished;
             Mocker.SetConstant<IMediaServerFixes>(fixes);
             var problems = Mocker.Resolve<MediaServerProblems>();
-            problems.Background = work => work();
+            problems.Background = Finished;
             Mocker.SetConstant<IMediaServerProblems>(problems);
             var repairs = Mocker.Resolve<Repairs>();
             Mocker.SetConstant<IRepairs>(repairs);
@@ -490,5 +491,13 @@ namespace Requestarr.Core.Test.Discord.Harness
         protected PermissionOverwrite OverwriteFor(FakeDiscordGuild.FakeChannel channel, ulong target) => channel.Overwrites.SingleOrDefault(o => o.TargetId == target);
 
         protected System.Collections.Generic.List<AuditEntry> AuditTrail => Mocker.Resolve<IAuditRepository>().All().OrderBy(a => a.Id).ToList();
+
+        // Done before the press is answered, also when part of it waits for another thread (the apps' title lists are read on one).
+        private static Task Finished(Func<Task> work)
+        {
+            work().GetAwaiter().GetResult();
+
+            return Task.CompletedTask;
+        }
     }
 }

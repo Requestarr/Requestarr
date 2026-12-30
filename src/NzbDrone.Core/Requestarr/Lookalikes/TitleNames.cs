@@ -55,10 +55,15 @@ namespace Requestarr.Core.Lookalikes
 
         private static readonly Regex EpisodeWord = new(@"^s\d+(?:e\d+)+$", RegexOptions.Compiled);
 
+        private static readonly Regex SeasonWord = new(@"^s\d+$", RegexOptions.Compiled);
+
         private static readonly Regex DayOrMonth = new(@"^[0-3]\d$", RegexOptions.Compiled);
 
         // What follows a title's name in a release besides its year: an episode, a season, a resolution or a source.
         private static readonly Regex AfterTitle = new(@"^(?:s\d+(?:e\d+)*|season|e\d+|\d+x\d+|\d{1,4}[pi]?|web|webdl|webrip|bluray|hdtv|dvd\w*|remux|uhd|complete)$", RegexOptions.Compiled);
+
+        // A part's number, as in "John Wick 2".
+        private static readonly Regex PartNumber = new(@"^\d{1,2}$", RegexOptions.Compiled);
 
         // The same for titles that can be mistaken for each other.
         public static string Key(string title)
@@ -111,8 +116,17 @@ namespace Requestarr.Core.Lookalikes
             }
 
             meant = best.Title;
+            var isOthers = ownFit == NotIt && (best.Fit == Exact || best.Title.IsInLibrary) && !IsMaybeAPart(words, own.Title, best.Title.Title);
 
-            return ownFit == NotIt && (best.Fit == Exact || best.Title.IsInLibrary) ? NameVerdict.Other : NameVerdict.Unsure;
+            return isOthers ? NameVerdict.Other : NameVerdict.Unsure;
+        }
+
+        // "John.Wick.2.1080p" can be "John Wick: Chapter 2", though it's named as "John Wick".
+        private static bool IsMaybeAPart(IReadOnlyList<string> release, string own, string other)
+        {
+            var words = Words(WithoutYear(other)).Count;
+
+            return MoreWords(own, other) > 0 && release.Count > words && PartNumber.IsMatch(release[words]);
         }
 
         // Whether a release's name begins with one of these names, and the year it says after it; null when it says none.
@@ -136,6 +150,53 @@ namespace Requestarr.Core.Lookalikes
             return false;
         }
 
+        // What a release calls its title: all before its episode, its year or its quality. Null when it starts with one of those.
+        public static string NameIn(string release)
+        {
+            var words = Words(GroupLead.Replace(release ?? string.Empty, string.Empty));
+            var episode = words.FindIndex(w => EpisodeWord.IsMatch(w) || SeasonWord.IsMatch(w));
+
+            // The last year: "2012" came out in 2009.
+            var end = new[] { episode, words.FindLastIndex(YearWord.IsMatch), words.Skip(1).ToList().FindIndex(AfterTitle.IsMatch) + 1 }.FirstOrDefault(at => at > 0, words.Count);
+            var name = words.Take(end).ToList();
+
+            if (end == episode && name.Count > 1 && YearWord.IsMatch(name[^1]))
+            {
+                name.RemoveAt(name.Count - 1);
+            }
+
+            return name.Count == 0 ? null : string.Join(' ', name);
+        }
+
+        // Whether a release that came in for a title could be another's: it says another year, or a name that only begins as the
+        // title's does, or goes on after it.
+        public static bool MayBeAnothers(string release, string title, int? year, IReadOnlyCollection<string> names)
+        {
+            if (IsNamed(release, names, out var said))
+            {
+                return IsOtherYear(said, title, year);
+            }
+
+            return NameIn(release) is { } name && names.Any(n => BeginsWith(n, name) || BeginsWith(name, n));
+        }
+
+        // The other title a file no app knows is named as, and its year when it says one; null for one that's named as the
+        // title, or as neither. One word less can be the title without its country, which only another year tells apart.
+        // names: every name its app knows the title by.
+        public static string OtherIn(string file, string title, int? year, IReadOnlyCollection<string> names, out int? otherYear)
+        {
+            otherYear = null;
+
+            if (!MayBeAnothers(file, title, year, names) || NameIn(file) is not { } name)
+            {
+                return null;
+            }
+
+            IsNamed(file, new[] { name }, out otherYear);
+
+            return IsOtherYear(otherYear, title, year) || (otherYear == null && !IsShortenedTo(title, name)) ? name : null;
+        }
+
         // Whether a release or a file has this episode's title right after its number: "S01E03.Thief.of.Budapest.1080p".
         public static bool SaysEpisode(string release, string episodeTitle)
         {
@@ -145,6 +206,9 @@ namespace Requestarr.Core.Lookalikes
 
             return title.Count > 0 && number >= 0 && words.Skip(number + 1).Take(title.Count).SequenceEqual(title);
         }
+
+        // Whether a year is plainly not the title's: sources often disagree by one.
+        public static bool IsOtherYear(int? said, string title, int? year) => said is { } found && YearOf(title, year) is { } own && Math.Abs(found - own) > 1;
 
         // The year a title goes by: the one in its name, else its own.
         public static int? YearOf(string title, int? year) => YearOf(new NamedTitle(title, year));
@@ -199,6 +263,12 @@ namespace Requestarr.Core.Lookalikes
             }
 
             if (next != null && !AfterTitle.IsMatch(next))
+            {
+                return NotIt;
+            }
+
+            // "John.Wick.2.2017" isn't "John Wick", which came out in 2014.
+            if (next != null && PartNumber.IsMatch(next) && release.ElementAtOrDefault(words.Count + 1) is { } after && YearWord.IsMatch(after) && FitYear(int.Parse(after, CultureInfo.InvariantCulture), year) == NotIt)
             {
                 return NotIt;
             }

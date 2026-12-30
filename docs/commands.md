@@ -141,7 +141,7 @@ A movie asks only what's wrong. While Plex is connected, the card also says wher
 
 The answer is a message in your channel. It's replaced at the bottom of your channel, mentioning you, when the new version is downloading and when it's in, or when no other version was found, the search failed, or nothing came in within 7 days (the title then stays missing). `#requestarr-admin-feed` gets a card with who asked, the title, the reason and the outcome, and the audit log records it.
 
-A new copy `/replace` brings in is scanned into Plex without anyone asking.
+A new copy `/replace` brings in is scanned into Plex without anyone asking. That scan is all it does there: only `/repair` changes what Plex shows.
 
 If someone else requested the title and you don't follow it yet, replacing makes you a follower, as **Follow** does; the message says so and has **Unfollow**. A title nobody requested is recorded with no requester, and you follow it.
 
@@ -154,9 +154,11 @@ A card only you see asks **What's wrong in Plex?**: it's missing, it shows as so
 Requestarr has Plex scan the title's folder, corrects every entry its files are in by its own ID, and refreshes its information. Your channel always says what was done:
 
 - **Repaired:** what was wrong, and that it's right now, such as an episode that was under another show.
-- **Nothing was wrong:** Plex shows it right. If the copy itself is bad, use `/replace`.
+- **Another title's files were under it:** they're back under their own title, and this one has only its own. The two stay two titles.
+- **The file is another title's:** Plex is right and the file isn't, so it names the title the file is from. Use `/replace` to get the right one; a repair changes no file.
+- **Nothing was wrong:** Plex has it by its own name, with every file of it and no other title's, and the files are its own. If the copy itself is bad, use `/replace`.
 - **The file looks bad:** Plex can't show it, so use `/replace` to get a new copy.
-- **It couldn't be repaired by itself:** the admins have been told, and you hear when one of them settles it. Requestarr also does this when it can't tell from the files which title they are, so a repair never makes a right title wrong.
+- **It couldn't be repaired by itself:** the admins have been told, and you hear when one of them settles it. Requestarr also does this when it can't tell from the files which title they are, so it never calls a wrong file right.
 
 `#requestarr-admin-feed` gets a card with who asked, why and how it ended.
 

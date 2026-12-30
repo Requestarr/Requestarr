@@ -26,6 +26,7 @@ namespace Requestarr.Core.Announcements
     public class ChangelogSource
     {
         public const string EntryResourcePrefix = "Requestarr.changelog.entries.";
+        public const string AnyServer = "your media server";
         public const string BuildsResource = "Requestarr.changelog.builds.txt";
 
         private static readonly Dictionary<string, VersionAudience> Audiences = new() { ["users"] = VersionAudience.Users, ["admins"] = VersionAudience.Admins };
@@ -131,6 +132,12 @@ namespace Requestarr.Core.Announcements
 
         private static IReadOnlyList<ChangelogLine> Ordered(IEnumerable<ChangelogLine> lines) =>
             lines.OrderBy(l => l.Kind).ThenBy(l => l.Id, StringComparer.Ordinal).ToList();
+
+        // The changelog is written before anybody knows which media server a reader has: where one is connected (null: none),
+        // its name stands there instead.
+        public ChangelogSource For(string server) => server == null ? this : new ChangelogSource(Entries.Select(e => e with { Line = Named(e.Line, server), LineIfSeen = Named(e.LineIfSeen, server) }).ToList(), Builds);
+
+        private static string Named(string line, string server) => line?.Replace(AnyServer, server, StringComparison.OrdinalIgnoreCase);
 
         // "name: value" a line (a field given twice keeps its last value); null for a file that isn't an entry (the
         // changelog check refuses both).

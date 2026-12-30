@@ -5,7 +5,10 @@ using Requestarr.Core.Lookalikes;
 
 namespace Requestarr.Core.Remakes
 {
-    public record ListedEpisode(int Season, int Number, string Title);
+    public record ListedEpisode(int Season, int Number, string Title)
+    {
+        public TimeSpan? Runtime { get; init; }
+    }
 
     // What's known of a title that another can be mistaken for.
     public record TitleFacts(string Title, int? Year)
@@ -92,7 +95,7 @@ namespace Requestarr.Core.Remakes
     // (all of them when there are only a few), most of every season's, and none that say otherwise.
     public class FilesJudge
     {
-        private const int Several = 3;
+        public const int Several = 3;
 
         // Two titles this close together can't be told apart by a year: sources disagree by one.
         private const int YearsApart = 2;
@@ -146,6 +149,9 @@ namespace Requestarr.Core.Remakes
             }
         }
 
+        // The files that by themselves say they're the media server's title, whatever the rest are.
+        public IReadOnlyList<SeenFile> Strays(IEnumerable<SeenFile> files) => files.Where(f => Judge(new[] { f }).Answer == FilesAnswer.Server).ToList();
+
         // A few files that are all there is do when what each came as says so. An episode's number alone never does for a few.
         private static bool IsEnough(IReadOnlyCollection<IGrouping<SeenFile, FileEvidence>> agreeing, IReadOnlyList<SeenFile> files) =>
             SpeaksForAll(agreeing.Select(f => f.Key).ToHashSet(), files) &&
@@ -166,9 +172,15 @@ namespace Requestarr.Core.Remakes
         private static bool IsWeak(FileEvidence evidence) => evidence.Sign is FileSign.Runtime or FileSign.Shape;
 
         private IEnumerable<FileEvidence> SignsOf(SeenFile file) =>
-            file.Releases.SelectMany(r => new[] { ByYear(r), ByName(r) })
+            file.Releases.SelectMany(r => new[] { ByYear(r), ByName(r) }).Concat(ByFileName(file))
                 .Append(ByEpisodeTitle(file)).Append(ByNumber(file)).Append(ByAlbum(file)).Append(ByRuntime(file)).Append(ByShape(file))
                 .Where(s => s != null).Select(s => new FileEvidence(file, s.Value.Sign, s.Value.IsApps));
+
+        // The app names its files by its own title, so what one is called now says something only when that's the other's.
+        private IEnumerable<(FileSign Sign, bool IsApps)?> ByFileName(SeenFile file) =>
+            new[] { ByYear(NameOf(file)), ByName(NameOf(file)) }.Where(s => s is { IsApps: false });
+
+        private static string NameOf(SeenFile file) => file.Path[(file.Path.LastIndexOf('/') + 1)..];
 
         private (FileSign Sign, bool IsApps)? ByYear(string release)
         {
@@ -204,13 +216,18 @@ namespace Requestarr.Core.Remakes
             }
 
             var isApps = file.Releases.Any(r => TitleNames.SaysEpisode(r, apps));
-            var isServers = file.Releases.Append(file.Path[(file.Path.LastIndexOf('/') + 1)..]).Any(r => TitleNames.SaysEpisode(r, servers));
+            var isServers = file.Releases.Append(NameOf(file)).Any(r => TitleNames.SaysEpisode(r, servers));
 
             return Only(FileSign.EpisodeTitle, isApps, isServers);
         }
 
-        private static string TitleIn(TitleFacts title, SeenFile file) =>
-            file.Numbers.Count == 0 ? null : title.Episodes.FirstOrDefault(e => e.Season == file.Season && e.Number == file.Numbers[0])?.Title;
+        private static string TitleIn(TitleFacts title, SeenFile file) => EpisodeIn(title, file)?.Title;
+
+        private static ListedEpisode EpisodeIn(TitleFacts title, SeenFile file) =>
+            file.Numbers.Count == 0 ? null : title.Episodes.FirstOrDefault(e => e.Season == file.Season && e.Number == file.Numbers[0]);
+
+        // The episode's own length, when it's one episode and that's known; else what one of the title's usually has.
+        private static TimeSpan? RuntimeIn(TitleFacts title, SeenFile file) => (file.Numbers.Count == 1 ? EpisodeIn(title, file)?.Runtime : null) ?? title.Runtime;
 
         // Specials are numbered every which way.
         private (FileSign Sign, bool IsApps)? ByNumber(SeenFile file)
@@ -240,7 +257,7 @@ namespace Requestarr.Core.Remakes
 
         private (FileSign Sign, bool IsApps)? ByRuntime(SeenFile file)
         {
-            if (file.Runtime is not { } plays || _app.Runtime is not { } apps || _server.Runtime is not { } servers)
+            if (file.Runtime is not { } plays || RuntimeIn(_app, file) is not { } apps || RuntimeIn(_server, file) is not { } servers)
             {
                 return null;
             }

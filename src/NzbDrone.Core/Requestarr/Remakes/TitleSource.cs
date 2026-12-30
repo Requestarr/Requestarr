@@ -99,8 +99,8 @@ namespace Requestarr.Core.Remakes
         {
             Ids = new[] { $"tvdb://{show["tvdbId"]}" },
             OtherTitles = Items(show["alternativeTitles"]).Select(t => (string)t["title"]).Where(t => t != null).ToList(),
-            Runtime = (int?)show["runtime"] is > 0 ? TimeSpan.FromMinutes((int)show["runtime"]) : null,
-            Episodes = Items(show["episodes"]).Select(e => new ListedEpisode((int?)e["seasonNumber"] ?? 0, (int?)e["episodeNumber"] ?? 0, (string)e["title"])).ToList()
+            Runtime = Minutes(show["runtime"]),
+            Episodes = Items(show["episodes"]).Select(e => new ListedEpisode((int?)e["seasonNumber"] ?? 0, (int?)e["episodeNumber"] ?? 0, (string)e["title"]) { Runtime = Minutes(e["runtime"]) }).ToList()
         };
 
         // An artist listed under another ID since is answered under the one they have now.
@@ -113,6 +113,8 @@ namespace Requestarr.Core.Remakes
         };
 
         private static IEnumerable<JToken> Items(JToken list) => list as JArray ?? new JArray();
+
+        private static TimeSpan? Minutes(JToken count) => (int?)count is { } minutes and > 0 ? TimeSpan.FromMinutes(minutes) : null;
 
         private static int? YearOf(string date) => date?.Length >= 4 && int.TryParse(date[..4], out var year) ? year : null;
 

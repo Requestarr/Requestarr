@@ -39,7 +39,7 @@ namespace Requestarr.Core.MediaServers
             LeaveToTheirOwn(_looks);
             _looks.Where(l => l.Folders.Count > 0).ToList().ForEach(Read);
 
-            var problems = _looks.Where(l => !l.IsUnread).Select(l => ShownWrong(l) ?? LeftBehind(l) ?? ThereTwice(l) ?? Missing(l)).Where(p => p != null);
+            var problems = _looks.Where(l => !l.IsUnread).Select(l => ShownWrong(l) ?? LeftBehind(l) ?? ThereTwice(l) ?? Missing(l) ?? HoldsNobodys(l)).Where(p => p != null);
 
             return problems.Concat(NotShared()).Concat(NoAppsOwn())
                 .Concat(_shelf.Thinned.Select(l => new LibraryProblem(_type, l.Title, _text.DiskAway) { Library = l.Key, Plan = _text.BringDiskBack })).ToList();
@@ -170,8 +170,19 @@ namespace Requestarr.Core.MediaServers
 
             // Another title's files, shown as this one: that's the other's to put right.
             bool HoldsAnothers(ShelfEntry twin) =>
-                twin.Files.Except(look.Files).Any(f => !f.IsGone && f.Path.Split('/').Any(name => _byFolder[name].Any(t => !t.Ids.Intersect(look.Title.Title.Ids).Any())));
+                twin.Files.Except(look.Files).Any(f => !f.IsGone && IsAnothers(look, f));
         }
+
+        // As the fix decides it (FileOwner.IsPlain), or it would leave what's listed.
+        private bool IsAnothers(Look look, ShelfFile file)
+        {
+            var folders = file.Path.Split('/').SelectMany(name => _byFolder[name]).ToList();
+
+            return folders.Count > 0 ? folders.Exists(t => !t.Ids.Intersect(look.Title.Title.Ids).Any()) : NobodysOwner(look, file) is { IsPlain: true };
+        }
+
+        // For a file in no app's folder.
+        private static FileOwner NobodysOwner(Look look, ShelfFile file) => FileOwners.NamedOwner(look.Title.Title, look.Title.Names, file.Path);
 
         private LibraryProblem Missing(Look look)
         {
@@ -217,6 +228,36 @@ namespace Requestarr.Core.MediaServers
 
         // How many files Plex has of the title in folders of another name.
         private int ElsewhereCount(Look look) => _shelf.Named(look.Title.Title).SelectMany(e => e.Files).Where(f => !f.IsGone).DistinctBy(f => f.Path).Count();
+
+        // Files under the title that are named as another one no app has: only an admin knows whether they belong there. Another
+        // title of the apps' is told of its own.
+        private LibraryProblem HoldsNobodys(Look look)
+        {
+            if (_type == ContentType.Music)
+            {
+                return null;
+            }
+
+            var others = look.Files.Select(f => f.Entry).Distinct().Where(e => !e.IsWrongFor(look.Title.Title)).SelectMany(e => e.Files.Except(look.Files))
+                .Where(f => !f.IsGone && !f.Path.Split('/').Any(_byFolder.Contains))
+                .Select(f => (File: f, Owner: NobodysOwner(look, f))).Where(f => f.Owner != null).ToList();
+
+            if (others.Count == 0)
+            {
+                return null;
+            }
+
+            var other = others[0].Owner.Name;
+            var entry = others[0].File.Entry.Item;
+
+            return Of(look, MediaServerText.HasOthers(PlexText.Name, other)) with
+            {
+                Plan = PlexText.PartOthers(other),
+                Files = others.Select(o => _shelf.Native(o.File.Path)).Distinct().ToList(),
+                ShownAs = entry.Name,
+                ShownKey = entry.Key
+            };
+        }
 
         // Its folder is looked for beside those of the app's other titles there.
         private LibraryProblem WhyMissing(Look look, LibraryProblem found)

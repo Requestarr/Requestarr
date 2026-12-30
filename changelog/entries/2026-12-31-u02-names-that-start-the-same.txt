@@ -1,0 +1,3 @@
+audience: users
+kind: fixed
+line: **Shows whose names start the same:** an episode of one could come in for the other and stay. Now it's noticed, taken out, and the right one is searched for.

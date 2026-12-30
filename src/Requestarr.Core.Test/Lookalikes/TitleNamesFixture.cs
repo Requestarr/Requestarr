@@ -53,6 +53,15 @@ namespace Requestarr.Core.Test.Lookalikes
             TitleNames.Judge("The.Runner.2026.1080p.WEB-DL-GRP", alsoCalledTheRunner, new[] { TheRunner }, out _).Should().Be(NameVerdict.Unsure);
         }
 
+        // A later part is often written with only its number, which its own name has in words.
+        [TestCase("Back.to.the.Future.2.1989.1080p.BluRay-GRP", NameVerdict.Own)]
+        [TestCase("Back.to.the.Future.Part.II.1989.1080p.BluRay-GRP", NameVerdict.Own)]
+        [TestCase("Back.to.the.Future.2.1080p.BluRay-GRP", NameVerdict.Unsure)]
+        [TestCase("Back.to.the.Future.1985.1080p.BluRay-GRP", NameVerdict.Other)]
+        [TestCase("Back.to.the.Future.1080p.BluRay-GRP", NameVerdict.Other)]
+        public void a_later_part_is_never_taken_for_the_first(string release, NameVerdict expected) =>
+            TitleNames.Judge(release, new NamedTitle("Back to the Future Part II", 1989), new[] { new NamedTitle("Back to the Future", 1985) { IsInLibrary = true } }, out _).Should().Be(expected);
+
         [TestCase("Kingdom.S01E01.1080p.WEB-GRP", NameVerdict.Own)]
         [TestCase("Kingdom.2025.S01E01.1080p.WEB-GRP", NameVerdict.Own)]
         [TestCase("The.Kingdom.S01E01.1080p.WEB-GRP", NameVerdict.Other)]
@@ -117,5 +126,27 @@ namespace Requestarr.Core.Test.Lookalikes
 
             return Regex.IsMatch(release, term[1..^2], RegexOptions.IgnoreCase);
         }
+
+        // A file no app knows, found under a title.
+        [TestCase("Harry.Potter.2026.S01E01.1080p-GRP.mkv", "Harry Potter at Home", 2020, "harry potter", 2026)]
+        [TestCase("Harry.Potter.S01E01.1080p-GRP.mkv", "Harry Potter at Home", 2020, "harry potter", null)]
+        [TestCase("Harry.Potter.at.Home.S01E01.1080p-GRP.mkv", "Harry Potter", 2026, "harry potter at home", null)]
+        [TestCase("Dune.2021.1080p.BluRay-GRP.mkv", "Dune", 1984, "dune", 2021)]
+        [TestCase("Dune.1984.2160p.BluRay-GRP.mkv", "Dune", 1984, null, null)]
+        [TestCase("The.Office.S01E01.720p-GRP.mkv", "The Office (US)", 2005, null, null)]
+        [TestCase("The.Office.2001.S01E01.720p-GRP.mkv", "The Office (US)", 2005, "the office", 2001)]
+        [TestCase("Money.Heist.S01E01.1080p-GRP.mkv", "La Casa de Papel", 2017, null, null)]
+        [TestCase("e1.mkv", "Harry Potter at Home", 2020, null, null)]
+        public void a_files_name_can_say_it_is_another_title(string file, string title, int year, string other, int? otherYear)
+        {
+            TitleNames.OtherIn(file, title, year, new[] { title }, out var said).Should().Be(other);
+            (other == null ? null : said).Should().Be(otherYear);
+        }
+
+        // Unless it's a name the title goes by too, and no other year says otherwise.
+        [TestCase("CSI.S01E01.1080p-GRP.mkv", null)]
+        [TestCase("CSI.2021.S01E01.1080p-GRP.mkv", "csi")]
+        public void a_title_can_be_named_by_its_other_name(string file, string other) =>
+            TitleNames.OtherIn(file, "CSI: Crime Scene Investigation", 2000, new[] { "CSI: Crime Scene Investigation", "CSI" }, out _).Should().Be(other);
     }
 }

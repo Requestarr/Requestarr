@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using NLog;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
+using Requestarr.Core.Library;
 using Requestarr.Core.Music;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Upgrades;
@@ -44,6 +45,7 @@ namespace Requestarr.Core.Lookalikes
         private readonly IRadarrApi _radarr;
         private readonly ISonarrApi _sonarr;
         private readonly IMusicKeyService _musicKeys;
+        private readonly ILibraryTitles _library;
         private readonly IAuditService _audit;
         private readonly Logger _logger;
 
@@ -53,6 +55,7 @@ namespace Requestarr.Core.Lookalikes
                                 IRadarrApi radarr,
                                 ISonarrApi sonarr,
                                 IMusicKeyService musicKeys,
+                                ILibraryTitles library,
                                 IAuditService audit,
                                 Logger logger)
         {
@@ -62,6 +65,7 @@ namespace Requestarr.Core.Lookalikes
             _radarr = radarr;
             _sonarr = sonarr;
             _musicKeys = musicKeys;
+            _library = library;
             _audit = audit;
             _logger = logger;
         }
@@ -74,12 +78,15 @@ namespace Requestarr.Core.Lookalikes
                 .DistinctBy(found => ExternalId(type, found))
                 .ToList();
 
-            if (alike.Count == 0)
+            var lookalikes = alike.Select(found => new Lookalike { ExternalId = ExternalId(type, found).Value, Title = found.Title, Year = found.Year })
+                .Concat(await StartsAsync(instance, type, item))
+                .DistinctBy(l => l.ExternalId).ToList();
+
+            if (lookalikes.Count == 0)
             {
                 return LookalikeSetup.None;
             }
 
-            var lookalikes = alike.Select(found => new Lookalike { ExternalId = ExternalId(type, found).Value, Title = found.Title, Year = found.Year }).ToList();
             _logger.Debug("{0} on {1} can be mistaken for {2}", item.Title, instance.Name, string.Join(", ", lookalikes.Select(a => Titles.WithYear(a.Title, a.Year))));
 
             // Releases under a name that's the title's own too are only refused when the other is there to take them.
@@ -87,6 +94,23 @@ namespace Requestarr.Core.Lookalikes
 
             return new LookalikeSetup(await TryGuardAsync(instance, type, title, ExternalId(type, item), refused), FolderEnding(type, item), lookalikes);
         }
+
+        // The library's titles whose name starts this one's, or goes on after it: Sonarr can have one's name among the other's.
+        private async Task<IEnumerable<Lookalike>> StartsAsync(BackendInstance instance, ContentType type, MediaLookupResult item)
+        {
+            if (type == ContentType.Music)
+            {
+                return Array.Empty<Lookalike>();
+            }
+
+            var library = (await _library.KnownAsync(new[] { instance })).SelectMany(l => l.Titles);
+
+            return new NameStarts(library).Near(item.Title).Select(t => InLibrary(type, t)).Where(l => l != null && l.ExternalId != ExternalId(type, item));
+        }
+
+        // Null for one without an ID.
+        private Lookalike InLibrary(ContentType type, LibraryTitle title) =>
+            ExternalId(type, title) is { } id ? new Lookalike { ExternalId = id, Title = title.Title, Year = title.Year, InLibrary = true } : null;
 
         public void Watch(Request request, LookalikeSetup setup)
         {
@@ -123,11 +147,16 @@ namespace Requestarr.Core.Lookalikes
                 _watches.Delete(gone.Id);
             }
 
-            foreach (var alike in library.GroupBy(t => TitleNames.Key(t.Title)).Where(g => g.Skip(1).Any()))
+            var byName = library.ToLookup(t => TitleNames.Key(t.Title));
+            var starts = new NameStarts(Discord.DiscordText.TypeOf(instance) == ContentType.Music ? Array.Empty<LibraryTitle>() : library);
+
+            foreach (var title in library.Where(t => sent.Contains(t.Id)))
             {
-                foreach (var title in alike.Where(t => sent.Contains(t.Id)))
+                var others = byName[TitleNames.Key(title.Title)].Concat(starts.Near(title.Title)).Where(o => o.Id != title.Id).Distinct().ToList();
+
+                if (others.Count > 0)
                 {
-                    await TryKeepApartAsync(instance, title, alike.Where(o => o.Id != title.Id).ToList());
+                    await TryKeepApartAsync(instance, title, others);
                 }
             }
         }
@@ -151,9 +180,8 @@ namespace Requestarr.Core.Lookalikes
             var watch = _watches.Find(instance.Id, title.Id);
             var told = watch?.Lookalikes.Where(l => l.InLibrary).Select(l => l.ExternalId).ToHashSet() ?? new HashSet<int>();
             var untold = others
-                .Where(o => ExternalId(type, o) is { } id && !told.Contains(id))
-                .Select(o => new Lookalike { ExternalId = ExternalId(type, o).Value, Title = o.Title, Year = o.Year, InLibrary = true })
-                .Where(o => AreAlike(type, Named(title), o.Named()))
+                .Select(o => InLibrary(type, o))
+                .Where(o => o != null && !told.Contains(o.ExternalId))
                 .ToList();
 
             if (untold.Count == 0 || ExternalId(type, title) is not { } externalId)
@@ -161,9 +189,15 @@ namespace Requestarr.Core.Lookalikes
                 return;
             }
 
-            await TagAsync(instance, type, Named(title), externalId, untold.Select(o => o.Named()).ToList());
+            // One that only starts the same is told by its releases as they come in.
+            var alike = untold.Where(o => AreAlike(type, Named(title), o.Named())).ToList();
 
-            foreach (var other in untold)
+            if (alike.Count > 0)
+            {
+                await TagAsync(instance, type, Named(title), externalId, alike.Select(o => o.Named()).ToList());
+            }
+
+            foreach (var other in alike)
             {
                 await TagAsync(instance, type, other.Named(), other.ExternalId, new[] { Named(title) });
             }

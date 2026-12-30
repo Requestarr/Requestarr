@@ -55,8 +55,8 @@ namespace Requestarr.Core.MediaServers
     {
         public PlexSettingsValidator()
         {
-            RuleFor(s => s.AuthToken).NotEmpty().WithMessage(MediaServerText.SignInFirst).OverridePropertyName(nameof(PlexSettings.SignIn));
-            RuleFor(s => s.ServerId).NotEmpty().WithMessage(MediaServerText.PickServer);
+            RuleFor(s => s.AuthToken).NotEmpty().WithMessage(PlexText.SignInFirst).OverridePropertyName(nameof(PlexSettings.SignIn));
+            RuleFor(s => s.ServerId).NotEmpty().WithMessage(PlexText.PickServer);
         }
     }
 

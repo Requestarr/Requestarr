@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Requestarr.Core.Discord;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Remakes
@@ -9,6 +10,7 @@ namespace Requestarr.Core.Remakes
     {
         // As many reasons as fit on a line.
         private const int Reasons = 2;
+        private const int NamedUpTo = 3;
 
         // Two by the very same name are told apart by what's said of them: "Beverly (Brooklyn-based indie pop duo)".
         public static string Called(RemakeAnswer found, bool isApps)
@@ -29,8 +31,9 @@ namespace Requestarr.Core.Remakes
             return $"{subject} {Called(found, isApps)}{(reasons.Count == 0 ? null : $": {string.Join(", and ", reasons)}")}.";
         }
 
-        // "9 episodes are from MacGyver (2016).", "2 albums are by Beverly (Brooklyn-based indie pop duo)."
-        public static string FromAnother(ContentType type, int count, string other)
+        // "S1E1 and S1E2 are from MacGyver (2016).", "9 episodes are from MacGyver (2016).", "2 albums are by Beverly
+        // (Brooklyn-based indie pop duo)."
+        public static string FromAnother(ContentType type, IReadOnlyList<SeenFile> files, string other)
         {
             if (type == ContentType.Movie)
             {
@@ -39,7 +42,20 @@ namespace Requestarr.Core.Remakes
 
             var (piece, whose) = type == ContentType.Music ? ("album", "by") : ("episode", "from");
 
-            return count == 1 ? $"1 {piece} is {whose} {other}." : $"{count} {piece}s are {whose} {other}.";
+            return $"{Named(files) ?? DiscordText.Plural(files.Count, piece)} {(files.Count == 1 ? "is" : "are")} {whose} {other}.";
+        }
+
+        // A few episodes by their numbers; null when there are more, or it isn't known which they are.
+        private static string Named(IReadOnlyList<SeenFile> files)
+        {
+            if (files.Count > NamedUpTo || files.Any(f => f.Season == null || f.Numbers.Count == 0))
+            {
+                return null;
+            }
+
+            var names = files.OrderBy(f => f.Season).ThenBy(f => f.Numbers[0]).Select(f => $"S{f.Season}E{f.Numbers[0]}").ToList();
+
+            return names.Count == 1 ? names[0] : $"{string.Join(", ", names.SkipLast(1))} and {names[^1]}";
         }
 
         // What was found for each side: "MacGyver (1985): 12 release names say 1985." and "MacGyver (2016): nothing."

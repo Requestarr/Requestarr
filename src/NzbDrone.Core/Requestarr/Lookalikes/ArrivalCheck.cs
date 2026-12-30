@@ -42,6 +42,7 @@ namespace Requestarr.Core.Lookalikes
         private readonly ISonarrApi _sonarr;
         private readonly Dictionary<ContentType, IReplaceTarget> _targets;
         private readonly IMatchCheck _matches;
+        private readonly IEpisodeFlagRepository _flags;
         private readonly IAdminCards _adminCards;
         private readonly IAuditService _audit;
         private readonly Logger _logger;
@@ -53,6 +54,7 @@ namespace Requestarr.Core.Lookalikes
                             ISonarrApi sonarr,
                             IEnumerable<IReplaceTarget> targets,
                             IMatchCheck matches,
+                            IEpisodeFlagRepository flags,
                             IAdminCards adminCards,
                             IAuditService audit,
                             Logger logger)
@@ -64,6 +66,7 @@ namespace Requestarr.Core.Lookalikes
             _sonarr = sonarr;
             _targets = targets.ToDictionary(t => t.Type);
             _matches = matches;
+            _flags = flags;
             _adminCards = adminCards;
             _audit = audit;
             _logger = logger;
@@ -157,11 +160,17 @@ namespace Requestarr.Core.Lookalikes
             watch.KnownDownloads.AddRange(findings.Where(f => f.Download != null).Select(f => f.Download.DownloadId));
             _watches.Update(watch);
 
-            if (findings.Any(f => f.File != null))
+            // /replace only changes the file: whatever else is wrong with the title is the library check's to find.
+            if (findings.Any(f => f.File != null && !IsReplacement(watch, f.File)))
             {
                 _matches.Queue(watch.ContentType, watch.BackendId, watch.ItemId);
             }
         }
+
+        // What was asked for with /replace, there since: a show's by its season.
+        private bool IsReplacement(TitleWatch watch, LibraryFile file) => _flags.All().Any(f =>
+            f.BackendId == watch.BackendId && f.SeriesId == watch.ItemId && f.Flagged <= (file.Added ?? DateTime.MaxValue) &&
+            (watch.ContentType != ContentType.Tv || f.SeasonNumber == file.SeasonNumber));
 
         private async Task<Finding> JudgeFileAsync(Arrivals arrivals, LibraryFile file)
         {

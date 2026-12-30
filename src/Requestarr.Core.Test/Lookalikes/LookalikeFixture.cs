@@ -6,7 +6,9 @@ using FluentAssertions;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Requestarr.Core.Backends;
+using Requestarr.Core.BadEpisodes;
 using Requestarr.Core.Lookalikes;
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Users;
@@ -231,6 +233,24 @@ namespace Requestarr.Core.Test.Lookalikes
             Reload(request.Id).Status.Should().Be(RequestStatus.Available);
         }
 
+        // /replace changes only the file, so its new copy sets off nothing on the media server.
+        [Test]
+        public async Task a_new_file_has_its_match_checked_unless_replace_brought_it([Values] bool isReplaced)
+        {
+            Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition> { new() { Id = 1, Name = "Attic", Implementation = "Plex", Enable = true } });
+            var request = await SentMovie(Alice, Runner);
+            Arrived(request, RunnerRelease);
+
+            if (isReplaced)
+            {
+                Mocker.Resolve<IEpisodeFlagRepository>().Insert(new EpisodeFlag { ContentType = ContentType.Movie, BackendId = request.BackendId.Value, SeriesId = request.ExternalItemId.Value, Show = "Runner (2026)", Flagged = DateTime.UtcNow });
+            }
+
+            await Availability.CheckAllAsync();
+
+            Mocker.Resolve<IPendingMatchRepository>().All().Should().HaveCount(isReplaced ? 0 : 1);
+        }
+
         [Test]
         public async Task a_file_the_app_has_no_grab_for_stays_and_the_admins_look_once()
         {
@@ -332,6 +352,51 @@ namespace Requestarr.Core.Test.Lookalikes
             Sonarr.DeletedFiles.Should().Equal(File + 1);
             Sonarr.MarkedFailed.Should().Equal(2);
             Lines().Should().Equal("Kingdom (2025) arrived as **The Kingdom (2025)**. Removed, and searching again.");
+        }
+
+        // Sonarr can know one by the other's name.
+        [TestCase("Harry Potter at Home", 2020, "Harry Potter", 2026, "Harry.Potter.at.Home.S01E01.1080p-GRP", "Harry.Potter.2026.S01E02.1080p-GRP")]
+        [TestCase("Harry Potter", 2026, "Harry Potter at Home", 2020, "Harry.Potter.2026.S01E01.1080p-GRP", "Harry.Potter.at.Home.S01E02.1080p-GRP")]
+        public async Task a_show_whose_name_starts_anothers_loses_only_the_others_episode(string title, int year, string other, int otherYear, string own, string others)
+        {
+            Sonarr.Catalog.Add(new MediaLookupResult { Title = title, Year = year, TvdbId = 383099, Seasons = new() { 1 } });
+            Sonarr.Catalog.Add(new MediaLookupResult { Title = other, Year = otherYear, TvdbId = 433637, Seasons = new() { 1 }, LibraryId = 78 });
+            var request = await SentShow(Alice, 383099, 1);
+            Sonarr.Adds.Last().FolderEnding.Should().Be("{tvdb-383099}");
+            Sonarr.ReleaseProfiles.Should().BeEmpty("nothing is set up in the app for a name that only starts the same");
+
+            var series = request.ExternalItemId.Value;
+            Sonarr.Season(series, 1, aired: 2, withFiles: 2);
+            var episodes = Sonarr.Episodes[series] = Sonarr.Episodes[series].Select((e, i) => e with { EpisodeFileId = File + i }).ToList();
+            Sonarr.FilesOf[series] = new List<LibraryFile> { FileNamed(File, 1), FileNamed(File + 1, 1) };
+            Sonarr.History[(series, 1)] = new List<EpisodeHistoryEvent>
+            {
+                new(4, episodes[1].Id, EpisodeHistoryEvents.Imported, "B", others, File + 1),
+                new(3, episodes[0].Id, EpisodeHistoryEvents.Imported, "A", own, File),
+                new(2, episodes[1].Id, EpisodeHistoryEvents.Grabbed, "B", others, null),
+                new(1, episodes[0].Id, EpisodeHistoryEvents.Grabbed, "A", own, null)
+            };
+
+            await Availability.CheckAllAsync();
+
+            Sonarr.DeletedFiles.Should().Equal(File + 1);
+            Lines().Should().Equal($"{title} arrived as **{other}** ({otherYear}). Removed, and searching again.");
+        }
+
+        // Releases of "The Office (US)" are named "The Office".
+        [TestCase("The Office (US)", false)]
+        [TestCase("Harry Potter at Home", true)]
+        public async Task shows_already_there_are_watched_when_one_goes_on_after_the_other(string title, bool isWatched)
+        {
+            var other = title.Split(" (")[0].Replace(" at Home", string.Empty);
+            Sonarr.Catalog.Add(new MediaLookupResult { Title = title, Year = 2005, TvdbId = 73244, Seasons = new() { 1 } });
+            var request = await SentShow(Alice, 73244, 1);
+            Sonarr.Catalog.Add(new MediaLookupResult { Title = other, Year = 2001, TvdbId = 78107, Seasons = new() { 1 }, LibraryId = 78 });
+
+            await Availability.CheckAllAsync();
+
+            Watches.On(request.BackendId.Value).Count.Should().Be(isWatched ? 1 : 0);
+            Sonarr.DeletedFiles.Should().BeEmpty();
         }
 
         [Test]

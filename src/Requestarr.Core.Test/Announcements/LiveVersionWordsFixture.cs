@@ -122,7 +122,7 @@ namespace Requestarr.Core.Test.Announcements
                 Variable = v => v == ReleaseEnvironment.EnvironmentVariable ? "staging" : null
             };
 
-            return new AnnouncementService(gateway, environment, guildSetup, Mock.Of<IDiscordGuildConfigRepository>(), Mock.Of<IRequestarrUserRepository>(), Mock.Of<IUserIdentityRepository>(), Mock.Of<NzbDrone.Core.Configuration.IConfigService>(), LogManager.GetLogger("LiveAnnouncements"))
+            return new AnnouncementService(gateway, environment, guildSetup, Mock.Of<IDiscordGuildConfigRepository>(), Mock.Of<IRequestarrUserRepository>(), Mock.Of<IUserIdentityRepository>(), Mock.Of<NzbDrone.Core.Configuration.IConfigService>(), Mock.Of<Requestarr.Core.MediaServers.IMediaServerConnections>(), LogManager.GetLogger("LiveAnnouncements"))
             {
                 CurrentVersion = () => new Version(version.Major, version.Minor, version.Build, 0)
             };

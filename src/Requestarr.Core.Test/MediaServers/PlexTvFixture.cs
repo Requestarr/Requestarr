@@ -247,7 +247,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             var act = () => Subject.CreatePin();
 
-            act.Should().Throw<MediaServerException>().WithMessage(MediaServerText.PlexTvAnsweredOddly);
+            act.Should().Throw<MediaServerException>().WithMessage(PlexText.AccountsAnsweredOddly);
         }
     }
 }

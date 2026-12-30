@@ -39,6 +39,9 @@ namespace Requestarr.Core.Backends
         public int Id { get; init; }
         public string Title { get; init; }
         public int? EpisodeFileId { get; init; }
+
+        // How long it plays, when that's known.
+        public TimeSpan? Runtime { get; init; }
     }
 
     // One event in Sonarr's history of an episode: a grab, an import (FileId: the episode file it brought in), a failure.
@@ -89,12 +92,18 @@ namespace Requestarr.Core.Backends
         public DateTime? Added { get; init; }
         public int? SeasonNumber { get; init; }
 
+        // A song's album.
+        public int? AlbumId { get; init; }
+
         // Where the app has it.
         public string Path { get; init; }
         public long Size { get; init; }
 
         // What it was called before the app took it in; null when the app didn't keep that.
         public string OriginalName { get; init; }
+
+        // That, or what the file is called now: one put there by hand still has its own name.
+        public string CameAs => OriginalName ?? Path?.Split('/', '\\')[^1];
 
         // What's in it, as the app read it: how long it plays, and its picture's width and height ("1920x1080").
         public TimeSpan? Runtime { get; init; }
@@ -106,6 +115,9 @@ namespace Requestarr.Core.Backends
     {
         // A movie's file, which its app lists with it; null for a show or an artist (GetFilesAsync has theirs).
         public LibraryFile OnlyFile { get; init; }
+
+        // The other names its app knows it by.
+        public IReadOnlyList<string> OtherTitles { get; init; } = Array.Empty<string>();
     }
 
     // What EnsureWebhookAsync did to Requestarr's webhook connection on an instance.
@@ -559,7 +571,7 @@ namespace Requestarr.Core.Backends
         public async Task<List<LibraryPlace>> GetPlacesAsync(BackendSettings settings) =>
             (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, ItemResource) ?? new List<Newtonsoft.Json.Linq.JObject>())
             .Where(item => !IsHidden(settings, item))
-            .Select(PlaceOf).ToList();
+            .Select(item => PlaceOf(item) with { OtherTitles = OtherTitles(item) }).ToList();
 
         protected virtual LibraryPlace PlaceOf(Newtonsoft.Json.Linq.JObject item) =>
             new(LibraryTitleOf(item), Text(item["path"]), (int?)item["statistics"]?[FileCountField] ?? 0, (long?)item["statistics"]?["sizeOnDisk"] ?? 0);
@@ -622,6 +634,7 @@ namespace Requestarr.Core.Backends
             Release = Text(file["sceneName"]) ?? Text(file["relativePath"]),
             Added = Date(file["dateAdded"]),
             SeasonNumber = (int?)file["seasonNumber"],
+            AlbumId = (int?)file["albumId"],
             Path = Text(file["path"]),
             Size = (long?)file["size"] ?? 0,
             OriginalName = Text(file["sceneName"]) ?? Text(file["originalFilePath"]),
@@ -1312,7 +1325,8 @@ namespace Requestarr.Core.Backends
                     {
                         Id = (int?)e["id"] ?? 0,
                         Title = Text(e["title"]),
-                        EpisodeFileId = (int?)e["episodeFileId"] is int fileId and > 0 ? fileId : null
+                        EpisodeFileId = (int?)e["episodeFileId"] is int fileId and > 0 ? fileId : null,
+                        Runtime = (int?)e["runtime"] is int minutes and > 0 ? TimeSpan.FromMinutes(minutes) : null
                     })
                     .ToList();
             }
