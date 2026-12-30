@@ -197,6 +197,8 @@ namespace Requestarr.Core.Test.Updates
 
             VersionCards.Collapsed(version, VersionAudience.Admins, 2026).Reply.Embeds[0].Description
                 .Should().Contain("This build needs a new compose file").And.Contain("https://github.com/Requestarr/Requestarr/blob/v0.7.0005/deploy/beta/compose.yaml");
+            VersionCards.Collapsed(version, VersionAudience.Admins, 2026, isProduction: true).Reply.Embeds[0].Description
+                .Should().Contain("/v0.7.0005/docs/setup-guide.md#31-start-it", "the beta's file would start a beta with no data");
             VersionCards.Collapsed(version, VersionAudience.Users, 2026).Reply.Embeds[0].Description.Should().NotContain("compose");
             VersionCards.Full(version, VersionAudience.Admins)[0].Cards.Last().Text.Should().Contain("[The new compose file](https://github.com/Requestarr/Requestarr/blob/v0.7.0005/deploy/beta/compose.yaml)");
         }

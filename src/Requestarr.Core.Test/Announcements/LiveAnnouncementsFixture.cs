@@ -344,7 +344,7 @@ namespace Requestarr.Core.Test.Announcements
                 Log($"[move] cards left in the admin channel: {stillThere.Count}; told there: {string.Join(" / ", compose)}");
                 movedCards.Should().HaveCount(3);
                 movedCards.Take(2).Should().Equal("Requestarr 0.1.0 · as posted then | What 0.1.0 said", "Requestarr 0.2.0 · as posted then | What 0.2.0 said");
-                movedCards[2].Should().Contain("New compose file").And.Contain(VersionCards.ComposeFile(new Version(0, 3, 0)));
+                movedCards[2].Should().Contain("New compose file").And.Contain(VersionCards.ComposeFile(new Version(0, 3, 0), isProduction: false));
                 stillThere.Should().BeEmpty();
                 compose.Should().ContainSingle();
 

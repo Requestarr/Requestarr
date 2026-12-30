@@ -25,7 +25,7 @@ namespace Requestarr.Core.Announcements
 
         public static InteractionReply Message(NewVersions found, bool isBeta)
         {
-            var parts = new[] { Summary(found.Versions), BeforeYouUpgrade(found.Versions), NewComposeFile(found.Versions) };
+            var parts = new[] { Summary(found.Versions), BeforeYouUpgrade(found.Versions), NewComposeFile(found.Versions, isBeta) };
 
             return new InteractionReply
             {
@@ -82,8 +82,9 @@ namespace Requestarr.Core.Announcements
         }
 
         // The newest one's file replaces those before it.
-        private static string NewComposeFile(IReadOnlyList<ChangelogVersion> versions) =>
-            versions.FirstOrDefault(VersionCards.NeedsCompose) is { } version ? DiscordText.NewComposeFile(VersionCards.ComposeFile(version.Version)) : null;
+        private static string NewComposeFile(IReadOnlyList<ChangelogVersion> versions, bool isBeta) => versions.FirstOrDefault(VersionCards.NeedsCompose) is { } version
+            ? DiscordText.NewComposeFile(VersionCards.ComposeFile(version.Version, isProduction: !isBeta))
+            : null;
 
         private static bool IsUpgradeLine(string line) => line.StartsWith(UpgradeLead, StringComparison.Ordinal);
     }

@@ -196,7 +196,7 @@ namespace Requestarr.Core.Test.Announcements
             await StartOn("0.3.0");
             await StartOn("0.4.0");
 
-            var link = VersionCards.ComposeFile(new Version(0, 3, 0));
+            var link = VersionCards.ComposeFile(new Version(0, 3, 0), isProduction: false);
             ComposeMessages.Should().Equal($"📄 **Requestarr 0.3.0 needs a new compose file:** [get it here]({link}), paste it over the old one, then Build.");
             Updates.Messages.Single(m => m.Embeds[0].Description.Contains(link)).Buttons.Single().CustomId.Should().EndWith(":0.3.0");
         }

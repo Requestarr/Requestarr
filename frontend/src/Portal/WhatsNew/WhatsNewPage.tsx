@@ -143,7 +143,7 @@ function ExternalUpdater() {
   );
 }
 
-// System, Updates: what changed in each version, newest first, those that are out but not installed yet included, as Sonarr's Updates page lists them: the update cards'
+// System, Updates: what changed in each version, those out but not installed yet first, as Sonarr's Updates page lists them: the update cards'
 // Read changes, both sections, as the admins' updates channel has them, each grouped into New, Fixed and Changed.
 function WhatsNewPage() {
   const result = usePortal<PortalVersion[]>('changes');

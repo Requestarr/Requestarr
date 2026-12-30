@@ -462,7 +462,7 @@ No release step publishes anything extra for this: the staging promotion's push 
 
 GitHub keeps a workflow's runs for about 400 days. A branch with none left says nothing until its next release.
 
-**QA and dev never look.** QA has a made-up version (`docker/new-version.md`, passed as `REQUESTARR_NEW_VERSION_STAND_IN` by `dev.ps1` and `dev.sh`), so the message can be seen without a release. Beta and production ignore that variable.
+**QA and dev never look.** QA has a made-up version (`docker/new-version.md`, passed as `REQUESTARR_NEW_VERSION_STAND_IN` by `dev.ps1` and `dev.sh`), so the message can be seen without a release; give it a higher number before QA runs 1.1. Beta and production ignore that variable.
 
 ## Dependency updates
 

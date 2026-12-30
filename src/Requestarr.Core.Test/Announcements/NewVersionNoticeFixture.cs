@@ -109,6 +109,40 @@ namespace Requestarr.Core.Test.Announcements
         }
 
         [Test]
+        public async Task production_is_sent_its_own_compose_file()
+        {
+            Mocker.GetMock<IReleaseEnvironment>().Setup(e => e.IconSet).Returns(ReleaseEnvironment.Production);
+
+            await Look(V74, V73, V72);
+
+            Says.Should().Contain("/v0.7.0074/docs/setup-guide.md#31-start-it").And.NotContain("deploy/beta");
+            (await Send(FakeInteraction.Button(NewVersionText.ReadChangesRoute))).Should().Contain("/v0.7.0074/docs/setup-guide.md#31-start-it").And.NotContain("deploy/beta");
+        }
+
+        [Test]
+        public async Task a_version_with_nothing_to_tell_is_not_told()
+        {
+            await Look("## 0.7.0073\n", V72);
+
+            Told.Should().BeEmpty();
+            _versions.Out().Any.Should().BeFalse();
+        }
+
+        [Test]
+        public async Task when_discord_will_not_remove_it_the_next_look_tries_again()
+        {
+            await Look(V73, V72);
+            Run("0.7.73.0");
+            Discord.CannotDelete = true;
+            await Look(V73, V72);
+            Told.Should().ContainSingle();
+
+            Discord.CannotDelete = false;
+            await Look(V73, V72);
+            Told.Should().BeEmpty();
+        }
+
+        [Test]
         public async Task a_still_newer_version_changes_the_message_where_it_is()
         {
             await Look(V73, V72);

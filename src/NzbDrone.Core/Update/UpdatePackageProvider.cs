@@ -29,9 +29,9 @@ namespace NzbDrone.Core.Update
 
         public List<UpdatePackage> GetRecentUpdates(string branch, Version currentVersion, Version previousVersion = null)
         {
-            return _versions.Out() is { } found
-                ? found.Versions.Select(v => ToPackage(v, branch, found.Published)).ToList()
-                : new List<UpdatePackage>();
+            var found = _versions.Out() ?? NewVersions.None;
+
+            return found.Versions.Select(v => ToPackage(v, branch, found.Published)).ToList();
         }
 
         private static UpdatePackage ToPackage(ChangelogVersion version, string branch, DateTime published)

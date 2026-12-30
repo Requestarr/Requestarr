@@ -11,7 +11,7 @@ using Requestarr.Core.MediaServers;
 
 namespace Requestarr.Core.Announcements
 {
-    // What's out that this server hasn't got, newest first; none when it runs the newest.
+    // What's out that this server hasn't got, newest first, those with nothing to tell left out; none when it runs the newest.
     public record NewVersions(DateTime Published, IReadOnlyList<ChangelogVersion> Versions)
     {
         public static readonly NewVersions None = new(DateTime.MinValue, Array.Empty<ChangelogVersion>());
@@ -76,7 +76,7 @@ namespace Requestarr.Core.Announcements
             }
 
             var current = Changelog.Release(CurrentVersion());
-            var versions = published.Changes.For(_servers.ToLinkOn()?.ToString()).Versions(new HashSet<string>()).Where(v => v.Version > current).ToList();
+            var versions = published.Changes.For(_servers.ToLinkOn()?.ToString()).Versions(new HashSet<string>()).Where(v => v.Version > current && v.HasNews).ToList();
 
             return new NewVersions(published.Published, versions);
         }

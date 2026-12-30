@@ -11,11 +11,13 @@ namespace Requestarr.Core.Discord.Handlers
     {
         private readonly ICallerResolver _callers;
         private readonly INewVersionService _versions;
+        private readonly IReleaseEnvironment _environment;
 
-        public NewVersionHandler(ICallerResolver callers, INewVersionService versions)
+        public NewVersionHandler(ICallerResolver callers, INewVersionService versions, IReleaseEnvironment environment)
         {
             _callers = callers;
             _versions = versions;
+            _environment = environment;
         }
 
         public IEnumerable<(InteractionKind Kind, string Route)> Routes => new[]
@@ -31,16 +33,15 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
-            var versions = _versions.Out()?.Versions;
-            var news = versions?.Where(v => v.HasNews).ToList();
+            var found = _versions.Out();
 
-            if (news is not { Count: > 0 })
+            if (found is not { Any: true })
             {
-                await responder.Ephemeral(versions == null ? NewVersionText.NotReadNow : NewVersionText.NoneLeft);
+                await responder.Ephemeral(found == null ? NewVersionText.NotReadNow : NewVersionText.NoneLeft);
                 return;
             }
 
-            var cards = VersionCards.Full(news);
+            var cards = VersionCards.Full(found.Versions, _environment.IconSet == ReleaseEnvironment.Production);
             await responder.RespondAsync(cards[0]);
 
             foreach (var more in cards.Skip(1))

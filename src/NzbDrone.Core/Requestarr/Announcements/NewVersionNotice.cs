@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -24,18 +25,12 @@ namespace Requestarr.Core.Announcements
     // The message as posted. Text: what it says, so it's edited only when that changes.
     public record ToldVersion(ulong Channel, ulong Message, string Version, string Text);
 
-    public interface INewVersionNotice
-    {
-        // Looks for newer versions, then makes the admin channel say what was found.
-        Task CheckAsync();
-
-        // The one message, as it should be now: posted, changed in place, or gone.
-        Task TellAsync();
-    }
-
     // Tells the admins that a newer version is out, before they upgrade. It never installs anything.
-    public class NewVersionNotice : INewVersionNotice, IExecute<NewVersionCheckCommand>, IHandleAsync<ApplicationStartedEvent>, IHandleAsync<DiscordReadyEvent>, IHandleAsync<ConfigSavedEvent>
+    public class NewVersionNotice : IExecute<NewVersionCheckCommand>, IHandleAsync<ApplicationStartedEvent>, IHandleAsync<DiscordReadyEvent>, IHandleAsync<ConfigSavedEvent>
     {
+        // Of the bot's own in the channel, to see whether the message is still there.
+        private const int MessagesLookedThrough = 100;
+
         private readonly INewVersionService _versions;
         private readonly IReleaseEnvironment _environment;
         private readonly IGuildSetupService _guildSetup;
@@ -82,13 +77,15 @@ namespace Requestarr.Core.Announcements
             CheckAsync().GetAwaiter().GetResult();
         }
 
+        // Looks for newer versions, then makes the admin channel say what was found.
         public async Task CheckAsync()
         {
             await _versions.LookAsync();
             await TellAsync();
         }
 
-        public async Task TellAsync()
+        // The one message, as it should be now: posted, changed in place, or gone.
+        private async Task TellAsync()
         {
             await _telling.WaitAsync();
 
@@ -118,16 +115,25 @@ namespace Requestarr.Core.Announcements
 
             if (found is { Any: true })
             {
-                await ShowAsync(told, found, channel);
+                await PostOrEditAsync(told, found, channel);
             }
             else if (told != null && (found != null || Version.Parse(told.Version) <= Changelog.Release(CurrentVersion())))
             {
-                await _gateway.DeleteMessageAsync(told.Channel, told.Message);
+                await TakeAwayAsync(told);
+            }
+        }
+
+        // When Discord wouldn't take it away, it stays remembered, for the next look.
+        private async Task TakeAwayAsync(ToldVersion told)
+        {
+            if (await _gateway.DeleteMessageAsync(told.Channel, told.Message) ||
+                (await _gateway.GetOwnMessagesAsync(told.Channel, MessagesLookedThrough)).All(m => m.Id != told.Message))
+            {
                 _config.NewVersionTold = string.Empty;
             }
         }
 
-        private async Task ShowAsync(ToldVersion told, NewVersions found, ulong channel)
+        private async Task PostOrEditAsync(ToldVersion told, NewVersions found, ulong channel)
         {
             var version = found.Versions[0].Version.ToString();
             var message = NewVersionText.Message(found, _environment.IconSet == ReleaseEnvironment.Beta);
@@ -154,7 +160,7 @@ namespace Requestarr.Core.Announcements
         }
 
         private ToldVersion Told() =>
-            _config.NewVersionTold is { } saved && saved.IsNotNullOrWhiteSpace() ? JsonConvert.DeserializeObject<ToldVersion>(saved) : null;
+            _config.NewVersionTold.IsNotNullOrWhiteSpace() ? JsonConvert.DeserializeObject<ToldVersion>(_config.NewVersionTold) : null;
 
         private void Remember(ToldVersion told) => _config.NewVersionTold = JsonConvert.SerializeObject(told);
     }

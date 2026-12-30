@@ -115,7 +115,7 @@ namespace Requestarr.Core.Portal
         public IReadOnlyList<PortalVersion> Changes()
         {
             var running = Changelog.Release(BuildInfo.Version);
-            var newer = (_newVersions.Out() ?? NewVersions.None).Versions.Where(v => v.HasNews).Select(v => VersionOf(v, BuildInfo.Display(v.Version)));
+            var newer = (_newVersions.Out() ?? NewVersions.None).Versions.Select(v => VersionOf(v, BuildInfo.Display(v.Version)));
 
             return newer.Concat(_announcements.VersionNotes().Select(n => VersionOf(n.Version, n.Shown) with { IsInstalled = n.Version.Version == running })).ToList();
         }
