@@ -40,6 +40,7 @@ import platform
 import re
 import secrets
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -188,27 +189,29 @@ GH_WAIT_SECONDS = 30
 # others and from the dev stack: every name Requestarr gives a channel, group or role in the dev server takes the lane's
 # prefix (QA_CHECKS_LANE, "lane3-requestarr-admin"), and it has a test Sonarr and Radarr of its own (compose.yaml's,
 # under the compose project requestarr-dev-lane3, on ports of its own). What's left is the one test member, whose
-# nickname and roles every lane sees. Balanced by how long each check took with all lanes running (seconds).
+# nickname and roles every lane sees. Balanced by how long each check took with all lanes running (seconds, with what it
+# takes to get ready), and the checks that sign the bot in kept to as few lanes as that allows: they take turns.
 LIVE_LANES = [
     # The Plex checks use the dev stack's test Plex and its plex.tv stand-in, which only the dev stack has, and real plex.tv
     # with the throwaway Plex test accounts, one after another (they share the test member's Plex account).
     ["LivePlexSharingFixture", "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture",
-     "LivePlexTvSharingFixture", "LiveMemberRenamesFixture"],  # 135, 178, 22, 50, 122, 36 (after the dev stack is up: 65)
-    ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture", "LiveMemberWelcomeFixture", "LiveNewVersionFixture",
-     "LiveHelpFixture"],  # 188, 142, 64, 25, 8, 83
-    ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture", "LiveImportRoleFixture",
-     "LiveMusicFixture"],  # 154, 125, 83, 26, 140
-    ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture",
-     "LiveDeletedTitleFixture", "LiveAdminFeedFixture"],  # 93, 124, 94, 98, 69, 83
-    ["LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
-     "LiveReplaceEpisodeFixture"],  # 104, 54, 62, 73, 88, 167
-    # The first starts a second Sonarr and Radarr beside its lane's own, the other a Plex.
-    ["LiveEditionsFixture", "LiveFixInPlexFixture", "LiveMemberFeedFixture"],  # 291, 204, 91
-    # These start a Plex beside their lane's test apps.
-    ["LiveSimilarTitlesFixture", "LivePlexCheckFixture"],  # 411, 195
-    ["LiveOtherTitlesFilesFixture", "LiveLibraryTitleFixture", "LivePlexRowsFixture", "LiveSubtitlesFixture"],  # 246, 101, 91, 143
+     "LivePlexTvSharingFixture"],  # 136, 178, 22, 49, 152 (after the dev stack is up: 65)
+    # No bot in these four lanes, but for Fix in Plex's own. Several start a Plex or a second app beside their lane's own.
+    ["LiveSimilarTitlesFixture", "LivePlexRowsFixture"],  # 490, 88
+    ["LiveFixInPlexFixture", "LivePlexCheckFixture"],  # 350, 223
+    ["LiveEditionsFixture", "LiveOtherTitlesFilesFixture"],  # 310, 265
+    ["LiveReplaceAndUpgradeFixture", "LiveSubtitlesFixture", "LiveMusicFixture"],  # 290, 143, 138
     # Version words finds the lane's admin and announcements channels the QA check's setup made.
-    ["LiveQaFixture", "LiveVersionWordsFixture", "LiveReplaceAndUpgradeFixture"],  # 209, 10, 287
+    ["LiveQaFixture", "LiveVersionWordsFixture", "LiveBackendFixture", "LiveRoutingFixture", "LiveMemberRenamesFixture",
+     "LiveSeriesFixFixture"],  # 220, 9, 120, 54, 36, 74
+    ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture", "LiveMemberWelcomeFixture", "LiveNewVersionFixture",
+     "LiveHelpFixture"],  # 190, 171, 29, 27, 7, 90
+    ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture", "LiveImportRoleFixture",
+     "LiveMemberFeedFixture"],  # 165, 143, 121, 29, 83
+    ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture",
+     "LiveDeletedTitleFixture"],  # 105, 118, 104, 97, 73
+    ["LiveReplaceEpisodeFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture", "LiveLibraryTitleFixture",
+     "LiveAdminFeedFixture"],  # 196, 77, 60, 101, 73
 ]
 LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # The checks that use no test Sonarr or Radarr (a lane of only these gets none), and those that add titles to them, so
@@ -241,6 +244,8 @@ NO_SIGN_IN = {"LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture"
 # one server's channels and messages slowed them past their timeouts. A lane's first check makes its whole layout of
 # channels, groups and roles, so those start further apart still.
 MAX_BOTS = 5
+# No check takes this long: the longest takes about 8 minutes.
+CHECK_LIMIT_SECONDS = 10 * 60
 LAYOUT_APART_SECONDS = 25
 # Signed in with a bot of their own that makes no layout: hidden channels of their own.
 NO_LAYOUT = NO_SIGN_IN | {"LiveImportAlertsFixture", "LiveImportHistoryFixture", "LiveImportRoleFixture", "LiveFixInPlexFixture", "LiveHelpFixture"}
@@ -395,12 +400,29 @@ def timed(name, timings, body):
 
 def dotnet_test(filter_, env, log_path):
     """One test run; its output goes to log_path. True when it passed and none of its tests was skipped (a live check
-    skips itself when a key it needs is missing, which dotnet test counts as success)."""
+    skips itself when a key it needs is missing, which dotnet test counts as success). One that hangs is stopped, and
+    failed: its log ends with why."""
     with open(log_path, "w", encoding="utf-8") as log:
-        code = subprocess.run(["dotnet", "test", TESTS, "--filter", filter_, "--logger", "console;verbosity=detailed"],
-                              env=env, stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(TESTS)).returncode
+        process = subprocess.Popen(["dotnet", "test", TESTS, "--filter", filter_, "--logger", "console;verbosity=detailed"],
+                                   env=env, stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(TESTS), start_new_session=True)
+        try:
+            code = process.wait(timeout=CHECK_LIMIT_SECONDS)
+        except subprocess.TimeoutExpired:
+            stop_with_children(process)
+            code = 1
+            log.seek(0, os.SEEK_END)
+            log.write("\nStopped: it still ran after %d minutes.\n" % (CHECK_LIMIT_SECONDS // 60))
     with open(log_path, encoding="utf-8", errors="replace") as log:
         return code == 0 and ran_all(log.read())
+
+
+def stop_with_children(process):
+    """dotnet test runs the tests in a process of its own, which goes on when only dotnet test is stopped."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+    else:
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
 
 
 def ran_all(output):
