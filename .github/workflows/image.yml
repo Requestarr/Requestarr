@@ -196,12 +196,12 @@ jobs:
             docker rm -f "check-${platform#linux/}" >/dev/null
           done
           echo "No secret files, variables or build steps; both platforms start." >> "$GITHUB_STEP_SUMMARY"
-          # Installed as docs/beta.md's B.2 does (linux/amd64): a clean log, the version as people read it, updates
+          # Installed as the setup guide's 3.7 does (linux/amd64): a clean log, the version as people read it, updates
           # from the container.
           docker/image-as-installed.sh "$REF" "${{ steps.tags.outputs.label }}" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # Docker Hub's copy: Container Manager's Registry page searches Docker Hub, and its Update button (for latest) checks
-      # it. Each tag published above, except a beta build's own, is copied as the same image (never rebuilt), then read back without a login to show
+      # Docker Hub's copy: the registry Docker and most Docker apps look in first. Each tag published above,
+      # except a beta build's own, is copied as the same image (never rebuilt), then read back without a login to show
       # it's identical and public. The token is the Docker Hub account requestarr's (repository secret DOCKERHUB_TOKEN).
       # Without it a staging or main push in Requestarr's repository fails; a test tag or a fork only lists what it would
       # copy.
@@ -223,7 +223,7 @@ jobs:
           echo "$TOKEN" | docker login docker.io --username requestarr --password-stdin
           for pair in $COPIES; do docker buildx imagetools create --tag "${pair#*>}" "${pair%%>*}"; done
           docker logout
-          # An empty Docker config for the copy: read with no saved login at all, as Container Manager reads it.
+          # An empty Docker config for the copy: read with no saved login at all, as anyone's Docker reads it.
           anonymous=$(mktemp -d)
           for pair in $COPIES; do
             source=$(docker buildx imagetools inspect "${pair%%>*}" --format '{{ json .Manifest }}' | jq -r .digest)

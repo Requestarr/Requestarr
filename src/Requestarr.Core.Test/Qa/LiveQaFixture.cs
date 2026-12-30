@@ -299,7 +299,7 @@ namespace Requestarr.Core.Test.Qa
 
                 foreach (var report in Mocker.Resolve<IBugReportRepository>().All())
                 {
-                    Log($"[issues] report #{report.Id} ({report.Component}) by {report.ReporterName}: {report.Filing}{(report.IssueUrl != null ? " " + report.IssueUrl : string.Empty)} | card: {QaText.Filing(report)}");
+                    Log($"[issues] report #{report.Id} ({report.Component}) by {report.ReporterName}: {report.Filing}{(report.IssueUrl != null ? " " + report.IssueUrl : string.Empty)} | card: {report.FilingProblem ?? report.Filing.ToString()}");
                 }
 
                 Log($"[state] saved in {stateDir}: 1-posted.json, 2-failing.json, 3-complete.json");

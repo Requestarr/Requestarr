@@ -52,7 +52,7 @@ COPY LICENSE /app/LICENSE
 # as linuxserver's and hotio's images ship it) tells Requestarr the install is Docker's: without it Requestarr turns the
 # setting back to its own updater on every start. Its message is what the Updates page shows.
 ENV REQUESTARR__UPDATE__MECHANISM=Docker
-RUN printf 'UpdateMethod=Docker\nUpdateMethodMessage=Updates come from the container: in Container Manager, Image, then Update.\n' > /app/package_info
+RUN printf 'UpdateMethod=Docker\nUpdateMethodMessage=Updates come from the container: pull the image again, then recreate the container.\n' > /app/package_info
 
 # How the build shows its version: its number (0.7.0004), or for a dev or QA build the next number and its commit
 # (0.7.0004-dev.4f2a9c1). Set by the Image workflow and the local stacks' scripts.

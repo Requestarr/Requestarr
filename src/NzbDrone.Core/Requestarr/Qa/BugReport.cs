@@ -29,7 +29,7 @@ namespace Requestarr.Core.Qa
         public static bool IsKnown(string key) => All.Any(c => c.Key == key);
     }
 
-    // Anything but Filed is a report not on GitHub yet; Requestarr tries again each time it starts.
+    // Anything but Filed is a report Requestarr hasn't put on GitHub; it tries again each time it starts.
     public enum BugReportFiling
     {
         // Filing is off on this install (the default for other people's installs; always on for the test servers).
@@ -138,9 +138,13 @@ namespace Requestarr.Core.Qa
     // provisioning, or else from the server's REQUESTARR_GITHUB_ISSUES_TOKEN.
     public interface IBugReportSettings
     {
-        // File each report as a GitHub issue. Always on for the dev, QA and beta servers: every report from them reaches
-        // GitHub, where the gate before staging sees it. Production files only when a provisioning file turns it on.
+        // File each report as a GitHub issue. Always on for the dev, QA and beta servers: with a key, every report from
+        // them reaches GitHub, where the gate before staging sees it. Production files only when a provisioning file turns
+        // it on.
         bool FileIssues { get; }
+
+        // It's on and there's a key: only then may anything say that a report goes to the people who build Requestarr.
+        bool CanFile { get; }
         string Repository { get; }
         string Token { get; }
         int ReportsPerDay { get; }
@@ -167,6 +171,8 @@ namespace Requestarr.Core.Qa
         public Func<string, string> Variable { get; set; } = System.Environment.GetEnvironmentVariable;
 
         public bool FileIssues => _environment.IconSet != ReleaseEnvironment.Production || _provisioning.FileIssues == true;
+
+        public bool CanFile => FileIssues && Token != null;
 
         public string Repository => string.IsNullOrWhiteSpace(_provisioning.Repository) ? DefaultRepository : _provisioning.Repository.Trim();
 

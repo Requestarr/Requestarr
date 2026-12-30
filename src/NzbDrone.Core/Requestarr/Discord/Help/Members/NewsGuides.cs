@@ -6,7 +6,7 @@ namespace Requestarr.Core.Discord.Help.Members
 {
     public static class NewsGuides
     {
-        public const string ReportsArePublic = "Reports can be public on GitHub, with your Discord name. You're told before you write one if they are. Don't include anything private.";
+        public const string ReportsArePublic = "Reports are public on GitHub, with your Discord name. Don't include anything private.";
 
         private const string Key = "news";
 
@@ -32,9 +32,9 @@ namespace Requestarr.Core.Discord.Help.Members
                 "Pick the part of Requestarr it's about.",
                 "Say what happened, and what you expected instead.",
                 "Send it."),
-            Next = HelpLines.Of("It goes to the people who build Requestarr."),
+            Next = HelpLines.Of(viewer.FilesReports ? "It goes to the people who build Requestarr." : $"It's posted in {viewer.Channels.BugReports}, for this server's admins."),
             GoodToKnow = HelpLines.Of(
-                ReportsArePublic,
+                viewer.FilesReports ? ReportsArePublic : null,
                 NotForTitles(viewer))
         };
 

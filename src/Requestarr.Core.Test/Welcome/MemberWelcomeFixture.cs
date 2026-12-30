@@ -8,6 +8,7 @@ using NzbDrone.Core.Datastore.Events;
 using NzbDrone.Core.ThingiProvider.Events;
 using Requestarr.Core.Announcements;
 using Requestarr.Core.Audit;
+using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
@@ -245,6 +246,36 @@ namespace Requestarr.Core.Test.Welcome
             Welcomes.HandleAsync(new ImportedHistoryChangedEvent(null));
             WelcomeOf(Alice).Content.Should().NotContain("New bot");
             WelcomeOf(Alice).Buttons.Should().BeEmpty();
+        }
+
+        // Off when it was added, so nothing says TV; it answers for the first time later.
+        [Test]
+        public async Task an_app_that_connects_for_the_first_time_shows_in_the_welcome_that_is_there()
+        {
+            var id = UserFor(Alice).WelcomeMessageId;
+            var backends = Mocker.Resolve<IBackendRepository>();
+            var sonarr = backends.All().First(b => b.Implementation == BackendImplementations.Sonarr);
+            sonarr.FirstConnected = null;
+            backends.Update(sonarr);
+            Welcomes.HandleAsync(new DiscordReadyEvent());
+            WelcomeOf(Alice).Content.Should().Contain("pick movie.\n");
+
+            await Mocker.Resolve<IConnectionMonitor>().CheckAsync(sonarr);
+            Welcomes.HandleAsync(new InstanceFirstConnectedEvent());
+
+            WelcomeOf(Alice).Content.Should().Contain("pick movie or TV.\n");
+            UserFor(Alice).WelcomeMessageId.Should().Be(id);
+        }
+
+        [Test]
+        public void a_settings_save_that_changes_nothing_they_can_request_leaves_discord_alone()
+        {
+            Welcomes.HandleAsync(new DiscordReadyEvent());
+            _oldRequests = 2;
+
+            Welcomes.HandleAsync(new BackendsCheckedEvent());
+
+            WelcomeOf(Alice).Buttons.Should().BeEmpty("the connections are checked on every save, and nobody's welcome is read again for it");
         }
 
         private FakeInteraction BringOver(ulong member, ulong by) =>

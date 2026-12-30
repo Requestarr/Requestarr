@@ -25,8 +25,8 @@ their items under "## Unreleased", the way they add changelog lines; the staging
   - plain words, as in the changelog: no backticks, file names, paths, command flags, settings keys or environment
     variable names, since the owner reads these in Discord;
   - only what the QA server can test (owner, 2026-11-20): no Unreleased item needs the beta or production server
-    (the Synology, Container Manager, installing or updating beta or production). Those come only after a staging
-    promotion, so as a QA item they would block the promotion they need; they go in the beta page's checks (docs/beta.md) instead.
+    (installing or updating beta or production). Those come only after a staging promotion, so as a QA item they would
+    block the promotion they need; they go in the staging promotion's reply instead.
 """
 import os
 import re
@@ -51,8 +51,6 @@ RETIRED_REASON = "couldn't verify"
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 # What only the beta or production server has: an item needing one can't be tested on QA.
 BETA_ONLY = [
-    (re.compile(r"\bSynology\b", re.I), "the Synology"),
-    (re.compile(r"\bContainer Manager\b", re.I), "Container Manager"),
     (re.compile(r"\b(install|installs|installed|installing|update|updates|updated|updating|upgrade|upgrading) (the |a )?(beta|production)\b",
                 re.I),
      "installing or updating beta or production"),
@@ -177,8 +175,8 @@ def finished(item, wordings):
 
 
 def beta_only(line, name, text):
-    return [(line, "item '%s' needs %s, which the QA server hasn't: put it in docs/beta.md's checks and the staging "
-                   "promotion's reply instead" % (name, what))
+    return [(line, "item '%s' needs %s, which the QA server hasn't: put it in the staging promotion's "
+                   "reply instead" % (name, what))
             for pattern, what in BETA_ONLY if pattern.search(text)][:1]
 
 
@@ -270,8 +268,8 @@ BREAKS = {
     "word for word": "- **Logo**\n  - Steps:\n    1. Open the web app and look at the header.\n  - Expect:\n    - The Dev logo.\n"
                      "  - Checked automatically: the web app header check.",
     "backticks": "- **Code**\n  - Steps:\n    1. Open `the file`.\n  - Expect:\n    - It.\n  - Checked automatically: the live passing check.",
-    "which the QA server hasn't": "- **Beta install**\n  - Steps:\n    1. On the Synology, run the beta image.\n  - Expect:\n"
-                                  "    - It starts.\n  - Checked by the owner, needs human eyes: only on the Synology.",
+    "which the QA server hasn't": "- **Beta install**\n  - Steps:\n    1. Update the beta container.\n  - Expect:\n"
+                                  "    - It starts.\n  - Checked by the owner, needs human eyes: only on that server.",
     "build a check for it on dev": "- **Not checked**\n  - Steps:\n    1. Do it.\n  - Expect:\n    - It.\n"
                                    "  - Checked by the owner, couldn't verify: no check covers it.",
     "a file name": "- **File**\n  - Steps:\n    1. Open provisioning.yml.\n  - Expect:\n    - It.\n  - Checked automatically: the live passing check.",

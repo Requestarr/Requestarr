@@ -71,7 +71,7 @@ namespace Requestarr.Core.Qa
 
         public Func<DateTimeOffset> Now { get; set; } = () => DateTimeOffset.UtcNow;
 
-        public bool FilesIssues => _settings.FileIssues;
+        public bool FilesIssues => _settings.CanFile;
 
         public TimeSpan? WaitLeft(ulong discordUserId) =>
             BugReportLimit.WaitLeft(_guards.Find(discordUserId.ToString())?.Reports() ?? new(), Now(), _settings);
@@ -146,7 +146,7 @@ namespace Requestarr.Core.Qa
                     report = await FileAsync(report.Id) ?? report;
                 }
 
-                _logger.Info("Bug report {0} ({1}) from {2}: {3}", report.Id, report.Component, reporterName, QaText.Filing(report));
+                _logger.Info("Bug report {0} ({1}) from {2}: {3}", report.Id, report.Component, reporterName, report.IssueUrl ?? report.FilingProblem ?? report.Filing.ToString());
 
                 return new BugReportResult(report, QaText.Thanks(report, channel));
             }
@@ -247,10 +247,10 @@ namespace Requestarr.Core.Qa
             }
         }
 
-        private static InteractionReply Card(BugReport report) => new()
+        private InteractionReply Card(BugReport report) => new()
         {
             Quiet = true,
-            Cards = { new InteractionCard { Color = QaText.ReportColor, Text = QaText.ReportCard(report) } }
+            Cards = { new InteractionCard { Color = QaText.ReportColor, Text = QaText.ReportCard(report, _settings.Repository) } }
         };
 
         private static string Trim(string text)

@@ -57,7 +57,7 @@ namespace Requestarr.Core.Test.Qa
             Mocker.GetMock<IDiscordGuildGateway>().Verify(g => g.SendMessageAsync(500, It.Is<InteractionReply>(m => m.Cards[0].Text.Contains("Bug report #1"))), Times.Once());
             Mocker.GetMock<IGitHubIssues>().VerifyNoOtherCalls();
             result.Message.Should().Contain("<#500>");
-            QaText.ReportCard(result.Report).Should().Contain("filing reports is turned off in this server's settings");
+            Card(result.Report).Should().Contain("Only on this server.").And.Contain("[Open it on GitHub](https://github.com/Requestarr/Requestarr/issues/new?title=");
         }
 
         [Test]
@@ -77,7 +77,7 @@ namespace Requestarr.Core.Test.Qa
         }
 
         [Test]
-        public async Task on_but_without_an_access_key_nothing_is_filed_and_the_card_says_why()
+        public async Task on_but_without_an_access_key_nothing_is_filed_and_nothing_says_it_reaches_anyone_else()
         {
             Settings(file: true, token: null);
 
@@ -85,7 +85,9 @@ namespace Requestarr.Core.Test.Qa
 
             result.Report.Filing.Should().Be(BugReportFiling.NoToken);
             Mocker.GetMock<IGitHubIssues>().VerifyNoOtherCalls();
-            QaText.ReportCard(result.Report).Should().Contain("no GitHub access key");
+            Card(result.Report).Should().Contain("Only on this server.").And.Contain("[Open it on GitHub](");
+            Subject.FilesIssues.Should().BeFalse("the form says reports are public only when they are");
+            QaText.BugReportsPanel(filed: false).Should().Contain("for this server's admins").And.NotContain("build Requestarr");
         }
 
         [Test]
@@ -146,7 +148,7 @@ namespace Requestarr.Core.Test.Qa
             var report = (await Subject.SubmitAsync(42, "Alex", "requests", "Stuck", null, null)).Report;
 
             report.Filing.Should().Be(BugReportFiling.Failed);
-            QaText.ReportCard(report).Should().Contain("HTTP 401").And.Contain("tries again");
+            Card(report).Should().Contain("HTTP 401").And.Contain("tries again");
 
             github.Setup(g => g.CreateAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new IssueResult(new FiledIssue(5, "https://github.com/Requestarr/Requestarr/issues/5"), null));
@@ -190,6 +192,9 @@ namespace Requestarr.Core.Test.Qa
                 settings.FileIssues.Should().BeTrue(set + " files every report");
             }
 
+            var keyless = new BugReportSettings(environment.Object) { Variable = _ => null };
+            (keyless.FileIssues, keyless.CanFile).Should().Be((true, false), "someone else's beta has no key");
+
             environment.SetupGet(e => e.IconSet).Returns("production");
             settings.FileIssues.Should().BeFalse("production files only when a provisioning file turns it on");
             settings.Token.Should().Be("from-env");
@@ -198,6 +203,8 @@ namespace Requestarr.Core.Test.Qa
 
             settings.Apply(new Requestarr.Core.Provisioning.BugReportsProvisioning { GithubToken = "from-provisioning", FileIssues = true, ReportsPerDay = 9 });
             (settings.Token, settings.FileIssues, settings.ReportsPerDay).Should().Be(("from-provisioning", true, 9));
+
+            settings.CanFile.Should().BeTrue();
 
             settings.Apply(null);
             (settings.Token, settings.FileIssues, settings.ReportsPerDay).Should().Be(("from-env", false, 5), "nothing outlives the provisioning file");
@@ -212,7 +219,27 @@ namespace Requestarr.Core.Test.Qa
             body.Should().Contain("Vote never closed @​everyone").And.Contain("It closes").And.Contain("| Part | Removal votes |").And.Contain("| Environment | Dev |")
                 .And.Contain("| Version | 0.4.15 |").And.Contain("| Reporter (Discord) | Alex |").And.NotContain("@everyone");
             QaText.IssueLabels(report).Should().Contain("test", "the dev server's issues are marked as tests");
-            QaText.ReportCard(report).Should().NotContain("@everyone");
+            Card(report).Should().NotContain("@everyone");
+        }
+
+        [Test]
+        public void the_link_to_github_fills_in_the_details_without_the_reporter_and_fits_the_card()
+        {
+            var report = new BugReport { Id = 3, Component = "web-app", WhatHappened = "The page (Requests) is empty & slow", Expected = "A list", Environment = "production", Version = "1.0.0001", ReporterName = "Alex", Created = _now.UtcDateTime };
+            var link = new Uri(NewIssueLink.For(report, BugReportSettings.DefaultRepository));
+            var filled = link.Query.TrimStart('?').Split('&').Select(p => p.Split('=')).ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]));
+
+            link.GetLeftPart(UriPartial.Path).Should().Be("https://github.com/Requestarr/Requestarr/issues/new");
+            filled.Keys.Should().Equal("title", "body");
+            filled["title"].Should().Be("[Production] Web app: The page (Requests) is empty & slow");
+            filled["body"].Should().Be("**What happened**\n\nThe page (Requests) is empty & slow\n\n**What they expected**\n\nA list\n\nPart: Web app\nServer: Production, Requestarr 1.0.0001");
+
+            foreach (var letter in new[] { "a", " ", "é", "漢", "😀" })
+            {
+                report.WhatHappened = report.Expected = string.Concat(Enumerable.Repeat(letter, BugReportService.FieldLength / letter.Length));
+                NewIssueLink.For(report, BugReportSettings.DefaultRepository).Length.Should().BeLessOrEqualTo(NewIssueLink.MaxLength, letter);
+                Card(report).Length.Should().BeLessOrEqualTo(4000, "Discord refuses a longer card");
+            }
         }
 
         [Test]
@@ -222,10 +249,13 @@ namespace Requestarr.Core.Test.Qa
             BugReportComponents.NameOf("nonsense").Should().Be("Other");
         }
 
+        private static string Card(BugReport report) => QaText.ReportCard(report, BugReportSettings.DefaultRepository);
+
         private void Settings(bool file, string token)
         {
             var settings = Mocker.GetMock<IBugReportSettings>();
             settings.SetupGet(s => s.FileIssues).Returns(file);
+            settings.SetupGet(s => s.CanFile).Returns(file && token != null);
             settings.SetupGet(s => s.Token).Returns(token);
             settings.SetupGet(s => s.Repository).Returns(BugReportSettings.DefaultRepository);
             settings.SetupGet(s => s.ReportsPerDay).Returns(BugReportSettings.DefaultReportsPerDay);

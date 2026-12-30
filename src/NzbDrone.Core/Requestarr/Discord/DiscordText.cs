@@ -1446,11 +1446,11 @@ namespace Requestarr.Core.Discord
             return $"Requestarr {version} · {date.Value.ToString(format, System.Globalization.CultureInfo.InvariantCulture)}";
         }
 
-        public static string NewComposeFile(string link) => $"📄 **This build needs a new compose file:** [get it here]({link}), paste it over the old one, then Build.";
+        public static string NewComposeFile(string link) => $"📄 **This build needs a new compose file:** [get it here]({link}), put your own port, folder and time zone in it, then recreate the container.";
 
         // The same in the admin channel, where the build's card isn't.
         public const string BuildNeedsComposeStart = "📄 **Requestarr ";
-        public static string BuildNeedsComposeFile(string version, string link) => $"{BuildNeedsComposeStart}{version} needs a new compose file:** [get it here]({link}), paste it over the old one, then Build.";
+        public static string BuildNeedsComposeFile(string version, string link) => $"{BuildNeedsComposeStart}{version} needs a new compose file:** [get it here]({link}), put your own port, folder and time zone in it, then recreate the container.";
 
         public static string VersionCardSummary(string mainChange, int others) =>
             others > 0 ? $"{mainChange}, and {others} more" : mainChange;

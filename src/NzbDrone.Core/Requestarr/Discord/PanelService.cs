@@ -86,7 +86,7 @@ namespace Requestarr.Core.Discord
     // linked), the welcome message and the blocked message. Edited in place; re-posted at the bottom after anything
     // else the bot posts there. Panels aren't pinned: they're always last anyway, and pinning each re-post would add
     // a "pinned a message" notice every time.
-    public class PanelService : IPanelService, IHandleAsync<AdminQueueChangedEvent>, IHandleAsync<BackendsCheckedEvent>
+    public class PanelService : IPanelService, IHandleAsync<AdminQueueChangedEvent>, IHandleAsync<BackendsCheckedEvent>, IHandleAsync<InstanceFirstConnectedEvent>
     {
         // How long the panel waits after the bot's last post before moving below it.
         // How many of the bot's newest messages in a channel are read to find its panel again.
@@ -234,7 +234,7 @@ namespace Requestarr.Core.Discord
                 new InteractionCard
                 {
                     Color = Qa.QaText.ReportColor,
-                    Text = Qa.QaText.BugReportsPanel(_bugReports.FileIssues),
+                    Text = Qa.QaText.BugReportsPanel(_bugReports.CanFile),
                     Buttons = new List<InteractionButton> { new() { CustomId = Qa.QaRoutes.Report, Label = Qa.QaText.ReportLabel, Style = ButtonStyle.Primary } }
                 }
             }
@@ -261,6 +261,8 @@ namespace Requestarr.Core.Discord
 
         // A kind can be asked for once its app has connected: the welcome message names it.
         public void HandleAsync(BackendsCheckedEvent message) => EnsureWelcomeAsync().GetAwaiter().GetResult();
+
+        public void HandleAsync(InstanceFirstConnectedEvent message) => EnsureWelcomeAsync().GetAwaiter().GetResult();
 
         // Only the count changes: an edit in place, taking turns with the panel being moved to the bottom.
         public async Task RefreshAdminPanelAsync()
