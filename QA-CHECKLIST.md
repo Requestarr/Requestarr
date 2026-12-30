@@ -14,7 +14,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Each row says its type, what's wrong and what Fix will do.
     - A row without Fix says what you can do.
     - The details show the folder and the files.
-  - Checked automatically: the live library repair rows check.
+  - Checked automatically: the live plex problem rows check.
 - **Ignore something to repair**
   - Steps:
     1. Open Requests, then Library repair.
@@ -24,7 +24,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
   - Expect:
     - The row stays away after the check.
     - It's under Ignored, and comes back.
-  - Checked automatically: the live library repair check.
+  - Checked automatically: the live plex problems check.
 - **A library title's page**
   - Steps:
     1. In the header search, type a title nobody requested.
@@ -175,7 +175,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Each row says what's wrong, and goes once it's fixed.
     - No file is deleted.
     - The admin channel says how many were fixed.
-  - Checked automatically: the live library repair check.
+  - Checked automatically: the live plex problems check.
 - **A new copy shows in Plex**
   - Steps:
     1. Replace an episode with /replace.
