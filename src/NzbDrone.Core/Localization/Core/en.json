@@ -1236,7 +1236,7 @@
   "SettingAccessShortCooldownMinutes": "Short wait (minutes)",
   "SettingAccessShortCooldownMinutesHelpText": "How long the short wait lasts.",
   "SettingAccessSpamWindowMinutes": "Clicks count for (minutes)",
-  "SettingAccessSpamWindowMinutesHelpText": "The spam guard only counts clicks on the welcome buttons that can't do anything, within this many minutes.",
+  "SettingAccessSpamWindowMinutesHelpText": "The spam guard only counts clicks on Request access that can't do anything, within this many minutes.",
   "SettingAuditLogKeepFor": "Keep the audit log for",
   "SettingAuditLogKeepForHelpText": "How long the record of who did what is kept. Older entries are removed once a day; requests, members and removals stay.",
   "SettingAvailabilityPollMinutes": "Check downloads every (minutes)",

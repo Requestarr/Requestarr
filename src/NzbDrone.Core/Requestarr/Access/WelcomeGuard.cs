@@ -7,7 +7,7 @@ using NzbDrone.Core.Messaging.Events;
 
 namespace Requestarr.Core.Access
 {
-    // One row per person who has clicked a welcome button in a way that couldn't do anything (a request already
+    // One row per person who has pressed Request access in a way that couldn't do anything (a request already
     // open, a cooldown, being told their status again). Rapid clicking only rewrites this row: the recent click
     // times are capped at the long cooldown's count, so the row never grows.
     public class WelcomeGuard : ModelBase

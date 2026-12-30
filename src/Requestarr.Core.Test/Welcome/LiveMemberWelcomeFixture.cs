@@ -133,7 +133,7 @@ namespace Requestarr.Core.Test.Welcome
             Mocker.SetConstant<IMediaServerAccountRepository>(Mocker.Resolve<MediaServerAccountRepository>());
             Mocker.SetConstant<IMediaServerConnections>(_servers);
             Mocker.SetConstant<IDiscordGuildConfigRepository>(Mocker.Resolve<DiscordGuildConfigRepository>());
-            var config = Mocker.Resolve<IDiscordGuildConfigRepository>().Insert(new DiscordGuildConfig { GuildId = LiveDev.GuildId.ToString() });
+            var config = Mocker.Resolve<IDiscordGuildConfigRepository>().Insert(new DiscordGuildConfig { GuildId = LiveDev.GuildId.ToString(), MemberFeedChannelId = _channel.ToString() });
             Mocker.GetMock<IGuildSetupService>().Setup(g => g.GetConfig()).Returns(config);
             Mocker.SetConstant<IAuditRepository>(Mocker.Resolve<AuditRepository>());
             Mocker.SetConstant<IAuditService>(Mocker.Resolve<AuditService>());
@@ -177,7 +177,7 @@ namespace Requestarr.Core.Test.Welcome
                 .And.Contain($"</history:{CommandId("history")}> see what you've asked for")
                 .And.Contain($"</replace:{CommandId("replace")}> swap out a broken episode, movie or song")
                 .And.Contain($"</upgrade:{CommandId("upgrade")}> get a better-quality copy")
-                .And.EndWith($"</help:{CommandId("help")}> everything else");
+                .And.EndWith($"</help:{CommandId("help")}> everything else\n\nSee what's being added in <#{_channel}>, and press **Follow** to hear when it's ready.");
             welcome.MentionedUserIds.Should().Contain(_discordId, "it greets the member by name");
             welcome.Components.Should().BeEmpty("no old requests, no button");
             posts[^1].Content.Should().StartWith("**Requestarr · ", "the panel comes after it");
@@ -211,7 +211,7 @@ namespace Requestarr.Core.Test.Welcome
 
             Mocker.Resolve<IMediaServerAccountRepository>().Insert(new MediaServerAccount { UserId = _member.Id, Provider = MediaServerProvider.Plex, Username = "welcome-check", Added = DateTime.UtcNow });
             _welcome.HandleAsync(new MediaServerLinkedEvent(_member.Id));
-            (await WelcomeAsync("[plex] their account linked")).Content.Should().NotContain("Plex");
+            (await WelcomeAsync("[plex] their account linked")).Content.Should().NotContain("Plex access");
 
             Mocker.Resolve<IMediaServerAccountRepository>().Delete(Mocker.Resolve<IMediaServerAccountRepository>().GetForUser(_member.Id).Single());
             _servers.Servers.Clear();

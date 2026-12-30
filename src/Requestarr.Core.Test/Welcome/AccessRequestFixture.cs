@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
 using Requestarr.Core.Access;
 using Requestarr.Core.Admin;
+using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
@@ -21,15 +23,254 @@ namespace Requestarr.Core.Test.Welcome
     {
         private InteractionReply WelcomeMessage => PanelIn(Discord.Channels[WelcomeChannel]);
 
-        [Test]
-        public void the_welcome_message_says_what_requestarr_is_and_has_request_access_only()
+        private InteractionReply[] RequestCards => AdminRoom.Messages.Where(m => m.Content != null && m.Content.StartsWith("🙋")).ToArray();
+
+        private void Disconnect(string instance)
         {
-            WelcomeMessage.Cards.Single().Text.Should().StartWith("# Welcome to Requestarr\n").And.Contain("movies and TV shows").And.Contain("private channel").And.Contain(ChannelLayout.UsersCategoryName);
+            var backends = Mocker.Resolve<IBackendRepository>();
+            var connected = backends.FindByName(instance);
+            connected.Enable = false;
+            backends.Update(connected);
+        }
+
+        [Test]
+        public void the_welcome_message_has_the_owners_words_and_one_button()
+        {
+            WelcomeMessage.Cards.Single().Text.Should().Be(
+                "# Welcome to Requestarr\n" +
+                "Ask for a movie or a show, and it's added to the library.\n\n" +
+                "**New here? Start with the button below**\n" +
+                "1. Press **Request access** and send the short form. You don't need a title yet.\n" +
+                "2. An admin lets you in. You'll get a private message.\n" +
+                "3. You get your own private channel. Type **/request** there and pick your first title.\n" +
+                "4. You're told when it's ready.\n\n" +
+                "**Already have access?**\n" +
+                "Your channel is under **Requestarr Users**.");
             WelcomeMessage.Cards.Single().Color.Should().Be(DiscordText.WelcomeColor);
             WelcomeMessage.Cards.Single().Buttons.Select(b => (b.Label, b.CustomId)).Should().Equal((DiscordText.RequestAccessLabel, WelcomeRoutes.Request));
             PanelIn(Discord.Channels[BlockedChannel]).Cards.Single().Text.Should().Be(DiscordText.BlockedMessage).And.StartWith("## ");
             PanelIn(Discord.Channels[BlockedChannel]).Cards.Single().Color.Should().Be(DiscordText.BlockedColor);
             Discord.Channels[WelcomeChannel].Messages.Should().ContainSingle("the one message the bot keeps current");
+        }
+
+        [TestCase("Ask for a movie, a show or music, and it's added to the library.", ContentType.Movie, ContentType.Tv, ContentType.Music)]
+        [TestCase("Ask for a movie or music, and it's added to the library.", ContentType.Movie, ContentType.Music)]
+        [TestCase("Ask for music, and it's added to the library.", ContentType.Music)]
+        [TestCase("Ask for a movie or a show, and it's added to the library.")]
+        public void the_first_line_names_only_whats_offered(string line, params ContentType[] offered)
+        {
+            DiscordText.WelcomeMessage(offered).Split('\n')[1].Should().Be(line);
+        }
+
+        [Test]
+        public async Task send_untouched_asks_for_everything_offered()
+        {
+            var form = (await Press(Carol)).LastReply;
+
+            form.Ephemeral.Should().BeTrue();
+            form.Content.Should().Be("**What do you want to be able to ask for?**\nEverything is picked. Remove what you don't want, or just press **Send**. You'll choose titles after you're let in.");
+            form.SelectMenu.Options.Select(o => (o.Label, o.Default)).Should().Equal(("Movies", true), ("TV", true));
+            form.Buttons.Select(b => b.Label).Should().Equal("Send", "Add a note");
+
+            var sent = (await PressOn(Carol, form, WelcomeRoutes.Send)).LastReply;
+
+            sent.Content.Should().Be("**Sent. Now an admin takes a look**\nYou asked for movies and TV shows. There's nothing else to do. When you're let in, you'll get a private message with a link to your channel.");
+            sent.Buttons.Select(b => (b.Label, b.CustomId)).Should().Equal(("Change what I asked for", $"{WelcomeRoutes.Change}:{LastRequest.Id}"));
+            LastRequest.ContentTypes.Should().Equal(ContentType.Movie, ContentType.Tv);
+            LastRequest.Note.Should().BeNull();
+        }
+
+        [Test]
+        public async Task with_one_kind_connected_there_is_no_menu()
+        {
+            Disconnect("Sonarr");
+            var form = (await Press(Carol)).LastReply;
+
+            form.Content.Should().Be("You're asking to request movies. You'll choose titles after you're let in.");
+            form.SelectMenu.Should().BeNull();
+
+            await PressOn(Carol, form, WelcomeRoutes.Send);
+            LastRequest.ContentTypes.Should().Equal(ContentType.Movie);
+        }
+
+        [Test]
+        public async Task with_nothing_connected_the_form_still_sends()
+        {
+            Disconnect("Sonarr");
+            Disconnect("Radarr");
+            Disconnect("Radarr 4K");
+            var form = (await Press(Carol)).LastReply;
+            form.SelectMenu.Should().BeNull();
+
+            (await PressOn(Carol, form, WelcomeRoutes.Send)).LastReply.Content.Should().Be("**Sent. Now an admin takes a look**\nThere's nothing else to do. When you're let in, you'll get a private message with a link to your channel.");
+            LastRequest.ContentTypes.Should().BeEmpty();
+        }
+
+        [Test]
+        public async Task a_waiting_request_is_changed_in_place_on_the_same_card()
+        {
+            var sent = (await AskForAccess(Carol, "Friend of Alice")).LastReply;
+            var asked = LastRequest;
+            Now = Now.AddHours(2);
+
+            var form = (await PressOn(Carol, sent, WelcomeRoutes.Change)).LastReply;
+            form.Content.Should().EndWith("Your note: “Friend of Alice”");
+            form.SelectMenu.Options.Select(o => o.Default).Should().Equal(true, true);
+            (await PressOn(Carol, form, WelcomeRoutes.Note)).Responder.LastModal.Fields.Single().Value.Should().Be("Friend of Alice");
+
+            var picked = await Pick(Carol, form, "tv");
+            picked.Content.Should().Contain("Pick what you want, then press **Send**.");
+            var changed = (await PressOn(Carol, picked, WelcomeRoutes.Send)).LastReply;
+
+            changed.Content.Should().Contain("You asked for TV shows.");
+            (LastRequest.Id, LastRequest.Requested, LastRequest.Note).Should().Be((asked.Id, asked.Requested, "Friend of Alice"), "the same request, as old as it was");
+            LastRequest.ContentTypes.Should().Equal(ContentType.Tv);
+            RequestCards.Should().ContainSingle("no second card and no new ping").Which.Content.Should().Contain("Would like: TV\n").And.Contain("Friend of Alice");
+            LastRequest.CardMessageId.Should().Be(asked.CardMessageId);
+            RequestCards.Single().Buttons.Should().HaveCount(2, "it still waits");
+
+            await SendWithNote(Carol, form, string.Empty);
+            LastRequest.Note.Should().BeNull("the note can be taken out again");
+            AuditTrail.Count(a => a.Action == "access.change").Should().Be(2);
+        }
+
+        [Test]
+        public async Task pressing_request_access_again_offers_the_same_change()
+        {
+            await AskForAccess(Carol, null, "movie");
+
+            var again = (await Press(Carol)).LastReply;
+
+            (await PressOn(Carol, again, WelcomeRoutes.Change)).LastReply.SelectMenu.Options.Single(o => o.Default).Value.Should().Be("movie");
+        }
+
+        [Test]
+        public async Task a_request_answered_while_the_form_is_open_isnt_changed()
+        {
+            var sent = (await AskForAccess(Carol, null, "movie")).LastReply;
+            var form = (await PressOn(Carol, sent, WelcomeRoutes.Change)).LastReply;
+            await Approve(LastRequest.Id, ("movie", "auto"));
+
+            var told = DiscordText.WelcomeAlreadyIn(UserFor(Carol).PrivateChannelId);
+            (await PressOn(Carol, form, WelcomeRoutes.Send)).LastReply.Content.Should().Be(told);
+            (await SendWithNote(Carol, form, "too late")).LastReply.Content.Should().Be(told);
+            (await PressOn(Carol, sent, WelcomeRoutes.Change)).LastReply.Content.Should().Be(told);
+            LastRequest.Note.Should().BeNull();
+        }
+
+        [Test]
+        public async Task a_request_declined_while_the_form_is_open_says_so()
+        {
+            var sent = (await AskForAccess(Carol, null, "movie")).LastReply;
+            var form = (await PressOn(Carol, sent, WelcomeRoutes.Change)).LastReply;
+            await Deny(LastRequest.Id, "Family only");
+
+            (await PressOn(Carol, form, WelcomeRoutes.Send)).LastReply.Content.Should().StartWith("Your Requestarr access request was declined: Family only. You can ask again");
+            LastRequest.Status.Should().Be(AccessRequestState.Denied);
+        }
+
+        [Test]
+        public async Task someone_an_admin_added_meanwhile_changes_nothing_and_hears_theyre_in()
+        {
+            var sent = (await AskForAccess(Carol, null, "movie")).LastReply;
+            var form = (await PressOn(Carol, sent, WelcomeRoutes.Change)).LastReply;
+            await Mocker.Resolve<IUserManagementService>().AddAsync(Carol, new Dictionary<ContentType, AccessState>(), Actor.System);
+
+            var told = DiscordText.WelcomeAlreadyIn(UserFor(Carol).PrivateChannelId);
+            (await SendWithNote(Carol, form, "too late")).LastReply.Content.Should().Be(told);
+            (await PressOn(Carol, sent, WelcomeRoutes.Change)).LastReply.Content.Should().Be(told);
+            LastRequest.Note.Should().BeNull();
+        }
+
+        [Test]
+        public async Task someone_let_in_and_removed_since_is_sent_back_to_the_button()
+        {
+            var sent = (await AskForAccess(Carol, null, "movie")).LastReply;
+            await Approve(LastRequest.Id, ("movie", "auto"));
+            await Mocker.Resolve<IUserManagementService>().RemoveAsync(Carol, Actor.System);
+
+            (await PressOn(Carol, sent, WelcomeRoutes.Change)).LastReply.Content.Should().Be(DiscordText.WelcomeFormChanged);
+        }
+
+        [Test]
+        public async Task a_request_for_none_of_the_kinds_isnt_changed_to_all_of_them()
+        {
+            var sent = (await AskForAccess(Carol, null, "movie")).LastReply;
+            var waiting = LastRequest;
+            waiting.ContentTypes = new List<ContentType>();
+            Mocker.Resolve<IAccessRequestRepository>().Update(waiting);
+
+            var form = (await PressOn(Carol, sent, WelcomeRoutes.Change)).LastReply;
+
+            form.SelectMenu.Options.Should().NotContain(o => o.Default);
+            form.Content.Should().Contain("Pick what you want");
+        }
+
+        [Test]
+        public void the_first_line_follows_the_connections()
+        {
+            Disconnect("Sonarr");
+
+            Mocker.Resolve<PanelService>().HandleAsync(new BackendsCheckedEvent());
+
+            WelcomeMessage.Cards.Single().Text.Should().Contain("Ask for a movie, and");
+        }
+
+        [Test]
+        public async Task nobody_changes_someone_elses_request()
+        {
+            var sent = (await AskForAccess(Carol, null, "movie")).LastReply;
+
+            (await PressOn(Bob, sent, WelcomeRoutes.Change)).LastReply.Content.Should().Be(DiscordText.WelcomeFormChanged);
+            (await Access.ChangeAsync(LastRequest.Id, Bob, new[] { ContentType.Tv }, "mine")).Message.Should().Be(DiscordText.WelcomeFormChanged);
+            LastRequest.ContentTypes.Should().Equal(ContentType.Movie);
+        }
+
+        [Test]
+        public async Task changes_have_a_limit_of_their_own_and_never_count_toward_the_pause()
+        {
+            await AskForAccess(Carol, null, "movie");
+            var id = LastRequest.Id;
+
+            for (var i = 1; i <= AccessRequestService.MostChanges; i++)
+            {
+                await Access.ChangeAsync(id, Carol, new[] { ContentType.Movie }, $"note {i}");
+            }
+
+            Now = Now.AddMinutes(4);
+            var refused = await Access.ChangeAsync(id, Carol, new[] { ContentType.Tv }, null);
+            refused.Message.Should().Be("That change wasn't saved: you've made a few in a row. Please wait 6 minutes before trying again.");
+            LastRequest.Note.Should().Be("note 5");
+            Mocker.Resolve<IWelcomeGuardRepository>().All().Should().BeEmpty();
+
+            Now = Now.AddMinutes(6);
+            await Access.ChangeAsync(id, Carol, new[] { ContentType.Tv }, null);
+            LastRequest.ContentTypes.Should().Equal(ContentType.Tv);
+        }
+
+        [Test]
+        public async Task pressing_send_twice_asks_once()
+        {
+            var form = (await Press(Carol)).LastReply;
+
+            await Task.WhenAll(PressOn(Carol, form, WelcomeRoutes.Send), PressOn(Carol, form, WelcomeRoutes.Send));
+
+            Mocker.Resolve<IAccessRequestRepository>().All().Should().ContainSingle();
+            RequestCards.Should().ContainSingle();
+        }
+
+        // Forms from before December 2026: the media server came third in their buttons.
+        [Test]
+        public async Task a_form_opened_before_the_update_sends_or_says_to_press_the_button_again()
+        {
+            (await Press(Carol, "welcome-next:movie:plex")).LastReply.Content.Should().Be("This form is out of date. Press **Request access** again.");
+            var modal = (await Press(Carol, "welcome-next:movie:")).Responder.LastModal;
+            modal.Fields.Select(f => f.CustomId).Should().Equal(WelcomeRoutes.NoteField);
+
+            await Harness.SendAsync(FakeInteraction.ModalSubmit("welcome-form:movie::f").WithField(WelcomeRoutes.NoteField, "hello").By(Carol, "carol").InGuild(FakeDiscordGuild.Guild).InChannel(WelcomeChannel));
+
+            LastRequest.ContentTypes.Should().Equal(ContentType.Movie);
+            LastRequest.Note.Should().Be("hello");
         }
 
         [Test]
@@ -38,16 +279,15 @@ namespace Requestarr.Core.Test.Welcome
             var click = await Press(Carol);
             click.LastReply.Ephemeral.Should().BeTrue();
             click.LastReply.SelectMenu.Options.Select(o => o.Label).Should().Equal("Movies", "TV");
-            click.LastReply.Buttons.Single().Disabled.Should().BeTrue("Continue waits for a choice");
 
             var sent = await AskForAccess(Carol, "Friend of Alice", "movie", "tv");
 
-            sent.LastReply.Content.Should().Be(DiscordText.AccessRequestSentToAdmin);
+            sent.LastReply.Content.Should().Be(DiscordText.WelcomeSent(new[] { ContentType.Movie, ContentType.Tv }));
             var request = LastRequest;
             (request.DiscordUserId, request.ContentTypes, request.Note, request.Status).Should().Be((Carol.ToString(), request.ContentTypes, "Friend of Alice", AccessRequestState.Pending));
             request.ContentTypes.Should().Equal(ContentType.Movie, ContentType.Tv);
 
-            var card = AdminRoom.Messages.Single(m => m.Content != null && m.Content.StartsWith("🙋"));
+            var card = RequestCards.Single();
             card.Content.Should().Contain("**carol**").And.Contain($"<@{Carol}>").And.Contain("Would like: Movies, TV").And.Contain("Friend of Alice");
             card.Buttons.Select(b => b.CustomId).Should().Equal($"{AccessRoutes.Approve}:{request.Id}", $"{AccessRoutes.Deny}:{request.Id}");
             Mocker.Resolve<IAdminQueue>().Items().Select(i => i.Key).Should().Contain($"a{request.Id}");
@@ -68,9 +308,9 @@ namespace Requestarr.Core.Test.Welcome
             var access = Mocker.Resolve<IUserMediaAccessRepository>().GetForUser(user.Id).ToDictionary(a => a.ContentType, a => a.State);
             (access[ContentType.Movie], access[ContentType.Tv], access[ContentType.Music]).Should().Be((AccessState.AutoApprove, AccessState.NeedsApproval, AccessState.Off));
             run.LastReply.Content.Should().Contain("Approved by owner").And.Contain($"<#{user.PrivateChannelId}>");
-            LastDirectMessage(Carol).Content.Should().Contain("You're in!").And.Contain($"<#{user.PrivateChannelId}>");
+            LastDirectMessage(Carol).Content.Should().Be($"You're in! Open <#{user.PrivateChannelId}> and type **/request** to ask for your first title.");
             LastRequest.Status.Should().Be(AccessRequestState.Approved);
-            AdminRoom.Messages.Single(m => m.Content != null && m.Content.StartsWith("🙋")).Buttons.Should().BeEmpty("the card shows the outcome instead");
+            RequestCards.Single().Buttons.Should().BeEmpty("the card shows the outcome instead");
             Mocker.Resolve<IAdminQueue>().Items().Should().NotContain(i => i.Key == $"a{request.Id}");
         }
 
@@ -87,7 +327,7 @@ namespace Requestarr.Core.Test.Welcome
             var access = Mocker.Resolve<IUserMediaAccessRepository>().GetForUser(user.Id).ToDictionary(a => a.ContentType, a => a.State);
             (access[ContentType.Movie], access[ContentType.Tv]).Should().Be((AccessState.AutoApprove, AccessState.Off));
             LastRequest.Status.Should().Be(AccessRequestState.Approved);
-            AdminRoom.Messages.Should().NotContain(m => m.Content != null && m.Content.StartsWith("🙋"), "nothing for an admin to decide");
+            RequestCards.Should().BeEmpty("nothing for an admin to decide");
             Mocker.Resolve<IAdminQueue>().Items().Should().BeEmpty();
             LastDirectMessage(FakeDiscordGuild.Owner).Should().BeNull("they were told right there");
         }
@@ -130,10 +370,10 @@ namespace Requestarr.Core.Test.Welcome
             var again = await Press(Carol);
 
             again.LastReply.Ephemeral.Should().BeTrue();
-            again.LastReply.Content.Should().Be(DiscordText.WelcomePending(Now));
+            again.LastReply.Content.Should().Be(DiscordText.WelcomeSent(new[] { ContentType.Movie }));
             again.LastReply.SelectMenu.Should().BeNull("no second form");
             Mocker.Resolve<IAccessRequestRepository>().All().Should().ContainSingle();
-            AdminRoom.Messages.Count(m => m.Content != null && m.Content.StartsWith("🙋")).Should().Be(1, "no message to the admin per click");
+            RequestCards.Should().ContainSingle("no message to the admin per click");
         }
 
         [Test]
@@ -154,7 +394,7 @@ namespace Requestarr.Core.Test.Welcome
             Mocker.Resolve<IAccessRequestRepository>().All().Should().ContainSingle();
 
             Now = Now.AddDays(5);
-            (await Press(Carol)).LastReply.SelectMenu.CustomId.Should().Be(WelcomeRoutes.Types, "after the cooldown they can ask again");
+            (await Press(Carol)).LastReply.SelectMenu.CustomId.Should().StartWith(WelcomeRoutes.Types, "after the cooldown they can ask again");
         }
 
         [Test]

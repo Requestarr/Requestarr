@@ -1,0 +1,3 @@
+audience: users
+kind: changed
+line: **Asking for access is one button:** press Request access, then Send. Everything is picked already, a note is optional, and you can change what you asked for while you wait. Once you're in, you ask for Plex or another media server from your own channel.

@@ -4,7 +4,7 @@ using System.Linq;
 namespace Requestarr.Core.MediaServers
 {
     // The media servers the admin has actually connected, one entry per kind (Plex, Jellyfin). Every media server
-    // button (the welcome channel's, the link button on member panels) shows only for these.
+    // button (such as the link button on member panels) shows only for these.
     public interface IMediaServerConnections
     {
         IReadOnlyList<MediaServerProvider> Connected();

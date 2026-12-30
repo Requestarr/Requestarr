@@ -89,7 +89,7 @@ namespace Requestarr.Core.Provisioning
         public AccessSpamProvisioning Spam { get; set; }
     }
 
-    // Clicks on the welcome buttons that can't do anything (a request already open, a cooldown, the status again).
+    // Clicks on Request access that can't do anything (a request already open, a cooldown, the status again).
     public class AccessSpamProvisioning
     {
         // Only clicks within this many minutes count (default 60).

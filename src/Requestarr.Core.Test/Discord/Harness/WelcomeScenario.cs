@@ -38,22 +38,36 @@ namespace Requestarr.Core.Test.Discord.Harness
         protected Task<InteractionRun> Press(ulong member, string customId = WelcomeRoutes.Request) =>
             Harness.SendAsync(FakeInteraction.Button(customId).By(member, Discord.Members[member].Username).InGuild(FakeDiscordGuild.Guild).InChannel(WelcomeChannel).OnMessage(ulong.Parse(Config.WelcomeMessageId)));
 
-        // The whole form: Request access, pick the types, Continue, and send with a note.
+        // A button of the private form or answer, by its route.
+        protected Task<InteractionRun> PressOn(ulong member, InteractionReply shown, string route) =>
+            Press(member, shown.Buttons.Single(b => b.CustomId.StartsWith(route + ":")).CustomId);
+
+        // The form's menu, with these picked.
+        protected async Task<InteractionReply> Pick(ulong member, InteractionReply form, params string[] types) =>
+            (await Harness.SendAsync(FakeInteraction.SelectMenu(form.SelectMenu.CustomId, types).By(member).InGuild(FakeDiscordGuild.Guild).InChannel(WelcomeChannel))).LastReply;
+
+        // Add a note, sent with this one.
+        protected async Task<InteractionRun> SendWithNote(ulong member, InteractionReply form, string note)
+        {
+            var opened = await PressOn(member, form, WelcomeRoutes.Note);
+
+            return await Harness.SendAsync(FakeInteraction.ModalSubmit(opened.Responder.LastModal.CustomId).WithField(WelcomeRoutes.NoteField, note)
+                .By(member, Discord.Members[member].Username).InGuild(FakeDiscordGuild.Guild).InChannel(WelcomeChannel));
+        }
+
+        // The whole form: Request access, these picked (none given: as it opens), then Send, or Add a note and send that.
         protected async Task<InteractionRun> AskForAccess(ulong member, string note, params string[] types)
         {
             var click = await Press(member);
 
-            if (click.Responder.LastReply?.SelectMenu?.CustomId != WelcomeRoutes.Types)
+            if (click.LastReply.Buttons.All(b => !b.CustomId.StartsWith(WelcomeRoutes.Send + ":")))
             {
                 return click;
             }
 
-            var picked = await Harness.SendAsync(FakeInteraction.SelectMenu(WelcomeRoutes.Types, types).By(member).InGuild(FakeDiscordGuild.Guild).InChannel(WelcomeChannel));
-            var next = picked.LastReply.Buttons.Single(b => b.CustomId.StartsWith(WelcomeRoutes.Continue)).CustomId;
-            var form = await Harness.SendAsync(FakeInteraction.Button(next).By(member).InGuild(FakeDiscordGuild.Guild).InChannel(WelcomeChannel));
+            var form = types.Length == 0 ? click.LastReply : await Pick(member, click.LastReply, types);
 
-            return await Harness.SendAsync(FakeInteraction.ModalSubmit(form.Responder.LastModal.CustomId).WithField(WelcomeRoutes.NoteField, note ?? string.Empty)
-                .By(member, Discord.Members[member].Username).InGuild(FakeDiscordGuild.Guild).InChannel(WelcomeChannel));
+            return note == null ? await PressOn(member, form, WelcomeRoutes.Send) : await SendWithNote(member, form, note);
         }
 
         protected AccessRequest LastRequest => Mocker.Resolve<IAccessRequestRepository>().All().OrderBy(r => r.Id).LastOrDefault();

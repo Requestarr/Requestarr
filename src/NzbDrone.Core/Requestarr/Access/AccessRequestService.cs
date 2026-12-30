@@ -16,18 +16,21 @@ using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Access
 {
-    // Custom IDs of the welcome channel's buttons and the private form they open. {types}: "movie,tv"; {media}: a
-    // media server ("plex") or empty.
+    // Custom IDs of the welcome channel's button and the private form it opens. {types}: "movie,tv"; {ask}: the waiting
+    // request the form changes, or empty for a new one. The empty part in between was a media server until December 2026.
     public static class WelcomeRoutes
     {
         public const string Request = "welcome-request";       // the Request access button
-        public const string Media = "welcome-media";           // welcome-media:{provider}: one per connected media server
-        public const string Types = "welcome-types";           // the form's menu of content types (and media servers)
-        public const string Continue = "welcome-next";         // welcome-next:{types}:{media} -> the note form
-        public const string Form = "welcome-form";             // welcome-form:{types}:{media}:{f = from the form | d = from the welcome message}
-        public const string MediaForm = "welcome-media-form";  // welcome-media-form:{provider}
+        public const string Types = "welcome-types";           // welcome-types:{ask}: the form's menu of content types
+        public const string Send = "welcome-send";             // welcome-send:{types}::{ask}
+        public const string Note = "welcome-next";             // welcome-next:{types}::{ask} -> the note form
+        public const string Form = "welcome-form";             // welcome-form:{types}::{ask}, the note form sent
+        public const string Change = "welcome-change";         // welcome-change:{ask}: Change what I asked for
         public const string NoteField = "note";
-        public const string UsernameField = "username";
+
+        // On welcome messages and forms from before December 2026, when a media server was asked for here.
+        public const string EarlierMedia = "welcome-media";
+        public const string EarlierMediaForm = "welcome-media-form";
     }
 
     // Custom IDs on the admin side: the access request card (admin channel and /admin requests) and Unblock.
@@ -42,9 +45,12 @@ namespace Requestarr.Core.Access
         public const string ReasonField = "reason";
     }
 
-    // What a welcome button click leads to: the form, or a private answer and nothing else.
+    // What a press in the welcome channel leads to: the form, or a private answer and nothing else.
     public record WelcomeAnswer(bool OpenForm, string Message)
     {
+        // Their request while it waits, which the answer offers to change.
+        public AccessRequest Waiting { get; init; }
+
         public static WelcomeAnswer Form() => new(true, null);
 
         public static WelcomeAnswer Say(string message) => new(false, message);
@@ -55,12 +61,18 @@ namespace Requestarr.Core.Access
         // Content types someone can ask for: those with an instance that has connected at least once.
         IReadOnlyList<ContentType> OfferedTypes();
 
-        // A click on a welcome button. Clicks that can't do anything count towards the spam guard.
-        Task<WelcomeAnswer> ClickAsync(ulong discordUserId, MediaServerProvider? media = null);
+        // A click on Request access. Clicks that can't do anything count towards the spam guard.
+        Task<WelcomeAnswer> ClickAsync(ulong discordUserId);
 
         // An admin's request is approved straight away: their channel, the types they picked on auto-approve, the rest off.
-        Task<ServiceResult> SubmitAsync(ulong discordUserId, string username, string displayName, IReadOnlyList<ContentType> types, string note, MediaServerProvider? media, string mediaUsername, bool isAdmin = false);
-        Task<ServiceResult> SubmitMediaAsync(ulong discordUserId, string username, string displayName, MediaServerProvider provider, string mediaUsername);
+        Task<WelcomeAnswer> SubmitAsync(ulong discordUserId, string username, string displayName, IReadOnlyList<ContentType> types, string note, bool isAdmin = false);
+
+        // Their own waiting request, with other picks or another note (null: the note stays). The same request and the
+        // same card for the admins, who aren't told again. One answered meanwhile isn't changed: they're told the answer.
+        Task<WelcomeAnswer> ChangeAsync(int requestId, ulong discordUserId, IReadOnlyList<ContentType> types, string note);
+
+        // Where their own request stands.
+        WelcomeAnswer Answer(int requestId, ulong discordUserId);
 
         Task<ServiceResult> ApproveAsync(int requestId, IDictionary<ContentType, AccessState> levels, Actor admin, string adminName);
         Task<ServiceResult> DenyAsync(int requestId, string reason, Actor admin, string adminName);
@@ -83,9 +95,7 @@ namespace Requestarr.Core.Access
         private readonly IWelcomeGuardRepository _guards;
         private readonly IAccessSettings _settings;
         private readonly IUserManagementService _users;
-        private readonly IMediaServerAccessRequestRepository _mediaRequests;
         private readonly IMediaServerAccountRepository _accounts;
-        private readonly IMediaServerConnections _mediaServers;
         private readonly IBackendService _backends;
         private readonly IDiscordGuildGateway _gateway;
         private readonly IGuildSetupService _guildSetup;
@@ -94,15 +104,21 @@ namespace Requestarr.Core.Access
         private readonly Logger _logger;
 
         // One person's clicks are counted one at a time, so quick clicks can't block them twice.
-        private readonly ConcurrentDictionary<ulong, SemaphoreSlim> _memberLocks = new();
+        private readonly ConcurrentDictionary<ulong, SemaphoreSlim> _clickLocks = new();
+
+        // One person's request is sent, changed and decided one step at a time: pressing Send twice asks once, and a
+        // change never lands on an answered request. Apart from the clicks, which are answered at once while an approval
+        // is still making their channel.
+        private readonly ConcurrentDictionary<ulong, SemaphoreSlim> _requestLocks = new();
+
+        // When each waiting request was last changed. Kept in memory: a restart only lets someone change it sooner.
+        private readonly ConcurrentDictionary<int, List<DateTime>> _changes = new();
 
         public AccessRequestService(IAccessRequestRepository requests,
                                     IWelcomeGuardRepository guards,
                                     IAccessSettings settings,
                                     IUserManagementService users,
-                                    IMediaServerAccessRequestRepository mediaRequests,
                                     IMediaServerAccountRepository accounts,
-                                    IMediaServerConnections mediaServers,
                                     IBackendService backends,
                                     IDiscordGuildGateway gateway,
                                     IGuildSetupService guildSetup,
@@ -114,9 +130,7 @@ namespace Requestarr.Core.Access
             _guards = guards;
             _settings = settings;
             _users = users;
-            _mediaRequests = mediaRequests;
             _accounts = accounts;
-            _mediaServers = mediaServers;
             _backends = backends;
             _gateway = gateway;
             _guildSetup = guildSetup;
@@ -124,6 +138,10 @@ namespace Requestarr.Core.Access
             _events = events;
             _logger = logger;
         }
+
+        // How often a waiting request can be changed: each change edits the admins' card.
+        public const int MostChanges = 5;
+        public static readonly TimeSpan ChangesWithin = TimeSpan.FromMinutes(10);
 
         public Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
 
@@ -135,22 +153,9 @@ namespace Requestarr.Core.Access
 
         public bool IsBlocked(ulong discordUserId) => _guards.Find(discordUserId.ToString())?.Blocked != null;
 
-        public async Task<WelcomeAnswer> ClickAsync(ulong discordUserId, MediaServerProvider? media = null)
-        {
-            var gate = _memberLocks.GetOrAdd(discordUserId, _ => new SemaphoreSlim(1, 1));
-            await gate.WaitAsync();
+        public Task<WelcomeAnswer> ClickAsync(ulong discordUserId) => OneAtATime(_clickLocks, discordUserId, () => CountClickAsync(discordUserId));
 
-            try
-            {
-                return await CountClickAsync(discordUserId, media);
-            }
-            finally
-            {
-                gate.Release();
-            }
-        }
-
-        private async Task<WelcomeAnswer> CountClickAsync(ulong discordUserId, MediaServerProvider? media)
+        private async Task<WelcomeAnswer> CountClickAsync(ulong discordUserId)
         {
             var now = Clock();
             var guard = _guards.Find(discordUserId.ToString());
@@ -163,91 +168,176 @@ namespace Requestarr.Core.Access
             // A spam cooldown: every click is answered with the time left and does nothing else.
             if (SpamRules.CooldownLeft(guard, now) is { } left)
             {
-                return await CountAsync(discordUserId, guard, now, null, DiscordText.WelcomeSlowDown(left));
+                return await CountAsync(discordUserId, guard, now, WelcomeAnswer.Say(DiscordText.WelcomeSlowDown(left)), isWaiting: true);
             }
 
-            var status = Status(discordUserId, media, now);
+            var status = Status(discordUserId, now);
 
-            return status == null ? WelcomeAnswer.Form() : await CountAsync(discordUserId, guard, now, status, status);
+            return status == null ? WelcomeAnswer.Form() : await CountAsync(discordUserId, guard, now, status, isWaiting: false);
         }
 
-        public async Task<ServiceResult> SubmitAsync(ulong discordUserId, string username, string displayName, IReadOnlyList<ContentType> types, string note, MediaServerProvider? media, string mediaUsername, bool isAdmin = false)
-        {
-            // Checked again: the form may have stayed open while something changed.
-            if (IsBlocked(discordUserId))
+        public Task<WelcomeAnswer> SubmitAsync(ulong discordUserId, string username, string displayName, IReadOnlyList<ContentType> types, string note, bool isAdmin = false) =>
+            OneAtATime(_requestLocks, discordUserId, async () =>
             {
-                return ServiceResult.Fail(DiscordText.WelcomeBlocked);
-            }
+                // Checked again: the form may have stayed open while something changed.
+                if (IsBlocked(discordUserId))
+                {
+                    return WelcomeAnswer.Say(DiscordText.WelcomeBlocked);
+                }
 
-            if (Status(discordUserId, null, Clock()) is { } status)
-            {
-                return ServiceResult.Fail(status);
-            }
+                if (Status(discordUserId, Clock()) is { } status)
+                {
+                    return status;
+                }
 
-            if (media.HasValue && !ValidUsername(mediaUsername))
-            {
-                return ServiceResult.Fail(DiscordText.InvalidUsername);
-            }
+                var request = _requests.Insert(new AccessRequest
+                {
+                    DiscordUserId = discordUserId.ToString(),
+                    Username = username,
+                    DisplayName = displayName ?? username,
+                    ContentTypes = Offered(types),
+                    Note = Trimmed(note),
+                    Status = AccessRequestState.Pending,
+                    Requested = Clock()
+                });
 
-            var request = _requests.Insert(new AccessRequest
-            {
-                DiscordUserId = discordUserId.ToString(),
-                Username = username,
-                DisplayName = displayName ?? username,
-                ContentTypes = types.Where(t => OfferedTypes().Contains(t)).Distinct().OrderBy(t => t).ToList(),
-                Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
-                MediaProvider = media,
-                MediaUsername = media.HasValue ? mediaUsername.Trim() : null,
-                Status = AccessRequestState.Pending,
-                Requested = Clock()
+                if (isAdmin)
+                {
+                    return WelcomeAnswer.Say(await ApproveAdminAsync(request));
+                }
+
+                await PostCardAsync(request);
+
+                _audit.Record(Actor.Discord(discordUserId, username, null), "access.request", "access-request", request.Id.ToString(), string.Join(", ", request.ContentTypes));
+                _events.PublishEvent(new AdminQueueChangedEvent());
+
+                return Sent(request);
             });
 
-            if (isAdmin)
+        public Task<WelcomeAnswer> ChangeAsync(int requestId, ulong discordUserId, IReadOnlyList<ContentType> types, string note) =>
+            OneAtATime(_requestLocks, discordUserId, async () =>
             {
-                var levels = ContentTypes.Offered.ToDictionary(t => t, t => request.ContentTypes.Contains(t) ? AccessState.AutoApprove : AccessState.Off);
-                var admin = _users.EnsureAdminUser(discordUserId, username, displayName);
-                var result = await ApproveAsync(request.Id, levels, Actor.Discord(discordUserId, username, admin.Id), DiscordText.AutomaticForAdmins, tellMember: false);
+                if (Answer(requestId, discordUserId) is { Waiting: null } answer)
+                {
+                    return answer;
+                }
 
-                return result.Success ? ServiceResult.Ok(DiscordText.AdminChannelReady(_users.FindByDiscordId(discordUserId)?.PrivateChannelId)) : result;
-            }
+                var request = _requests.Find(requestId);
+                var picked = Offered(types);
+                var newNote = note == null ? request.Note : Trimmed(note);
 
-            await PostCardAsync(request);
+                if (picked.SequenceEqual(request.ContentTypes) && newNote == request.Note)
+                {
+                    return Sent(request);
+                }
 
-            var detail = string.Join(", ", request.ContentTypes) + (media.HasValue ? $"; {media} {request.MediaUsername}" : string.Empty);
-            _audit.Record(Actor.Discord(discordUserId, username, null), "access.request", "access-request", request.Id.ToString(), detail);
-            _events.PublishEvent(new AdminQueueChangedEvent());
+                if (CountChange(requestId) is { } wait)
+                {
+                    return WelcomeAnswer.Say(DiscordText.AccessRequestNotChanged(wait)) with { Waiting = request };
+                }
 
-            return ServiceResult.Ok(DiscordText.AccessRequestSentToAdmin);
-        }
+                request.ContentTypes = picked;
+                request.Note = newNote;
+                _requests.SetFields(request, r => r.ContentTypes, r => r.Note);
+                await EditCardAsync(request, AdminCard(request));
 
-        public async Task<ServiceResult> SubmitMediaAsync(ulong discordUserId, string username, string displayName, MediaServerProvider provider, string mediaUsername)
+                _audit.Record(Actor.Discord(discordUserId, request.Username, null), "access.change", "access-request", request.Id.ToString(), string.Join(", ", request.ContentTypes));
+                _events.PublishEvent(new AdminQueueChangedEvent());
+
+                return Sent(request);
+            });
+
+        public WelcomeAnswer Answer(int requestId, ulong discordUserId)
         {
             if (IsBlocked(discordUserId))
             {
-                return ServiceResult.Fail(DiscordText.WelcomeBlocked);
+                return WelcomeAnswer.Say(DiscordText.WelcomeBlocked);
             }
 
-            if (!_mediaServers.IsConnected(provider))
+            var request = _requests.Find(requestId);
+
+            if (request == null || request.DiscordUserId != discordUserId.ToString())
             {
-                return ServiceResult.Fail(DiscordText.MediaServerNotConnected(provider));
+                return WelcomeAnswer.Say(DiscordText.WelcomeFormChanged);
             }
 
-            if (Status(discordUserId, provider, Clock()) is { } status)
+            // In already: let in by this request, or added by an admin while it waited.
+            if (MemberAnswer(discordUserId) is { } member)
             {
-                return ServiceResult.Fail(status);
+                return member;
             }
 
-            // Someone who isn't a member yet gets a record without a channel, like an admin who requests; the link
-            // request then goes to the admin exactly as Link Plex does.
-            var user = _users.EnsureRecord(discordUserId, username, displayName);
+            if (request.Status == AccessRequestState.Pending)
+            {
+                return Sent(request);
+            }
 
-            return await _users.RequestMediaServerAccessAsync(user, discordUserId, provider, mediaUsername);
+            if (request.Status == AccessRequestState.Denied)
+            {
+                var askAgain = AskAgainFrom(request);
+
+                return WelcomeAnswer.Say(DiscordText.AccessRequestDeniedMember(request.Reason, askAgain > Clock() ? askAgain : null));
+            }
+
+            // Approved, and removed since: they ask again.
+            return WelcomeAnswer.Say(DiscordText.WelcomeFormChanged);
         }
 
-        public Task<ServiceResult> ApproveAsync(int requestId, IDictionary<ContentType, AccessState> levels, Actor admin, string adminName) =>
-            ApproveAsync(requestId, levels, admin, adminName, tellMember: true);
+        private static WelcomeAnswer Sent(AccessRequest request) => WelcomeAnswer.Say(DiscordText.WelcomeSent(request.ContentTypes)) with { Waiting = request };
 
-        private async Task<ServiceResult> ApproveAsync(int requestId, IDictionary<ContentType, AccessState> levels, Actor admin, string adminName, bool tellMember)
+        private List<ContentType> Offered(IReadOnlyList<ContentType> types) => OfferedTypes().Where(t => types.Contains(t)).OrderBy(t => t).ToList();
+
+        private static string Trimmed(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+        // Counts a change, or says how long to wait when there were too many already.
+        private TimeSpan? CountChange(int requestId)
+        {
+            var now = Clock();
+            var changes = _changes.GetOrAdd(requestId, _ => new List<DateTime>());
+            changes.RemoveAll(c => c <= now - ChangesWithin);
+
+            if (changes.Count >= MostChanges)
+            {
+                return changes[0] + ChangesWithin - now;
+            }
+
+            changes.Add(now);
+            return null;
+        }
+
+        // An admin's own request: their channel, the types they picked on auto-approve, the rest off.
+        private async Task<string> ApproveAdminAsync(AccessRequest request)
+        {
+            var discordId = ulong.Parse(request.DiscordUserId);
+            var levels = ContentTypes.Offered.ToDictionary(t => t, t => request.ContentTypes.Contains(t) ? AccessState.AutoApprove : AccessState.Off);
+            var admin = _users.EnsureAdminUser(discordId, request.Username, request.DisplayName);
+            var result = await DecideApprovedAsync(request.Id, levels, Actor.Discord(discordId, request.Username, admin.Id), DiscordText.AutomaticForAdmins, tellMember: false);
+
+            return result.Success ? DiscordText.AdminChannelReady(_users.FindByDiscordId(discordId)?.PrivateChannelId) : result.Message;
+        }
+
+        private static async Task<T> OneAtATime<T>(ConcurrentDictionary<ulong, SemaphoreSlim> locks, ulong discordUserId, Func<Task<T>> work)
+        {
+            var gate = locks.GetOrAdd(discordUserId, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync();
+
+            try
+            {
+                return await work();
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        // Whoever asked, for the lock on their request: 0 for one that doesn't exist, which is then refused.
+        private ulong Asker(int requestId) => ulong.TryParse(_requests.Find(requestId)?.DiscordUserId, out var id) ? id : 0;
+
+        public Task<ServiceResult> ApproveAsync(int requestId, IDictionary<ContentType, AccessState> levels, Actor admin, string adminName) =>
+            OneAtATime(_requestLocks, Asker(requestId), () => DecideApprovedAsync(requestId, levels, admin, adminName, tellMember: true));
+
+        private async Task<ServiceResult> DecideApprovedAsync(int requestId, IDictionary<ContentType, AccessState> levels, Actor admin, string adminName, bool tellMember)
         {
             var request = _requests.Find(requestId);
 
@@ -302,7 +392,10 @@ namespace Requestarr.Core.Access
             return ServiceResult.Ok(outcome);
         }
 
-        public async Task<ServiceResult> DenyAsync(int requestId, string reason, Actor admin, string adminName)
+        public Task<ServiceResult> DenyAsync(int requestId, string reason, Actor admin, string adminName) =>
+            OneAtATime(_requestLocks, Asker(requestId), () => DecideDeniedAsync(requestId, reason, admin, adminName));
+
+        private async Task<ServiceResult> DecideDeniedAsync(int requestId, string reason, Actor admin, string adminName)
         {
             var request = _requests.Find(requestId);
 
@@ -320,7 +413,7 @@ namespace Requestarr.Core.Access
             request.Decided = Clock();
             request.DecidedByUserId = admin.UserId;
             request.DecidedByName = adminName;
-            request.Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+            request.Reason = Trimmed(reason);
             _requests.Update(request);
 
             var outcome = DiscordText.AccessRequestDeniedCard(request, adminName);
@@ -396,70 +489,49 @@ namespace Requestarr.Core.Access
             }
         }
 
-        // Why this click can't open a form, or null when it can.
-        private string Status(ulong discordUserId, MediaServerProvider? media, DateTime now)
+        // Why this click can't open the form, or null when it can.
+        private WelcomeAnswer Status(ulong discordUserId, DateTime now)
         {
-            var user = _users.FindByDiscordId(discordUserId);
-            var member = user != null && user.Status != UserStatus.Removed && user.PrivateChannelId != null;
-
-            if (user?.Status == UserStatus.Suspended && user.PrivateChannelId != null)
+            if (MemberAnswer(discordUserId) is { } member)
             {
-                return DiscordText.WelcomeSuspended;
-            }
-
-            if (media is { } provider)
-            {
-                return MediaStatus(discordUserId, user, provider);
-            }
-
-            if (member)
-            {
-                return DiscordText.WelcomeAlreadyIn(user.PrivateChannelId);
+                return member;
             }
 
             if (PendingFor(discordUserId) is { } pending)
             {
-                return DiscordText.WelcomePending(pending.Requested);
+                return Sent(pending);
             }
 
             var last = _requests.ForMember(discordUserId.ToString()).LastOrDefault();
 
             if (last?.Status == AccessRequestState.Denied && AskAgainFrom(last) is { } from && from > now)
             {
-                return DiscordText.WelcomeDeniedWait(last.Reason, from);
+                return WelcomeAnswer.Say(DiscordText.WelcomeDeniedWait(last.Reason, from));
             }
 
             return null;
         }
 
-        // Why this click can't open the media server form, or null when it can.
-        private string MediaStatus(ulong discordUserId, RequestarrUser user, MediaServerProvider provider)
+        // What someone who's in already is told, or null for anyone else.
+        private WelcomeAnswer MemberAnswer(ulong discordUserId)
         {
-            if (user != null && _accounts.GetForUser(user.Id).Any(a => a.Provider == provider))
+            var user = _users.FindByDiscordId(discordUserId);
+
+            if (user?.PrivateChannelId == null || user.Status == UserStatus.Removed)
             {
-                return DiscordText.WelcomeMediaLinked(provider);
+                return null;
             }
 
-            if (user != null && _mediaRequests.GetPendingForUser(user.Id).Any(r => r.Provider == provider))
-            {
-                return DiscordText.AccessRequestAlreadyPending;
-            }
-
-            if (PendingFor(discordUserId) is { MediaProvider: { } asked } open && asked == provider)
-            {
-                return DiscordText.WelcomePending(open.Requested);
-            }
-
-            return null;
+            return WelcomeAnswer.Say(user.Status == UserStatus.Suspended ? DiscordText.WelcomeSuspended : DiscordText.WelcomeAlreadyIn(user.PrivateChannelId));
         }
 
         private DateTime? AskAgainFrom(AccessRequest denied) =>
             _settings.DenialCooldownDays > 0 && denied.Decided.HasValue ? denied.Decided.Value.AddDays(_settings.DenialCooldownDays) : null;
 
         // A click that couldn't do anything: one row per person, rewritten, never a message to the admin, except the
-        // one notice when it blocks them. The answer: their status (null during a cooldown), and how long to wait if
-        // this click started a cooldown; otherwise `answer`.
-        private async Task<WelcomeAnswer> CountAsync(ulong discordUserId, WelcomeGuard guard, DateTime now, string status, string answer)
+        // one notice when it blocks them. A click that starts a cooldown is told how long to wait too, or only that when
+        // they were already waiting.
+        private async Task<WelcomeAnswer> CountAsync(ulong discordUserId, WelcomeGuard guard, DateTime now, WelcomeAnswer answer, bool isWaiting)
         {
             guard ??= new WelcomeGuard { DiscordUserId = discordUserId.ToString() };
             var outcome = SpamRules.Count(guard, now, _settings);
@@ -473,19 +545,19 @@ namespace Requestarr.Core.Access
 
                 case GuardOutcome.ShortCooldown:
                 case GuardOutcome.LongCooldown:
-                    _logger.Info("Welcome buttons: member {0} is waiting {1} after repeated clicks", discordUserId, guard.CooldownUntil - now);
+                    _logger.Info("Request access: member {0} is waiting {1} after repeated clicks", discordUserId, guard.CooldownUntil - now);
                     var wait = DiscordText.WelcomeSlowDown(guard.CooldownUntil.Value - now);
-                    return WelcomeAnswer.Say(status == null ? wait : status + "\n" + wait);
+                    return isWaiting ? WelcomeAnswer.Say(wait) : answer with { Message = answer.Message + "\n" + wait };
 
                 default:
-                    return WelcomeAnswer.Say(answer);
+                    return answer;
             }
         }
 
         private async Task BlockAsync(ulong discordUserId, WelcomeGuard guard)
         {
-            _logger.Info("Member {0} is blocked from the welcome buttons after repeated clicks", discordUserId);
-            _audit.Record(Actor.System, "access.block", "member", discordUserId.ToString(), "repeated clicks on the welcome buttons");
+            _logger.Info("Member {0} is blocked from asking for access after repeated clicks", discordUserId);
+            _audit.Record(Actor.System, "access.block", "member", discordUserId.ToString(), "repeated clicks on Request access");
 
             try
             {
@@ -555,7 +627,7 @@ namespace Requestarr.Core.Access
             try
             {
                 request.CardMessageId = (await _gateway.SendMessageAsync(adminChannel, AdminCard(request))).ToString();
-                _requests.Update(request);
+                _requests.SetFields(request, r => r.CardMessageId);
             }
             catch (Exception ex)
             {
@@ -564,7 +636,10 @@ namespace Requestarr.Core.Access
         }
 
         // The card in the admin channel shows the outcome and loses its buttons.
-        private async Task CloseCardAsync(AccessRequest request, string outcome)
+        private Task CloseCardAsync(AccessRequest request, string outcome) =>
+            EditCardAsync(request, new InteractionReply { Content = DiscordText.AccessRequestAdminCard(request) + "\n" + outcome });
+
+        private async Task EditCardAsync(AccessRequest request, InteractionReply shows)
         {
             if (!ulong.TryParse(_guildSetup.GetConfig()?.AdminChannelId, out var adminChannel) || !ulong.TryParse(request.CardMessageId, out var card))
             {
@@ -573,7 +648,7 @@ namespace Requestarr.Core.Access
 
             try
             {
-                await _gateway.EditMessageAsync(adminChannel, card, new InteractionReply { Content = DiscordText.AccessRequestAdminCard(request) + "\n" + outcome });
+                await _gateway.EditMessageAsync(adminChannel, card, shows);
             }
             catch (Exception ex)
             {
@@ -589,7 +664,7 @@ namespace Requestarr.Core.Access
             {
                 if (!await _gateway.SendDirectMessageAsync(discordUserId, new InteractionReply { Content = message }))
                 {
-                    _logger.Info("Member {0} doesn't accept private messages; they'll see the outcome on the welcome button", discordUserId);
+                    _logger.Info("Member {0} doesn't accept private messages; they'll see the outcome when they press Request access", discordUserId);
                 }
             }
             catch (Exception ex)
@@ -597,7 +672,5 @@ namespace Requestarr.Core.Access
                 _logger.Warn(ex, "Could not send member {0} the outcome of their access request", discordUserId);
             }
         }
-
-        private static bool ValidUsername(string username) => !string.IsNullOrWhiteSpace(username) && username.Trim().Length <= 100;
     }
 }

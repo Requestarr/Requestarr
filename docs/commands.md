@@ -108,7 +108,7 @@ For TV, the status repeats which seasons were requested.
 
 ### Your welcome
 
-The first message in your channel says what you can do there: the commands you can use (click one to start it), and how to ask for media server access while you don't have it. It changes in place when your access, your linked account or the server's media server changes. If the server's old request bot had requests of yours, it says so, with **Bring over my old requests**: press it and each one is posted in your channel as a card, oldest first, once. Then the note and the button go.
+The first message in your channel says what you can do there: the commands you can use (click one to start it), where to see what's being added, and how to ask for media server access while you don't have it. It changes in place when your access, your linked account or the server's media server changes. If the server's old request bot had requests of yours, it says so, with **Bring over my old requests**: press it and each one is posted in your channel as a card, oldest first, once. Then the note and the button go.
 
 ### Your panel
 
@@ -323,8 +323,7 @@ Deleting removes the files and the title from Sonarr or Radarr without excluding
 
 | Button | Who | What it does |
 |---|---|---|
-| **Request access** | anyone | A private form: the types they'd like (only connected ones), then **Continue** and an optional note. Sends the admin a card. One open request per person; after a denial, they can ask again after the cooldown. Members already in are told where their channel is. Admins get their own channel straight away, with what they picked on automatic approval. |
-| **Plex access**, **Jellyfin access** | anyone | Only for media servers the admin has connected. Asks for media server access like Link Plex. |
+| **Request access** | anyone | A private form with every connected type picked: **Send** sends it, **Add a note** adds a note first. Sends the admin a card. While it waits, **Change what I asked for** changes the same request and card. One open request per person; after a denial, they can ask again after the cooldown. Members already in are told where their channel is. Admins get their own channel straight away, with what they picked on automatic approval. |
 
 Clicks that can't do anything are answered privately; repeated ones make the person wait (5 within an hour: 1 minute; 10: 24 hours) and 5 more within 24 hours block them: the **Requestarr Blocked** role hides the welcome channel and shows `#requestarr-access-blocked`. **Unblock** on the admin notice or their member card lifts it, as does removing the role.
 

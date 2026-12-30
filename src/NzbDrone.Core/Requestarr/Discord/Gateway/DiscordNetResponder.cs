@@ -191,7 +191,7 @@ namespace Requestarr.Core.Discord.Gateway
             foreach (var field in modal.Fields)
             {
                 var style = field.Paragraph ? TextInputStyle.Paragraph : TextInputStyle.Short;
-                builder.AddTextInput(DiscordLimits.Truncate(field.Label, 45), field.CustomId, style, required: field.Required, maxLength: field.MaxLength);
+                builder.AddTextInput(DiscordLimits.Truncate(field.Label, 45), field.CustomId, style, required: field.Required, maxLength: field.MaxLength, value: field.Value);
             }
 
             return _interaction.RespondWithModalAsync(builder.Build());

@@ -34,9 +34,6 @@ namespace Requestarr.Core.Users
         ServiceResult SetAccess(ulong discordUserId, ContentType type, AccessState state, Actor actor);
         RequestarrUser EnsureAdminUser(ulong discordUserId, string username, string displayName);
 
-        // A record without a role or channel, so something someone asks for has an owner before they're added.
-        RequestarrUser EnsureRecord(ulong discordUserId, string username, string displayName);
-
         // Someone an import names. InServer: whether they're in the Discord server now, or null when unknown. Source:
         // where their history came from.
         RequestarrUser EnsureImported(ulong discordUserId, string name, bool? inServer, string source);
@@ -349,11 +346,6 @@ namespace Requestarr.Core.Users
         public RequestarrUser EnsureAdminUser(ulong discordUserId, string username, string displayName)
         {
             return FindByDiscordId(discordUserId) ?? CreateRecord(discordUserId, username, displayName, "user.admin-record");
-        }
-
-        public RequestarrUser EnsureRecord(ulong discordUserId, string username, string displayName)
-        {
-            return FindByDiscordId(discordUserId) ?? CreateRecord(discordUserId, username, displayName, "user.record");
         }
 
         // Members and earlier records as they are. Anyone else is recorded once as Imported (ImportedElsewhere when they

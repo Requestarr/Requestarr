@@ -55,7 +55,8 @@ namespace Requestarr.Core.Test.Welcome
                 "`/history` see what you've asked for\n" +
                 "`/replace` swap out a broken episode, movie or song\n" +
                 "`/upgrade` get a better-quality copy\n" +
-                "`/help` everything else");
+                "`/help` everything else\n\n" +
+                $"See what's being added in <#{Config.MemberFeedChannelId}>, and press **Follow** to hear when it's ready.");
             WelcomeOf(Alice).Buttons.Should().BeEmpty();
             ChannelFor(Alice).MessageIds.First().ToString().Should().Be(UserFor(Alice).WelcomeMessageId);
         }

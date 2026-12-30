@@ -422,7 +422,7 @@ namespace Requestarr.Core.Test.Imports
         {
             // Waiting for approval (no Sonarr item yet), on another Sonarr: still the same title, by its TheTVDB ID.
             const int OtherSonarr = 3;
-            var member = Mocker.Resolve<IUserManagementService>().EnsureRecord(900000000000200009, "jo", "Jo");
+            var member = Mocker.Resolve<IUserManagementService>().EnsureAdminUser(900000000000200009, "jo", "Jo");
             var existing = Mocker.Resolve<IRequestRepository>().Insert(new Request
             {
                 OwnerUserId = member.Id, ContentType = ContentType.Tv, Title = "Breaking Bad", TvdbId = 81189, BackendId = OtherSonarr, Status = RequestStatus.Pending, Requested = DateTime.UtcNow
@@ -437,7 +437,7 @@ namespace Requestarr.Core.Test.Imports
         [Test]
         public async Task a_show_recorded_from_a_flag_becomes_the_old_requesters_own_request_with_its_followers()
         {
-            var flagger = Mocker.Resolve<IUserManagementService>().EnsureRecord(900000000000200010, "kim", "Kim");
+            var flagger = Mocker.Resolve<IUserManagementService>().EnsureAdminUser(900000000000200010, "kim", "Kim");
             var record = Mocker.Resolve<IRequestRepository>().Insert(new Request
             {
                 OwnerUserId = Request.NoRequester, ContentType = ContentType.Tv, Title = "Breaking Bad", TvdbId = 81189, BackendId = Sonarr, ExternalItemId = 22,

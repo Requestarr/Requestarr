@@ -25,11 +25,11 @@ namespace Requestarr.Core.Discord
         public string InfoCategoryId { get; set; }
         public List<string> RequestCategoryIds { get; set; } = new();
 
-        // The welcome channel everyone can read, and its one message with the access request buttons.
+        // The welcome channel everyone can read, and its one message with the access request button.
         public string WelcomeChannelId { get; set; }
         public string WelcomeMessageId { get; set; }
 
-        // Someone who keeps clicking the welcome buttons gets the blocked role: it hides the welcome channel and
+        // Someone who keeps pressing Request access gets the blocked role: it hides the welcome channel and
         // shows the blocked channel, with its one message.
         public string BlockedRoleId { get; set; }
         public string BlockedChannelId { get; set; }

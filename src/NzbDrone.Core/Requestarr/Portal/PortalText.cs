@@ -42,6 +42,7 @@ namespace Requestarr.Core.Portal
             [BadEpisodes.EpisodeFlagService.FlagAction] = "Asked to replace",
             [BadEpisodes.EpisodeFlagService.ResultAction] = "Replacement finished",
             ["access.request"] = "Asked to join",
+            ["access.change"] = "Changed what they asked for",
             ["access.approve"] = "Access approved",
             ["access.deny"] = "Access denied",
             ["access.unblock"] = "Access requests unpaused",
