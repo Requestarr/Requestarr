@@ -19,8 +19,9 @@ their items under "## Unreleased", the way they add changelog lines; the staging
     name, steps and Expect together;
   - who checks it, on its last line (every Unreleased item; numbered versions without one are the owner's):
     "  - Checked automatically: the <check> check." naming one of the automated checks (docker/qa_checks.py), or
-    "  - Checked by the owner, <reason>: <why>." with the reason a person has to: needs human eyes, unsure of the
-    desired behavior, or couldn't verify;
+    "  - Checked by the owner, <reason>: <why>." with the reason a person has to: needs human eyes, or unsure of the
+    desired behavior. Whatever the owner must look at or decide is an item here, never a question elsewhere (owner,
+    2026-12-30). "couldn't verify" is only in numbered versions: a new item gets a check on dev instead (owner, 2026-11-27);
   - plain words, as in the changelog: no backticks, file names, paths, command flags, settings keys or environment
     variable names, since the owner reads these in Discord;
   - only what the QA server can test (owner, 2026-11-20): no Unreleased item needs the beta or production server
@@ -45,6 +46,8 @@ MAX_STEPS = 5
 MAX_EXPECT = 4
 MAX_SENTENCE_WORDS = 20
 MAX_ITEM_WORDS = 80
+# A reason only numbered versions still give: they are never edited.
+RETIRED_REASON = "couldn't verify"
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 # What only the beta or production server has: an item needing one can't be tested on QA.
 BETA_ONLY = [
@@ -169,7 +172,7 @@ def finished(item, wordings):
     wordings.add(wording)
     if item["unreleased"] and not item["checked"]:
         problems.append((line, "item '%s' must say who checks it on its last line: '  - Checked automatically: the <check> check.' "
-                               "or '  - Checked by the owner, <needs human eyes | unsure of the desired behavior | couldn't verify>: <why>.'" % name))
+                               "or '  - Checked by the owner, <needs human eyes | unsure of the desired behavior>: <why>.'" % name))
     return problems
 
 
@@ -191,10 +194,12 @@ def checker(number, line, item):
     item["checked"] = True
     if not match:
         return [(number, "an item's last line is only '  - Checked automatically: the <check> check.' or '  - Checked by the owner, "
-                         "<needs human eyes | unsure of the desired behavior | couldn't verify>: <why>.'")]
+                         "<needs human eyes | unsure of the desired behavior>: <why>.'")]
     # Numbered versions are never edited, so a check retired since stays named there.
     if item["unreleased"] and match.group("check") and match.group("check") not in CHECKS:
         return [(number, "item '%s' names no automated check: '%s' (the checks are in docker/qa_checks.py)" % (item["name"], match.group("check")))]
+    if item["unreleased"] and match.group("reason") == RETIRED_REASON:
+        return [(number, "item '%s' is the owner's only because the automated checks %s: build a check for it on dev" % (item["name"], RETIRED_REASON))]
     return long_sentences(number, item["name"], match.group("why") or "")
 
 
@@ -266,7 +271,9 @@ BREAKS = {
                      "  - Checked automatically: the web app header check.",
     "backticks": "- **Code**\n  - Steps:\n    1. Open `the file`.\n  - Expect:\n    - It.\n  - Checked automatically: the live passing check.",
     "which the QA server hasn't": "- **Beta install**\n  - Steps:\n    1. On the Synology, run the beta image.\n  - Expect:\n"
-                                  "    - It starts.\n  - Checked by the owner, couldn't verify: only on the Synology.",
+                                  "    - It starts.\n  - Checked by the owner, needs human eyes: only on the Synology.",
+    "build a check for it on dev": "- **Not checked**\n  - Steps:\n    1. Do it.\n  - Expect:\n    - It.\n"
+                                   "  - Checked by the owner, couldn't verify: no check covers it.",
     "a file name": "- **File**\n  - Steps:\n    1. Open provisioning.yml.\n  - Expect:\n    - It.\n  - Checked automatically: the live passing check.",
     "only version headings": "### Section",
     "goes once, on top": "## Unreleased",
