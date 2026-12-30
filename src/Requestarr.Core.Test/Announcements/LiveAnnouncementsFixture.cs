@@ -43,6 +43,9 @@ namespace Requestarr.Core.Test.Announcements
     public class LiveAnnouncementsFixture : DbTest
     {
         // LIVE_REAL_THRESHOLDS=1 waits the product's real 3 and 30 minutes instead.
+        // About half a minute: alone it took 10 seconds, and with every lane running Discord slows the bot down.
+        private const int PanelMoveTries = 120;
+
         private static readonly bool Real = Environment.GetEnvironmentVariable("LIVE_REAL_THRESHOLDS") == "1";
         private static readonly TimeSpan ShortAlert = Real ? ConnectionMonitor.DefaultAlertAfter : TimeSpan.FromSeconds(15);
         private static readonly TimeSpan ShortAnnounce = Real ? ConnectionMonitor.DefaultAnnounceAfter : TimeSpan.FromSeconds(30);
@@ -345,10 +348,13 @@ namespace Requestarr.Core.Test.Announcements
                 stillThere.Should().BeEmpty();
                 compose.Should().ContainSingle();
 
-                // The panel moves below the compose message: the new one is posted before the old one goes.
-                async Task<List<string>> OthersThen() => (await Others()).Where(t => !t.StartsWith(DiscordText.BuildNeedsComposeStart)).ToList();
-                await LiveLeftovers.GoneAsync(async () => (await OthersThen()).Count <= otherAfter.Count);
-                (await OthersThen()).Should().BeEquivalentTo(otherAfter, "only version cards go");
+                // The panel moves below the compose message a few seconds after it, the new one posted before the old one goes.
+                static bool IsPanel(IMessage m) => ButtonIds(m).Contains(PanelRoutes.AdminQueue);
+                var waited = Stopwatch.StartNew();
+                await LiveLeftovers.GoneAsync(async () => await Recent(adminRest) is var now && IsPanel(now[^1]) && now.Count(IsPanel) == 1, PanelMoveTries);
+                Log($"[move] the panel is alone and last after {waited.Elapsed.TotalSeconds:0.0} s");
+                var othersThen = (await Others()).Where(t => !t.StartsWith(DiscordText.BuildNeedsComposeStart));
+                othersThen.Should().BeEquivalentTo(otherAfter, "only version cards go");
                 announcements.CurrentVersion = () => build;
                 announcements.Changelog = () => ChangelogSource.FromMarkdown(embedded);
 
