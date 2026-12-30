@@ -15,7 +15,7 @@ namespace Requestarr.Core.Portal
         // Names shorter than this only match exactly: "al" is close to too many.
         private const int ShortestClose = 4;
 
-        // How many letters may differ for every this many in the shorter name: "eazycheaz" and "easycheese" are close.
+        // How many letters may differ for every this many in the shorter name: "moviebuff" and "moviebuf1" are close.
         private const int LettersPerDifference = 4;
 
         public static IReadOnlyDictionary<string, (int MemberId, ServerUserMatch Match)> Suggest(

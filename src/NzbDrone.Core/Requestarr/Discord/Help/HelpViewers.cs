@@ -9,6 +9,7 @@ using Requestarr.Core.Editions;
 using Requestarr.Core.Imports;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Metadata;
+using Requestarr.Core.Qa;
 using Requestarr.Core.Removals;
 using Requestarr.Core.Subtitles;
 using Requestarr.Core.Users;
@@ -42,6 +43,7 @@ namespace Requestarr.Core.Discord.Help
         private readonly IAccessSettings _accessSettings;
         private readonly IAvailabilitySettingsStore _availability;
         private readonly IReleaseEnvironment _environment;
+        private readonly IBugReportSettings _bugReports;
 
         public HelpViewers(IUserMediaAccessRepository access,
                            IMediaServerAccountRepository accounts,
@@ -56,7 +58,8 @@ namespace Requestarr.Core.Discord.Help
                            IGuildSetupService guildSetup,
                            IAccessSettings accessSettings,
                            IAvailabilitySettingsStore availability,
-                           IReleaseEnvironment environment)
+                           IReleaseEnvironment environment,
+                           IBugReportSettings bugReports)
         {
             _access = access;
             _accounts = accounts;
@@ -72,6 +75,7 @@ namespace Requestarr.Core.Discord.Help
             _accessSettings = accessSettings;
             _availability = availability;
             _environment = environment;
+            _bugReports = bugReports;
         }
 
         public HelpViewer Everything() => WithKinds(ContentTypes.Requestable) with { HasOldRequests = true };
@@ -109,6 +113,7 @@ namespace Requestarr.Core.Discord.Help
             Versions = kinds.Where(_editions.CanOffer).ToList(),
             HasDubOrSub = _backends.All().Any(b => _anime.ConfigFor(b).Enabled),
             HasTmdb = _metadata.CastEnabled,
+            FilesReports = _bugReports.CanFile,
             Removals = new HelpRemovals(DiscordText.FastDuration(_removals.VoteWindow), _removals.ReminderAfter.HasValue, _removals.DeleteFiles),
             Channels = HelpChannels.Of(_guildSetup.GetConfig())
         };

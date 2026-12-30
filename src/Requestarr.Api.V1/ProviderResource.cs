@@ -38,10 +38,7 @@ namespace Requestarr.Api.V1
                 Tags = definition.Tags,
                 Fields = SchemaBuilder.ToSchema(definition.Settings),
 
-                //requestarr/supported#{0} is a disambiguation page. the # should be a header on the page with appropriate details/link
-                // note: indexers get a different link
-                InfoLink = string.Format("https://github.com/Requestarr/Requestarr/wiki/Supported#{0}",
-                    definition.Implementation.ToLower().Replace(' ', '-'))
+                InfoLink = "https://github.com/Requestarr/Requestarr/blob/HEAD/docs/setup-guide.md"
             };
         }
 

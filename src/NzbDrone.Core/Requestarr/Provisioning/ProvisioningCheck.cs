@@ -24,7 +24,7 @@ namespace Requestarr.Core.Provisioning
                     HealthCheckResult.Error,
                     HealthCheckReason.ProvisioningFailed,
                     $"Provisioning file could not be applied: {result.Error}",
-                    "#provisioning-failed");
+                    "#102-how-the-file-works");
             }
 
             return new HealthCheck(GetType());

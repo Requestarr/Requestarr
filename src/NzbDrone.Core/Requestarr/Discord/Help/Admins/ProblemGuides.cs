@@ -2,6 +2,7 @@ using System.Linq;
 using Requestarr.Core.Availability;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord.Help.Members;
+using Requestarr.Core.Qa;
 using Requestarr.Core.Requests;
 using static Requestarr.Core.Discord.Help.Admins.AdminHelpText;
 
@@ -10,6 +11,7 @@ namespace Requestarr.Core.Discord.Help.Admins
     public static class ProblemGuides
     {
         private const string Key = "problems";
+        private const string ReportsStayHere = $"To tell the people who build Requestarr, press **{QaText.OpenOnGitHub}** on the report.";
 
         public static HelpIndex Topic(AdminHelpViewer viewer) => HelpIndex.Of(
             Key,
@@ -33,7 +35,7 @@ namespace Requestarr.Core.Discord.Help.Admins
                 "Requestarr backs up its data before it changes anything.",
                 $"{viewer.Channels.AdminUpdates} gets a card with what's new."),
             GoodToKnow = HelpLines.Of(
-                $"[The setup guide]({viewer.UpdateGuide}) has each press, for each way of running it.",
+                $"[The setup guide]({viewer.UpdateGuide}) has the commands.",
                 $"Requestarr looks for a new version once a day, and never installs one. To stop the messages, turn off **{WebTellNewVersions}** in the web app, under {WebSettings}, {WebGeneral}.")
         };
 
@@ -87,6 +89,6 @@ namespace Requestarr.Core.Discord.Help.Admins
         };
 
         // Members' own guide, without what's only for them.
-        private static HelpGuide Report(AdminHelpViewer viewer) => NewsGuides.Report(viewer.Members) with { GoodToKnow = HelpLines.Of(NewsGuides.ReportsArePublic) };
+        private static HelpGuide Report(AdminHelpViewer viewer) => NewsGuides.Report(viewer.Members) with { GoodToKnow = HelpLines.Of(viewer.Members.FilesReports ? NewsGuides.ReportsArePublic : ReportsStayHere) };
     }
 }

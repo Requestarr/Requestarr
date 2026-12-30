@@ -31,6 +31,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Asking for access is one button:** press Request access, then Send. Everything is picked already, a note is optional, and you can change what you asked for while you wait. Once you're in, you ask for your media server from your own channel.
 - **Your channel's first message** takes you through a first request in three steps. It also has the commands that fix something, how to open help, and a link to the feed of what's being added.
 - **Help is now a guide:** it opens on the commands you can use, and Open takes you to the steps for that task. All guides is the full index, from asking for something to removing it. You only see what you can use.
+- **Report a problem** now says who gets your report: this server's admins or, when the form says reports are public, everyone on GitHub.
 
 ### For admins
 
@@ -51,6 +52,8 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Search kept old answers:** after an import, a title you'd just searched for still showed as not requested until you typed it again. Search now asks again each time it opens, and when something changes while it's open.
 - **Search on a phone:** the box and its results no longer run off the screen, and long titles stay on one line.
 - **The first title in a new Plex library:** Fix in Plex and /repair could say its file looked bad when it was fine, because Plex skips single folders in an empty library. Requestarr now has Plex look through the whole library then.
+- **Help beside a warning:** the book icon on the status page opened a page that doesn't exist. It now opens the part of the setup guide on that problem. The warning for a bot that isn't set up says where to add it.
+- **A new connection reaches members right away:** the first message in each member's channel now offers its type as soon as it connects. It used to wait until Requestarr started again.
 
 #### Changed
 - **Library repair replaces the problems list:** it's under Requests now, and each row says what type of title it is, what's wrong, what your app and media server each say, and what Fix will do. Filter by type, press a row for details, or ignore it.
@@ -59,6 +62,8 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Fixing a title says why:** when your media server can't show a title, the page you pressed it on now gives the reason. It used to say only that the admins had been told.
 - **The welcome channel's message** says how to get in, in three steps, with one button. Someone waiting can change what they asked for, and the card you have changes with it. Members ask for a connected media server from their own channel only.
 - **Admin help is now a guide:** it opens on what works in the admin channel, and Open takes you to the steps for that task. It uses your own channels, media server and numbers. What members see shows you their help, and brings you back.
+- **One setup guide for everyone:** the beta has its own part in it now, and updating is two commands with Docker Compose. The steps for other Docker apps are gone: update there as you update any container. Your beta keeps working as it is.
+- **Bug reports without an access key** now say they're only on your server, and give you a link that opens the report on GitHub, filled in. The reporter's name isn't in it. Reports filed with a key work as before.
 
 ## 0.7.0067 (2026-12-29)
 

@@ -38,12 +38,13 @@ namespace Requestarr.Core.Qa
         public static string ChecklistChannelName => Discord.ChannelLayout.CheckLane + "requestarr-qa-checklist";
         public const string ChecklistChannelTopic = "What to test on this server before the versions here go to staging. Press Passes or Failing on each item.";
         public static string BugReportsChannelName => Discord.ChannelLayout.CheckLane + "requestarr-bug-reports";
-        public const string BugReportsChannelTopic = "Found a problem? Press Report a problem. Reports reach the people who build Requestarr.";
+        public const string BugReportsChannelTopic = "Found a problem? Press Report a problem.";
         public const string ChecklistTitle = "## QA checklist";
 
         public const string PassLabel = "Passes";
         public const string FailLabel = "Failing";
         public const string ReportLabel = "Report a problem";
+        public const string OpenOnGitHub = "Open it on GitHub";
         public const string PartPlaceholder = "Which part of Requestarr?";
         public const string FormTitle = "Report a problem";
         public const string WhatLabel = "What happened?";
@@ -150,12 +151,14 @@ namespace Requestarr.Core.Qa
 
         private static string FirstLine(string text) => text.Trim().Split('\n')[0].Trim();
 
-        private static string Shorten(string text, int length) => text.Length <= length ? text : text.Substring(0, length - 1) + "…";
+        private static string Shorten(string text, int length) => text.Length <= length ? text : text.Substring(0, Math.Max(0, length - 1)) + "…";
 
         public static string BugReportsPanel(bool filed) =>
             "## Report a problem\nSomething not working the way it should? Press **Report a problem**, pick the part of Requestarr, and say what " +
-            "happened and what you expected. It goes to the people who build Requestarr, with this server's version." +
-            (filed ? "\n\n**Reports are public:** each one becomes an issue on GitHub that anyone can read. Don't include anything private." : string.Empty);
+            "happened and what you expected. " +
+            (filed
+                ? "It goes to the people who build Requestarr, with this server's version.\n\n**Reports are public:** each one becomes an issue on GitHub that anyone can read. Don't include anything private."
+                : "It's posted here, for this server's admins.");
 
         public static string PartPrompt(bool filed, string itemName) =>
             (itemName != null ? $"Reporting the failing checklist item **{itemName}**. " : string.Empty) +
@@ -169,21 +172,23 @@ namespace Requestarr.Core.Qa
         public static string Thanks(BugReport report, ulong channelId) =>
             $"Thanks, your report is in <#{channelId}>{(report.IssueUrl != null ? $" and on GitHub: {report.IssueUrl}" : ".")}";
 
-        public static string ReportCard(BugReport report) =>
-            $"**Bug report #{report.Id}** · {BugReportComponents.NameOf(report.Component)}\n" +
-            $"**What happened:** {Plain(report.WhatHappened)}\n" +
-            (string.IsNullOrWhiteSpace(report.Expected) ? string.Empty : $"**Expected:** {Plain(report.Expected)}\n") +
-            $"-# {EnvironmentName(report.Environment)} · Requestarr {report.Version} · <t:{Unix(report.Created)}:f> · reported by {Plain(report.ReporterName)}\n" +
-            Filing(report);
+        // Making text plain can lengthen it: cut, so the link to GitHub at the card's end always fits.
+        private static string Typed(string text) => Shorten(Plain(text), BugReportService.FieldLength + 100);
 
-        // Where the report is, or exactly why it isn't on GitHub, so an admin can act on it.
-        public static string Filing(BugReport report) => report.Filing switch
+        public static string ReportCard(BugReport report, string repository) =>
+            $"**Bug report #{report.Id}** · {BugReportComponents.NameOf(report.Component)}\n" +
+            $"**What happened:** {Typed(report.WhatHappened)}\n" +
+            (string.IsNullOrWhiteSpace(report.Expected) ? string.Empty : $"**Expected:** {Typed(report.Expected)}\n") +
+            $"-# {EnvironmentName(report.Environment)} · Requestarr {report.Version} · <t:{Unix(report.Created)}:f> · reported by {Plain(report.ReporterName)}\n" +
+            Filing(report, repository);
+
+        // Where the report is, and what an admin can do when it isn't on GitHub.
+        private static string Filing(BugReport report, string repository) => report.Filing switch
         {
             BugReportFiling.Filed => $"🔗 On GitHub as issue #{report.IssueNumber}: {report.IssueUrl}",
             BugReportFiling.Pending => "⏳ Being filed on GitHub…",
             BugReportFiling.Failed => $"⚠️ Not on GitHub yet: {report.FilingProblem ?? "GitHub refused it or couldn't be reached"}. Requestarr tries again each time it starts.",
-            BugReportFiling.NoToken => "⚠️ Not on GitHub yet: this server has no GitHub access key. It's filed once the key is added and Requestarr restarts.",
-            _ => "Not filed on GitHub: filing reports is turned off in this server's settings. The admins have it here."
+            _ => $"Only on this server. Admins: to tell the people who build Requestarr, [{OpenOnGitHub}]({NewIssueLink.For(report, repository)}). Anyone can read it there."
         };
 
         public static string IssueTitle(BugReport report)
@@ -204,6 +209,12 @@ namespace Requestarr.Core.Qa
             $"| Reported | {report.Created:yyyy-MM-dd HH:mm} UTC |\n" +
             $"| Reporter (Discord) | {NoPings(report.ReporterName)} |\n\n" +
             $"_Sent with Requestarr's Report a problem button (report #{report.Id} on that server)._";
+
+        // What an admin gets to submit themselves: the report without who sent it, each typed part at most this long.
+        public static string IssueDraft(BugReport report, int length) =>
+            $"**What happened**\n\n{NoPings(Shorten(report.WhatHappened, length))}\n\n" +
+            (string.IsNullOrWhiteSpace(report.Expected) ? string.Empty : $"**What they expected**\n\n{NoPings(Shorten(report.Expected, length))}\n\n") +
+            $"Part: {BugReportComponents.NameOf(report.Component)}\nServer: {EnvironmentName(report.Environment)}, Requestarr {report.Version}";
 
         public static IReadOnlyList<string> IssueLabels(BugReport report)
         {

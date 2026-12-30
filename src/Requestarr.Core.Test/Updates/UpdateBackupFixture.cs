@@ -113,7 +113,7 @@ namespace Requestarr.Core.Test.Updates
 
             Backups().Should().BeEmpty();
             ExceptionVerification.ExpectedErrors(1);
-            NewerDatabase.Message(new DatabaseOrigin(new Version(999, 0), 16)).Should().Contain("System, then Backup, the Update backup from just before that update, then Restore");
+            NewerDatabase.Message(new DatabaseOrigin(new Version(999, 0), 16)).Should().Contain("System, then Backup, the oldest one named after a newer version, then Restore");
         }
 
         [Test]

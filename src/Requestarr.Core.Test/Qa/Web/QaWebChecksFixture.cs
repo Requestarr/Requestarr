@@ -153,7 +153,7 @@ namespace Requestarr.Core.Test.Qa.Web
             var install = await browser.EvalAsync<bool>("[...document.querySelectorAll('button')].some(b => /install/i.test(b.innerText))");
             check.Saw($"System, Updates says: \"{line}\"; an Install button: {(install ? "yes" : "none")}.");
 
-            line.Should().Be("Updates come from the container: in Container Manager, Image, then Update.");
+            line.Should().Be("Updates come from the container: pull the image again, then recreate the container.");
             install.Should().BeFalse("a container is updated from its image, never from inside");
         });
 

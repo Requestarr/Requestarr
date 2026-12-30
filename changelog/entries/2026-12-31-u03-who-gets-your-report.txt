@@ -1,0 +1,3 @@
+audience: users
+kind: changed
+line: **Report a problem** now says who gets your report: this server's admins or, when the form says reports are public, everyone on GitHub.

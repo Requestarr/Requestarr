@@ -21,7 +21,7 @@ namespace Requestarr.Core.Announcements
 
         private const string Guides = "https://github.com/Requestarr/Requestarr/blob";
         private const string ProductionGuide = $"{Guides}/main/docs/setup-guide.md#34-updating";
-        private const string BetaGuide = $"{Guides}/staging/docs/beta.md#b6-updating";
+        private const string BetaGuide = $"{Guides}/staging/docs/setup-guide.md#34-updating";
 
         public static InteractionReply Message(NewVersions found, bool isBeta)
         {

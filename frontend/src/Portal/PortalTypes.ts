@@ -435,7 +435,7 @@ export interface PortalNotRequested extends PortalLibraryRef {
   instance: string;
   contentType: ContentType;
   title: string;
-  downloaded: number | null;
+  downloaded?: number;
   added: string | null;
 }
 

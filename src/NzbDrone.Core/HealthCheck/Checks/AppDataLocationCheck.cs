@@ -23,7 +23,7 @@ namespace NzbDrone.Core.HealthCheck.Checks
                     HealthCheckResult.Warning,
                     HealthCheckReason.AppDataLocation,
                     _localizationService.GetLocalizedString("AppDataLocationHealthCheckMessage"),
-                    "#updating-will-not-be-possible-to-prevent-deleting-appdata-on-update");
+                    HealthCheck.Troubleshooting);
             }
 
             return new HealthCheck(GetType());

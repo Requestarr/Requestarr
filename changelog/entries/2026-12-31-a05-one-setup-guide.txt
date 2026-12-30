@@ -1,0 +1,5 @@
+audience: admins
+kind: changed
+replaces: 2026-12-21-a02-updating-the-beta-by-hand, 2026-12-24-a02-older-beta-builds, 2026-12-24-a03-updating-the-beta-with-portainer
+line: **One setup guide for everyone:** it installs, updates and removes Requestarr with Docker Compose, the released version or the beta. Other Docker apps are named with the image to give them.
+line_if_seen: **One setup guide for everyone:** the beta has its own part in it now, and updating is two commands with Docker Compose. The steps for other Docker apps are gone: update there as you update any container. Your beta keeps working as it is.

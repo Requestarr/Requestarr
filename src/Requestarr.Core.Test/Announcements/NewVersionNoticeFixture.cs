@@ -69,7 +69,7 @@ namespace Requestarr.Core.Test.Announcements
             Says.Should().Be("Requestarr 0.7.0073 is out\nMembers page, and 2 more changes.");
             Told[0].Quiet.Should().BeTrue();
             Told[0].Buttons.Select(b => b.Label).Should().Equal("Read changes", "How to update");
-            Told[0].Buttons[1].Url.Should().EndWith("/staging/docs/beta.md#b6-updating");
+            Told[0].Buttons[1].Url.Should().EndWith("/staging/docs/setup-guide.md#34-updating");
             Discord.Channels[AdminChannel].Edited.Should().BeEmpty();
         }
 

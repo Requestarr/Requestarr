@@ -26,7 +26,7 @@ namespace Requestarr.Core.Discord
     }
 
     // The first message in a member's channel: what to do next, only what they can use. One per member, edited in place
-    // (never posted twice) when what it says changes: a media server or subtitle app connected or removed, their link, their access, their
+    // (never posted twice) when what it says changes: an app, media server or subtitle app connected or removed, their link, their access, their
     // old requests posted or brought over. The panel stays the channel's newest message below it. Only onboarding (which
     // tells them) and the start (for channels made before) post one; every other change edits the one there.
     public interface IMemberWelcome
@@ -46,7 +46,9 @@ namespace Requestarr.Core.Discord
                                  IHandleAsync<ProviderUpdatedEvent<IMediaServer>>,
                                  IHandleAsync<ProviderDeletedEvent<IMediaServer>>,
                                  IHandleAsync<ImportedHistoryChangedEvent>,
-                                 IHandleAsync<DiscordCommandsChangedEvent>
+                                 IHandleAsync<DiscordCommandsChangedEvent>,
+                                 IHandleAsync<BackendsCheckedEvent>,
+                                 IHandleAsync<InstanceFirstConnectedEvent>
     {
         private readonly IRequestarrUserRepository _users;
         private readonly IUserIdentityRepository _identities;
@@ -64,6 +66,11 @@ namespace Requestarr.Core.Discord
         // already says.
         private readonly ConcurrentDictionary<int, SemaphoreSlim> _gates = new();
         private readonly ConcurrentDictionary<int, (ulong Channel, ulong MessageId, string Shows)> _shown = new();
+
+        private readonly object _offerLock = new();
+
+        // What this server offered when the welcomes were last kept, null until the bot is in its server.
+        private string _offered;
 
         public MemberWelcome(IRequestarrUserRepository users,
                              IUserIdentityRepository identities,
@@ -113,7 +120,15 @@ namespace Requestarr.Core.Discord
         }
 
         // Every member's welcome once the bot is in its server and knows its commands: existing channels get theirs here.
-        public void HandleAsync(DiscordReadyEvent message) => KeepAll(refreshPanels: false, post: true);
+        public void HandleAsync(DiscordReadyEvent message)
+        {
+            lock (_offerLock)
+            {
+                _offered = Offered();
+            }
+
+            KeepAll(refreshPanels: false, post: true);
+        }
 
         // Onboarding may have queued their old requests already.
         public void HandleAsync(MemberOnboardedEvent message) => Update(message.UserId);
@@ -133,6 +148,10 @@ namespace Requestarr.Core.Discord
 
         // /repair or /subtitles came or went, and the bot knows its commands' new IDs.
         public void HandleAsync(DiscordCommandsChangedEvent message) => KeepAll(refreshPanels: false, post: false);
+
+        public void HandleAsync(BackendsCheckedEvent message) => FollowOffer();
+
+        public void HandleAsync(InstanceFirstConnectedEvent message) => FollowOffer();
 
         // Old requests posted, queued, imported or cancelled: the note and its count follow.
         public void HandleAsync(ImportedHistoryChangedEvent message)
@@ -232,6 +251,28 @@ namespace Requestarr.Core.Discord
             return ContentTypes.Requestable
                 .Where(t => _backends.EverConnected(t) && (access.FirstOrDefault(a => a.ContentType == t)?.State ?? _backends.DefaultAccess(t)) != AccessState.Off)
                 .ToList();
+        }
+
+        private string Offered() =>
+            string.Join("|", ContentTypes.Requestable.Where(_backends.EverConnected).Select(t => $"{t}:{_backends.DefaultAccess(t)}"));
+
+        // An app was connected, removed, or given another default access: what members can request changes with it. The
+        // connections are checked on every settings save, so nothing is read from Discord while the offer is the same.
+        private void FollowOffer()
+        {
+            lock (_offerLock)
+            {
+                var offered = Offered();
+
+                if (_offered == null || _offered == offered)
+                {
+                    return;
+                }
+
+                _offered = offered;
+            }
+
+            KeepAll(refreshPanels: true, post: false);
         }
 
         private static string Shows(InteractionReply welcome) =>

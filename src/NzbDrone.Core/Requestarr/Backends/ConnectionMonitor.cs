@@ -20,6 +20,11 @@ namespace Requestarr.Core.Backends
         public override bool SendUpdatesToClient => false;
     }
 
+    // An app added while it was off answered for the first time: people can use its type now.
+    public class InstanceFirstConnectedEvent : IEvent
+    {
+    }
+
     // An instance came back after an outage. WasAlerted: the admins had been told it was down.
     public class InstanceRecoveredEvent : IEvent
     {
@@ -144,11 +149,18 @@ namespace Requestarr.Core.Backends
         // alerted, and the outage record is closed.
         private async Task ApplyReachableAsync(BackendInstance instance, DateTime now)
         {
+            var isFirst = !instance.FirstConnected.HasValue;
             instance.FirstConnected ??= now;
 
             if (!instance.DownSince.HasValue)
             {
                 Save(instance);
+
+                if (isFirst)
+                {
+                    _events.PublishEvent(new InstanceFirstConnectedEvent());
+                }
+
                 return;
             }
 

@@ -43,7 +43,7 @@ namespace NzbDrone.Core.HealthCheck.Checks
                     {
                         { "proxyHostName", _configService.ProxyHostname }
                     }),
-                    "#proxy-failed-resolve-ip");
+                    HealthCheck.Troubleshooting);
             }
 
             var request = new HttpRequestBuilder("https://github.com/")
@@ -65,7 +65,7 @@ namespace NzbDrone.Core.HealthCheck.Checks
                         {
                             { "statusCode", response.StatusCode }
                         }),
-                        "#proxy-failed-test");
+                        HealthCheck.Troubleshooting);
                 }
             }
             catch (Exception ex)
@@ -79,7 +79,7 @@ namespace NzbDrone.Core.HealthCheck.Checks
                     {
                         { "url", request.Url }
                     }),
-                    "#proxy-failed-test");
+                    HealthCheck.Troubleshooting);
             }
 
             return new HealthCheck(GetType());

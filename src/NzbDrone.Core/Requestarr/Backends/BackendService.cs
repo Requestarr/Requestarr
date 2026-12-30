@@ -400,7 +400,7 @@ namespace Requestarr.Core.Backends
 
             var message = string.Join("; ", failed.Select(f => $"{f.Name}: {f.Error}"));
 
-            return new HealthCheck(GetType(), HealthCheckResult.Error, HealthCheckReason.BackendUnavailable, $"Backend check failed. {message}", "#backend-unavailable");
+            return new HealthCheck(GetType(), HealthCheckResult.Error, HealthCheckReason.BackendUnavailable, $"Backend check failed. {message}", HealthCheck.Troubleshooting);
         }
     }
 }

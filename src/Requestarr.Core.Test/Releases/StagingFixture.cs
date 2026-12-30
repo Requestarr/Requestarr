@@ -8,7 +8,7 @@ using Requestarr.Core.Test.Framework;
 
 namespace Requestarr.Core.Test.Releases
 {
-    // The staging (beta) environment on the owner's server, published images, the staging promotion, and the
+    // The staging (beta) environment, published images, the staging promotion, and the
     // changelog rule. What runs is checked live on a promotion; these keep the files honest.
     [TestFixture]
     public class StagingFixture
@@ -21,14 +21,12 @@ namespace Requestarr.Core.Test.Releases
         {
             var compose = Read("deploy", "beta", "compose.yaml");
 
-            compose.Should().Contain("name: requestarr-beta").And.Contain("image: requestarr/requestarr:beta").And.Contain("pull_policy: always");
-            Regex.Matches(compose, @"^  (?<service>[\w-]+):\n    image:", RegexOptions.Multiline).Select(m => m.Groups["service"].Value).Should().Equal("requestarr");
+            // The same file the setup guide shows, so what an admin pastes and what a version's message links to never differ.
+            var shown = Regex.Match(Read("docs", "setup-guide.md"), @"^   ```yaml\n(?<file>   name: requestarr-beta\n.+?)^   ```", RegexOptions.Multiline | RegexOptions.Singleline).Groups["file"].Value;
+            compose.Should().Contain("image: requestarr/requestarr:beta").And.EndWith(Regex.Replace(shown, "^   ", string.Empty, RegexOptions.Multiline));
 
-            // The same four settings as Container Manager's Run screens, nothing else: the image needs no variable to run
-            // as beta (the first-run setup's role says so), and its data is a folder on the server, not a volume.
-            compose.Should().NotContain("REQUESTARR_ENVIRONMENT").And.NotContain("env_file").And.NotContain("${").And.NotContain("./").And.NotContain("PROVISIONING");
-            compose.Should().Contain("x-values:").And.Contain("port: &port 19797").And.Contain("timezone: &timezone").And.Contain("published: *port").And.Contain("TZ: *timezone");
-            compose.Should().Contain("type: bind").And.Contain("source: *folder").And.Contain("target: /config").And.NotContain("\nvolumes:");
+            // The image needs no variable to run as beta.
+            compose.Should().NotContain("REQUESTARR_").And.NotContain("env_file").And.NotContain("${");
 
             foreach (var retired in new[] { "update.sh", "check-folders.sh", "root-folders.sh", "env.example", "compose.yaml" })
             {
@@ -53,7 +51,7 @@ namespace Requestarr.Core.Test.Releases
             dockerfile.Should().Contain($"ENV {ReleaseEnvironment.ReleaseVersionVariable}=$RELEASE_VERSION").And.Contain("-p:RequestarrVersion=\"$BUILD_NUMBER\"");
 
             // The image says its updates come from the container (Servarr's package_info), and the checks start it the way
-            // docs/beta.md's B.2 installs it, on every pull request and on what's published.
+            // the setup guide installs it, on every pull request and on what's published.
             dockerfile.Should().Contain("UpdateMethod=Docker").And.Contain("> /app/package_info");
             Read(".github", "workflows", "build.yml").Should().Contain("docker/image-as-installed.sh requestarr:ci");
             image.Should().Contain("docker/image-as-installed.sh \"$REF\"");
@@ -80,7 +78,7 @@ namespace Requestarr.Core.Test.Releases
             release.Should().Contain("hold-staging) shift; hold_staging").And.Contain("staging is held by the owner").And.Contain("rm -f \"$hold\"", "the owner's hold blocks the gate until a promotion on their word lifts it");
             build.Should().Contain("python3 .github/build_numbers.py --self-test").And.Contain("HEAD_REF: ${{ github.event.pull_request.head.ref }}");
             build.Should().Contain("./release.sh check-promotion \"$BASE_REF\" \"$HEAD_SHA\" \"$HEAD_REF\"", "only a promotion goes into qa, staging or main");
-            release.Should().Contain("update_beta_server \"$number\"").And.Contain("in Portainer: Containers, requestarr-beta, Recreate", "a promotion ends with the beta server updated, or how to do it by hand");
+            release.Should().Contain("update_beta_server \"$number\"").And.Contain("pull requestarr/requestarr:beta again and recreate its container", "a promotion ends with the beta server updated, or how to do it by hand");
             build.Should().Contain("python3 docker/beta-server.py --self-test");
             Read(".github", "workflows", "drift.yml").Should().Contain("staging_ref");
         }
@@ -94,8 +92,7 @@ namespace Requestarr.Core.Test.Releases
             Read("docker", "compose.yaml").Should().Contain("REQUESTARR_AUTH_REQUIRED: ${STACK_AUTH_REQUIRED:-disabledForLocalAddresses}");
             Read("docker", "dev.ps1").Should().Contain("STACK_AUTH_REQUIRED = 'enabled'").And.Contain("'DEV_AUTH_REQUIRED' 'disabledForLocalAddresses'");
             Read("docker", "dev.sh").Should().Contain("STACK_AUTH_REQUIRED=\"enabled\"").And.Contain("STACK_AUTH_REQUIRED=\"${auth_required:-${DEV_AUTH_REQUIRED:-disabledForLocalAddresses}}\"");
-            Read("docs", "beta.md").Should().Contain("keep **Authentication Required** on **Enabled** (beta requires sign-in for every address, so it needs no allowed hosts)");
-            Read("docs", "setup-guide.md").Should().Contain("Changing the web portal password").And.Contain("REQUESTARR_ADMIN_PASSWORD");
+            Read("docs", "setup-guide.md").Should().Contain("Changing the web app's password").And.Contain("REQUESTARR_ADMIN_PASSWORD");
         }
 
         [Test]
@@ -131,31 +128,16 @@ namespace Requestarr.Core.Test.Releases
         }
 
         [Test]
-        public void the_owner_has_a_server_guide_in_container_managers_order()
+        public void the_setup_guide_writes_up_docker_compose_only_and_names_the_rest()
         {
-            var section = Read("docs", "beta.md");
-            var steps = Regex.Matches(section, @"^## B\.(\d+) (?<title>.+)$", RegexOptions.Multiline).Select(m => m.Groups["title"].Value.Trim()).ToList();
-            steps.Should().Equal(
-                "Download the image", "Run it", "The first-run setup", "Delete files, and why it starts off", "Check Requestarr in Discord", "Updating", "Going to a specific build", "Rolling back", "With a compose file instead");
-            Regex.Matches(section, @"\*\*Check:\*\*").Count.Should().BeGreaterOrEqualTo(8, "each step says what to check");
+            var guide = Read("docs", "setup-guide.md");
+            var others = guide[guide.IndexOf("#### Using something else?")..guide.IndexOf("### 3.2 ")];
 
-            // The registry route leads: Registry, Use, Download, then Image, Run with a name, a port, a folder and the time zone.
-            section.Should().Contain("**Container Manager**").And.Contain("**Use**").And.Contain("**Download**").And.Contain("**Run**").And.Contain("Add from URL");
-            section.Should().Contain("`requestarr-beta`").And.Contain("**`19797`**").And.Contain("**`/config`**").And.Contain("**`TZ`**").And.Contain("the beta image says it's beta");
-            section.Should().Contain("**Update available**").And.Contain("**Create docker-compose.yml**").And.Contain("values block").And.Contain("Action → Build");
-            section.Should().Contain("**Requestarr Beta (availability)**").And.Contain("**System → Backup**").And.Contain("**Restore**").And.Contain("`ghcr.io/requestarr/requestarr:0.7.0050-beta`").And.NotContain("`requestarr/requestarr:0.7", "Docker Hub has no numbered beta");
-
-            // Portainer's way to update leads: it keeps every setting in one step.
-            section.IndexOf("**With Portainer,**").Should().BeInRange(1, section.IndexOf("**With Container Manager:**"));
-            section.Should().Contain("**Re-pull image**").And.Contain("**Reset** keeps the container's settings; **Run** starts from blank ones");
-
-            // Container Manager offers Update only for the tag latest, so the beta is downloaded again and its container reset.
-            section.Should().Contain("In **Image**, select `requestarr/requestarr:beta` and press **Run**").And.Contain("only for images with the tag `latest`")
-                .And.Contain("**Action → Reset**").And.NotContain("select `ghcr.io` and press **Use**");
-            section.Should().NotContain("update.sh rollback").And.NotContain("http://requestarr:9797");
+            others.Should().Contain("Portainer").And.Contain("`requestarr/requestarr`").And.Contain("`latest`").And.Contain("`beta`").And.Contain("`9797`").And.Contain("`/config`").And.Contain("`TZ`").And.NotContain("1. ", "no steps for any of them");
+            guide.Should().Contain("docker compose pull\ndocker compose up -d").And.Contain("the way your Docker app does it").And.NotContain("Re-pull").And.NotContain("Download**");
 
             var development = Read("docs", "development.md");
-            development.Should().Contain("](beta.md)").And.Contain("### Published images").And.Contain("### Version posts").And.Contain("./release.sh promote-staging").And.Contain("linux/arm64");
+            development.Should().Contain("### Published images").And.Contain("### Version posts").And.Contain("./release.sh promote-staging").And.Contain("linux/arm64");
         }
     }
 }

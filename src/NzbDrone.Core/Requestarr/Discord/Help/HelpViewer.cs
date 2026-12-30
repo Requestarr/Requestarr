@@ -29,6 +29,9 @@ namespace Requestarr.Core.Discord.Help
         public bool HasDubOrSub { get; init; }
         public bool HasTmdb { get; init; }
 
+        // Bug reports go to the people who build Requestarr by themselves.
+        public bool FilesReports { get; init; }
+
         public HelpRemovals Removals { get; init; } = HelpRemovals.Default;
         public HelpChannels Channels { get; init; } = HelpChannels.ByName;
 

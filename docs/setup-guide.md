@@ -2,6 +2,8 @@
 
 From nothing to members requesting in Discord. Do sections 1 to 5 in order; 6 to 8 are optional.
 
+This guide is for the released version. The beta installs the same way, with a few differences: read [3.7](#37-trying-the-beta) first. Version 1.0 is the first release; until it's out, there is only the beta.
+
 ## 1. Before you start
 
 You need:
@@ -37,9 +39,13 @@ Every Requestarr install uses its own bot. Discord's own reference is https://di
 
 Don't verify a self-hosted bot. Verification is only for bots in 100 or more servers, and it permanently locks the name and owner.
 
+<a id="3-install-requestarr-docker-compose"></a>
+
 ## 3. Install Requestarr
 
 The image is `requestarr/requestarr` on [Docker Hub](https://hub.docker.com/r/requestarr/requestarr), for x86-64 and ARM. To build it yourself, see the [developer guide](development.md#local-build).
+
+<a id="31-build-the-image"></a><a id="32-create-an-install-folder"></a><a id="34-check-that-it-is-healthy"></a>
 
 ### 3.1 Start it
 
@@ -81,9 +87,25 @@ The image is `requestarr/requestarr` on [Docker Hub](https://hub.docker.com/r/re
 
 Everything Requestarr keeps, its settings, database and backups, is in the `config` folder.
 
+#### Using something else?
+
+Portainer, Synology Container Manager, Unraid and other Docker apps run Requestarr too. This is what yours needs:
+
+| | |
+|---|---|
+| **Image** | `requestarr/requestarr` |
+| **Tag** | `latest`, or `beta` for the beta |
+| **Port** | `9797` in the container, on any free port of your server |
+| **Folder** | an empty one of its own, mounted at `/config`. User 1654 must be able to write to it. |
+| **Variable** | `TZ`, with your time zone |
+
+Then go on with 3.2.
+
+<a id="33-first-start"></a>
+
 ### 3.2 The first-run setup
 
-Open `http://{your server's address}:9797`. A new install opens its setup:
+Open Requestarr at your server's address and port 9797, for example `http://192.168.1.10:9797`. A new install opens its setup:
 
 1. **Your sign-in.**
    - **Authentication Method:** **Forms (Login Page)**.
@@ -96,6 +118,8 @@ Open `http://{your server's address}:9797`. A new install opens its setup:
 3. **Media manager.** Press the **+** card and add a Sonarr, Radarr or Lidarr ([4.1](#41-add-a-connection)), or **Skip for now**.
 
 Moving from Requestrr? The setup links to the import when it's done (5.15).
+
+<a id="35-open-the-web-portal"></a>
 
 ### 3.3 The web app
 
@@ -111,11 +135,15 @@ Press `/` to search requests and members. What you do here shows in Discord as i
 
 History is kept for 1 year. Change that under **Settings → Requests**, **Keep the audit log for**.
 
+<a id="36-updating"></a>
+
 ### 3.4 Updating
 
-Once a version has been out for a day, `#requestarr-admin` gets a message that it's out, and **System → Updates** lists what it changes. If the message says **Before you upgrade**, do that first. To stop these messages, turn off **Tell me about new versions** in **Settings → General**. Requestarr reads this from GitHub once a day and sends nothing about your server.
+Once a version has been out for a day, `#requestarr-admin` gets a message that it's out, and **System → Updates** lists what it changes.
 
-Requestarr never updates itself inside the container. Your settings and data stay in the `config` folder.
+- If the message says **Before you upgrade**, do that first.
+- If it says the version needs a new compose file, open its link and put your own port, folder and time zone in that file.
+- To stop these messages, turn off **Tell me about new versions** in **Settings → General**. Requestarr reads this from GitHub once a day and sends nothing about your server.
 
 **With Docker Compose,** in the folder with `compose.yaml`:
 
@@ -124,64 +152,113 @@ docker compose pull
 docker compose up -d
 ```
 
-**With Portainer:**
+**With anything else:** pull the image again and recreate the container, the way your Docker app does it.
 
-1. **Containers**: open `requestarr`.
-2. Press **Recreate**, turn on **Re-pull image**, then press **Recreate**.
+Your settings and data stay in the `config` folder, and Requestarr backs them up before a newer version changes anything.
 
 **Check:** **System → Status** shows the new version, and `#requestarr-admin-updates` gets its "what's new".
 
+**By itself:** Requestarr doesn't update itself. Tools such as [Portainer](https://docs.portainer.io/user/docker/stacks/webhooks) can do it for you. An update can then come at any time, and one that says **Before you upgrade** won't wait for you.
+
 ### 3.5 Going back to an older version
 
-Requestarr backs up its data by itself before a newer version first starts. Going back needs that backup too:
+An older version can't always read a newer one's data, so go back to the backup from before the update too:
 
 1. In `compose.yaml`, change `latest` to the older version's number, then run `docker compose up -d`.
-2. In the web app, open **System → Backup** and press **Restore** on the **Update** backup from just before the update.
+2. In the web app, open **System → Backup**. Each update makes a backup first, named after the version it updated to. Press the restore icon beside the oldest one with a newer number than the version you're going back to, then **Restore**.
 
-Anything done since that update is lost.
+Anything done since that update is lost. Requestarr stays on that version until you change the number back to `latest`.
 
 ### 3.6 Can't sign in
 
 If you forgot the web app's username or password, choose new ones. Requests, members and settings are kept.
 
-1. Stop Requestarr.
-   - **Docker Compose:** in the folder with `compose.yaml`, run `docker compose stop`.
-   - **Portainer:** **Containers**, open `requestarr`, then **Stop**.
-2. Open its data folder: `config`, beside `compose.yaml`. In Portainer, the container's page shows it under **Volumes**, beside `/config`.
+1. In the folder with `compose.yaml`, stop Requestarr: `docker compose stop`.
+2. Open its data folder, `config`.
 3. Make a copy of `config.xml`. Then open `config.xml` in a text editor and change this line to say `None`:
 
    ```xml
    <AuthenticationMethod>None</AuthenticationMethod>
    ```
 
-4. Start Requestarr: `docker compose start`, or **Start** in Portainer.
+4. Start Requestarr: `docker compose start`.
 5. Open the web app right away. Set **Authentication Method** to **Forms (Login Page)**, enter a username, type a new password over the old one, confirm it, and press **Save**.
 
 **Until you press Save, the web app is open to anyone on your network.**
 
 **Can't open or save the file?** Leave Requestarr running and do this instead of steps 1 to 4. It makes the copy too.
 
-- **Docker Compose:**
+```bash
+docker compose exec requestarr sed '-i.copy' 's/AuthenticationMethod>.*</AuthenticationMethod>None</' /config/config.xml
+docker compose restart
+```
 
-  ```bash
-  docker compose exec requestarr sed -i.copy 's/AuthenticationMethod>.*</AuthenticationMethod>None</' /config/config.xml
-  docker compose restart
-  ```
-
-- **Portainer:** on the container's page, open **Console** and press **Connect**. Run the line below, then go back and press **Restart**.
-
-  ```bash
-  sed -i.copy 's/AuthenticationMethod>.*</AuthenticationMethod>None</' /config/config.xml
-  ```
+In another Docker app, run the first line from `sed` on in the container's console, then restart the container.
 
 **If your sign-in is set outside the web app,** the steps above don't change it:
 
 - **A provisioning file:** change `REQUESTARR_ADMIN_PASSWORD` in `secrets.env`, then run `docker compose up -d --force-recreate` ([10.2](#102-how-the-file-works)).
-- **Environment variables:** remove `REQUESTARR__AUTH__METHOD` and `REQUESTARR__AUTH__ENABLED` from `compose.yaml` and run `docker compose up -d`. In Portainer, remove them under **Duplicate/Edit**, **Env**, then deploy the container. Then do the steps above.
+- **Environment variables:** remove `REQUESTARR__AUTH__METHOD` and `REQUESTARR__AUTH__ENABLED` from `compose.yaml` and run `docker compose up -d`. Then do the steps above.
+
+### 3.7 Trying the beta
+
+The beta gets each new version first. Things can break in it, so run it beside your released Requestarr, not instead of it. It needs its own Discord server, bot, folder, name and port.
+
+1. Make a second Discord server and a second bot (section 2). Two Requestarrs can't share a bot.
+2. Make an empty folder named `requestarr-beta`, and save this in it as `compose.yaml`:
+
+   ```yaml
+   name: requestarr-beta
+
+   services:
+     requestarr:
+       image: requestarr/requestarr:beta
+       container_name: requestarr-beta
+       environment:
+         TZ: Etc/UTC
+       volumes:
+         - ./config:/config
+       ports:
+         - "9798:9797"
+       restart: unless-stopped
+   ```
+
+3. Do 3.1 from step 2 on, in this folder. Then do 3.2 and the rest of this guide, with port 9798 instead of 9797.
+
+The beta's logo says BETA, so you can tell the two apart.
+
+**Your library.** The beta can use the same Sonarr, Radarr and Lidarr as your released Requestarr. Its connection there is named "Requestarr Beta (availability)". Leave **Delete files in media managers** off ([5.9](#59-removing-titles)), as it is on every new install: then removing a title in the beta deletes no files. `/replace`, and switching an artist to a lower quality, still delete the files they replace.
+
+**What's separate.** Requests, members and limits on one aren't known to the other.
+
+**Found a problem?** Report it ([5.14](#514-bug-reports)).
+
+**Updating** is the same as in 3.4, in the beta's folder.
+
+**A certain build.** Docker Hub has only the newest beta. GitHub's registry has each one by its number:
+
+1. In `compose.yaml`, change the image to that build, for example `ghcr.io/requestarr/requestarr:0.7.0067-beta`.
+2. Run `docker compose up -d`.
+3. If it's older than the one you had, restore the backup too (3.5, step 2).
+
+It stays on that build until you change the image back to `requestarr/requestarr:beta`.
+
+**Leaving the beta:**
+
+1. In the beta's folder, run `docker compose down`, then delete the folder.
+2. In each app it used, open **Settings → Connect** and delete "Requestarr Beta (availability)".
+
+**To keep the beta's data in the released version:**
+
+1. Wait until the released version's number is the same as the beta's or higher.
+2. If you run the released version too, take that one down first: do **Leaving the beta** for it, where the connection is "Requestarr (availability)".
+3. In the beta's `compose.yaml`, change `beta` to `latest`, then run `docker compose up -d`.
 
 ## 4. Connect Sonarr and Radarr
 
 Movies go to Radarr and TV to Sonarr. Lidarr has its own section (7).
+
+<a id="41-api-keys"></a>
 
 ### 4.1 Add a connection
 
@@ -222,6 +299,8 @@ Add as many as you need, each with its own card. Common setups:
 
 - a separate Sonarr for anime ([4.7](#47-anime-sub-or-dub))
 - a separate Radarr for special editions ([4.11](#411-movie-and-show-versions))
+
+<a id="44-which-instance-a-users-requests-go-to"></a>
 
 ### 4.4 Which instance a request goes to
 
@@ -308,6 +387,8 @@ Some titles get another title's files, because the names clash. Requestarr comes
 - **One title:** **Edit** on its page: **Connection Default**, **On** or **Off**.
 
 A fix is a tag and a release profile in the app, both starting with `requestarr`, made only when a title needs one. Your own tags and profiles are never touched.
+
+<a id="48-downloads-and-availability"></a>
 
 ### 4.9 Downloads and availability
 
@@ -410,7 +491,7 @@ A file can be downloaded and still not show in Plex, or show as something else. 
 5. refreshes its information, and reads the result back
 6. asks the files themselves whose they are: the names they came with, how many episodes each season has, and how long they play
 
-An entry left with nothing is gone from Plex then, and the answer names it: "Removed the wrong entry, Harry Potter at Home (2020)." An entry with files of its own keeps them. No file is ever deleted: Requestarr doesn't use Plex's own delete, which can remove files, and never empties its trash. If Plex lists other files with it, they are split off first. That also separates versions of a movie you merged by hand.
+An entry left with nothing is gone from Plex then, and the answer names it: "Removed the wrong entry, The Runner (2026)." An entry with files of its own keeps them. No file is ever deleted: Requestarr doesn't use Plex's own delete, which can remove files, and never empties its trash. If Plex lists other files with it, they are split off first. That also separates versions of a movie you merged by hand.
 
 A file that turns out to be another title's is named, and nothing else is done: a repair changes only what Plex shows, never a file. `/replace` gets the right one, and changes only the file. The new copy is scanned into Plex; nothing there is repaired unless someone asks.
 
@@ -425,6 +506,8 @@ Plex may see your library under another path than your apps do (`/tv` instead of
 | Requestarr can't tell if the folder is this title's | Another title's folder may have the same name. Use Fix Match in Plex if it's the right one. |
 | Plex keeps showing it as another title | Use Fix Match on it in Plex. Requestarr never splits an artist's albums apart. |
 | its old entry is still in Plex, with no file | Delete it in Plex, if it's not a title of its own. |
+
+<a id="414-plex-problems"></a>
 
 ### 4.14 Library repair
 
@@ -453,8 +536,6 @@ To tell two titles apart, Requestarr looks up their episodes and albums where So
 
 A row whose file is wrong has no **Fix**: Library repair never changes a file. It says which file, what it really is, and to use `/replace`.
 
-After the update that added this, titles repaired before are checked against their files once. Any that were changed wrongly, or have another title's files, are listed.
-
 An entry is only cleared while the other titles beside it can be read, so a drive that's away takes nothing out of Plex.
 
 | Message | What to do |
@@ -463,6 +544,17 @@ An entry is only cleared while the other titles beside it can be read, so a driv
 | its files may only be on a disk that's away | Bring the drive back, or delete the entry in Plex if it's really gone. |
 | Files are missing. Is a disk away? | Many files of that library can't be found at once. Nothing there is cleared until they're back. If they're really gone, empty the library's trash in Plex. |
 | Plex keeps it there twice | Use Merge on the two in Plex. |
+
+### 4.15 A library that's already in use
+
+Requestarr works beside what you already have:
+
+- **Titles it didn't add** stay as they are. Nothing is renamed, moved or removed, whether you added them by hand or another bot did, before or after.
+- **A request for one** says it's already available, and adds nothing. For a show, members can still ask for seasons that aren't there.
+- **Its downloads** aren't announced to anyone.
+- **Removing one** happens only when an admin starts it ([5.9](#59-removing-titles)).
+
+The web app lists them under **Requests → Not requested**.
 
 ## 5. Admin setup in Discord
 
@@ -520,8 +612,6 @@ Requestarr creates these on its first start, in three channel groups:
 | Each member's own channel | Requestarr Users | Only that member and the admins see it. |
 
 You can rename the channels and reorder them. Deleted ones come back on the next start. When the members' group reaches Discord's 50 channels, Requestarr starts another.
-
-**Updating from two groups:** the channels move over on the first start with their messages. The old admin-only feed is deleted, because it names who asked; the requests themselves are in the web app.
 
 **The admin panel,** always the last message in `#requestarr-admin`:
 
@@ -601,7 +691,7 @@ Nothing leaves the library without asking the people who can watch it. A removal
 |---|---|---|
 | The requester | **Remove…** on their request | The vote starts. |
 | An admin | **Delete** on its request card, or **Remove a title** on the panel | The requester is asked first. No answer in 7 days counts as yes. |
-| An admin, for a title nobody requested | **Remove a title** | The vote starts. |
+| An admin, for a title nobody requested | **Remove a title** on the panel, or **Start removal** on the title's page in the web app | The vote starts. |
 
 **The vote.** Everyone with access to that type gets **Still watching?** in their channel, with **Keep it**. One keep is enough to keep the title. With none in 7 days, it's removed. Nothing changes while the vote is open.
 
@@ -609,7 +699,7 @@ Nothing leaves the library without asking the people who can watch it. A removal
 
 **Force removal** skips or overrides the vote at any stage. It asks first, and the history records who did it.
 
-**Delete files starts off.** Until you turn on **Settings → Requests**, **Delete files in media managers**, Requestarr deletes nothing. A removal that's agreed waits in the queue as **Delete it yourself**:
+**Delete files starts off.** Until you turn on **Settings → Requests**, **Delete files in media managers**, a removal deletes nothing. One that's agreed waits in the queue as **Delete it yourself**:
 
 1. Delete the title in the app the card names.
 2. Press **I deleted it**. Its requests close, and everyone asked is told.
@@ -660,7 +750,9 @@ Both settings are in the Discord server's window (**Settings → Connections**),
 
 **Report a problem** in `#requestarr-bug-reports` opens a short form. Requestarr adds the version, the time and the reporter's Discord name, and posts the report in that channel. It isn't sent anywhere else.
 
-To also file each report as an issue on Requestarr's public GitHub page, use the provisioning file ([10.4](#104-every-other-setting)). Anyone can read those, and the form says so first.
+**To tell the people who build Requestarr,** press **Open it on GitHub** on the report. A new issue opens on Requestarr's GitHub page with the details filled in, without the reporter's name. Read it over and submit it. You need a GitHub account, and anyone can read what you submit.
+
+**To file every report there by itself,** use the provisioning file ([10.4](#104-every-other-setting)). The form then says first that reports are public.
 
 ### 5.15 Moving from Requestrr
 
@@ -770,6 +862,8 @@ Members get subtitles themselves, in any language, with `/subtitles`. Bazarr mus
 **Every title needs a language profile in Bazarr,** or Bazarr looks for nothing. Any profile will do. To give new titles one by themselves, set default profiles in Bazarr under Settings, Languages.
 
 If Bazarr can't do it, the member is told and the admin channel gets the reason.
+
+<a id="8-troubleshooting"></a>
 
 ## 9. Troubleshooting
 
@@ -888,7 +982,9 @@ Run `docker compose up -d`. The log says `Provisioning applied from /provisionin
 - An instance you take out of the file is turned off, not deleted, so its requests keep their history.
 - A change to either file is applied on the next start: `docker compose up -d --force-recreate`.
 - **A mistake in the file** shows under **System → Status** and in the log, with the line or the missing variable.
-- **Changing the web portal password:** change `REQUESTARR_ADMIN_PASSWORD` in `secrets.env` and start it again. The username and API key work the same way.
+- **Changing the web app's password:** change `REQUESTARR_ADMIN_PASSWORD` in `secrets.env` and start it again. The username and API key work the same way.
+
+<a id="42-provisioning-entries"></a>
 
 ### 10.3 Connections
 
@@ -930,7 +1026,7 @@ Upgrades and Plex are set in the web app only.
 
 ### 10.4 Every other setting
 
-All optional. The values here are the defaults, except where a comment says otherwise.
+All optional. The values here are the defaults, except where a comment says otherwise. If your file already has a heading, such as `general:`, add the line under that one.
 
 ```yaml
 general:
@@ -975,7 +1071,7 @@ tmdb:
   apiKey: ${TMDB_API_KEY:-}    # your own key instead of the built-in one (4.6)
 
 bugReports:
-  fileIssues: false            # true: each report becomes a public GitHub issue
+  fileIssues: false            # true: each report becomes a public GitHub issue. Always on in the beta
   githubToken: ${GITHUB_ISSUES_TOKEN:-}
   repository: Requestarr/Requestarr
   reportsPerDay: 5             # per person
@@ -983,5 +1079,5 @@ bugReports:
 ```
 
 - **`allowedHosts`** is every name Requestarr is reached by: the address you browse, and the one your apps use. A name missing from it is turned away, which breaks those apps' updates. With sign-in required everywhere, you can leave it out.
-- **`githubToken`** is a GitHub fine-grained token that can only read and write issues on that repository.
+- **`githubToken`** is a GitHub token that can write issues on that repository. Without one, no report is filed.
 - **The port** is the one in `compose.yaml`, not in this file.

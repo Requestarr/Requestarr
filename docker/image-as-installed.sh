@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Starts an image the way the beta is installed (docs/beta.md, B.2): as the beta (what
-# docker/beta.Dockerfile adds), port 9797, an empty folder at /config, TZ and the bug-report key's variable, nothing else. Then reads what an admin would
+# Starts an image the way the setup guide installs the beta (docs/setup-guide.md, 3.7): as the beta (what
+# docker/beta.Dockerfile adds), port 9797, an empty folder at /config and TZ, nothing else. Then reads what an admin would
 # see: the log, the version, and where updates come from. Dev and QA run with their own settings, so a problem only the
 # published image's settings cause shows up here first (docs/development.md#published-images).
 #
@@ -32,7 +32,7 @@ cleanup() {
 trap cleanup EXIT
 
 # A published beta image says it's beta itself; any other is told to, as docker/beta.Dockerfile would.
-settings=(-e TZ=Europe/London -e REQUESTARR_GITHUB_ISSUES_TOKEN=)
+settings=(-e TZ=Europe/London)
 [[ "$image" == *-beta ]] || settings+=(-e REQUESTARR_ENVIRONMENT=staging)
 
 docker run -d --name "$name" -p 9797 -v "$name-config:/config" "${settings[@]}" "$image" >/dev/null
@@ -73,9 +73,9 @@ message=$(field packageUpdateMechanismMessage <<<"$status")
 [ "$shown" = "$expected" ] || problems+=("System, Status says version $shown, not $expected")
 [ "$mechanism" = docker ] || problems+=("updates are set to $mechanism, not the container's (docker)")
 [ "$package" = docker ] || problems+=("the image says its updates come from $package, not docker")
-grep -q "Container Manager" <<<"$message" || problems+=("the Updates page's message doesn't name Container Manager: $message")
+grep -q "pull the image again" <<<"$message" || problems+=("the Updates page's message doesn't say how to update: $message")
 
-echo "Started as B.2 does: version $started in the log and $shown in System, Status; updates: $mechanism ($message)"
+echo "Started as the setup guide does: version $started in the log and $shown in System, Status; updates: $mechanism ($message)"
 if [ ${#problems[@]} -gt 0 ]; then
   printf 'FAILED: %s\n' "${problems[@]}"
   exit 1

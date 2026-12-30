@@ -170,6 +170,6 @@ namespace Requestarr.Core.Updates
         public static string Message(DatabaseOrigin origin) =>
             $"This database was last used by a newer Requestarr ({(origin.LastRunBy != null ? UpdateBackup.Shown(origin.LastRunBy) : $"database version {origin.Schema}")}) " +
             $"than this one ({UpdateBackup.Shown(BuildInfo.Version)}), so some things may not work. To go back to this version, restore the backup Requestarr " +
-            "took when you first moved past it: System, then Backup, the Update backup from just before that update, then Restore. Or go back to the newer build.";
+            "took when you first moved past it: System, then Backup, the oldest one named after a newer version, then Restore. Or go back to the newer build.";
     }
 }

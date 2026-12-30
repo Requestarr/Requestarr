@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **Help beside a warning:** the book icon on the status page opened a page that doesn't exist. It now opens the part of the setup guide on that problem. The warning for a bot that isn't set up says where to add it.

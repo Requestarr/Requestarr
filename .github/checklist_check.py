@@ -23,10 +23,10 @@ their items under "## Unreleased", the way they add changelog lines; the staging
     desired behavior. Whatever the owner must look at or decide is an item here, never a question elsewhere (owner,
     2026-12-30). "couldn't verify" is only in numbered versions: a new item gets a check on dev instead (owner, 2026-11-27);
   - plain words, as in the changelog: no backticks, file names, paths, command flags, settings keys or environment
-    variable names, since the owner reads these in Discord;
+    variable names, since the owner reads these in Discord. A link shows only its words there, so its address may be any;
   - only what the QA server can test (owner, 2026-11-20): no Unreleased item needs the beta or production server
-    (the Synology, Container Manager, installing or updating beta or production). Those come only after a staging
-    promotion, so as a QA item they would block the promotion they need; they go in the beta page's checks (docs/beta.md) instead.
+    (installing or updating beta or production). Those come only after a staging promotion, so as a QA item they would
+    block the promotion they need; they go in the staging promotion's reply instead.
 """
 import os
 import re
@@ -42,6 +42,7 @@ FIRST = (0, 4, 3)
 # A version heading; the changelog's for a staging build may name the goals' builds it includes after the day.
 VERSION = re.compile(r"^## (\d+)\.(\d+)\.(\d+) \((\d{4}-\d{2}-\d{2})\)(?:, with \d+\.\d+\.\d{4,} to \d+\.\d+\.\d{4,})?$")
 UNRELEASED = "## Unreleased"
+LINK = re.compile(r"\[([^\]]+)\]\(https://[^)\s]+\)")
 MAX_STEPS = 5
 MAX_EXPECT = 4
 MAX_SENTENCE_WORDS = 20
@@ -51,8 +52,6 @@ RETIRED_REASON = "couldn't verify"
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 # What only the beta or production server has: an item needing one can't be tested on QA.
 BETA_ONLY = [
-    (re.compile(r"\bSynology\b", re.I), "the Synology"),
-    (re.compile(r"\bContainer Manager\b", re.I), "Container Manager"),
     (re.compile(r"\b(install|installs|installed|installing|update|updates|updated|updating|upgrade|upgrading) (the |a )?(beta|production)\b",
                 re.I),
      "installing or updating beta or production"),
@@ -89,7 +88,7 @@ def check(checklist, changelog):
             continue
         if current is None or not text:
             continue
-        problems += [(number, "plain words only: line has %s" % what) for pattern, what in CODE if pattern.search(line)]
+        problems += [(number, "plain words only: line has %s" % what) for pattern, what in CODE if pattern.search(LINK.sub(r"\1", line))]
         if text.startswith("#"):
             problems.append((number, "only version headings: '%s'" % text))
             continue
@@ -177,8 +176,8 @@ def finished(item, wordings):
 
 
 def beta_only(line, name, text):
-    return [(line, "item '%s' needs %s, which the QA server hasn't: put it in docs/beta.md's checks and the staging "
-                   "promotion's reply instead" % (name, what))
+    return [(line, "item '%s' needs %s, which the QA server hasn't: put it in the staging promotion's "
+                   "reply instead" % (name, what))
             for pattern, what in BETA_ONLY if pattern.search(text)][:1]
 
 
@@ -223,7 +222,7 @@ Intro text is free.
   - Checked automatically: the web app status page check.
 - **Bot picture**
   - Steps:
-    1. Open the bot's profile in Discord.
+    1. Open [the bot's profile](https://example.com/docs/profile.md) in Discord.
     2. Look at its picture.
   - Expect:
     - The plain picture.
@@ -270,8 +269,8 @@ BREAKS = {
     "word for word": "- **Logo**\n  - Steps:\n    1. Open the web app and look at the header.\n  - Expect:\n    - The Dev logo.\n"
                      "  - Checked automatically: the web app header check.",
     "backticks": "- **Code**\n  - Steps:\n    1. Open `the file`.\n  - Expect:\n    - It.\n  - Checked automatically: the live passing check.",
-    "which the QA server hasn't": "- **Beta install**\n  - Steps:\n    1. On the Synology, run the beta image.\n  - Expect:\n"
-                                  "    - It starts.\n  - Checked by the owner, needs human eyes: only on the Synology.",
+    "which the QA server hasn't": "- **Beta install**\n  - Steps:\n    1. Update the beta container.\n  - Expect:\n"
+                                  "    - It starts.\n  - Checked by the owner, needs human eyes: only on that server.",
     "build a check for it on dev": "- **Not checked**\n  - Steps:\n    1. Do it.\n  - Expect:\n    - It.\n"
                                    "  - Checked by the owner, couldn't verify: no check covers it.",
     "a file name": "- **File**\n  - Steps:\n    1. Open provisioning.yml.\n  - Expect:\n    - It.\n  - Checked automatically: the live passing check.",
