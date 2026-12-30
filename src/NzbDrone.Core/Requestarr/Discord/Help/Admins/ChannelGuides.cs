@@ -24,7 +24,9 @@ namespace Requestarr.Core.Discord.Help.Admins
                 new HelpMeaning(channels.BugReports, "Problems with Requestarr. Members read it."),
                 new HelpMeaning(channels.Welcome, "Where new people ask for access. Everyone reads it."),
                 new HelpMeaning(ChannelLayout.UsersCategoryName, "The group with each member's own channel.")),
-            GoodToKnow = HelpLines.Of("If a channel is deleted, Requestarr makes it again the next time it starts, but its old messages are gone.")
+            GoodToKnow = HelpLines.Of(
+                "If a channel is deleted, Requestarr makes it again the next time it starts, but its old messages are gone.",
+                "A member's own channel isn't made again. Remove the member, then add them again.")
         };
 
         private static HelpGuide PostNews(HelpChannels channels) => new("news", "Post news to members", "In the announcements channel.")

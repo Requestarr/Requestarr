@@ -44,6 +44,7 @@ namespace Requestarr.Core.Discord.Help.Admins
                 $"Then everyone who can {Enjoy(viewer.Members)} it has {viewer.Members.Removals.VoteLasts} to press **{DiscordText.RemovalKeepLabel}**. One is enough to keep it.",
                 $"If nobody keeps it, {(viewer.Members.Removals.DeletesFiles ? "it's deleted." : ByHand)}"),
             GoodToKnow = HelpLines.Of(
+                "If the person who asked for it says no, it waits in the queue for you to decide.",
                 $"If it's kept, its card in the queue says who pressed **{DiscordText.RemovalKeepLabel}**.",
                 "If nobody asked for the title, it goes straight to the vote.")
         };
@@ -65,7 +66,8 @@ namespace Requestarr.Core.Discord.Help.Admins
                     : $"Nobody is asked. Deleting is turned off on this server, so {ByHand}"),
                 GoodToKnow = HelpLines.Of(
                     "This can't be undone, but the title can be asked for again.".When(isDeleted),
-                    $"If a vote is already open, press **{DiscordText.ForceRemovalLabel}** on its card instead.")
+                    $"If a vote is already open, press **{DiscordText.ForceRemovalLabel}** on its card instead.",
+                    $"For an old request whose title isn't in the library, press **{DiscordText.ForceRemovalLabel}**. It only leaves Requestarr's lists.")
             };
         }
 

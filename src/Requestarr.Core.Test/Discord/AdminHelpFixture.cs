@@ -105,7 +105,7 @@ namespace Requestarr.Core.Test.Discord
                 "**Good to know**\n" +
                 "- Type 0 requests for no limit.");
             Text(Everything, "channels/each").Should().Contain("**#requestarr-admin-updates**\nWhat's new in each version. Admins only.")
-                .And.EndWith("**Good to know**\n- If a channel is deleted, Requestarr makes it again the next time it starts, but its old messages are gone.");
+                .And.Contain("\n\n**Good to know**\n- If a channel is deleted,");
         }
 
         [TestCaseSource(nameof(Servers))]
@@ -130,6 +130,7 @@ namespace Requestarr.Core.Test.Discord
 
             HelpWalk.Title(opened).Should().Be("Requestarr help");
             opened.Cards.Single().Buttons.Select(b => (b.Label, b.CustomId)).Should().Equal(("All guides", "help-open:adminuser:all:all"), ("Back", "help-open:admin:all:back"));
+            HelpWalk.Parts(DiscordNetResponder.Components(opened).Components).Should().BeLessThanOrEqualTo(DiscordLimits.CardParts);
             HelpWalk.Cards(members).Should().HaveCountGreaterThan(30).And.NotContainKey("users");
             HelpWalk.AllText(members).Should().NotContain("/admin").And.NotContain("Pending queue");
         }

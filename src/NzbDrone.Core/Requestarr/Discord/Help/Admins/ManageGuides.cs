@@ -1,3 +1,4 @@
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Users;
 using static Requestarr.Core.Discord.Help.Admins.AdminHelpText;
 
@@ -20,8 +21,8 @@ namespace Requestarr.Core.Discord.Help.Admins
             ChangeAccess(viewer),
             Limit,
             TheirRequests,
-            Suspend,
-            Remove,
+            Suspend(viewer.Members.Server),
+            Remove(viewer.Members.Server),
             PostOldRequests);
 
         private static HelpGuide Add => new("add", "Add someone", "Without waiting for them to ask.")
@@ -74,25 +75,29 @@ namespace Requestarr.Core.Discord.Help.Admins
             Next = HelpLines.Of("The card has the buttons that apply to it now.")
         };
 
-        private static HelpGuide Suspend => new("suspend", "Suspend someone", "Pause them, and undo it later.")
+        private static HelpGuide Suspend(MediaServerHelp server) => new("suspend", "Suspend someone", "Pause them, and undo it later.")
         {
             Title = "How to suspend someone",
             Steps = HelpLines.Of(
                 OpenMember,
                 $"Press **{DiscordText.SuspendLabel}**.",
                 $"To let them back in, open their card again and press **{DiscordText.UnsuspendLabel}**."),
-            Next = HelpLines.Of("Their channel is locked. They can read it, but can't ask for anything."),
+            Next = HelpLines.Of(
+                "Their channel is locked. They can read it, but can't ask for anything.",
+                server == null ? null : $"They lose the {server.Name} libraries Requestarr shares with them, until you unsuspend them."),
             GoodToKnow = HelpLines.Of("Someone who leaves the Discord server is suspended by itself.")
         };
 
-        private static HelpGuide Remove => new("remove", "Remove someone", "Take away their access.")
+        private static HelpGuide Remove(MediaServerHelp server) => new("remove", "Remove someone", "Take away their access.")
         {
             Title = "How to remove someone",
             Steps = HelpLines.Of(
                 OpenMember,
                 $"Press **{DiscordText.RemoveLabel}**.",
                 $"Press **{DiscordText.ConfirmRemoveLabel}**."),
-            Next = HelpLines.Of("They're no longer a member of Requestarr."),
+            Next = HelpLines.Of(
+                "They're no longer a member of Requestarr.",
+                server == null ? null : $"They lose the {server.Name} libraries Requestarr shares with them."),
             GoodToKnow = HelpLines.Of("You can add them again later.")
         };
 

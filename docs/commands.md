@@ -251,11 +251,11 @@ Opens admins' help, in `#requestarr-admin` only. Only you can see it. It works a
 - **All guides** is the index: Answer requests, Manage members, your media server's accounts, Remove titles, Solve problems, Channels and admins.
 - **What members see,** the last in the index and the menu, opens members' help with everything in it, so you can walk someone through theirs. **Back** on its first page returns to admin help.
 
-It follows your server: your media server goes by its own name, and is left out while none is connected. The days, minutes and hours are the ones you've set, and channel names are links.
+It follows your server: your media server goes by its own name, and is left out while none is connected. The days and the check interval are the ones you've set, and channel names are links.
 
 Some detail that isn't in the guides:
 
-- **Before an app connects:** you can already give access to its kind. The member sees it once the app has connected, and their card says so.
+- **Before an app connects:** you can already give access to its kind. You're told that the member sees it once the app has connected.
 - **The admin channel** also shows one card for each request that gets stuck or fails, and one for each removal. It changes where it is until that's over.
 - **Pressing Request access too often:** the numbers are under [The welcome channel](#the-welcome-channel).
 - **Outages** are also kept in Requestarr's own record: when each started and ended, and who announced it.
@@ -312,7 +312,7 @@ Deleting removes the files and the title from Sonarr or Radarr without excluding
 
 `#requestarr-announcements` is read-only for every member (through the shared **Requestarr Members** role) and admins post in it directly.
 
-- **Announce to users** appears on a Sonarr or Radarr down alert once it has been down for 30 minutes. It posts a plain notice ("TV requests are paused…") and the recovery is then announced automatically. Never pressed: users never hear about it.
+- **Announce to users** appears on a Sonarr or Radarr down alert once it has been down for 30 minutes. It posts a plain notice ("TV requests are paused…") and the recovery is then announced automatically. Never pressed: only members who try to ask for something are told that requests are paused.
 - While an outage lasts, its alert in `#requestarr-admin` (and the notice, if announced) is pinned; when it's over both are removed and the "back" messages posted.
 - On a new version, a one-line card goes to `#requestarr-admin-updates` and one to `#requestarr-announcements`, once per version: the version and its date ("Requestarr 0.4.11 · October 25"), then its main change and how many more ("Softer logo, and 2 more"; the admins' card counts both sections). **Read changes** on either shows the full card, only to whoever pressed it.
 
@@ -354,4 +354,4 @@ Requestarr keeps within Discord's limits:
 
 ## The Movie Database
 
-Cast and TV episode counts come from The Movie Database (setup guide 4.6). Wherever cast appears, Requestarr shows a short "Cast from TMDB" credit with TMDB's small logo in the card footer. While a key is set, the first page of `/help` ends with TMDB's logo and its notice, and `/admin help` has a **Credits** topic with them: Requestarr uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
+Cast and TV episode counts come from The Movie Database (setup guide 4.6). Wherever cast appears, Requestarr shows a short "Cast from TMDB" credit with TMDB's small logo in the card footer. While a key is set, the first page of `/help` and of `/admin help` ends with TMDB's logo and its notice: Requestarr uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.

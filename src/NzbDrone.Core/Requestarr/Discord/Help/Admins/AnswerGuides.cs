@@ -71,7 +71,7 @@ namespace Requestarr.Core.Discord.Help.Admins
             Next = HelpLines.Of("The app stops searching for the title."),
             GoodToKnow = HelpLines.Of(
                 "Nothing is deleted.",
-                "The button isn't there while the title is downloading, or once some of it is in.")
+                "The button isn't there while the title is downloading normally, or once some of it is in.")
         };
 
         private static HelpGuide Unblock => new("unblock", "Unblock someone", "They pressed the button too often.")

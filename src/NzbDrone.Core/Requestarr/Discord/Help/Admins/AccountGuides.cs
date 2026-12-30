@@ -77,7 +77,8 @@ namespace Requestarr.Core.Discord.Help.Admins
             GoodToKnow = HelpLines.Of(
                 $"{MediaServerProblemText.FixLabel} never deletes your files.",
                 $"If it's the wrong file, the button is **{MediaServerProblemText.ReplaceLabel}** instead: that one is deleted, and another copy is searched for.",
-                $"If there's no {MediaServerProblemText.FixLabel} button, the row says what you can do instead.")
+                $"If the button is **{MediaServerProblemText.ChangeLabel(server)}**, Requestarr isn't sure which side is right, so it asks you first.",
+                "If there's no button, the row says what you can do instead.")
         };
     }
 }

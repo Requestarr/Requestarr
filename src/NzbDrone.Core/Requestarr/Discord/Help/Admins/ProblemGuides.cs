@@ -43,7 +43,7 @@ namespace Requestarr.Core.Discord.Help.Admins
             Next = HelpLines.Of(
                 "When the app is back, the alert goes away and you're told.",
                 "If you announced it, members are told too."),
-            GoodToKnow = HelpLines.Of("If you don't announce it, members never hear about it.")
+            GoodToKnow = HelpLines.Of("If you don't announce it, only members who try to ask for something are told that requests are paused.")
         };
 
         // "Sonarr, Radarr or another.", from what's connected.
@@ -56,7 +56,7 @@ namespace Requestarr.Core.Discord.Help.Admins
             Steps = HelpLines.Of(
                 $"In the web app, open {WebSystem}, then {WebStatus}.",
                 "Look for a message that an app can't reach Requestarr.",
-                "Follow what it says."),
+                "Check that the app can open the address in the message."),
             GoodToKnow = HelpLines.Of($"Requestarr also checks every {DiscordText.Plural(viewer.PollMinutes, "minute")} by itself, so nothing is lost.")
         };
 

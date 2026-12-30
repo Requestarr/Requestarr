@@ -68,12 +68,14 @@ namespace Requestarr.Core.MediaServers
             };
         }
 
+        public static string ChangeLabel(string server) => $"Change {server}";
+
         // What the row's button says; null when it has none.
         public static string ButtonOf(MediaServerProblem problem, string server) => problem.Fix switch
         {
             ProblemFix.None => null,
             ProblemFix.Replace => ReplaceLabel,
-            ProblemFix.ChangeAnyway => $"Change {server}",
+            ProblemFix.ChangeAnyway => ChangeLabel(server),
             _ => FixLabel
         };
 

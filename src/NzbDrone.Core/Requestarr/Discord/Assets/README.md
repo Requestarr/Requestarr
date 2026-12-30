@@ -9,7 +9,7 @@ The Movie Database (TMDB) approved "alt short" logo, from <https://www.themovied
 Requestarr shows it, small, only while a TMDB key is set:
 
 - next to "Cast from TMDB" in the footer of request cards that show TMDB data
-- in the Credits topic of `/help` and `/admin help`
+- at the end of the first page of `/help` and `/admin help`
 
 It is never more prominent than Requestarr's own branding.
 
