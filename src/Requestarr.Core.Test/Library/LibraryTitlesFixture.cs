@@ -145,9 +145,13 @@ namespace Requestarr.Core.Test.Library
             _titles.SoonAfter = TimeSpan.Zero;
             _titles.Handle(new AppNewsEvent(Movies));
 
-            Func<Task> listed = async () => (await List("dune")).Should().Equal("Dune: Part Two (2024) · movie");
+            // Open pages are told just after the titles are kept, so both are waited for.
+            Func<Task> listed = async () =>
+            {
+                (await List("dune")).Should().Equal("Dune: Part Two (2024) · movie");
+                Mocker.GetMock<IEventAggregator>().Verify(e => e.PublishEvent(new LibraryChangedEvent()), Times.Exactly(3), "open pages ask again after each app's first reading and the change");
+            };
             await listed.Should().NotThrowAfterAsync(TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(20));
-            Mocker.GetMock<IEventAggregator>().Verify(e => e.PublishEvent(new LibraryChangedEvent()), Times.Exactly(3), "open pages ask again after each app's first reading and the change");
         }
 
         [Test]
