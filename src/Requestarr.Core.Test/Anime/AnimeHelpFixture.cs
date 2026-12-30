@@ -13,17 +13,13 @@ namespace Requestarr.Core.Test.Anime
     public class AnimeHelpFixture : AnimeScenario
     {
         [Test]
-        public async Task users_with_tv_get_the_anime_help_topic()
+        public async Task users_with_tv_get_the_anime_guides()
         {
-            var help = await Harness.SendAsync(UserCommand("help", Alice));
-            help.LastReply.SelectMenu.Options.Select(o => o.Value).Should().Contain("anime");
-
-            var topic = await Harness.SendAsync(FakeInteraction.SelectMenu("help:user", "anime").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
-            topic.LastReply.Content.Should().StartWith("**Anime: sub or dub**").And.Contain("the server's default language").And.Contain("**Ask to switch to Dub**")
-                .And.Contain("an admin decides").And.Contain("episodes already downloaded stay");
+            HelpWalk.Title((await Click(Alice, "help-open:user:ask/anime:0")).LastReply).Should().Be("Anime");
+            HelpWalk.Text((await Click(Alice, "help-open:user:ask/anime/switch:0")).LastReply).Should().Contain("**Ask to switch to Dub**").And.Contain("an admin decides");
 
             await SetAccess(Alice, "tv", "off");
-            (await Harness.SendAsync(UserCommand("help", Alice))).LastReply.SelectMenu.Options.Select(o => o.Value).Should().NotContain("anime");
+            HelpWalk.Title((await Click(Alice, "help-open:user:ask/anime:0")).LastReply).Should().NotBe("Anime");
         }
 
         [Test]

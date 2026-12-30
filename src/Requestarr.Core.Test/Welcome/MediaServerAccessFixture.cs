@@ -23,7 +23,7 @@ namespace Requestarr.Core.Test.Welcome
         private async Task<string[]> HelpTopics(ulong member)
         {
             var run = await Harness.SendAsync(FakeInteraction.Button(PanelRoutes.Help).By(member).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(member)));
-            return run.LastReply.SelectMenu.Options.Select(o => o.Value).ToArray();
+            return run.LastReply.Cards.Single().Menu.Options.Select(o => o.Value).ToArray();
         }
 
         [Test]
@@ -59,13 +59,13 @@ namespace Requestarr.Core.Test.Welcome
             await AddUser(Alice);
 
             PanelIn(ChannelFor(Alice)).Buttons.Select(b => b.CustomId).Contains(PanelRoutes.LinkAccount).Should().Be(connected);
-            (await HelpTopics(Alice)).Contains("plex").Should().Be(connected);
+            (await HelpTopics(Alice)).Contains("watch").Should().Be(connected);
         }
 
         [Test]
         public void the_admin_help_says_when_media_server_buttons_show()
         {
-            var mediaserver = HelpCatalog.AdminTopics.Single(t => t.Key == "mediaserver").Intro(HelpViewer.Everything);
+            var mediaserver = HelpCatalog.AdminTopics.Single(t => t.Key == "mediaserver").Intro(new HelpViewer());
 
             mediaserver.Should().Contain("only show for a media server you've connected").And.Contain("changes or unlinks it");
         }

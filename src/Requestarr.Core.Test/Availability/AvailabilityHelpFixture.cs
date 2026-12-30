@@ -16,17 +16,6 @@ namespace Requestarr.Core.Test.Availability
     public class AvailabilityHelpFixture : FeedScenario
     {
         [Test]
-        public async Task users_get_the_downloads_topic_and_the_seasons_topic_explains_adding()
-        {
-            var help = await Harness.SendAsync(FakeInteraction.SelectMenu("help:user", "downloads").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
-            help.LastReply.Content.Should().StartWith("**Downloads and availability**").And.Contain("every episode that has aired");
-
-            await SetAccess(Alice, "tv", "approval");
-            var seasons = await Harness.SendAsync(FakeInteraction.SelectMenu("help:user", "seasons").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
-            seasons.LastReply.Content.Should().Contain(DiscordText.AddSeasonsLabel).And.Contain("never removed");
-        }
-
-        [Test]
         public async Task admins_get_the_feed_and_downloads_topics()
         {
             var feed = await Harness.SendAsync(AsAdmin(FakeInteraction.SelectMenu("help:admin", "cards")));
@@ -36,7 +25,7 @@ namespace Requestarr.Core.Test.Availability
             downloads.LastReply.Content.Should().Contain("availability.webhookUrl").And.Contain(Requestarr.Core.Backends.ArrApiBase.WebhookName).And.Contain("pollingOnly");
 
             HelpCatalog.AdminTopics.Select(t => t.Key).Should().Contain(new[] { "cards", "downloads" });
-            HelpCatalog.UserTopics.Concat(HelpCatalog.AdminTopics).Should().OnlyContain(t => t.Intro(HelpViewer.Everything).Length < DiscordLimits.MessageLength - 200);
+            HelpCatalog.AdminTopics.Should().OnlyContain(t => t.Intro(new HelpViewer()).Length < DiscordLimits.MessageLength - 200);
         }
 
         [Test]

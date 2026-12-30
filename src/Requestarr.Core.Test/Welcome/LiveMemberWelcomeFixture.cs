@@ -154,7 +154,7 @@ namespace Requestarr.Core.Test.Welcome
         }
 
         // The test member onboarded in the check's channel with every type and no media server: the welcome comes first,
-        // mentions them, and lists every command as a mention.
+        // mentions them, and lists each command they can use as a mention.
         private async Task OnboardAsync()
         {
             var members = await (await _client.Rest.GetGuildAsync(LiveDev.GuildId)).GetUsersAsync().FlattenAsync();
@@ -174,7 +174,7 @@ namespace Requestarr.Core.Test.Welcome
             welcome.Id.ToString().Should().Be(Member().WelcomeMessageId);
             welcome.Content.Should().StartWith($"Welcome, <@{_discordId}>! This is your private request channel.")
                 .And.Contain($"</request:{CommandId("request")}> ask for a movie, show or music")
-                .And.Contain($"</history:{CommandId("history")}> see what you've asked for")
+                .And.NotContain("</history:", "it posts requests from the old bot, and they have none")
                 .And.Contain($"</replace:{CommandId("replace")}> swap out a broken episode, movie or song")
                 .And.Contain($"</upgrade:{CommandId("upgrade")}> get a better-quality copy")
                 .And.EndWith($"</help:{CommandId("help")}> everything else\n\nSee what's being added in <#{_channel}>, and press **Follow** to hear when it's ready.");
@@ -234,6 +234,7 @@ namespace Requestarr.Core.Test.Welcome
             await _welcome.EnsureAsync(_member.Id);
             var welcome = await WelcomeAsync("[old] three old requests");
             welcome.Content.Should().EndWith("New bot, same requests. This server switched to a new request bot. Your 3 requests from the old one are saved, and you can see them here as cards if you want them.");
+            welcome.Content.Should().Contain($"</history:{CommandId("history")}> post what you asked for with the old request bot");
             var button = welcome.Components.OfType<ActionRowComponent>().SelectMany(r => r.Components).OfType<ButtonComponent>().Should().ContainSingle().Subject;
             button.Label.Should().Be("Bring over my old requests (3)");
 

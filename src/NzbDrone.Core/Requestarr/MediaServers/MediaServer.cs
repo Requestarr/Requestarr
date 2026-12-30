@@ -116,6 +116,9 @@ namespace Requestarr.Core.MediaServers
         // (by the server's keys; none for the steps in general). Null when there's nothing to do.
         MediaServerSetup Setup(IReadOnlyCollection<string> libraries);
 
+        // What members' help says that's only this server's: its own apps and accounts.
+        MediaServerOwnHelp OwnHelp { get; }
+
         // The account that owns the server, whoever is signed in; null when the server doesn't say.
         MediaServerShare Owner();
 
@@ -172,6 +175,8 @@ namespace Requestarr.Core.MediaServers
         public virtual void SetDownloads(MediaServerShare share, bool allowed) => throw new NotSupportedException();
 
         public virtual MediaServerSetup Setup(IReadOnlyCollection<string> libraries) => null;
+
+        public virtual MediaServerOwnHelp OwnHelp => MediaServerOwnHelp.None;
 
         public IEnumerable<ProviderDefinition> DefaultDefinitions
         {

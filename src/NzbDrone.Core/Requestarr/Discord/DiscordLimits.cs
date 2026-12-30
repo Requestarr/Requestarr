@@ -14,6 +14,10 @@ namespace Requestarr.Core.Discord
         public const int ChannelNameLength = 100;
         public const int CustomIdLength = 100;
 
+        // In one message with cards: its parts (each text, button, menu, row and box is one), and all its text together.
+        public const int CardParts = 40;
+        public const int CardTextLength = 4000;
+
         // Pictures in one media gallery.
         public const int GalleryItems = 10;
 

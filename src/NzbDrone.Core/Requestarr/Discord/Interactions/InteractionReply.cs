@@ -51,7 +51,18 @@ namespace Requestarr.Core.Discord.Interactions
 
         // Pictures under the text, by the name of a file the message brings (InteractionReply.Files).
         public List<string> Images { get; init; } = new();
+
+        // Between the text and the buttons: lines with a button at the end of each, then a menu.
+        public List<InteractionCardRow> Rows { get; init; } = new();
+        public InteractionSelectMenu Menu { get; init; }
+
+        // At the very bottom, small: whose data this is, with their logo.
+        public InteractionCredit Credit { get; init; }
     }
+
+    public record InteractionCardRow(string Text, InteractionButton Button);
+
+    public record InteractionCredit(string Text, string LogoUrl);
 
     // Text: the menu's own options. User: Discord's member picker (values are user IDs).
     public enum SelectMenuKind

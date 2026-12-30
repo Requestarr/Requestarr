@@ -484,7 +484,7 @@ To use a role you already have, turn on **Show Advanced** in the Discord server'
 | `/upgrade` | everyone | Asks for a better copy (4.10). |
 | `/repair` | everyone, while a media server is connected | Puts a title right that Plex shows wrong or not at all (4.13). |
 | `/subtitles` | everyone, while a Bazarr is connected | Gets subtitles (section 8). |
-| `/help` | everyone | User help, seen only by whoever asks. |
+| `/help` | everyone | A guide for each thing a member can do, seen only by whoever asks. |
 | `/admin` | members with **Manage Server** | `/admin user`, `/admin requests`, `/admin history` and `/admin help`. |
 
 Everything else is a button or a menu. Requestarr checks who may do what on every click, whatever Discord shows.
