@@ -30,9 +30,9 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
   - Checked automatically: the live help check.
 - **Help on a phone and a computer**
   - Steps:
-    1. On a phone, type `/help` in the admin channel.
+    1. On a phone, send the help command in the admin channel.
     2. Press Open beside a command, then beside a guide.
-    3. Type `/admin help` and do the same.
+    3. Send the admin help command and do the same.
     4. Do it all again on a computer.
   - Expect:
     - Nothing is cut off.
