@@ -6,7 +6,7 @@
 # Nothing secret goes in: the build context is the committed files only (secrets.env is never committed). The one
 # deliberate exception is Requestarr's own key for The Movie Database, below, which the owner chose to ship.
 
-FROM --platform=$BUILDPLATFORM node:20-bookworm-slim AS frontend
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS frontend
 WORKDIR /src
 COPY package.json yarn.lock .yarnrc tsconfig.json ./
 RUN yarn install --frozen-lockfile --network-timeout 120000
