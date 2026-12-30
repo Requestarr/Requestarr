@@ -29,13 +29,13 @@ namespace Requestarr.Core.Metadata
         bool Enabled { get; }
         TmdbKeySource Source { get; }
 
-        // Why the built-in key stopped working (HTTP 401, 429), or null while it works or isn't the one in use.
-        string BuiltInProblem { get; }
+        // Why the key in use doesn't work (HTTP 401, 429), or null while it does.
+        string KeyProblem { get; }
 
         void Set(string apiKey);
 
-        // What the last lookup said about the key: null when it worked. True when that changed whether the built-in key
-        // has a problem, so the health warning is checked again.
+        // What the last lookup said about the key: null when it worked. True when that changed whether the key has a
+        // problem, so the health warning is checked again.
         bool Report(string problem);
     }
 
@@ -48,7 +48,7 @@ namespace Requestarr.Core.Metadata
 
         private readonly object _reportLock = new();
         private string _key;
-        private string _builtInProblem;
+        private string _keyProblem;
         private Lazy<string> _builtIn = new(ReadBuiltIn);
 
         public Func<string, string> Variable { get; set; } = Environment.GetEnvironmentVariable;
@@ -66,11 +66,21 @@ namespace Requestarr.Core.Metadata
 
         public TmdbKeySource Source => InUse().Source;
 
-        public string BuiltInProblem => Source == TmdbKeySource.BuiltIn ? _builtInProblem : null;
+        public string KeyProblem => _keyProblem;
 
         public void Set(string apiKey)
         {
-            _key = Clean(apiKey);
+            lock (_reportLock)
+            {
+                var used = ApiKey;
+                _key = Clean(apiKey);
+
+                // What was said about one key isn't true of the next.
+                if (ApiKey != used)
+                {
+                    _keyProblem = null;
+                }
+            }
         }
 
         // Lookups run in parallel, so one at a time decides whether the state changed.
@@ -78,12 +88,12 @@ namespace Requestarr.Core.Metadata
         {
             lock (_reportLock)
             {
-                if (Source != TmdbKeySource.BuiltIn || problem == _builtInProblem)
+                if (problem == _keyProblem)
                 {
                     return false;
                 }
 
-                _builtInProblem = problem;
+                _keyProblem = problem;
                 return true;
             }
         }
@@ -118,8 +128,8 @@ namespace Requestarr.Core.Metadata
     {
     }
 
-    // System, Status: the built-in key was refused or rate limited, so search results show no cast until it works again
-    // or the admin sets their own.
+    // System, Status: the key in use was refused or rate limited, so search results show no cast until it works again. An
+    // admin's own is theirs to correct; for the built-in one they can set their own.
     [CheckOn(typeof(TmdbKeyChangedEvent))]
     public class TmdbKeyCheck : HealthCheckBase
     {
@@ -131,13 +141,15 @@ namespace Requestarr.Core.Metadata
             _settings = settings;
         }
 
-        public static string Message(string problem) =>
-            $"Requestarr's built-in key for The Movie Database stopped working ({problem}), so search results and cards show no cast. " +
-            $"To use your own key, set {TmdbSettingsStore.KeyVariable} on the container and restart Requestarr.";
+        public static string Message(TmdbKeySource source, string problem) => source == TmdbKeySource.BuiltIn
+            ? $"Requestarr's built-in key for The Movie Database stopped working ({problem}), so search results and cards show no cast. " +
+              $"To use your own key, set {TmdbSettingsStore.KeyVariable} on the container and restart Requestarr."
+            : $"Your own key for The Movie Database doesn't work ({problem}), so search results and cards show no cast. " +
+              "Correct it, or remove it to use Requestarr's, then restart Requestarr.";
 
         public override HealthCheck Check() =>
-            _settings.BuiltInProblem is { } problem
-                ? new HealthCheck(GetType(), HealthCheckResult.Warning, HealthCheckReason.TmdbBuiltInKeyFailing, Message(problem), "#46-cast-from-the-movie-database-optional")
+            _settings.KeyProblem is { } problem
+                ? new HealthCheck(GetType(), HealthCheckResult.Warning, HealthCheckReason.TmdbKeyFailing, Message(_settings.Source, problem), "#46-cast-from-the-movie-database-optional")
                 : new HealthCheck(GetType());
     }
 

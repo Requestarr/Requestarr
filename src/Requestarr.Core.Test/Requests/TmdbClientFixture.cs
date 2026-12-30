@@ -136,12 +136,12 @@ namespace Requestarr.Core.Test.Requests
             await client.GetAsync(ContentType.Movie, 603, CancellationToken.None);
             await client.GetAsync(ContentType.Movie, 603, CancellationToken.None);
 
-            check.Check().Message.Should().Be(TmdbKeyCheck.Message("HTTP 401")).And.Contain(TmdbSettingsStore.KeyVariable);
+            check.Check().Message.Should().Be(TmdbKeyCheck.Message(TmdbKeySource.BuiltIn, "HTTP 401")).And.Contain(TmdbSettingsStore.KeyVariable);
             events.Verify(e => e.PublishEvent(It.IsAny<TmdbKeyChangedEvent>()), Times.Once(), "checked again only when it changes");
 
             status = HttpStatusCode.ServiceUnavailable;
             await client.GetAsync(ContentType.Movie, 603, CancellationToken.None);
-            check.Check().Message.Should().Be(TmdbKeyCheck.Message("HTTP 401"), "The Movie Database being down says nothing about the key");
+            check.Check().Message.Should().Be(TmdbKeyCheck.Message(TmdbKeySource.BuiltIn, "HTTP 401"), "The Movie Database being down says nothing about the key");
 
             status = HttpStatusCode.NotFound;
             await client.GetAsync(ContentType.Movie, 603, CancellationToken.None);
@@ -151,7 +151,7 @@ namespace Requestarr.Core.Test.Requests
         }
 
         [Test]
-        public async Task an_admins_own_key_failing_raises_no_warning_about_the_built_in_one()
+        public async Task an_admins_own_key_failing_is_said_as_theirs_until_another_is_set()
         {
             var store = new TmdbSettingsStore { Variable = _ => "their-own", BuiltIn = () => "built-in" };
             var client = new TmdbClient(store, Mock.Of<IEventAggregator>(), LogManager.CreateNullLogger());
@@ -159,7 +159,11 @@ namespace Requestarr.Core.Test.Requests
 
             await client.GetAsync(ContentType.Movie, 603, CancellationToken.None);
 
-            store.BuiltInProblem.Should().BeNull();
+            new TmdbKeyCheck(store, Mock.Of<ILocalizationService>()).Check().Message.Should()
+                .StartWith("Your own key for The Movie Database doesn't work (HTTP 429)").And.NotContain("built-in").And.NotContain("their-own");
+
+            store.Set("another");
+            store.KeyProblem.Should().BeNull("nothing is known about the new one yet");
         }
 
         private static TmdbClient Client(out MemoryTarget memory)

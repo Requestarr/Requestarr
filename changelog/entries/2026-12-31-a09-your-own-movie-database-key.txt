@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **Your own Movie Database key:** a wrong one was never mentioned, and the cast was just missing. The status page now says it doesn't work.
