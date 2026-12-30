@@ -9,7 +9,15 @@ namespace Requestarr.Core.Discord.Help.Admins
         private const string Key = "accounts";
 
         public static HelpIndex Topic(AdminHelpViewer viewer) => viewer.Members.Server is { } server
-            ? HelpIndex.Of(Key, $"{server.Name} accounts", Hint(server), Approve(server.Name), Link(server.Name), Change(server.Name), Downloads(server.Name).When(server.OffersDownloads), Repair(server.Name))
+            ? HelpIndex.Of(
+                Key,
+                $"{server.Name} accounts",
+                Hint(server),
+                Approve(server.Name),
+                Link(server.Name),
+                Change(server.Name),
+                Downloads(server.Name).When(server.OffersDownloads),
+                Repair(server.Name))
             : null;
 
         private static string Hint(MediaServerHelp server) => $"{(server.OffersDownloads ? "Access, downloads and mistakes" : "Access and mistakes")} in {server.Name}.";

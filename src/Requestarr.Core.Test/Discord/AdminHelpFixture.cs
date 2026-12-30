@@ -170,7 +170,13 @@ namespace Requestarr.Core.Test.Discord
         [Test]
         public void numbers_and_the_role_come_from_the_settings()
         {
-            var changed = With(Members with { Removals = new HelpRemovals("3 days", true, false) }) with { DaysToAskAgain = 1, RequesterHas = "2 days", PollMinutes = 5, AdminRole = AdminHelpViewer.RoleOf(new DiscordGuildConfig { AdminRoleId = "42" }) };
+            var changed = With(Members with { Removals = new HelpRemovals("3 days", HasReminder: true, DeletesFiles: false) }) with
+            {
+                DaysToAskAgain = 1,
+                RequesterHas = "2 days",
+                PollMinutes = 5,
+                AdminRole = AdminHelpViewer.RoleOf(new DiscordGuildConfig { AdminRoleId = "42" })
+            };
 
             Text(changed, "answer/access").Should().Contain("They can ask again after 1 day.");
             Text(changed with { DaysToAskAgain = 0 }, "answer/access").Should().Contain("They can ask again right away.");

@@ -55,8 +55,11 @@ namespace Requestarr.Core.Discord.Help.Admins
                 $"Press **{DiscordText.AddWithAccessLabel}**."),
             Next = HelpLines.Of("They get a private message, their own channel and a panel."),
             GoodToKnow = HelpLines.Of(
-                $"To refuse, press **{DiscordText.DenyLabel}**. You can add a reason. They can ask again {(viewer.DaysToAskAgain == 0 ? "right away" : $"after {DiscordText.Plural(viewer.DaysToAskAgain, "day")}")}.")
+                $"To refuse, press **{DiscordText.DenyLabel}**. You can add a reason. They can ask again {AskAgainWhen(viewer)}.")
         };
+
+        private static string AskAgainWhen(AdminHelpViewer viewer) =>
+            viewer.DaysToAskAgain == 0 ? "right away" : $"after {DiscordText.Plural(viewer.DaysToAskAgain, "day")}";
 
         private static HelpGuide Cancel => new("cancel", "Cancel a request", "Stop one that's waiting or searching.")
         {

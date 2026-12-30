@@ -127,7 +127,7 @@ namespace Requestarr.Core.Test.Requests
         }
 
         [Test]
-        public async Task the_admin_credits_topic_has_the_notice_and_logo()
+        public async Task admin_help_has_the_notice_and_logo()
         {
             TmdbKey.Set(Key);
 
