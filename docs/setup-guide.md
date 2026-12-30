@@ -502,7 +502,7 @@ Plex may see your library under another path than your apps do (`/tv` instead of
 | none of Plex's libraries has the folder | Add the folder to a Plex library, or check the drive Plex sees. |
 | Plex can't play the file. It looks damaged. | Use `/replace` to get a new copy. |
 | Plex sees the file but doesn't add it | The same. Plex skips files it can't read. |
-| two folders in Plex could be this title's | Rename one of the folders, or correct the match in Plex. |
+| Plex has the file in more than one folder | Rename one of the folders, or correct the match in Plex. |
 | Requestarr can't tell if the folder is this title's | Another title's folder may have the same name. Use Fix Match in Plex if it's the right one. |
 | Plex keeps showing it as another title | Use Fix Match on it in Plex. Requestarr never splits an artist's albums apart. |
 | its old entry is still in Plex, with no file | Delete it in Plex, if it's not a title of its own. |
@@ -542,7 +542,7 @@ An entry is only cleared while the other titles beside it can be read, so a driv
 | --- | --- |
 | Plex keeps it in its trash | Empty that library's trash in Plex, or turn on **Empty trash automatically after every scan** there. |
 | its files may only be on a disk that's away | Bring the drive back, or delete the entry in Plex if it's really gone. |
-| Files are missing. Is a disk away? | Many files of that library can't be found at once. Nothing there is cleared until they're back. If they're really gone, empty the library's trash in Plex. |
+| Files Plex had are gone. Is a disk away? | Many files of that library can't be found at once. Nothing there is cleared until they're back. If they're really gone, empty the library's trash in Plex. |
 | Plex keeps it there twice | Use Merge on the two in Plex. |
 
 ### 4.15 A library that's already in use

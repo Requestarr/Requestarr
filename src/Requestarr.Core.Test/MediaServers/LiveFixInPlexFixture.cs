@@ -15,6 +15,7 @@ using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Handlers;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Library;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Test.Common.Categories;
@@ -111,6 +112,8 @@ namespace Requestarr.Core.Test.MediaServers
 
         private async Task PickedAndSentAsync()
         {
+            // The apps say when a title was added, and their lists are read again then. Nothing passes that on here.
+            await Mocker.Resolve<ILibraryTitles>().LatestAsync(new[] { RadarrInstance, SonarrInstance });
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var offered = (await Harness.SendAsync(Mine(FakeInteraction.Autocomplete(ReplaceRoutes.Command, LibraryTitleOption.Name, Typed)))).Responder.Suggestions;
             Log($"[list] \"{Typed}\" -> {string.Join("; ", offered.Select(o => o.Name))} ({clock.ElapsedMilliseconds} ms)");
