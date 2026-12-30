@@ -128,52 +128,29 @@ namespace Requestarr.Core.Test.MediaServers
             Plex.Did.Should().BeEmpty();
         }
 
+        // Repairs change what Plex shows, never a file: getting the right one is for /replace.
         [Test]
-        public async Task a_requested_title_with_the_other_shows_files_gets_its_own_after_asking()
+        public async Task a_requested_title_with_the_other_shows_files_says_so_and_changes_nothing()
         {
             Requested();
             Files(Six(Is2016));
-            Sonarr.Episodes[_series].ForEach(e => Sonarr.Grab(_series, 1, e.Id, string.Format(Is2016, e.EpisodeNumber), $"DL{e.EpisodeNumber}"));
-            Sonarr.Episodes[_series].ForEach(e => Sonarr.Import(_series, 1, e.Id, string.Format(Is2016, e.EpisodeNumber), $"DL{e.EpisodeNumber}"));
 
             var row = await Found();
 
-            row.Plan.Should().Be("Drop 6 episodes and search for MacGyver (1985) again.");
+            row.Should().BeEquivalentTo(new { Why = "The files are MacGyver (2016): 6 release names say 2016.", Plan = "Use /replace to get the right ones.", Fix = ProblemFix.None });
+            Problems.Fix(row.Id, Owner).Should().BeEquivalentTo(new { Success = false, Message = "Use /replace to get the right ones." });
+            Problems.FixAllQuestion().Should().BeNull();
             Sonarr.DeletedFiles.Should().BeEmpty();
+            Sonarr.EpisodeSearches.Should().BeEmpty();
             Plex.Did.Should().BeEmpty();
-
-            Problems.Fix(row.Id, Owner);
-            Sonarr.DeletedFiles.Should().HaveCount(6);
-            Sonarr.MarkedFailed.Should().HaveCount(6);
-            Sonarr.EpisodeSearches.Should().ContainSingle().Which.Should().HaveCount(6);
-            Problems.All().Should().BeEmpty();
-        }
-
-        // The ones gone by then are searched for all the same, and the rest waits for the next press.
-        [Test]
-        public async Task a_file_that_cannot_be_dropped_keeps_no_other_from_being_searched_for()
-        {
-            Requested();
-            Files(Six(Is2016));
-            var row = await Found();
-            Sonarr.StuckFiles.Add(FileOf(3));
-
-            Problems.Fix(row.Id, Owner);
-
-            Sonarr.DeletedFiles.Should().HaveCount(2);
-            Sonarr.EpisodeSearches.Should().ContainSingle().Which.Should().HaveCount(2);
-            Problems.All().Single().Reason.Should().NotBeNullOrEmpty();
         }
 
         [Test]
-        public async Task a_show_with_files_of_both_only_loses_the_other_shows()
+        public async Task a_show_with_files_of_both_names_the_other_shows()
         {
             Files(Is1985, Is1985, Is1985, Is2016, Is2016, Is2016);
 
-            var row = await Found();
-
-            row.Should().BeEquivalentTo(new { Answer = FilesAnswer.Mixed, Why = "3 episodes are from MacGyver (2016).", Fix = ProblemFix.Replace });
-            row.WrongFiles.Should().BeEquivalentTo(new[] { FileOf(4), FileOf(5), FileOf(6) });
+            (await Found()).Should().BeEquivalentTo(new { Answer = FilesAnswer.Mixed, Why = "S1E4, S1E5 and S1E6 are from MacGyver (2016).", Plan = "Use /replace to get the right ones.", Fix = ProblemFix.None });
         }
 
         [Test]
@@ -240,7 +217,7 @@ namespace Requestarr.Core.Test.MediaServers
             Files(Six(Is2016));
 
             var row = await Found();
-            row.Should().BeEquivalentTo(new { Problem = "Plex was changed to the wrong show.", Plan = "Add MacGyver (2016) in Sonarr and remove MacGyver (1985)." });
+            row.Should().BeEquivalentTo(new { Problem = "6 episodes are another show's.", Plan = "Add MacGyver (2016) in Sonarr and remove MacGyver (1985)." });
 
             // It stays while it's wrong, and goes once its files are its own.
             (await Found()).Id.Should().Be(row.Id);
@@ -281,7 +258,7 @@ namespace Requestarr.Core.Test.MediaServers
             Files(Six(Is2016));
             var row = await Found();
 
-            row.Fix.Should().Be(ProblemFix.Replace);
+            row.Fix.Should().Be(ProblemFix.None);
             Problems.Fix(before.Id, Owner).Success.Should().BeFalse();
             Sonarr.DeletedFiles.Should().BeEmpty();
         }

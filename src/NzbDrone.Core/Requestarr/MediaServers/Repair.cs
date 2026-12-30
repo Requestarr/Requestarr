@@ -2,7 +2,9 @@ using System.Collections.Generic;
 using System.Linq;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Common.Messaging;
+using Requestarr.Core.Discord;
 using Requestarr.Core.Library;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.MediaServers
 {
@@ -30,6 +32,13 @@ namespace Requestarr.Core.MediaServers
         public bool HasManyPieces { get; set; }
 
         public int? FeedCardId { get; set; }
+
+        // The title that files of this one really are, and how many are: only /replace gets others.
+        public string WrongTitle { get; set; }
+        public int WrongFiles { get; set; }
+
+        // Nothing tells whether its files are its own, and that's what was said to be wrong.
+        public bool IsUnsure { get; set; }
 
         // The app or server that couldn't be asked, so the repair never started.
         public string Away { get; set; }
@@ -65,6 +74,8 @@ namespace Requestarr.Core.MediaServers
         public const string AllEpisodes = "All episodes";
         public const string Repairing = "repairing";
         public const string RepairedAlready = "it's already being repaired";
+        public const string UnsureFiles = "Its files could be another title's.";
+        public const string UnsurePlan = "Play it. If it's another title, use /replace to get the right one. If not, ignore this.";
         public const string ByHand = "Requestarr couldn't put it right by itself. Fix it there, then press Check.";
         public const string BeingRepaired = "It's already being repaired. Try again when that's done.";
 
@@ -81,7 +92,7 @@ namespace Requestarr.Core.MediaServers
         public static string ReasonPlaceholder(string server) => $"What's wrong in {server}?";
 
         // On the /replace card.
-        public static string InsteadOfReplace(string server) => $"Wrong in {server}? Use {Discord.CommandMentions.Of(RepairRoutes.Command)}.";
+        public static string InsteadOfReplace(string server) => $"Wrong in {server}? Use {CommandMentions.Of(RepairRoutes.Command)}.";
 
         public static string WelcomeLine(MediaServerProvider server) => $"fix a title that's missing or wrong in {server}";
 
@@ -110,30 +121,78 @@ namespace Requestarr.Core.MediaServers
             var done = DoneOf(fix, server);
             var left = fix.Reason == null ? null : $". Left over: {fix.Reason}";
 
+            if (done.Count == 0 && fix.Repair.WrongTitle != null)
+            {
+                return OfWrongFiles(fix, server);
+            }
+
+            if (done.Count == 0 && fix.Repair.IsUnsure)
+            {
+                return CannotTell(fix, server);
+            }
+
             if (done.Count == 0)
             {
                 // An entry left over may be just what they see, unless they said it's missing.
                 return fix.Reason == null || fix.Repair.Reason == RepairReason.Missing
-                    ? new RepairOutcome(NothingWrong(fix.Label, server), "nothing was wrong" + left)
+                    ? new RepairOutcome(NothingWrong(fix, server), "nothing was wrong" + left)
                     : NotRepaired(fix);
             }
 
             var said = string.Join(". ", done.Select((d, n) => n == 0 ? d.Said : d.Said.FirstCharToUpper()));
 
-            return new RepairOutcome($"Repaired **{fix.Label}**: {said}.", string.Join(", ", done.Select(d => d.Result)) + left);
+            var wrong = fix.Repair.WrongTitle == null ? null : $" But {WrongFiles(fix)}";
+            var noted = fix.Repair.WrongTitle == null ? null : $". {WhoseFiles(fix)}";
+
+            return new RepairOutcome($"Repaired **{fix.Label}**: {said}.{wrong}", string.Join(", ", done.Select(d => d.Result)) + left + noted);
         }
+
+        // Nothing on the server can put that right, so nothing is started.
+        public static RepairOutcome OfWrongFiles(MediaServerFix fix, string server) => new($"{server} is right, but {WrongFiles(fix)}", $"nothing changed: {WhoseFiles(fix)}");
+
+        // "the file is an episode of **Harry Potter (2026)**. Use /replace to get the right one."
+        public static string WrongFiles(MediaServerFix fix)
+        {
+            var isOne = fix.Repair.WrongFiles == 1;
+            var isAll = fix.Repair.WrongFiles == fix.Files.Count;
+            var which = (isOne, isAll) switch
+            {
+                (true, true) => "the file is",
+                (true, false) => "1 of its files is",
+                (false, true) => "its files are",
+                _ => $"{fix.Repair.WrongFiles} of its files are"
+            };
+            var piece = isOne ? "an episode of " : "episodes of ";
+
+            return $"{which} {(fix.ContentType == ContentType.Tv ? piece : null)}**{fix.Repair.WrongTitle}**. Use {CommandMentions.Of(BadEpisodes.ReplaceRoutes.Command)} to get the right {(isOne ? "one" : "ones")}.";
+        }
+
+        private static string WhoseFiles(MediaServerFix fix) => $"{DiscordText.Plural(fix.Repair.WrongFiles, "file")} {(fix.Repair.WrongFiles == 1 ? "is" : "are")} from {fix.Repair.WrongTitle}";
+
+        private static RepairOutcome CannotTell(MediaServerFix fix, string server) => new(
+            $"{server} has it as **{NameOf(fix)}**, but Requestarr can't tell if {(fix.Files.Count == 1 ? "the file is" : "the files are")} the right {(fix.Files.Count == 1 ? "one" : "ones")}. The admins have been told.",
+            $"not sure its files are its own. It's on the {MediaServerProblemText.Name} page.",
+            NeedsAdmin: true);
+
+        private static string NameOf(MediaServerFix fix) => Requests.Titles.WithYear(fix.Title, fix.Year);
 
         public static string Unreached(string name) => $"nothing changed: {name} can't be reached";
 
         private static RepairOutcome NotRepaired(MediaServerFix fix) =>
             new($"Couldn't repair **{fix.Label}** by itself. The admins have been told.", $"not repaired: {fix.Reason} It's on the {MediaServerProblemText.Name} page.", NeedsAdmin: true);
 
-        private static string NothingWrong(string title, string server) => $"Nothing was wrong with **{title}** in {server}. If the copy itself is bad, use {Discord.CommandMentions.Of(BadEpisodes.ReplaceRoutes.Command)}.";
+        // What was looked at is said to someone who saw another title. An artist's albums can be under whoever they were made with.
+        private static string NothingWrong(MediaServerFix fix, string server)
+        {
+            var checkedFor = fix.Repair.Reason == RepairReason.SomethingElse && fix.ContentType != ContentType.Music
+                ? $"Nothing was wrong: {server} has it as **{NameOf(fix)}**, with only its own files."
+                : $"Nothing was wrong with **{fix.Label}** in {server}.";
+
+            return $"{checkedFor} If the copy itself is bad, use {CommandMentions.Of(BadEpisodes.ReplaceRoutes.Command)}.";
+        }
 
         // Once an admin has settled it.
         public static RepairOutcome FixedByAdmin(string title, string server) => new($"An admin fixed **{title}** in {server}. It's right now.", "an admin fixed it");
-
-        public static RepairOutcome GettingNewCopy(string title) => new($"An admin is getting a new copy of **{title}**.", "an admin is getting a new copy");
 
         public static RepairOutcome RightNow(string title, string server) => new($"**{title}** is right in {server} now.", "it's right now");
 
@@ -156,13 +215,15 @@ namespace Requestarr.Core.MediaServers
                 var isEntryGone = wrong.Remove(repair.ShownAs);
                 done.Add(WasAnother(fix, repair, isEntryGone));
             }
-            else if (repair.Shown != ShownState.Right)
+            else if (repair.Shown is ShownState.Missing or ShownState.SomeMissing)
             {
                 done.Add(WasMissing(repair, server));
             }
 
             done.AddRange(wrong.Select(name => ($"the wrong entry, {name}, is gone", $"the wrong entry {name} is gone")));
             done.AddRange(fix.Found.Where(f => f.Kind == ClearedKind.Shared && f.Name != repair.ShownAs).Select(f => ($"its files are out of {f.Name}", $"its files are out of {f.Name}")));
+
+            done.AddRange(fix.Found.Where(f => f.Kind == ClearedKind.Returned).Select(f => WasHere(fix.ContentType, f)));
 
             if (fix.Found.Exists(f => f.Kind == ClearedKind.Twin))
             {
@@ -200,6 +261,17 @@ namespace Requestarr.Core.MediaServers
 
             return ($"{what} {was} under {other}. {now.FirstCharToUpper()} back{gone}", $"{what} moved back from {other}");
         }
+
+        // "1 episode of Harry Potter (2026) was under it".
+        private static (string Said, string Result) WasHere(ContentType type, ClearedEntry other)
+        {
+            var count = other.Files.Count;
+            var what = $"{DiscordText.Plural(count, PieceOf(type))} of {other.Name} {(count == 1 ? "was" : "were")} under it";
+
+            return count == 1 ? ($"{what}. It's back under its own title", $"{what}, it's back under its own title") : ($"{what}. They're back under their own title", $"{what}, they're back under their own title");
+        }
+
+        private static string PieceOf(ContentType type) => type == ContentType.Tv ? "episode" : "file";
 
         private static (string What, string Was, string Now) Words(Repair repair) =>
             repair.HasManyPieces ? (repair.Pieces, "were", "they're") : (repair.Pieces ?? "it", "was", "it's");

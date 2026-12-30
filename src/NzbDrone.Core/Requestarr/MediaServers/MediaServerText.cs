@@ -81,6 +81,13 @@ namespace Requestarr.Core.MediaServers
 
         public static string FilesUnsure(string shown) => $"the files may really be {shown}.";
 
+        // Another title's files are under it too, and nobody but an admin can put that right.
+        public static string HasOthers(string server, string other) => other == null
+            ? $"{server} has more files under it than its own, and the app that knows whose they are can't be asked."
+            : $"{server} has files of {other} under it too, and Requestarr can't tell for sure that they belong there.";
+
+        public static string KeepsOthers(string server, string other) => $"{server} keeps files of {other} under it.";
+
         public static string LeftOver(string shown) => $"its old entry \"{shown}\" is still in Plex, with no file. Requestarr isn't sure enough to clear it.";
 
         // Why an entry that's no app's title can't be cleared.

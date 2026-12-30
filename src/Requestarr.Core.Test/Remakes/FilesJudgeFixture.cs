@@ -144,7 +144,7 @@ namespace Requestarr.Core.Test.Remakes
 
             verdict.Answer.Should().Be(FilesAnswer.Mixed);
             verdict.Servers.Should().HaveCount(9).And.OnlyContain(f => f.Season == 3);
-            RemakeText.FromAnother(ContentType.Tv, verdict.Servers.Count, server.Name).Should().Be("9 episodes are from MacGyver (2016).");
+            RemakeText.FromAnother(ContentType.Tv, verdict.Servers, server.Name).Should().Be("9 episodes are from MacGyver (2016).");
         }
 
         [Test]
@@ -245,7 +245,7 @@ namespace Requestarr.Core.Test.Remakes
             Judge("Careers", "The Blue Swell").Should().Be(FilesAnswer.App);
             Judge("Beverly").Should().Be(FilesAnswer.Unsure);
             Judge("Careers", "24").Should().Be(FilesAnswer.Mixed);
-            RemakeText.FromAnother(ContentType.Music, 1, "Beverly").Should().Be("1 album is by Beverly.");
+            RemakeText.FromAnother(ContentType.Music, new[] { new SeenFile(1, "24") { Album = "24" } }, "Beverly").Should().Be("1 album is by Beverly.");
 
             FilesAnswer Judge(params string[] albums) => new FilesJudge(app, server).Judge(albums.Select((a, i) => new SeenFile(i, a) { Album = a }).ToList()).Answer;
         }

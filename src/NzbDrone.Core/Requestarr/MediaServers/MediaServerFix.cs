@@ -24,7 +24,11 @@ namespace Requestarr.Core.MediaServers
         LeftOut = 16,
 
         // Entries of the title itself, there more than once, were put together.
-        Merged = 32
+        Merged = 32,
+
+        // Another title's files under this one's entry: it was split, and they were given back.
+        Parted = 64,
+        Sent = 128
     }
 
     public enum ClearedKind
@@ -36,7 +40,10 @@ namespace Requestarr.Core.MediaServers
         Shared,
 
         // A second entry of the title itself.
-        Twin
+        Twin,
+
+        // Another title, whose files were under this one's entry and are back under its own.
+        Returned
     }
 
     // An entry on the server that a title's files were wrongly under, by its name there.
@@ -87,10 +94,12 @@ namespace Requestarr.Core.MediaServers
         public static MediaServerFixStep Doing(MediaServerFixActions action) => new(MediaServerFixState.Working) { Did = action };
     }
 
-    // What the server shows for a title. Shown as another: As is that title's name, null for an entry without details.
+    // What the server shows for a title. Shown as another: As is that title's name, null for an entry without details. Holds
+    // another's: As is whose, null while that can't be told.
     public record MediaServerLook(ShownState State, string As = null, int Missing = 0)
     {
-        // The title's files that are missing or under the other title, from the title's own folder down.
+        // The title's files that are missing or under the other title, from the title's own folder down; the other's, where the
+        // server has them.
         [JsonIgnore]
         public IReadOnlyList<string> Files { get; init; } = Array.Empty<string>();
     }
@@ -101,7 +110,10 @@ namespace Requestarr.Core.MediaServers
         Unsure,
         Wrong,
         Right,
-        Gone
+        Gone,
+
+        // The server has it right, but its files could be another title's.
+        FilesUnsure
     }
 
     public enum ShownState
@@ -111,7 +123,10 @@ namespace Requestarr.Core.MediaServers
         // Some of its files, or all of them.
         SomeMissing,
         Missing,
-        AsAnother
+        AsAnother,
+
+        // Its own files are right, and another title's are under it too.
+        HoldsAnothers
     }
 
     // What's to be put right: the title, its folder as the app has it, and its files from that folder down.
@@ -126,11 +141,17 @@ namespace Requestarr.Core.MediaServers
         // Nobody said it's wrong: the server's own look at it is all there is to go by.
         public bool IsUnasked { get; init; }
 
+        // A new copy only has to be scanned in: whatever else is wrong with the title is left as it is.
+        public bool IsOnlyScanned { get; init; }
+
         // What was found on the way so far.
         public IReadOnlyList<ClearedEntry> Found { get; init; } = Array.Empty<ClearedEntry>();
 
-        // Whether a file on the server is another title's an app has.
-        public Func<string, bool> IsAnothers { get; init; } = _ => false;
+        // The other title a file on the server is of; null when nothing says it's another's.
+        public Func<string, FileOwner> OwnerOf { get; init; } = _ => null;
+
+        // Whether those files may go to their owner: only when they are what their folder says.
+        public Func<FileOwner, IReadOnlyList<string>, bool> MayGiveBack { get; init; } = (_, _) => false;
 
         // Whether an entry shown as another title may become this one: that title, and this one's files there. Changing it is
         // only right when the files are this title's.
@@ -154,7 +175,7 @@ namespace Requestarr.Core.MediaServers
         // An admin asked on a request's page, and reads it there.
         WebApp,
 
-        // A new copy came in after /replace: only the admins hear, and only when it doesn't show up.
+        // A new copy came in after /replace: the server scans its folder until it's there. That's all, and nobody hears of it.
         Replacement,
 
         // A row of the server's problems: the row says how it went.
@@ -225,6 +246,7 @@ namespace Requestarr.Core.MediaServers
         {
             IsOnePiece = IsOnePiece,
             Rest = Rest,
+            IsOnlyScanned = For == MediaServerFixFor.Replacement,
             IsUnasked = IsUnasked || For == MediaServerFixFor.Problem,
             Found = Found,
             Library = Library,

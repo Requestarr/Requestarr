@@ -18,6 +18,9 @@ namespace Requestarr.Core.Remakes
 
         // The same artist, listed twice or under another ID since: nothing's wrong.
         public bool IsOneTitle { get; init; }
+
+        // The files that are plainly the media server's title, each by itself.
+        public IReadOnlyList<SeenFile> Strays { get; init; } = Array.Empty<SeenFile>();
     }
 
     // The files as the third witness when an app and a media server disagree about which title they are.
@@ -76,7 +79,7 @@ namespace Requestarr.Core.Remakes
             var app = isShow ? ShowOf(item, episodes) : TitleSource.MovieOf(item);
             var seen = files.Select(f => FileOf(f, episodes, history)).ToList();
 
-            return new RemakeAnswer(app, other, new FilesJudge(app, other).Judge(seen)) { FileCount = seen.Count };
+            return AnswerOf(app, other, seen);
         }
 
         // An app matches music to its artist by the tracks, so an album only one of the two made says whose the folder is.
@@ -88,7 +91,14 @@ namespace Requestarr.Core.Remakes
             var shared = albums.Count(a => other.Albums.Any(o => Lookalikes.TitleNames.SameWords(o, a.Album)));
             var isOneTitle = app.Ids.Intersect(other.Ids, StringComparer.OrdinalIgnoreCase).Any() || (shared >= SharedAlbums && shared == albums.Count);
 
-            return new RemakeAnswer(app, other, new FilesJudge(app, other).Judge(albums)) { FileCount = albums.Count, IsOneTitle = isOneTitle };
+            return AnswerOf(app, other, albums) with { IsOneTitle = isOneTitle };
+        }
+
+        private static RemakeAnswer AnswerOf(TitleFacts app, TitleFacts other, IReadOnlyList<SeenFile> files)
+        {
+            var judge = new FilesJudge(app, other);
+
+            return new RemakeAnswer(app, other, judge.Judge(files)) { FileCount = files.Count, Strays = judge.Strays(files) };
         }
 
         private static bool IsAsked(MediaLookupResult item, LibraryFile file, IReadOnlyCollection<string> paths) =>
@@ -99,7 +109,7 @@ namespace Requestarr.Core.Remakes
             Ids = MediaServerTitles.Of(ContentType.Tv, show).Ids,
             OtherTitles = show.OtherTitles,
             Runtime = show.Runtime is > 0 ? TimeSpan.FromMinutes(show.Runtime.Value) : null,
-            Episodes = episodes.Select(e => new ListedEpisode(e.SeasonNumber, e.EpisodeNumber, e.Title)).ToList()
+            Episodes = episodes.Select(e => new ListedEpisode(e.SeasonNumber, e.EpisodeNumber, e.Title) { Runtime = e.Runtime }).ToList()
         };
 
         private static SeenFile FileOf(LibraryFile file, IReadOnlyList<EpisodeInfo> episodes, IReadOnlyList<EpisodeHistoryEvent> history)

@@ -175,10 +175,11 @@ namespace Requestarr.Core.Test.Discord.Harness
             });
             Mocker.SetConstant(TitleSource);
             Mocker.SetConstant<IRemakeCheck>(Mocker.Resolve<RemakeCheck>());
+            Mocker.SetConstant<IFileOwners>(Mocker.Resolve<FileOwners>());
             Mocker.SetConstant<IRemakeJudge>(Mocker.Resolve<RemakeJudge>());
-            Mocker.SetConstant<IWrongFiles>(Mocker.Resolve<WrongFiles>());
+            Mocker.SetConstant<INamesakeCheck>(Mocker.Resolve<NamesakeCheck>());
             Mocker.SetConstant<IMediaServerProblemRepository>(Mocker.Resolve<MediaServerProblemRepository>());
-            Mocker.SetConstant<IRepairLookBack>(Mocker.Resolve<RepairLookBack>());
+            Mocker.SetConstant<IWrongFiles>(Mocker.Resolve<WrongFiles>());
             Mocker.SetConstant<ILibraryCheck>(Mocker.Resolve<LibraryCheck>());
             Mocker.SetConstant<IMediaServerFixRepository>(Mocker.Resolve<MediaServerFixRepository>());
             Mocker.SetConstant<IRepairPieces>(Mocker.Resolve<RepairPieces>());

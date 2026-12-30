@@ -58,9 +58,6 @@ namespace Requestarr.Core.MediaServers
         public string Why { get; set; }
         public List<string> Sides { get; set; } = new();
 
-        // The files that are another title's, by the app's IDs.
-        public List<int> WrongFiles { get; set; } = new();
-
         public DateTime Found { get; set; }
 
         public MediaServerProblemState State { get; set; }
@@ -84,7 +81,7 @@ namespace Requestarr.Core.MediaServers
         public bool IsWaiting => State is MediaServerProblemState.Queued or MediaServerProblemState.Working;
 
         // Fix goes ahead without asking which side is right.
-        public bool IsSure => Fix is not (ProblemFix.None or ProblemFix.ChangeAnyway or ProblemFix.Replace);
+        public bool IsSure => Fix is not (ProblemFix.None or ProblemFix.ChangeAnyway);
 
         // One row per title, per folder no library has, or per set of entries that are no app's.
         public string Key

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Requestarr.Core.Discord;
 using Requestarr.Core.Lookalikes;
 using Requestarr.Core.Remakes;
 using Requestarr.Core.Users;
@@ -15,6 +16,9 @@ namespace Requestarr.Core.MediaServers
         // Each file, read from the app only when it's needed; null when it can't be read now.
         public Func<IReadOnlyList<KnownFile>> Files { get; init; }
 
+        // Every name the app knows it by.
+        public IReadOnlyList<string> Names { get; init; } = Array.Empty<string>();
+
         public string Name => Requests.Titles.WithYear(Title.Title, Title.Year);
 
         public string FolderName => Folder[(Folder.LastIndexOf('/') + 1)..];
@@ -24,7 +28,11 @@ namespace Requestarr.Core.MediaServers
     }
 
     // One of them, from the title's own folder down.
-    public record KnownFile(string Path, long Size, DateTime? Added);
+    public record KnownFile(string Path, long Size, DateTime? Added)
+    {
+        // The release it came in as, or its own name (LibraryFile.CameAs).
+        public string CameAs { get; init; }
+    }
 
     // What pressing the row's button does about a problem.
     public enum ProblemFix
@@ -42,10 +50,7 @@ namespace Requestarr.Core.MediaServers
         Merge,
 
         // As Change, but nobody can tell whether the app is right: only for an admin who says so.
-        ChangeAnyway,
-
-        // The files are another title's: the app drops and blocks them, and searches again.
-        Replace
+        ChangeAnyway
     }
 
     // Something the media server shows wrong, or doesn't show. Title: whose row it is, a title, an entry on the server or a
@@ -86,9 +91,6 @@ namespace Requestarr.Core.MediaServers
         public FilesAnswer? Answer { get; init; }
         public string Why { get; init; }
         public IReadOnlyList<string> Sides { get; init; } = Array.Empty<string>();
-
-        // The files Replace drops, by the app's IDs for them.
-        public IReadOnlyList<int> Wrong { get; init; } = Array.Empty<int>();
     }
 
     // What's wrong, what each side says and what will be done about it, in as few words as say it. Server and app: their
@@ -157,10 +159,15 @@ namespace Requestarr.Core.MediaServers
                 ? $"{_server} shows a different {Kind} with the same name."
                 : $"{_server} shows the wrong {Kind}.";
 
-        // Put right before the files were asked, and the files say otherwise.
-        public string WronglyChanged => $"{_server} was changed to the wrong {Kind}.";
+        // The server is right about the title, and its files aren't.
+        public string AnothersFiles(int count) => _type switch
+        {
+            ContentType.Movie => "The file is another movie's.",
+            ContentType.Music => $"{DiscordText.Plural(count, "album")} {(count == 1 ? "is" : "are")} another artist's.",
+            _ => $"{Pieces(count)} {(count == 1 ? "is" : "are")} another show's."
+        };
 
-        public string SearchAgain(int count, string title) => $"Drop {Pieces(count)} and search for {title} again.";
+        public string UseReplace(int count) => $"Use /replace to get the right {(count == 1 ? "one" : "ones")}.";
 
         public string SwapIn(string app, string right, string wrong) => $"Add {right} in {app} and remove {wrong}.";
 

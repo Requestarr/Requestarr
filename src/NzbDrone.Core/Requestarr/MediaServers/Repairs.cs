@@ -41,10 +41,17 @@ namespace Requestarr.Core.MediaServers
 
             if (fix.Message != null)
             {
-                // The admins hear of an app or server that's away; anything else is only the member's to know.
+                // The admins hear of an app or server that's away, and of a wrong file; anything else is only the member's to know.
                 if (fix.Repair.Away is { } away)
                 {
                     await _feed.FailedAsync(AdminFeedKind.Repair, user.Id, (pick.Title.BackendId, pick.Title.ItemId), NewsOf(fix, RepairText.Unreached(away)));
+                }
+                else if (fix.Repair.WrongTitle != null)
+                {
+                    var found = RepairText.OfWrongFiles(fix, _fixes.ServerName).Result;
+                    _audit.Record(actor, MediaServerFixes.ResultAction, "title", $"{fix.BackendId}:{fix.ItemId}", $"{fix.Label}: {found}");
+                    await _feed.FailedAsync(AdminFeedKind.Repair, user.Id, (pick.Title.BackendId, pick.Title.ItemId), NewsOf(fix, found));
+                    _problems.HasWrongFiles(fix);
                 }
 
                 return ServiceResult.Fail(fix.Message);
@@ -78,6 +85,10 @@ namespace Requestarr.Core.MediaServers
             if (outcome.NeedsAdmin)
             {
                 _problems.Asked(fix, new RepairAsker(user, _requests.DisplayName(user), fix.Repair.Reason, fix.Repair.FeedCardId));
+            }
+            else if (fix.Repair.WrongTitle != null)
+            {
+                _problems.HasWrongFiles(fix);
             }
 
             await _requests.NotifyAsync(user, outcome.Answer);

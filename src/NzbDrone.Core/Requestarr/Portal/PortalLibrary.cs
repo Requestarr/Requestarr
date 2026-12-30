@@ -44,6 +44,7 @@ namespace Requestarr.Core.Portal
         private readonly IRequestRepository _requests;
         private readonly IMusicKeyService _musicKeys;
         private readonly IMediaServerFactory _servers;
+        private readonly IFileOwners _owners;
         private readonly IPortalQueries _queries;
         private readonly Logger _logger;
 
@@ -53,6 +54,7 @@ namespace Requestarr.Core.Portal
                              IRequestRepository requests,
                              IMusicKeyService musicKeys,
                              IMediaServerFactory servers,
+                             IFileOwners owners,
                              IPortalQueries queries,
                              Logger logger)
         {
@@ -62,6 +64,7 @@ namespace Requestarr.Core.Portal
             _requests = requests;
             _musicKeys = musicKeys;
             _servers = servers;
+            _owners = owners;
             _queries = queries;
             _logger = logger;
         }
@@ -99,7 +102,7 @@ namespace Requestarr.Core.Portal
             {
                 var order = await OrderForAsync(instance, itemId);
 
-                return order == null ? new PortalServerLook(null, MediaServerText.LookOutsideFolder) : LookOf(_servers.GetInstance(server).Look(order));
+                return order == null ? new PortalServerLook(null, MediaServerText.LookOutsideFolder) : LookOf(_servers.GetInstance(server).Look(_owners.Knowing(order)));
             }
             catch (BackendException ex)
             {

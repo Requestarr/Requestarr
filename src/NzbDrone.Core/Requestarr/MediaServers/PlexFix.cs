@@ -18,6 +18,7 @@ namespace Requestarr.Core.MediaServers
         private readonly string _token;
         private readonly MediaServerFixOrder _order;
         private readonly string _site;
+        private readonly PlexOthers _others;
 
         // How many of the title's files Plex shows, under whichever entry.
         private int _live;
@@ -30,6 +31,7 @@ namespace Requestarr.Core.MediaServers
             _token = token;
             _order = order;
             _site = site;
+            _others = new PlexOthers(server, url, token, order, site);
         }
 
         // What Plex shows for the title now, with nothing asked of it. Null when nothing tells which of two folders is its own.
@@ -59,7 +61,14 @@ namespace Requestarr.Core.MediaServers
 
             var missing = places.Gone.Concat(places.Files.Where(f => !shown.Contains(f)).Select(f => InTitle(f, places))).ToList();
 
-            return missing.Count == 0 ? new MediaServerLook(ShownState.Right) : new MediaServerLook(ShownState.SomeMissing, Missing: missing.Count) { Files = missing };
+            if (missing.Count > 0)
+            {
+                return new MediaServerLook(ShownState.SomeMissing, Missing: missing.Count) { Files = missing };
+            }
+
+            var others = OthersUnder(entries, places).SelectMany(h => h.Others).ToList();
+
+            return others.Count == 0 ? new MediaServerLook(ShownState.Right) : new MediaServerLook(ShownState.HoldsAnothers, others[0].Owner.Name) { Files = others.SelectMany(o => o.Files).ToList() };
         }
 
         public MediaServerFixStep Step(IReadOnlyList<PlexSection> libraries)
@@ -85,6 +94,14 @@ namespace Requestarr.Core.MediaServers
             var there = EntriesAt(places);
             var entries = there.Where(e => e.Files.Count + e.Gone.Count > 0).ToList();
             _live = FilesOf(entries).Count;
+
+            if (_order.IsOnlyScanned && _order.Has(MediaServerFixActions.Scanned))
+            {
+                var shown = FilesOf(entries);
+                var late = places.Files.Where(f => !shown.Contains(f)).Select(f => MediaServerText.FileNotTaken(NameOf(f))).ToList();
+
+                return late.Count == 0 ? Settled(MediaServerFixState.Right) : Settled(MediaServerFixState.BadFile, Reason(late));
+            }
 
             if (_order.Has(MediaServerFixActions.Scanned))
             {
@@ -141,6 +158,11 @@ namespace Requestarr.Core.MediaServers
                 return Settled(MediaServerFixState.NotShown, MediaServerText.FilesUnsure(unsure[0].Item.Name));
             }
 
+            if (_others.GiveBack(OthersUnder(right, places)) is { } givingBack)
+            {
+                return givingBack;
+            }
+
             if (Merge(right, places) is { } merging)
             {
                 return merging;
@@ -169,6 +191,8 @@ namespace Requestarr.Core.MediaServers
 
             return Settled(bad.Count < _order.Files.Count ? MediaServerFixState.SomeBad : MediaServerFixState.BadFile, Reason(bad));
         }
+
+        private IReadOnlyList<OthersHeld> OthersUnder(IEnumerable<Entry> right, PlexPlaces places) => _others.Under(right.Select(e => (e.Library, e.Item)), places.Folders);
 
         // The show or artist, and the one episode or track that was picked.
         private MediaServerFixStep Refresh(List<Entry> right, PlexPlaces places)
@@ -235,15 +259,20 @@ namespace Requestarr.Core.MediaServers
 
             twins.Concat(apart).ToList().ForEach(t => _server.Merge(_url, _token, t.Kept.Key, t.Twin.Key));
 
-            return twins.Count + apart.Count == 0 ? null : MediaServerFixStep.Doing(MediaServerFixActions.Merged) with
+            if (twins.Count + apart.Count == 0)
             {
-                Found = twins.Select(t => new ClearedEntry(t.Twin.Name, ClearedKind.Twin)).ToList()
-            };
+                return null;
+            }
+
+            // Split apart to give another title's files back, it wasn't there twice before.
+            var found = _order.Has(MediaServerFixActions.Parted) ? new() : twins.Select(t => new ClearedEntry(t.Twin.Name, ClearedKind.Twin)).ToList();
+
+            return MediaServerFixStep.Doing(MediaServerFixActions.Merged) with { Found = found };
         }
 
         // Another title Plex wrongly shows as this one isn't this one there twice.
         private bool HoldsAnothers(PlexItem twin, PlexPlaces places) =>
-            _server.Files(_url, _token, twin).Any(f => !f.IsGone && !places.Folders.Any(o => o.Contains(f.Path)) && _order.IsAnothers(f.Path));
+            _server.Files(_url, _token, twin).Any(f => !f.IsGone && !places.Folders.Any(o => o.Contains(f.Path)) && _order.OwnerOf(f.Path) != null);
 
         // The entries that have nothing but the files it kept.
         private IEnumerable<(PlexItem Kept, PlexItem Twin)> PartsOf(ClearedEntry shared, PlexPlaces places)

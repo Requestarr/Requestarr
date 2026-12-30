@@ -39,7 +39,7 @@ namespace Requestarr.Core.MediaServers
         // An admin's newest ask in the web app for a title; null when there's none from the last day.
         MediaServerFix LatestFor(int backendId, int itemId);
 
-        // A new copy came in: the server is asked to scan it right away, and is looked at until it shows it.
+        // A new copy came in: the server is asked to scan it right away, until it's there. Nothing else of the title is touched.
         void Follow(ReplacePick replaced);
 
         // What a wrong match or a replaced file left behind for this title is cleared.
@@ -77,6 +77,8 @@ namespace Requestarr.Core.MediaServers
         private readonly IBackendService _backends;
         private readonly Dictionary<ContentType, IReplaceTarget> _targets;
         private readonly IRemakeCheck _remakes;
+        private readonly INamesakeCheck _namesakes;
+        private readonly IFileOwners _owners;
         private readonly IMediaServerProblemRepository _problems;
         private readonly IRequestService _requests;
         private readonly IGuildSetupService _guildSetup;
@@ -91,6 +93,8 @@ namespace Requestarr.Core.MediaServers
                                 IBackendService backends,
                                 IEnumerable<IReplaceTarget> targets,
                                 IRemakeCheck remakes,
+                                INamesakeCheck namesakes,
+                                IFileOwners owners,
                                 IMediaServerProblemRepository problems,
                                 IRequestService requests,
                                 IGuildSetupService guildSetup,
@@ -105,6 +109,8 @@ namespace Requestarr.Core.MediaServers
             _backends = backends;
             _targets = targets.ToDictionary(t => t.Type);
             _remakes = remakes;
+            _namesakes = namesakes;
+            _owners = owners;
             _problems = problems;
             _requests = requests;
             _guildSetup = guildSetup;
@@ -140,8 +146,42 @@ namespace Requestarr.Core.MediaServers
                 await NoteShownAsync(fix);
             }
 
+            if (fix.Message == null)
+            {
+                await NoteFilesAsync(fix);
+            }
+
             return fix;
         }
+
+        // The server can be right about the title while the file is another one's.
+        private async Task NoteFilesAsync(MediaServerFix fix)
+        {
+            var repair = fix.Repair;
+            var found = await AskFilesAsync(fix);
+
+            // An artist's albums are for the admins to move.
+            var isTheirs = found.Wrong != null && fix.ContentType == ContentType.Music;
+            repair.IsUnsure = isTheirs || (found.IsUnsure && repair.Reason == RepairReason.SomethingElse);
+
+            if (found.Wrong == null || isTheirs)
+            {
+                return;
+            }
+
+            repair.WrongTitle = found.Wrong.Server.Name;
+            repair.WrongFiles = found.Wrong.Strays.Count;
+
+            // Shown as what the file is, or as what it should be: nothing there is wrong.
+            var isShownRight = repair.Shown == ShownState.Right || (repair.Shown == ShownState.AsAnother && repair.ShownAs == repair.WrongTitle);
+
+            if (isShownRight && repair.Reason is RepairReason.SomethingElse or RepairReason.Missing)
+            {
+                fix.Message = RepairText.OfWrongFiles(fix, ServerName).Answer;
+            }
+        }
+
+        private Task<NamesakeAnswer> AskFilesAsync(MediaServerFix fix) => _namesakes.AskAsync(_backends.Find(fix.BackendId), fix.Order.Title, fix.ItemId, fix.Files);
 
         // What was wrong before anything was done, for the answer.
         private async Task NoteShownAsync(MediaServerFix fix)
@@ -151,11 +191,15 @@ namespace Requestarr.Core.MediaServers
             try
             {
                 // Null when two folders have its files: the repair finds the same, and says so to the admins.
-                if (_servers.GetInstance(server).Look(fix.Order) is { } look)
+                if (_servers.GetInstance(server).Look(_owners.Knowing(fix.Order)) is { } look)
                 {
                     fix.Repair.Shown = look.State;
                     fix.Repair.ShownAs = look.As;
-                    (fix.Repair.Pieces, fix.Repair.HasManyPieces) = await _pieces.NameAsync(fix, look.Files);
+
+                    if (look.State != ShownState.HoldsAnothers)
+                    {
+                        (fix.Repair.Pieces, fix.Repair.HasManyPieces) = await _pieces.NameAsync(fix, look.Files);
+                    }
                 }
             }
             catch (MediaServerException ex)
@@ -203,7 +247,17 @@ namespace Requestarr.Core.MediaServers
 
             try
             {
-                return _servers.GetInstance(server).Look(fix.Order) is { State: ShownState.Right } ? TitleNow.Right : TitleNow.Wrong;
+                if (_servers.GetInstance(server).Look(_owners.Knowing(fix.Order)) is not { State: ShownState.Right })
+                {
+                    return TitleNow.Wrong;
+                }
+
+                return await AskFilesAsync(fix) switch
+                {
+                    { Wrong: not null } => TitleNow.Wrong,
+                    { IsUnsure: true } => TitleNow.FilesUnsure,
+                    _ => TitleNow.Right
+                };
             }
             catch (MediaServerException ex)
             {
@@ -477,7 +531,7 @@ namespace Requestarr.Core.MediaServers
 
             try
             {
-                step = _servers.GetInstance(server).Fix(fix.Order with { IsAnothers = AnothersThan(fix), MayChange = MayChange(fix) });
+                step = _servers.GetInstance(server).Fix(_owners.Knowing(fix.Order) with { MayChange = MayChange(fix) });
             }
             catch (MediaServerException ex) when (fix.Done == MediaServerFixActions.None && !fix.IsUnasked)
             {
@@ -492,14 +546,15 @@ namespace Requestarr.Core.MediaServers
                 return;
             }
 
-            // Split apart, one entry shows up as several of its name: the first say about it stands.
-            fix.Found = fix.Found.UnionBy(step.Found, f => f.Name).ToList();
+            // Split apart, one entry shows up as several of its name: the first say about it stands. Two titles can each have
+            // had files of the other.
+            fix.Found = fix.Found.UnionBy(step.Found, f => (f.Name, f.Kind == ClearedKind.Returned)).ToList();
 
             if (IsSettled(fix, step) && !step.HasRest)
             {
                 // Only what's really gone from there is told as cleared.
-                fix.Found = fix.Found.Where(f => step.Left?.Contains(f.Name) == false).ToList();
-                await FinishAsync(fix, step.State, Answer(fix, step, server.Name), step.Problem);
+                fix.Found = fix.Found.Where(f => f.Kind == ClearedKind.Returned ? fix.Done.HasFlag(MediaServerFixActions.Sent) : step.Left?.Contains(f.Name) == false).ToList();
+                await FinishAsync(fix, step.State, Answer(fix, step, server.Name) + await WrongFilesAsync(fix, step), step.Problem);
                 return;
             }
 
@@ -507,34 +562,23 @@ namespace Requestarr.Core.MediaServers
             await TellSlowAsync(fix, server.Name);
         }
 
+        // For the admin who asked on the web: " But the file is an episode of ..." A member's repair has asked the files already.
+        private async Task<string> WrongFilesAsync(MediaServerFix fix, MediaServerFixStep step)
+        {
+            if (fix.For != MediaServerFixFor.WebApp || step.State != MediaServerFixState.Right || await AskFilesAsync(fix) is not { Wrong: { } wrong })
+            {
+                return null;
+            }
+
+            fix.Repair = new Repair { WrongTitle = wrong.Server.Name, WrongFiles = wrong.Strays.Count };
+
+            return $" But {RepairText.WrongFiles(fix)}";
+        }
+
         // Only when the files say so, or an admin who read what they say.
         private Func<MediaServerTitle, IReadOnlyList<string>, bool> MayChange(MediaServerFix fix) => (shown, files) =>
             (fix.For == MediaServerFixFor.Problem && _problems.All().Any(p => p.BackendId == fix.BackendId && p.ItemId == fix.ItemId && p.Fix == ProblemFix.ChangeAnyway)) ||
             (_backends.Find(fix.BackendId) is { } instance && _remakes.IsAppsAsync(instance, fix.ContentType, fix.ItemId, shown, files).GetAwaiter().GetResult());
-
-        // Whether a file on the server is in the folder of another title the apps have. While one can't be asked, it might be.
-        private Func<string, bool> AnothersThan(MediaServerFix fix)
-        {
-            var folders = new Lazy<HashSet<string>>(() => FoldersOfOthers(fix));
-
-            return file => folders.Value == null || file.Split('/').Any(folders.Value.Contains);
-        }
-
-        private HashSet<string> FoldersOfOthers(MediaServerFix fix)
-        {
-            try
-            {
-                return _backends.All().Where(b => b.Enable && DiscordText.TypeOf(b) == fix.ContentType)
-                    .SelectMany(b => _backends.ApiFor(b).GetPlacesAsync(b.Config).GetAwaiter().GetResult())
-                    .Where(p => p.Path != null && !MediaServerTitles.Of(fix.ContentType, p.Title).Ids.Intersect(fix.Ids).Any())
-                    .Select(p => p.Path.Replace('\\', '/').TrimEnd('/').Split('/')[^1]).ToHashSet(SamePath.Comparer);
-            }
-            catch (BackendException ex)
-            {
-                _logger.Debug(ex, "Whose files are whose can't be told now");
-                return null;
-            }
-        }
 
         // What was done, so the next look goes on from there.
         private void Note(MediaServerFix fix, MediaServerFixStep step)
@@ -609,6 +653,12 @@ namespace Requestarr.Core.MediaServers
             fix.Reason = problem;
             fix.Message = answer;
             _fixes.Update(fix);
+
+            // Replacing a file repairs nothing, so there's nothing to say of one. What isn't right is found by the library's check.
+            if (fix.For == MediaServerFixFor.Replacement)
+            {
+                return;
+            }
 
             // Whoever repairs it from there answers, and tells the admins.
             if (fix.For == MediaServerFixFor.Member)
@@ -690,7 +740,9 @@ namespace Requestarr.Core.MediaServers
             var removed = wrong.Count == 0 ? null : $" Removed the wrong {entries}, {string.Join(" and ", wrong)}.";
             var twice = found.Any(f => f.Kind == ClearedKind.Twin) ? " It was there twice." : null;
 
-            return $"{removed}{string.Concat(shared)}{twice}";
+            var returned = found.Where(f => f.Kind == ClearedKind.Returned).Select(f => $" The files of {f.Name} are back under their own title.");
+
+            return $"{removed}{string.Concat(shared)}{twice}{string.Concat(returned)}";
         }
 
         public static string Slow(string title, string server) => $"{server} is still working on **{title}**. You'll hear here when it's done.";

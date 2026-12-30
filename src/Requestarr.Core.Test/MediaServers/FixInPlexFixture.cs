@@ -11,6 +11,7 @@ using Requestarr.Core.Backends;
 using Requestarr.Core.BadEpisodes;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Library;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Portal;
 using Requestarr.Core.Requests;
@@ -88,8 +89,10 @@ namespace Requestarr.Core.Test.MediaServers
             Send(FakeInteraction.Button($"{RepairRoutes.Go}:{new RepairState(Instance("Sonarr").Id, _series, season, episode, reason, 0, 0).Id}"));
 
         // Fix in Plex on a request's page.
+        // The app's titles are read beforehand, as on a server that has been running.
         private async Task<MediaServerFix> FixEverythingAsync(ContentType type, int backend, int item)
         {
+            await Mocker.Resolve<ILibraryTitles>().KnownAsync(Mocker.Resolve<IBackendService>().All());
             (await Fixes.AskAsync(Actor.Web("owner"), type, backend, item)).Success.Should().BeTrue();
 
             return Fixes.LatestFor(backend, item);
@@ -605,8 +608,9 @@ namespace Requestarr.Core.Test.MediaServers
             AdminNotices.Should().BeEmpty();
         }
 
+        // /replace repairs nothing, and reports nothing of a repair.
         [Test]
-        public async Task a_new_copy_the_server_sees_late_is_scanned_for_again_and_one_that_never_shows_is_told_to_the_admins()
+        public async Task a_new_copy_the_server_sees_late_is_scanned_for_again_and_nobody_hears_of_one_that_never_shows()
         {
             _plex.Under.Remove(First);
             _plex.TakesNothing = true;
@@ -615,11 +619,25 @@ namespace Requestarr.Core.Test.MediaServers
             await Fixes.CheckAsync();
             await Fixes.CheckAsync();
             _plex.Did.Count(d => d.StartsWith("scan")).Should().Be(2);
-            AdminNotices.Should().BeEmpty();
 
             _now += MediaServerFixes.NewCopySettledAfter;
             await Fixes.CheckAsync();
-            AdminNotices.Should().ContainSingle();
+            Mocker.Resolve<IMediaServerFixRepository>().All().Single().IsOpen.Should().BeFalse();
+            AdminNotices.Should().BeEmpty();
+            AuditTrail.Should().NotContain(a => a.Action == MediaServerFixes.ResultAction);
+        }
+
+        [Test]
+        public async Task a_new_copy_under_another_title_is_only_scanned_for()
+        {
+            _plex.Items[0] = new PlexItem("5", "Something Else", 2001, new[] { "tvdb://462015" });
+
+            Fixes.Follow(new ReplacePick(ContentType.Tv, Instance("Sonarr").Id, _series, 1, 1));
+            await Fixes.CheckAsync();
+            await Fixes.CheckAsync();
+
+            _plex.Did.Should().OnlyContain(d => d.StartsWith("scan"));
+            Mocker.Resolve<IMediaServerFixRepository>().All().Single().IsOpen.Should().BeFalse();
         }
 
         [Test]

@@ -71,7 +71,6 @@ namespace Requestarr.Core.BadEpisodes
         private readonly ILidarrApi _lidarr;
         private readonly Dictionary<ContentType, IReplaceTarget> _targets;
         private readonly IRequestService _requests;
-        private readonly MediaServers.IMatchCheck _matches;
         private readonly MediaServers.IMediaServerFixes _mediaServerFixes;
         private readonly Admin.IAdminFeed _feed;
         private readonly IDiscordGuildGateway _gateway;
@@ -86,7 +85,6 @@ namespace Requestarr.Core.BadEpisodes
                                   ILidarrApi lidarr,
                                   IEnumerable<IReplaceTarget> targets,
                                   IRequestService requests,
-                                  MediaServers.IMatchCheck matches,
                                   MediaServers.IMediaServerFixes mediaServerFixes,
                                   Admin.IAdminFeed feed,
                                   IDiscordGuildGateway gateway,
@@ -101,7 +99,6 @@ namespace Requestarr.Core.BadEpisodes
             _lidarr = lidarr;
             _targets = targets.ToDictionary(t => t.Type);
             _requests = requests;
-            _matches = matches;
             _mediaServerFixes = mediaServerFixes;
             _feed = feed;
             _gateway = gateway;
@@ -441,7 +438,6 @@ namespace Requestarr.Core.BadEpisodes
 
             if (state == FlagState.Replaced)
             {
-                _matches.Queue(flag.ContentType, flag.BackendId, flag.SeriesId);
                 _mediaServerFixes.Follow(PickOf(flag));
             }
 

@@ -55,6 +55,8 @@ namespace Requestarr.Core.Lookalikes
 
         private static readonly Regex EpisodeWord = new(@"^s\d+(?:e\d+)+$", RegexOptions.Compiled);
 
+        private static readonly Regex SeasonWord = new(@"^s\d+$", RegexOptions.Compiled);
+
         private static readonly Regex DayOrMonth = new(@"^[0-3]\d$", RegexOptions.Compiled);
 
         // What follows a title's name in a release besides its year: an episode, a season, a resolution or a source.
@@ -134,6 +136,36 @@ namespace Requestarr.Core.Lookalikes
             }
 
             return false;
+        }
+
+        // What a release calls its title: all before its episode, its year or its quality. Null when it starts with one of those.
+        public static string NameIn(string release)
+        {
+            var words = Words(GroupLead.Replace(release ?? string.Empty, string.Empty));
+            var episode = words.FindIndex(w => EpisodeWord.IsMatch(w) || SeasonWord.IsMatch(w));
+
+            // The last year: "2012" came out in 2009.
+            var end = new[] { episode, words.FindLastIndex(YearWord.IsMatch), words.Skip(1).ToList().FindIndex(AfterTitle.IsMatch) + 1 }.FirstOrDefault(at => at > 0, words.Count);
+            var name = words.Take(end).ToList();
+
+            if (end == episode && name.Count > 1 && YearWord.IsMatch(name[^1]))
+            {
+                name.RemoveAt(name.Count - 1);
+            }
+
+            return name.Count == 0 ? null : string.Join(' ', name);
+        }
+
+        // Whether a release that came in for a title could be another's: it says another year, or a name that only begins as the
+        // title's does, or goes on after it.
+        public static bool MayBeAnothers(string release, string title, int? year, IReadOnlyCollection<string> names)
+        {
+            if (IsNamed(release, names, out var said))
+            {
+                return said is { } found && YearOf(title, year) is { } own && Math.Abs(found - own) > 1;
+            }
+
+            return NameIn(release) is { } name && names.Any(n => BeginsWith(n, name) || BeginsWith(name, n));
         }
 
         // Whether a release or a file has this episode's title right after its number: "S01E03.Thief.of.Budapest.1080p".

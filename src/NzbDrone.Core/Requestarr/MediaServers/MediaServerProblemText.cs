@@ -25,16 +25,12 @@ namespace Requestarr.Core.MediaServers
         public const string Name = "Library repair";
         public const string NotThereAnyMore = "That one is already handled.";
         public const string CheckFirst = "Press Check first.";
-        public const string AppGone = "its app isn't connected any more.";
         public const string NothingToFix = "There's nothing to fix.";
         public const string ShowLabel = "Show them";
         public const string FixLabel = "Fix";
-        public const string ReplaceLabel = "Replace";
         public const string FixAllLabel = "Fix all";
         public const string FixingNow = "Fixing…";
         public const string NextLabel = "Next";
-
-        public static string FilesGone(string app) => $"{app} doesn't have those files any more.";
 
         public static string Fixing(string title) => $"Fixing **{title}**.";
 
@@ -43,8 +39,6 @@ namespace Requestarr.Core.MediaServers
         public static string Ignoring(string title) => $"Ignoring **{title}**.";
 
         public static string NoLongerIgnored(string title) => $"**{title}** is back on the list.";
-
-        public static string Replaced(string title, int files) => $"{title}: {files} wrong {(files == 1 ? "file" : "files")} dropped, searching again.";
 
         public const string NothingToRepair = "Nothing needs repair.";
 
@@ -74,7 +68,6 @@ namespace Requestarr.Core.MediaServers
         public static string ButtonOf(MediaServerProblem problem, string server) => problem.Fix switch
         {
             ProblemFix.None => null,
-            ProblemFix.Replace => ReplaceLabel,
             ProblemFix.ChangeAnyway => ChangeLabel(server),
             _ => FixLabel
         };

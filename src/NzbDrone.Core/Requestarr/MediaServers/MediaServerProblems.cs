@@ -10,7 +10,6 @@ using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
-using Requestarr.Core.Remakes;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
 
@@ -57,6 +56,9 @@ namespace Requestarr.Core.MediaServers
 
         // A member's repair that only an admin can finish: it's on the list, ignored before or not, until the asker is told.
         void Asked(MediaServerFix repair, RepairAsker asker);
+
+        // A title found with files that are another's: nothing here changes those, so it's only listed.
+        void HasWrongFiles(MediaServerFix repair);
     }
 
     public class MediaServerProblems : IMediaServerProblems, IExecute<LibraryRepairCommand>, IExecute<MediaServerFixCheckCommand>
@@ -207,7 +209,9 @@ namespace Requestarr.Core.MediaServers
             {
                 var now = await _fixes.LookAsync(type, asked.BackendId, asked.ItemId);
 
-                if (now is TitleNow.Unsure or TitleNow.Wrong)
+                var isStillAsked = now == TitleNow.FilesUnsure && asked.Askers.Exists(a => a.Reason == RepairReason.SomethingElse);
+
+                if (now is TitleNow.Unsure or TitleNow.Wrong || isStillAsked)
                 {
                     continue;
                 }
@@ -216,7 +220,7 @@ namespace Requestarr.Core.MediaServers
                 {
                     if (_problems.Find(asked.Id) is { State: MediaServerProblemState.Open } row)
                     {
-                        Answer(row, now == TitleNow.Right ? RepairText.RightNow(row.Title, _fixes.ServerName) : RepairText.Gone(row.Title));
+                        Answer(row, now == TitleNow.Gone ? RepairText.Gone(row.Title) : RepairText.RightNow(row.Title, _fixes.ServerName));
                         _problems.Remove(new List<MediaServerProblem> { row });
                     }
                 }
@@ -252,6 +256,12 @@ namespace Requestarr.Core.MediaServers
                 _problems.Upsert(row);
             }
 
+            _ = Background(() => LookIntoAsync(repair));
+        }
+
+        public void HasWrongFiles(MediaServerFix repair)
+        {
+            _wrongFiles.Remember(repair);
             _ = Background(() => LookIntoAsync(repair));
         }
 
@@ -483,7 +493,6 @@ namespace Requestarr.Core.MediaServers
             Answer = found.Answer,
             Why = found.Why,
             Sides = found.Sides.ToList(),
-            WrongFiles = found.Wrong.ToList(),
             ByItself = found.IsCertain && found.Fix != ProblemFix.None,
             Found = Clock()
         };
@@ -496,8 +505,8 @@ namespace Requestarr.Core.MediaServers
             BackendId = repair.BackendId,
             ItemId = repair.ItemId,
             Title = Titles.WithYear(repair.Title, repair.Year),
-            Problem = repair.Reason?.FirstCharToUpper(),
-            Plan = RepairText.ByHand,
+            Problem = repair.Reason?.FirstCharToUpper() ?? RepairText.UnsureFiles,
+            Plan = repair.Reason == null ? RepairText.UnsurePlan : RepairText.ByHand,
             Folder = repair.Folder,
             Files = repair.Files.Take(FilesKept).ToList(),
             Found = Clock()
@@ -545,11 +554,6 @@ namespace Requestarr.Core.MediaServers
         {
             try
             {
-                if (problem.Fix == ProblemFix.Replace)
-                {
-                    return await ReplaceAsync(problem);
-                }
-
                 if (problem.Entries.Count == 1 && !IsFresh(problem.ContentType) && !await IsFoundAgainAsync(problem))
                 {
                     return new MediaServerFix { Finished = Clock(), Reason = MediaServerText.NotSurelyGone(problem.Title) };
@@ -570,26 +574,6 @@ namespace Requestarr.Core.MediaServers
                 _logger.Warn(ex, "Putting {0} right on the media server failed", problem.Title);
                 return null;
             }
-        }
-
-        // The app gets the title's own files: the server follows once they're in.
-        private async Task<MediaServerFix> ReplaceAsync(MediaServerProblem problem)
-        {
-            if (_backends.Find(problem.BackendId) is not { Enable: true } instance)
-            {
-                return new MediaServerFix { Finished = Clock(), Reason = MediaServerProblemText.AppGone };
-            }
-
-            var count = await _wrongFiles.ReplaceAsync(instance, problem.ContentType, problem.ItemId, problem.WrongFiles);
-
-            if (count == 0)
-            {
-                return new MediaServerFix { Finished = Clock(), Reason = MediaServerProblemText.FilesGone(instance.Name) };
-            }
-
-            _audit.Record(Actor.System, MediaServerFixes.ResultAction, "title", $"{problem.BackendId}:{problem.ItemId}", MediaServerProblemText.Replaced(problem.Title, count));
-
-            return new MediaServerFix { Finished = Clock(), Succeeded = true };
         }
 
         private bool IsFresh(ContentType type)
@@ -679,11 +663,6 @@ namespace Requestarr.Core.MediaServers
 
         private RepairOutcome Ended(MediaServerProblem row)
         {
-            if (row.Fix == ProblemFix.Replace)
-            {
-                return RepairText.GettingNewCopy(row.Title);
-            }
-
             return row.ByItself ? RepairText.RightNow(row.Title, _fixes.ServerName) : RepairText.FixedByAdmin(row.Title, _fixes.ServerName);
         }
 
