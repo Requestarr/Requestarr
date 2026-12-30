@@ -171,6 +171,12 @@ namespace Requestarr.Core.Test.Discord.Harness
                 return WebhookChange.Unchanged;
             }
 
+            // The apps try a new connection before they save it.
+            if (WebhookUnreachable && !Webhooks.ContainsKey(settings.Url))
+            {
+                throw new BackendException("Connection refused");
+            }
+
             var change = Webhooks.ContainsKey(settings.Url) ? WebhookChange.Updated : WebhookChange.Created;
             Webhooks[settings.Url] = url;
             WebhookWrites++;

@@ -595,8 +595,15 @@ namespace Requestarr.Core.Availability
         public async Task SetUpWebhooksAsync()
         {
             var baseUrl = _settings.WebhookUrl;
+            var instances = WebhookInstances().ToList();
 
-            foreach (var instance in WebhookInstances())
+            // One that was removed, renamed or turned off since has nothing to warn about.
+            foreach (var gone in _problems.Keys.Except(instances.Select(i => i.Name)).ToList())
+            {
+                _problems.TryRemove(gone, out _);
+            }
+
+            foreach (var instance in instances)
             {
                 try
                 {
@@ -646,14 +653,7 @@ namespace Requestarr.Core.Availability
                 return;
             }
 
-            var change = await api.EnsureWebhookAsync(instance.Config, WebhookName, WebhookTokens.Url(baseUrl, _config.ApiKey, instance.Id));
-
-            if (change != WebhookChange.Unchanged)
-            {
-                _logger.Info("{0} Requestarr's webhook on {1}", change, instance.Name);
-            }
-
-            var error = await api.TestWebhookAsync(instance.Config, WebhookTokens.For(_config.ApiKey, instance.Id));
+            var error = await SaveWebhookAsync(instance, api, WebhookTokens.Url(baseUrl, _config.ApiKey, instance.Id));
             _reached[instance.Id] = error == null;
 
             if (error == null)
@@ -664,6 +664,34 @@ namespace Requestarr.Core.Availability
 
             _problems[instance.Name] = Requestarr.Core.Discord.DiscordText.WebhookUnreachable(baseUrl, CleanseLogMessage.Cleanse(error), _settings.PollMinutes);
             _logger.Warn("{0} can't reach Requestarr at {1}; polling every {2} minutes covers it", instance.Name, baseUrl, _settings.PollMinutes);
+        }
+
+        // Saves the webhook and tests it: why the instance can't reach Requestarr, or null when it can. An instance tries
+        // the address before it saves a new one, and saves nothing when that fails, so the test says why.
+        private async Task<string> SaveWebhookAsync(BackendInstance instance, IBackendApi api, string url)
+        {
+            try
+            {
+                var change = await api.EnsureWebhookAsync(instance.Config, WebhookName, url);
+
+                if (change != WebhookChange.Unchanged)
+                {
+                    _logger.Info("{0} Requestarr's webhook on {1}", change, instance.Name);
+                }
+
+                return await api.TestWebhookAsync(instance.Config, WebhookTokens.For(_config.ApiKey, instance.Id));
+            }
+            catch (BackendException ex) when (ex is not WebhookNameTakenException)
+            {
+                var error = await api.TestWebhookAtAsync(instance.Config, WebhookName, url);
+
+                if (error == null)
+                {
+                    throw;
+                }
+
+                return error;
+            }
         }
 
         // An instance saved with "check on a timer only" before Requestarr chose that itself: once its own Connect test

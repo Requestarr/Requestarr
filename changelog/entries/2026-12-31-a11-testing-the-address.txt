@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **Testing Requestarr's address:** a working address was reported as failing for every media manager already connected. The test passes now.
