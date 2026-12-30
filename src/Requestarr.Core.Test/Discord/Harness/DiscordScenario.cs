@@ -186,10 +186,10 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant<IRepairAnswerRepository>(Mocker.Resolve<RepairAnswerRepository>());
             Mocker.SetConstant<IRepairAskers>(Mocker.Resolve<RepairAskers>());
             var fixes = Mocker.Resolve<MediaServerFixes>();
-            fixes.Background = work => work();
+            fixes.Background = Finished;
             Mocker.SetConstant<IMediaServerFixes>(fixes);
             var problems = Mocker.Resolve<MediaServerProblems>();
-            problems.Background = work => work();
+            problems.Background = Finished;
             Mocker.SetConstant<IMediaServerProblems>(problems);
             var repairs = Mocker.Resolve<Repairs>();
             Mocker.SetConstant<IRepairs>(repairs);
@@ -491,5 +491,13 @@ namespace Requestarr.Core.Test.Discord.Harness
         protected PermissionOverwrite OverwriteFor(FakeDiscordGuild.FakeChannel channel, ulong target) => channel.Overwrites.SingleOrDefault(o => o.TargetId == target);
 
         protected System.Collections.Generic.List<AuditEntry> AuditTrail => Mocker.Resolve<IAuditRepository>().All().OrderBy(a => a.Id).ToList();
+
+        // Done before the press is answered, also when part of it waits for another thread (the apps' title lists are read on one).
+        private static Task Finished(Func<Task> work)
+        {
+            work().GetAwaiter().GetResult();
+
+            return Task.CompletedTask;
+        }
     }
 }
