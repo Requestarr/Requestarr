@@ -26,5 +26,19 @@ namespace Requestarr.Core.Test.Datastore
             from[0].Value.ToUniversalTime().Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(5));
             from[1].Should().BeNull();
         }
+
+        [Test]
+        public void a_share_made_on_the_server_itself_is_looked_at_again()
+        {
+            var db = WithDapperMigrationTestDb(c =>
+            {
+                c.Insert.IntoTable("MediaServerAccounts").Row(new { UserId = 1, Provider = 1, Username = "friend", ShareStatus = 3, RemoteShareId = "41", Added = DateTime.UtcNow, SharedLibraries = "[]", KeptLibraries = "[\n  \"1\"\n]" });
+                c.Insert.IntoTable("MediaServerAccounts").Row(new { UserId = 2, Provider = 1, Username = "invited here", ShareStatus = 3, RemoteShareId = "42", Added = DateTime.UtcNow, SharedLibraries = "[]", KeptLibraries = "[]" });
+                c.Insert.IntoTable("MediaServerAccounts").Row(new { UserId = 3, Provider = 1, Username = "owner", ShareStatus = 3, OwnerId = "9", Added = DateTime.UtcNow, SharedLibraries = "[]", KeptLibraries = "[]" });
+            });
+
+            db.Query<int>("SELECT \"ShareStatus\" FROM \"MediaServerAccounts\" ORDER BY \"Id\"").Should().Equal(2, 3, 3);
+            db.Query<int>("SELECT COUNT(*) FROM \"MediaServerAccounts\" WHERE \"SetupFrom\" IS NOT NULL").Should().Equal(1);
+        }
     }
 }

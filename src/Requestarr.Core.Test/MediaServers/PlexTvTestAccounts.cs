@@ -24,7 +24,8 @@ namespace Requestarr.Core.Test.MediaServers
         private const int TooManyTries = 4;
         private static readonly TimeSpan TooManyWait = TimeSpan.FromSeconds(30);
 
-        private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
+        // plex.tv closes a connection left idle; one is never kept that long.
+        private static readonly HttpClient Http = new(new SocketsHttpHandler { PooledConnectionIdleTimeout = TimeSpan.FromSeconds(10) }) { Timeout = TimeSpan.FromSeconds(30) };
 
         public static string OwnerToken => Environment.GetEnvironmentVariable("PLEX_TEST_OWNER_TOKEN");
 

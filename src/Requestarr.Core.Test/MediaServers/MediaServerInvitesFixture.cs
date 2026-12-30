@@ -118,19 +118,31 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
-        public async Task a_channel_that_takes_nothing_is_tried_for_a_day()
+        public async Task a_post_that_fails_is_tried_again_however_long_ago_the_invite_was_accepted()
         {
+            _accepted = DateTime.UtcNow.AddDays(-3);
             Mocker.GetMock<IDiscordGuildGateway>().Setup(g => g.SendMessageAsync(Channel, It.IsAny<InteractionReply>())).ThrowsAsync(new InvalidOperationException("gone"));
-
-            _accepted = DateTime.UtcNow;
             await Subject.CheckAsync();
             _account.ShareStatus.Should().Be(ShareStatus.Invited);
 
-            _accepted = DateTime.UtcNow.AddDays(-2);
+            Mocker.GetMock<IDiscordGuildGateway>().Setup(g => g.SendMessageAsync(Channel, It.IsAny<InteractionReply>())).ReturnsAsync(1UL);
             await Subject.CheckAsync();
             _account.ShareStatus.Should().Be(ShareStatus.Active);
 
-            ExceptionVerification.ExpectedWarns(2);
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public async Task someone_suspended_gets_them_once_theyre_back()
+        {
+            _accepted = DateTime.UtcNow;
+            _user.Status = UserStatus.Suspended;
+            await Subject.CheckAsync();
+            Posted().Should().BeEmpty();
+
+            _user.Status = UserStatus.Active;
+            await Subject.CheckAsync();
+            Posted().Should().ContainSingle();
         }
 
         [Test]

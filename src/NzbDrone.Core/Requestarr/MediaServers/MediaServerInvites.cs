@@ -34,8 +34,11 @@ namespace Requestarr.Core.MediaServers
 
     public class MediaServerInvites : IMediaServerInvites
     {
-        // A channel that can't be posted in is tried again for this long after the invite was accepted.
+        // A channel that can't be posted in is tried again for this long.
         private static readonly TimeSpan TriedFor = TimeSpan.FromDays(1);
+
+        // When posting to an account's member first failed.
+        private readonly Dictionary<int, DateTime> _failing = new();
 
         private readonly IMediaServerAccountRepository _accounts;
         private readonly IRequestarrUserRepository _users;
@@ -54,8 +57,8 @@ namespace Requestarr.Core.MediaServers
 
         public async Task CheckAsync()
         {
-            // The server is asked only while somebody's invite waits.
-            var waiting = _accounts.Linked().Where(a => a.ShareStatus == ShareStatus.Invited && a.HasOwnShare()).ToList();
+            // The server is asked only while somebody's invite waits. Someone suspended meanwhile gets the steps once they're back.
+            var waiting = _accounts.Linked().Where(a => a.ShareStatus == ShareStatus.Invited && a.HasOwnShare() && IsActive(a)).ToList();
 
             if (waiting.Count == 0 || !_gateway.IsConnected)
             {
@@ -70,6 +73,8 @@ namespace Requestarr.Core.MediaServers
                 }
             }
         }
+
+        private bool IsActive(MediaServerAccount account) => _users.Find(account.UserId.Value)?.Status == UserStatus.Active;
 
         private async Task CheckAsync(IMediaServer server, IEnumerable<MediaServerAccount> invites)
         {
@@ -91,6 +96,7 @@ namespace Requestarr.Core.MediaServers
 
                 if (share?.Accepted is { } accepted && await IsDoneAsync(server, account, share, accepted))
                 {
+                    _failing.Remove(account.Id);
                     account.ShareStatus = ShareStatus.Active;
                     account.SetupFrom = null;
                     _accounts.SetFields(account, a => a.ShareStatus, a => a.SetupFrom);
@@ -120,7 +126,9 @@ namespace Requestarr.Core.MediaServers
             catch (Exception ex)
             {
                 _logger.Warn(ex, "Could not post the {0} setup steps in channel {1}", server.Provider, channel);
-                return accepted + TriedFor < DateTime.UtcNow;
+                _failing.TryAdd(account.Id, DateTime.UtcNow);
+
+                return _failing[account.Id] + TriedFor <= DateTime.UtcNow;
             }
         }
     }
