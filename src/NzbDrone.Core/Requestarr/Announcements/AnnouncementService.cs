@@ -189,13 +189,16 @@ namespace Requestarr.Core.Announcements
             }
         }
 
-        // Where the admins act, and where their version cards are.
-        private record AdminChannels(ulong Admin, ulong Updates);
+        // Where the admins act, and where their version cards are: the same channel while there is no updates channel.
+        private record AdminChannels(ulong Admin, ulong Updates)
+        {
+            public bool AreSeparate => Updates != Admin;
+        }
 
         // The version posts still in the admin channel; none once they have all left it for the updates channel.
         private async Task<IReadOnlyList<FoundPost>> LeavingAsync(DiscordGuildConfig config, AdminChannels channels)
         {
-            if (channels.Updates != channels.Admin)
+            if (channels.AreSeparate)
             {
                 return config.AdminCardsMoved ? Array.Empty<FoundPost>() : await _posts.LeavingAsync(channels.Admin);
             }
@@ -217,7 +220,7 @@ namespace Requestarr.Core.Announcements
         // channel: its file replaces the ones before it. Told before any card moves, so a start cut short still tells it.
         private async Task TellComposeAsync(AdminChannels channels, IEnumerable<ChangelogVersion> versions)
         {
-            if (channels.Updates != channels.Admin && versions.Where(VersionCards.NeedsCompose).MaxBy(v => v.Version) is { } build)
+            if (channels.AreSeparate && versions.Where(VersionCards.NeedsCompose).MaxBy(v => v.Version) is { } build)
             {
                 await _posts.TellComposeAsync(channels.Admin, Shown(build), VersionCards.ComposeFile(build.Version));
             }
@@ -328,7 +331,7 @@ namespace Requestarr.Core.Announcements
 
             if (!hasOldPosts)
             {
-                SaveMoved(config, await _posts.MoveAsync(leaving, channels.Admin, channels.Updates) && channels.Updates != channels.Admin);
+                SaveMoved(config, await _posts.MoveAsync(leaving, channels.Admin, channels.Updates) && channels.AreSeparate);
             }
 
             var inAdmin = await _posts.FindAsync(channels.Updates, VersionAudience.Admins);
@@ -337,7 +340,7 @@ namespace Requestarr.Core.Announcements
             if (hasOldPosts || inAdmin.Concat(inUsers).Any(p => p.Card == null))
             {
                 await ShowHistoryAsync(versions.Where(v => v.HasNews).ToList(), channels.Updates, inAdmin, inUsers);
-                SaveMoved(config, await _posts.DeleteAllAsync(channels.Admin, leaving) && channels.Updates != channels.Admin);
+                SaveMoved(config, await _posts.DeleteAllAsync(channels.Admin, leaving) && channels.AreSeparate);
                 config.AnnouncedVersion = announced.With(versions.Select(v => v.Version).Append(current)).ToString();
                 _configs.Upsert(config);
                 return;
@@ -370,7 +373,9 @@ namespace Requestarr.Core.Announcements
 
         private async Task ShowHistoryAsync(List<ChangelogVersion> history, ulong updates, List<FoundPost> inAdmin, List<FoundPost> inUsers)
         {
-            await KeepExactlyAsync(updates, inAdmin, history.Select(v => Card(v, VersionAudience.Admins)).ToList());
+            // What the admins have read before comes back as cards without a notification.
+            var cards = history.Select(v => Card(v, VersionAudience.Admins)).Select(c => c with { Reply = VersionCards.Again(c) }).ToList();
+            await KeepExactlyAsync(updates, inAdmin, cards);
             history.ForEach(v => RecordPosted(v, VersionAudience.Admins));
 
             if (_guildSetup.AnnouncementsChannelId is { } users)
@@ -399,8 +404,9 @@ namespace Requestarr.Core.Announcements
             await _posts.ForgetComposeAsync(channels.Admin, newestFile == null ? null : VersionCards.ComposeFile(newestFile.Version));
             await TellComposeAsync(channels, news.Where(v => leaving.Any(p => p.Version == v.Version) || (!posted.IsEmpty && !posted.Has(channels.Updates, v.Version))));
 
-            var kept = await KeepOnlyAsync(channels.Admin, leaving, shown);
-            SaveMoved(config, await _posts.MoveAsync(kept, channels.Admin, channels.Updates) && channels.Updates != channels.Admin);
+            var kept = StillShown(leaving, shown);
+            var isCleared = await _posts.DeleteAllAsync(channels.Admin, leaving.Except(kept));
+            SaveMoved(config, await _posts.MoveAsync(kept, channels.Admin, channels.Updates) && isCleared && channels.AreSeparate);
 
             var inAdmin = await ShownInAsync(channels.Updates, VersionAudience.Admins, shown);
             var inUsers = users.HasValue ? await ShownInAsync(users.Value, VersionAudience.Users, shown) : new HashSet<Version>();
@@ -439,15 +445,14 @@ namespace Requestarr.Core.Announcements
         // returns the cards that stay.
         private async Task<List<FoundPost>> KeepOnlyAsync(ulong channel, IReadOnlyList<FoundPost> found, IReadOnlySet<Version> shown)
         {
-            var kept = found.Where(p => p.Card != null && shown.Contains(p.Version)).ToList();
-
-            foreach (var post in found.Except(kept))
-            {
-                await _posts.DeleteAsync(channel, post);
-            }
+            var kept = StillShown(found, shown);
+            await _posts.DeleteAllAsync(channel, found.Except(kept));
 
             return kept;
         }
+
+        private static List<FoundPost> StillShown(IReadOnlyList<FoundPost> found, IReadOnlySet<Version> shown) =>
+            found.Where(p => p.Card != null && shown.Contains(p.Version)).ToList();
 
         // One version's card in one channel (none when there is no such channel), unless it's there already, and its
         // lines recorded as posted. The announcements channel's cards hold the users' lines, the admins' the rest.

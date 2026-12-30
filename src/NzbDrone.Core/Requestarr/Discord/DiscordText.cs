@@ -974,7 +974,7 @@ namespace Requestarr.Core.Discord
         // width.
         public const string FeedCardWidthUrl = DiscordAssets.Scheme + DiscordAssets.FeedCardWidth;
 
-        public const string AdminFeedChannelTopic = "Who asked for a repair, a new copy or a better one, why, and how it went. Only Requestarr posts here.";
+        public const string AdminFeedChannelTopic = "Who asked for a repair, a new copy or a better one, why, and how it went. Invites sent, too. Only Requestarr posts here.";
         public const string AdminUpdatesChannelTopic = "What's new in each version. Only Requestarr posts here.";
         public const string FeedChannelTopic = "What's being added. Press Follow to hear about a title. Only Requestarr posts here.";
         public const string WelcomeChannelTopic = "What Requestarr is, and how to ask for access. Only Requestarr posts here.";

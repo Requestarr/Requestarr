@@ -183,6 +183,7 @@ namespace Requestarr.Core.Test.Announcements
             await StartOn("0.2.0");
 
             Cards(Updates).Should().Equal("0.1.0", "0.2.0");
+            Updates.Messages.Should().OnlyContain(m => m.Quiet);
             Admin.Messages.Should().NotContain(m => m.Content != null && m.Content.StartsWith("📋"));
         }
 
@@ -242,6 +243,22 @@ namespace Requestarr.Core.Test.Announcements
 
             Cards(Updates).Should().Equal("0.4.0");
             ComposeMessages.Should().BeEmpty();
+        }
+
+        [Test]
+        public async Task a_test_servers_old_card_discord_would_not_remove_goes_on_the_next_start()
+        {
+            RunAs(VersionPostMode.CurrentOnly);
+            await UpdateFrom("0.1.0");
+            Discord.CannotDelete = true;
+            await StartOn("0.4.0");
+            Config.AdminCardsMoved.Should().BeFalse();
+
+            Discord.CannotDelete = false;
+            await StartOn("0.4.0");
+
+            Cards(Admin).Should().BeEmpty();
+            Cards(Updates).Should().Equal("0.4.0");
         }
 
         [Test]

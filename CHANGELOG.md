@@ -3,8 +3,8 @@
 What changed, for the people who use Requestarr. Two sections only, **For users** and **For admins**, each grouped
 into **New**, **Fixed** and **Changed** as Sonarr's and Radarr's updates are, in plain words; a section or group with
 nothing in it is left out, and a version with nothing for either has only its heading. Requestarr posts these in
-Discord: both sections in the admin channel, and **For users** in the announcements channel, word for word. Each
-version heading carries the day it was made, which its card in Discord shows.
+Discord: both sections in the admins' updates channel, and **For users** in the announcements channel, word for word.
+Each version heading carries the day it was made, which its card in Discord shows.
 
 This file is written from the changelog's entries, one small file per change, and is never edited by hand (see
 "Changelog" in docs/development.md). Unreleased is what changed since the last build the beta testers got. A change

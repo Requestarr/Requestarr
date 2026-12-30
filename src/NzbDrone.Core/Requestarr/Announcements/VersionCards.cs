@@ -68,10 +68,12 @@ namespace Requestarr.Core.Announcements
                 description += "\n" + DiscordText.NewComposeFile(ComposeFile(version.Version));
             }
 
-            return new VersionCard(version.Version, title, description, Reply(new VersionCard(version.Version, title, description, null), audience, isQuiet: false));
+            var card = new VersionCard(version.Version, title, description, null);
+
+            return card with { Reply = Reply(card, audience, isQuiet: false) };
         }
 
-        // An admins' card as it was posted, for the channel it moves to.
+        // An admins' card posted once more without a notification: for the channel it moves to, or in place of an old post.
         public static InteractionReply Again(VersionCard posted) => Reply(posted, VersionAudience.Admins, isQuiet: true);
 
         private static InteractionReply Reply(VersionCard card, VersionAudience audience, bool isQuiet) => new()
