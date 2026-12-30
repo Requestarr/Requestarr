@@ -223,6 +223,11 @@ build_image() {
     version=$( (cd "$REPO" && python -I .github/build_numbers.py label "$STACK" "$sha") 2>/dev/null) || version="0.0.0-$STACK.${sha:0:7}"
     number=${version%%-*}
     echo "Building requestarr:$STACK from $ref @ ${sha:0:7} (version $version)"
+    if [ "$STACK" = qa ]; then
+        # None in commits from before it.
+        REQUESTARR_NEW_VERSION_STAND_IN=$(git -C "$REPO" show "$sha:docker/new-version.md" 2>/dev/null) || true
+        export REQUESTARR_NEW_VERSION_STAND_IN
+    fi
     # The stack's own provisioning file, as that commit has it (compose.yaml mounts it).
     mkdir -p "$DIR/.stacks"
     STACK_PROVISIONING_FILE="$DIR/.stacks/$STACK-provisioning.yml"

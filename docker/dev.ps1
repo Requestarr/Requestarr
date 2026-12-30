@@ -289,6 +289,8 @@ function Build-Image {
     $number = ($version -split '-')[0]
     Write-Host "Building requestarr:$Stack from $ref @ $($sha.Substring(0, 7)) (version $version)"
 
+    if ($Stack -eq 'qa') { $script:Info.Env.REQUESTARR_NEW_VERSION_STAND_IN = (git -C $Repo show "${sha}:docker/new-version.md") -join "`n" }
+
     # The stack's own provisioning file, as that commit has it (compose.yaml mounts it).
     $stackFile = Join-Path $Dir ".stacks\$Stack-provisioning.yml"
     New-Item -ItemType Directory -Force (Split-Path $stackFile) | Out-Null

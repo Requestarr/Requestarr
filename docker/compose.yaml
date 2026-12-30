@@ -19,6 +19,8 @@ services:
       # doesn't have yet (the scripts look up what was last published for staging), dev only the version running now.
       REQUESTARR_ENVIRONMENT: ${REQUESTARR_STACK}
       REQUESTARR_STAGED_VERSIONS: ${REQUESTARR_STAGED_VERSIONS:-}
+      # A made-up newer version, to see what admins are told when one is out (docs/development.md#new-versions). QA has it.
+      REQUESTARR_NEW_VERSION_STAND_IN: ${REQUESTARR_NEW_VERSION_STAND_IN:-}
       # Marks a local test stack: only then can `dev.ps1 fast-votes on` take effect.
       REQUESTARR_DEV_STACK: "true"
       # The automated run's second Requestarr beside the dev stack: a prefix on its Discord names (dev stacks only).

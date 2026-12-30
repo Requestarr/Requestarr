@@ -17,13 +17,14 @@ import AppState from './State/AppState';
 import styles from './AppUpdatedModalContent.css';
 
 function mergeUpdates(items: Update[], version: string, prevVersion?: string) {
-  let installedIndex = items.findIndex((u) => u.version === version);
+  const installedIndex = items.findIndex((u) => u.version === version);
   let installedPreviouslyIndex = items.findIndex(
     (u) => u.version === prevVersion
   );
 
+  // Requestarr: its list has only the versions that aren't installed yet, so the newest isn't what was installed.
   if (installedIndex === -1) {
-    installedIndex = 0;
+    return null;
   }
 
   if (installedPreviouslyIndex === -1) {

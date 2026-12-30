@@ -87,6 +87,7 @@ CHECKS = {
     "web app status page": Check("web", "status_page", "web-app"),
     "web app header": Check("web", "header_logo", "web-app"),
     "web app container updates": Check("web", "container_updates", "web-app"),
+    "web app new versions": Check("web", "new_versions", "web-app"),
     "web app sign-in and sign-out": Check("web", "sign_in_and_out", "web-app"),
     "web app general settings": Check("web", "general_settings", "web-app"),
     "web app sign-in page": Check("web", "sign_in_page", "web-app"),
@@ -116,6 +117,7 @@ CHECKS = {
     "live deleting turned off": Check("live", "LiveRemovalFixture", "admin", ("[by-hand]",)),
     "live history removal": Check("live", "LiveRemovalFixture", "admin", ("[history]",)),
     "live update cards": Check("live", "LiveAnnouncementsFixture", "admin", ("[qa]", "[move]")),
+    "live new version": Check("live", "LiveNewVersionFixture", "admin", ("[github]", "[told]", "[still newer]", "[updated]")),
     "live Read changes": Check("live", "LiveWelcomeFixture", "admin", ("[cards]",)),
     "live member feed": Check("live", "LiveMemberFeedFixture", "admin", ("[new install]", "[updated]", "[visibility]", "[feed]", "[follow]", "[admin card]")),
     "live admin feed": Check("live", "LiveAdminFeedFixture", "requests", ("[channel]", "[repaired]", "[nothing wrong]", "[to the admins]", "[settled]", "[replaced]", "[upgrade, no approval]", "[upgrade approved]", "[upgrade denied]")),
@@ -190,7 +192,7 @@ LIVE_LANES = [
     ["LiveQaFixture", "LiveVersionWordsFixture", "LiveMemberRenamesFixture", "LivePlexSharingFixture", "LivePlexUsersFixture",
      "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture"],
     # 260, 10, 35, 55, 20, 20, 35, 120 (after the web checks)
-    ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture", "LiveMemberWelcomeFixture",
+    ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture", "LiveMemberWelcomeFixture", "LiveNewVersionFixture",
      "LiveMemberFeedFixture", "LiveHelpFixture"],  # 265, 115, 20, 20, 30, 65
     ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture", "LiveImportRoleFixture",
      "LiveReplaceAndUpgradeFixture"],  # about 100, 135, 145, 35, 80
@@ -209,7 +211,7 @@ LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # The checks that use no test Sonarr or Radarr (a lane of only these gets none), and those that add titles to them, so
 # they start with them empty (some checks leave their titles there on purpose).
 NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFixture", "LiveImportRoleFixture", "LivePlexSharingFixture",
-               "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture", "LiveMemberWelcomeFixture",
+               "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture", "LiveMemberWelcomeFixture", "LiveNewVersionFixture",
                "LiveMemberFeedFixture", "LiveAdminFeedFixture", "LiveHelpFixture"}
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",

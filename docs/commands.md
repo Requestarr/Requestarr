@@ -288,6 +288,7 @@ Also posted there by themselves:
 - every removal, at each step
 - what an import found stuck or failed, as one silent card
 - account events: new members, access changes, suspensions, Plex links, and an invite that couldn't be sent
+- a version that's out and that this server doesn't have yet, once it has been out for a day: one silent message with its main change, what to do before upgrading, **Read changes** and **How to update**. A still newer version changes it, and it goes once the server is updated
 - a new version that needs a new compose file, with its link
 
 **A request card's buttons** are only those that apply now: **Approve**, **Deny** and **Already available** while it waits; **Cancel request** until something downloads; **Add seasons** and **Switch to Dub** (or Sub) on TV; **Delete** once it's downloaded; **Force removal** and **Drop removal** while a removal is open; and a link to the title in its app. Open any request's card from `/admin requests`, or from **Their requests** on a member's card.

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Requestarr.Core.Announcements;
 
 namespace NzbDrone.Core.Update
 {
@@ -9,18 +11,44 @@ namespace NzbDrone.Core.Update
         List<UpdatePackage> GetRecentUpdates(string branch, Version currentVersion, Version previousVersion = null);
     }
 
-    // Requestarr has no release feed yet. Upstream queried the Servarr update service here,
-    // which would offer Prowlarr builds, so no updates are reported until Requestarr has its own.
+    // Requestarr: upstream asked the Servarr update service, which would offer Prowlarr builds. These are Requestarr's own
+    // newer versions, as last read (INewVersionService). They have no file: they're told, never installed.
     public class UpdatePackageProvider : IUpdatePackageProvider
     {
-        public UpdatePackage GetLatestUpdate(string branch, Version currentVersion)
+        private readonly INewVersionService _versions;
+
+        public UpdatePackageProvider(INewVersionService versions)
         {
-            return null;
+            _versions = versions;
         }
 
-        public List<UpdatePackage> GetRecentUpdates(string branch, Version currentVersion, Version previousVersion)
+        public UpdatePackage GetLatestUpdate(string branch, Version currentVersion)
         {
-            return new List<UpdatePackage>();
+            return GetRecentUpdates(branch, currentVersion).FirstOrDefault();
+        }
+
+        public List<UpdatePackage> GetRecentUpdates(string branch, Version currentVersion, Version previousVersion = null)
+        {
+            var found = _versions.Out() ?? NewVersions.None;
+
+            return found.Versions.Select(v => ToPackage(v, branch, found.Published)).ToList();
+        }
+
+        private static UpdatePackage ToPackage(ChangelogVersion version, string branch, DateTime published)
+        {
+            var lines = version.Admins.Concat(version.Users).ToList();
+
+            return new UpdatePackage
+            {
+                Version = version.Version,
+                ReleaseDate = version.Date ?? published,
+                Branch = branch,
+                Changes = new UpdateChanges
+                {
+                    New = lines.Where(l => l.Kind != ChangeKind.Fixed).Select(l => l.Text).ToList(),
+                    Fixed = lines.Where(l => l.Kind == ChangeKind.Fixed).Select(l => l.Text).ToList()
+                }
+            };
         }
     }
 }

@@ -2,12 +2,13 @@ import React from 'react';
 import { useSelector } from 'react-redux';
 import FieldSet from 'Components/FieldSet';
 import Icon from 'Components/Icon';
+import Label from 'Components/Label';
 import InlineMarkdown from 'Components/Markdown/InlineMarkdown';
 import NotFound from 'Components/NotFound';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageSectionContent from 'Components/Page/PageSectionContent';
-import { icons } from 'Helpers/Props';
+import { icons, kinds } from 'Helpers/Props';
 import createSystemStatusSelector from 'Store/Selectors/createSystemStatusSelector';
 import updateStyles from 'System/Updates/UpdateChanges.css';
 import updatesStyles from 'System/Updates/Updates.css';
@@ -86,9 +87,17 @@ function Versions({ versions }: { versions: PortalVersion[] }) {
         <FieldSet
           key={version.version}
           legend={
-            version.date
-              ? `${version.version} · ${dayText(version.date)}`
-              : version.version
+            <>
+              {version.date
+                ? `${version.version} · ${dayText(version.date)}`
+                : version.version}
+
+              {version.isInstalled ? (
+                <Label className={updatesStyles.label} kind={kinds.SUCCESS}>
+                  {translate('CurrentlyInstalled')}
+                </Label>
+              ) : null}
+            </>
           }
         >
           <Section title={translate('PortalForUsers')} lines={version.users} />
@@ -134,7 +143,7 @@ function ExternalUpdater() {
   );
 }
 
-// System, Updates: what changed in each version, newest first, as Sonarr's Updates page lists them: the update cards'
+// System, Updates: what changed in each version, those out but not installed yet first, as Sonarr's Updates page lists them: the update cards'
 // Read changes, both sections, as the admins' updates channel has them, each grouped into New, Fixed and Changed.
 function WhatsNewPage() {
   const result = usePortal<PortalVersion[]>('changes');

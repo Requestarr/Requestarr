@@ -228,6 +228,18 @@ namespace NzbDrone.Core.Configuration
             set { SetValue("ChangelogPostedCards", value ?? string.Empty); }
         }
 
+        public bool TellNewVersions
+        {
+            get { return GetValueBoolean("TellNewVersions", true); }
+            set { SetValue("TellNewVersions", value); }
+        }
+
+        public string NewVersionTold
+        {
+            get { return GetValue("NewVersionTold"); }
+            set { SetValue("NewVersionTold", value ?? string.Empty); }
+        }
+
         public string DiscordKnownServers
         {
             get { return GetValue("DiscordKnownServers"); }

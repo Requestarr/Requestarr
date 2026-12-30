@@ -96,7 +96,7 @@ These need the beta server, so they aren't on the QA checklist. Check them once 
 
 ## B.6 Updating
 
-When a new build reaches beta, update it by hand.
+Once a build has been on beta for a day, `#requestarr-admin` gets a message that it's out, and **System → Updates** lists what it changes. If the message says **Before you upgrade**, do that first. Update by hand:
 
 **With Portainer,** the easy way if you run it. It works on a container made in Container Manager too:
 

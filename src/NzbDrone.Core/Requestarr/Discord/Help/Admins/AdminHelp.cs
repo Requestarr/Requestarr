@@ -46,6 +46,8 @@ namespace Requestarr.Core.Discord.Help.Admins
         public const string WebConnections = "Connections";
         public const string WebSystem = "System";
         public const string WebStatus = "Status";
+        public const string WebGeneral = "General";
+        public const string WebTellNewVersions = "Tell me about new versions";
         public const string WebDownloads = "Downloads";
         public const string WebIgnore = "Ignore";
         public const string WebAllowDownloads = "Allow downloads";

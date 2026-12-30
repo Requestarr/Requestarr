@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Disk;
@@ -20,6 +23,22 @@ namespace Requestarr.Core.Test.HealthChecks.Checks
             Mocker.GetMock<ILocalizationService>()
                   .Setup(s => s.GetLocalizedString(It.IsAny<string>()))
                   .Returns("Some Warning Message");
+        }
+
+        // As soon as the message in Discord is there: upstream waits until the running build is 14 days old.
+        [Test]
+        public void should_warn_when_a_newer_version_is_out()
+        {
+            Mocker.GetMock<IAppFolderInfo>().Setup(s => s.StartUpFolder).Returns(@"C:\NzbDrone".AsOsAgnostic());
+            Mocker.GetMock<ICheckUpdateService>().Setup(c => c.AvailableUpdate()).Returns(new UpdatePackage { Version = new Version(0, 7, 73) });
+            Mocker.GetMock<ILocalizationService>()
+                  .Setup(s => s.GetLocalizedString("UpdateAvailableHealthCheckMessage", It.IsAny<Dictionary<string, object>>()))
+                  .Returns<string, Dictionary<string, object>>((_, tokens) => $"New update is available: {tokens["version"]}");
+
+            var check = Subject.Check();
+
+            check.ShouldBeWarning();
+            check.Message.Should().Be("New update is available: 0.7.0073");
         }
 
         [Test]

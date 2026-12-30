@@ -135,6 +135,13 @@ namespace NzbDrone.Core.Jobs
                         TypeName = LibraryCheck
                     },
 
+                    // Requestarr: is a newer version out?
+                    new ScheduledTask
+                    {
+                        Interval = 24 * 60,
+                        TypeName = typeof(Requestarr.Core.Announcements.NewVersionCheckCommand).FullName
+                    },
+
                     // Requestarr: every connection's titles, for the lists /replace, /upgrade and /subtitles pick from.
                     new ScheduledTask
                     {

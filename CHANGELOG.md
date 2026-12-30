@@ -43,6 +43,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Setting up your media server:** someone who accepts its invite gets the setup steps in their own channel within a few minutes, so you don't have to talk them through it. People who already had access aren't messaged.
 - **Downloads from your media server:** choose who can download your movies and shows, with a switch for each person under Members and on their own page, or turn it off for everyone. People you newly share with can't download unless you turn on Allow downloads. Everyone else keeps what they have.
 - **What's new, in a channel of its own:** each version's card is now in an admin updates channel that only admins see, and the older cards move there by themselves. Your media server's invites are told in the admin feed. The admin channel keeps what needs you, including a build that needs a new compose file.
+- **When a new version is out:** the admin channel says so a day later, with anything to do before you upgrade. The Updates page lists what it changes. Nothing is ever installed for you, and a switch in the general settings turns the messages off.
 
 #### Fixed
 - **Fine artists aren't listed as wrong:** this affected artists who only made albums with others, names with accents and folders by another name.

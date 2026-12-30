@@ -139,6 +139,7 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<Requestarr.Core.Admin.UpgradeAskSource>()
             }));
             Mocker.SetConstant<Requestarr.Core.Announcements.IAnnouncementService>(Mocker.Resolve<Requestarr.Core.Announcements.AnnouncementService>());
+            Mocker.SetConstant<Requestarr.Core.Announcements.INewVersionService>(Mocker.Resolve<Requestarr.Core.Announcements.NewVersionService>());
             Mocker.SetConstant<IConnectionMonitor>(Mocker.Resolve<ConnectionMonitor>());
             Mocker.SetConstant<ICallerResolver>(Mocker.Resolve<CallerResolver>());
             Mocker.SetConstant<IPanelService>(Mocker.Resolve<PanelService>());
@@ -229,6 +230,7 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<MemberWelcomeHandler>(),
                 Mocker.Resolve<AccessRequestHandler>(),
                 Mocker.Resolve<VersionCardHandler>(),
+                Mocker.Resolve<NewVersionHandler>(),
                 Mocker.Resolve<LanguageSwitchHandler>(),
                 Mocker.Resolve<QualitySwitchHandler>(),
                 Mocker.Resolve<FeedHandler>());

@@ -8,10 +8,13 @@ using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Configuration.Events;
 using NzbDrone.Core.Localization;
 using NzbDrone.Core.Update;
+using Requestarr.Core.Announcements;
 
 namespace NzbDrone.Core.HealthCheck.Checks
 {
     [CheckOn(typeof(ConfigFileSavedEvent))]
+    [CheckOn(typeof(NewVersionsReadEvent))]
+    [CheckOn(typeof(ConfigSavedEvent))]
     public class UpdateCheck : HealthCheckBase
     {
         private readonly IDiskProvider _diskProvider;
@@ -89,21 +92,20 @@ namespace NzbDrone.Core.HealthCheck.Checks
                 }
             }
 
-            if (BuildInfo.BuildDateTime < DateTime.UtcNow.AddDays(-14))
-            {
-                var latestAvailable = _checkUpdateService.AvailableUpdate();
+            // Requestarr: upstream waits until the running build is 14 days old. Here a version is only told of once it has been
+            // out for a day (ReleaseFeed.OutFor), so the warning comes with the message in Discord.
+            var latestAvailable = _checkUpdateService.AvailableUpdate();
 
-                if (latestAvailable != null)
-                {
-                    return new HealthCheck(GetType(),
-                        BuildInfo.BuildDateTime.Before(DateTime.UtcNow.AddDays(-180)) ? HealthCheckResult.Error : HealthCheckResult.Warning,
-                        HealthCheckReason.UpdateAvailable,
-                        _localizationService.GetLocalizedString("UpdateAvailableHealthCheckMessage", new Dictionary<string, object>
-                        {
-                            { "version", $"v{latestAvailable.Version}" }
-                        }),
-                        "#new-update-is-available");
-                }
+            if (latestAvailable != null)
+            {
+                return new HealthCheck(GetType(),
+                    BuildInfo.BuildDateTime.Before(DateTime.UtcNow.AddDays(-180)) ? HealthCheckResult.Error : HealthCheckResult.Warning,
+                    HealthCheckReason.UpdateAvailable,
+                    _localizationService.GetLocalizedString("UpdateAvailableHealthCheckMessage", new Dictionary<string, object>
+                    {
+                        { "version", BuildInfo.Display(latestAvailable.Version) }
+                    }),
+                    "#new-update-is-available");
             }
 
             return new HealthCheck(GetType());

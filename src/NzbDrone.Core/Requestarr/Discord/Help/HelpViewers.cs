@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.Access;
 using Requestarr.Core.Anime;
+using Requestarr.Core.Announcements;
 using Requestarr.Core.Availability;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Editions;
@@ -40,6 +41,7 @@ namespace Requestarr.Core.Discord.Help
         private readonly IGuildSetupService _guildSetup;
         private readonly IAccessSettings _accessSettings;
         private readonly IAvailabilitySettingsStore _availability;
+        private readonly IReleaseEnvironment _environment;
 
         public HelpViewers(IUserMediaAccessRepository access,
                            IMediaServerAccountRepository accounts,
@@ -53,7 +55,8 @@ namespace Requestarr.Core.Discord.Help
                            IRemovalSettings removals,
                            IGuildSetupService guildSetup,
                            IAccessSettings accessSettings,
-                           IAvailabilitySettingsStore availability)
+                           IAvailabilitySettingsStore availability,
+                           IReleaseEnvironment environment)
         {
             _access = access;
             _accounts = accounts;
@@ -68,6 +71,7 @@ namespace Requestarr.Core.Discord.Help
             _guildSetup = guildSetup;
             _accessSettings = accessSettings;
             _availability = availability;
+            _environment = environment;
         }
 
         public HelpViewer Everything() => WithKinds(ContentTypes.Requestable) with { HasOldRequests = true };
@@ -92,6 +96,7 @@ namespace Requestarr.Core.Discord.Help
                 DaysToAskAgain = _accessSettings.DenialCooldownDays,
                 RequesterHas = DiscordText.FastDuration(_removals.RequesterTimeout),
                 PollMinutes = _availability.PollMinutes,
+                UpdateGuide = NewVersionText.GuideFor(_environment.IconSet == ReleaseEnvironment.Beta),
                 AdminRole = AdminHelpViewer.RoleOf(_guildSetup.GetConfig())
             };
         }

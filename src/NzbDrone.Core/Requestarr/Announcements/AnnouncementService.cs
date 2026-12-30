@@ -225,7 +225,7 @@ namespace Requestarr.Core.Announcements
         {
             if (channels.AreSeparate && versions.Where(VersionCards.NeedsCompose).MaxBy(v => v.Version) is { } build)
             {
-                await _posts.TellComposeAsync(channels.Admin, Shown(build), VersionCards.ComposeFile(build.Version));
+                await _posts.TellComposeAsync(channels.Admin, Shown(build), VersionCards.ComposeFile(build.Version, IsProduction));
             }
         }
 
@@ -235,7 +235,7 @@ namespace Requestarr.Core.Announcements
 
             return found == null || !found.HasNews
                 ? new[] { new InteractionReply { Content = DiscordText.VersionNotFound(version), Ephemeral = true } }
-                : VersionCards.Full(found, audience, Shown(found));
+                : VersionCards.Full(found, audience, Shown(found), IsProduction);
         }
 
         public IReadOnlyList<(ChangelogVersion Version, string Shown)> VersionNotes() =>
@@ -304,8 +304,10 @@ namespace Requestarr.Core.Announcements
             }
         }
 
+        private bool IsProduction => _environment.IconSet == ReleaseEnvironment.Production;
+
         private VersionCard Card(ChangelogVersion version, VersionAudience audience) =>
-            VersionCards.Collapsed(version, audience, DateTime.UtcNow.Year, Shown(version));
+            VersionCards.Collapsed(version, audience, DateTime.UtcNow.Year, Shown(version), IsProduction);
 
         // The version running is shown as its build label (0.7.0004-dev.4f2a9c1 on dev). On QA that's Unreleased: what the
         // testers will read in the next build, everything since the last one they got, which its title says.
@@ -404,7 +406,7 @@ namespace Requestarr.Core.Announcements
             var posted = PostedCards.Parse(_config.ChangelogPostedCards);
             var leaving = await LeavingAsync(config, channels);
             var newestFile = news.Where(VersionCards.NeedsCompose).MaxBy(v => v.Version);
-            await _posts.ForgetComposeAsync(channels.Admin, newestFile == null ? null : VersionCards.ComposeFile(newestFile.Version));
+            await _posts.ForgetComposeAsync(channels.Admin, newestFile == null ? null : VersionCards.ComposeFile(newestFile.Version, IsProduction));
             await TellComposeAsync(channels, news.Where(v => leaving.Any(p => p.Version == v.Version) || (!posted.IsEmpty && !posted.Has(channels.Updates, v.Version))));
 
             var kept = StillShown(leaving, shown);

@@ -53,6 +53,7 @@ namespace Requestarr.Api.V1.Config
 
         // Requestarr: whether shipped series fixes are used for titles an admin hasn't set (each title's own page).
         public bool AutoApplySeriesFixes { get; set; }
+        public bool TellNewVersions { get; set; }
 
         // Requestarr: the settings the provisioning file sets, shown read-only (never saved).
         public IReadOnlyCollection<string> Provisioned { get; set; }
@@ -104,7 +105,8 @@ namespace Requestarr.Api.V1.Config
                 BackupRetention = configService.BackupRetention,
                 ApplicationUrl = configService.ApplicationUrl,
                 HistoryCleanupDays = configService.HistoryCleanupDays,
-                AutoApplySeriesFixes = configService.AutoApplySeriesFixes
+                AutoApplySeriesFixes = configService.AutoApplySeriesFixes,
+                TellNewVersions = configService.TellNewVersions
             };
         }
     }

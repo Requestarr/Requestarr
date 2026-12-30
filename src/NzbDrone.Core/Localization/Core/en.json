@@ -1374,6 +1374,8 @@
   "Tags": "Tags",
   "TagsHelpText": "Applies to indexers with at least one matching tag",
   "Tasks": "Tasks",
+  "TellNewVersions": "Tell me about new versions",
+  "TellNewVersionsHelpText": "Looks on GitHub once a day. Never installs anything.",
   "Test": "Test",
   "TestAll": "Test All",
   "TestAllApps": "Test All Apps",

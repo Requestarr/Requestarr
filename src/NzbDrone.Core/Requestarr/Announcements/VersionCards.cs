@@ -45,19 +45,21 @@ namespace Requestarr.Core.Announcements
         // file as it was published with that build (docs/development.md#changelog).
         public const string ComposeLead = "**New compose file:**";
 
-        public static string ComposeFile(Version version) => $"https://github.com/Requestarr/Requestarr/blob/v{BuildInfo.Display(version)}/deploy/beta/compose.yaml";
+        // Production's file is the one in its setup guide: the beta's would start a beta with no data.
+        public static string ComposeFile(Version version, bool isProduction) =>
+            $"https://github.com/Requestarr/Requestarr/blob/v{BuildInfo.Display(version)}/{(isProduction ? "docs/setup-guide.md#31-start-it" : "deploy/beta/compose.yaml")}";
 
-        private static bool IsComposeLine(string line) => line.StartsWith(ComposeLead, StringComparison.Ordinal);
+        public static bool IsComposeLine(string line) => line.StartsWith(ComposeLead, StringComparison.Ordinal);
 
         public static bool NeedsCompose(ChangelogVersion version) => version.Admins.Any(l => IsComposeLine(l.Text));
 
-        private static string WithComposeLink(string line, Version version) =>
-            IsComposeLine(line) ? $"{line} [The new compose file]({ComposeFile(version)})" : line;
+        private static string WithComposeLink(string line, Version version, bool isProduction) =>
+            IsComposeLine(line) ? $"{line} [The new compose file]({ComposeFile(version, isProduction)})" : line;
 
         // shown: how the version reads in the title (the build label for the version running), its number when null.
         // Readers see the main change in a few words, so they know whether to open it: the admins' card covers
         // both sections, admins' lines first.
-        public static VersionCard Collapsed(ChangelogVersion version, VersionAudience audience, int thisYear, string shown = null)
+        public static VersionCard Collapsed(ChangelogVersion version, VersionAudience audience, int thisYear, string shown = null, bool isProduction = false)
         {
             var title = DiscordText.VersionCardTitle(shown ?? BuildInfo.Display(version.Version), version.Date, thisYear);
             var lines = audience == VersionAudience.Admins ? version.Admins.Concat(version.Users).ToList() : version.Users.ToList();
@@ -65,7 +67,7 @@ namespace Requestarr.Core.Announcements
 
             if (audience == VersionAudience.Admins && NeedsCompose(version))
             {
-                description += "\n" + DiscordText.NewComposeFile(ComposeFile(version.Version));
+                description += "\n" + DiscordText.NewComposeFile(ComposeFile(version.Version, isProduction));
             }
 
             var card = new VersionCard(version.Version, title, description, null);
@@ -101,7 +103,14 @@ namespace Requestarr.Core.Announcements
         // The full card, private: one coloured card per section, its lines under New, Fixed and Changed (a long section
         // carries on in more cards, split between lines), in as many messages as Discord's limits need. Cards show text
         // at a message's size, with headings.
-        public static IReadOnlyList<InteractionReply> Full(ChangelogVersion version, VersionAudience audience, string shown = null)
+        public static IReadOnlyList<InteractionReply> Full(ChangelogVersion version, VersionAudience audience, string shown = null, bool isProduction = false) =>
+            Messages(CardsOf(version, audience, shown, isProduction));
+
+        // Several versions' full cards for the admins, one after the other in as few messages as they fit.
+        public static IReadOnlyList<InteractionReply> Full(IEnumerable<ChangelogVersion> versions, bool isProduction) =>
+            Messages(versions.SelectMany(v => CardsOf(v, VersionAudience.Admins, null, isProduction)));
+
+        private static List<InteractionCard> CardsOf(ChangelogVersion version, VersionAudience audience, string shown, bool isProduction)
         {
             var sections = new List<(string Heading, IReadOnlyList<string> Lines, uint Color)>();
 
@@ -112,7 +121,7 @@ namespace Requestarr.Core.Announcements
 
             if (audience == VersionAudience.Admins && version.Admins.Count > 0)
             {
-                sections.Add((Changelog.AdminsHeading, Grouped(version.Admins, l => WithComposeLink(l, version.Version)), AdminsColor));
+                sections.Add((Changelog.AdminsHeading, Grouped(version.Admins, l => WithComposeLink(l, version.Version, isProduction)), AdminsColor));
             }
 
             var title = $"## {DiscordText.VersionCardFullTitle(shown ?? BuildInfo.Display(version.Version), version.Date)}\n";
@@ -130,6 +139,11 @@ namespace Requestarr.Core.Announcements
                 }
             }
 
+            return cards;
+        }
+
+        private static IReadOnlyList<InteractionReply> Messages(IEnumerable<InteractionCard> cards)
+        {
             var replies = new List<InteractionReply>();
             var current = new List<InteractionCard>();
             var length = 0;

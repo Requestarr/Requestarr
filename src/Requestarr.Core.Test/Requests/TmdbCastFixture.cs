@@ -168,7 +168,9 @@ namespace Requestarr.Core.Test.Requests
         [Test]
         public void no_message_image_points_at_github()
         {
-            var source = string.Join("\n", Directory.GetFiles(RepoFiles.Path("src", "NzbDrone.Core", "Requestarr"), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
+            // ReleaseFeed reads the published changelog there, and makes no message.
+            var files = Directory.GetFiles(RepoFiles.Path("src", "NzbDrone.Core", "Requestarr"), "*.cs", SearchOption.AllDirectories).Where(f => Path.GetFileName(f) != "ReleaseFeed.cs");
+            var source = string.Join("\n", files.Select(File.ReadAllText));
 
             source.Should().NotContain("githubusercontent").And.NotContain("docs/assets");
         }

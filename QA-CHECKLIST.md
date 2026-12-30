@@ -5,6 +5,35 @@ What the owner tests on the QA server, in Discord, before a build goes to stagin
 Every pull request adds its items under Unreleased, the way it adds its changelog lines. Each item is a bold name, numbered Steps (at most 5, one short action each), Expect bullets (at most 4, one thing to see each) and a line saying who checks it: the automated checks, naming the check that verifies it (run before every promotion to QA), or the owner, with the reason a person has to (it needs human eyes, or the behavior wanted isn't settled). No sentence over 20 words and no item over 80; a longer item is two items. Unreleased is what to test since the last build the beta testers got: a change to something an Unreleased item already tests rewrites that item instead of adding another. The promotion to staging gives them the build's number. See docs/development.md#qa-checklist.
 
 ## Unreleased
+- **How a new version is told**
+  - Steps:
+    1. In the admin channel, find the message that Requestarr 1.1 is out. It's made up.
+    2. Press Read changes.
+    3. In the web app, open Settings, then General.
+    4. Turn off Tell me about new versions, then Save.
+  - Expect:
+    - The message is easy to read, with Before you upgrade in bold.
+    - Read changes shows the whole version, only to you.
+    - Turning it off removes the message.
+  - Checked by the owner, needs human eyes: how the message looks in Discord's own apps.
+- **When a new version is out**
+  - Steps:
+    1. Run a version older than the newest one.
+    2. Look in the admin channel a day after the newest came out.
+    3. Update, then look again.
+  - Expect:
+    - One silent message, with its main change and what to do first.
+    - A still newer version changes the same message.
+    - After updating, the message is gone.
+  - Checked automatically: the live new version check.
+- **New versions on the Updates page**
+  - Steps:
+    1. In the web app, open System, then Updates.
+    2. Open Settings, then General.
+  - Expect:
+    - The version running has a Currently Installed label.
+    - Tell me about new versions is there without Show Advanced, and on.
+  - Checked automatically: the web app new versions check.
 - **Help for members**
   - Steps:
     1. Type the help command, or press Help on the panel.
