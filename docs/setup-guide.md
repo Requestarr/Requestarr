@@ -2,7 +2,7 @@
 
 From nothing to members requesting in Discord. Do sections 1 to 5 in order; 6 to 8 are optional.
 
-This guide is for the released version. The beta installs the same way, with a few differences: read [3.7](#37-trying-the-beta) first.
+This guide is for the released version. The beta installs the same way, with a few differences: read [3.7](#37-trying-the-beta) first. Version 1.0 is the first release; until it's out, there is only the beta.
 
 ## 1. Before you start
 
@@ -958,7 +958,7 @@ Run `docker compose up -d`. The log says `Provisioning applied from /provisionin
 - An instance you take out of the file is turned off, not deleted, so its requests keep their history.
 - A change to either file is applied on the next start: `docker compose up -d --force-recreate`.
 - **A mistake in the file** shows under **System → Status** and in the log, with the line or the missing variable.
-- **Changing the web portal password:** change `REQUESTARR_ADMIN_PASSWORD` in `secrets.env` and start it again. The username and API key work the same way.
+- **Changing the web app's password:** change `REQUESTARR_ADMIN_PASSWORD` in `secrets.env` and start it again. The username and API key work the same way.
 
 ### 10.3 Connections
 
