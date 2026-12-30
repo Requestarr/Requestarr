@@ -47,7 +47,7 @@ namespace Requestarr.Core.Announcements
 
         public static string ComposeFile(Version version) => $"https://github.com/Requestarr/Requestarr/blob/v{BuildInfo.Display(version)}/deploy/beta/compose.yaml";
 
-        private static bool IsComposeLine(string line) => line.StartsWith(ComposeLead, StringComparison.Ordinal);
+        public static bool IsComposeLine(string line) => line.StartsWith(ComposeLead, StringComparison.Ordinal);
 
         public static bool NeedsCompose(ChangelogVersion version) => version.Admins.Any(l => IsComposeLine(l.Text));
 
@@ -101,7 +101,12 @@ namespace Requestarr.Core.Announcements
         // The full card, private: one coloured card per section, its lines under New, Fixed and Changed (a long section
         // carries on in more cards, split between lines), in as many messages as Discord's limits need. Cards show text
         // at a message's size, with headings.
-        public static IReadOnlyList<InteractionReply> Full(ChangelogVersion version, VersionAudience audience, string shown = null)
+        public static IReadOnlyList<InteractionReply> Full(ChangelogVersion version, VersionAudience audience, string shown = null) => Messages(CardsOf(version, audience, shown));
+
+        // Several versions' full cards for the admins, one after the other in as few messages as they fit.
+        public static IReadOnlyList<InteractionReply> Full(IEnumerable<ChangelogVersion> versions) => Messages(versions.SelectMany(v => CardsOf(v, VersionAudience.Admins, null)));
+
+        private static List<InteractionCard> CardsOf(ChangelogVersion version, VersionAudience audience, string shown)
         {
             var sections = new List<(string Heading, IReadOnlyList<string> Lines, uint Color)>();
 
@@ -130,6 +135,11 @@ namespace Requestarr.Core.Announcements
                 }
             }
 
+            return cards;
+        }
+
+        private static IReadOnlyList<InteractionReply> Messages(IEnumerable<InteractionCard> cards)
+        {
             var replies = new List<InteractionReply>();
             var current = new List<InteractionCard>();
             var length = 0;

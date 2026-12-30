@@ -18,6 +18,9 @@ namespace Requestarr.Core.Discord.Help
 
         public int PollMinutes { get; init; } = Availability.AvailabilitySettingsStore.DefaultPollMinutes;
 
+        // The part on updating in this kind of server's guide.
+        public string UpdateGuide { get; init; } = Announcements.NewVersionText.GuideFor(isBeta: false);
+
         public string AdminRole { get; init; } = RoleOf(null);
 
         public HelpChannels Channels => Members.Channels;

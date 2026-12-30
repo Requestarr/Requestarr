@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using FluentAssertions;
 using NUnit.Framework;
+using NzbDrone.Common.EnvironmentInfo;
 using Requestarr.Core.Access;
 using Requestarr.Core.Announcements;
 using Requestarr.Core.Backends;
@@ -70,7 +72,20 @@ namespace Requestarr.Core.Test.Portal
             var version = new ChangelogVersion(new Version(0, 7, 4), Announcements.ChangelogLines.Of("**A:** b"), Announcements.ChangelogLines.Of(), Start);
             Mocker.GetMock<IAnnouncementService>().Setup(a => a.VersionNotes()).Returns(new List<(ChangelogVersion, string)> { (version, "0.7.0004") });
 
+            Mocker.GetMock<INewVersionService>().Setup(n => n.Out()).Returns((NewVersions)null);
+
             Subject.Changes().Should().ContainSingle().Which.Should().BeEquivalentTo(new { Version = "0.7.0004", Date = (DateOnly?)DateOnly.FromDateTime(Start), Users = new[] { new { Kind = ChangeKind.Changed, Text = "**A:** b" } } });
+        }
+
+        [Test]
+        public void versions_that_are_out_come_first_and_the_one_running_is_marked()
+        {
+            var running = new ChangelogVersion(Changelog.Release(BuildInfo.Version), Announcements.ChangelogLines.Of("**A:** b"), Announcements.ChangelogLines.Of(), Start);
+            var newer = new ChangelogVersion(new Version(999, 1, 1), Announcements.ChangelogLines.Of(), Announcements.ChangelogLines.Of("**C:** d"), Start);
+            Mocker.GetMock<IAnnouncementService>().Setup(a => a.VersionNotes()).Returns(new List<(ChangelogVersion, string)> { (running, "as built") });
+            Mocker.GetMock<INewVersionService>().Setup(n => n.Out()).Returns(new NewVersions(Start, new[] { newer }));
+
+            Subject.Changes().Select(v => (v.Version, v.IsInstalled)).Should().Equal(("999.1.0001", false), ("as built", true));
         }
     }
 }

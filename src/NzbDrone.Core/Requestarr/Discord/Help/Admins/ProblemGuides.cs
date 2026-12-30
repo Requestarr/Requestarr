@@ -19,7 +19,23 @@ namespace Requestarr.Core.Discord.Help.Admins
             Down(viewer),
             Slow(viewer),
             Anime.When(viewer.Members.HasAnime),
+            Update(viewer),
             Report(viewer));
+
+        private static HelpGuide Update(AdminHelpViewer viewer) => new("update", "Update Requestarr", "When a new version is out.")
+        {
+            Title = "How to update Requestarr",
+            Steps = HelpLines.Of(
+                $"Look in {viewer.Channels.Admin} for the message that a new version is out. If it says **Before you upgrade**, do that first.",
+                "Where Requestarr runs, download its newest image.",
+                "Make the container again from it, with the same settings."),
+            Next = HelpLines.Of(
+                "Requestarr backs up its data before it changes anything.",
+                $"{viewer.Channels.AdminUpdates} gets a card with what's new."),
+            GoodToKnow = HelpLines.Of(
+                $"[The setup guide]({viewer.UpdateGuide}) has each press, for each way of running it.",
+                $"Requestarr looks for a new version once a day, and never installs one. To stop the messages, turn off **{WebTellNewVersions}** in the web app, under {WebSettings}, {WebGeneral}.")
+        };
 
         private static HelpGuide Stuck => new("stuck", "A download is stuck or failed", "Find another copy.")
         {

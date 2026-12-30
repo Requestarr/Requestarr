@@ -495,6 +495,7 @@ export interface PortalVersion {
   date: string | null;
   users: PortalChange[];
   admins: PortalChange[];
+  isInstalled: boolean;
 }
 
 export interface PortalTitleRemoval {

@@ -52,6 +52,11 @@ namespace NzbDrone.Core.Configuration
         // QA and dev: the version cards each Discord channel got (Requestarr.Core.Announcements.PostedCards)
         string ChangelogPostedCards { get; set; }
 
+        // Whether the admins are told when a newer version is out, and the message that told them (JSON,
+        // Requestarr.Core.Announcements.ToldVersion)
+        bool TellNewVersions { get; set; }
+        string NewVersionTold { get; set; }
+
         // The Discord servers the bot has been in (JSON); read through Requestarr.Core.Discord.Gateway.DiscordServers
         string DiscordKnownServers { get; set; }
 

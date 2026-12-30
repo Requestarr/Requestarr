@@ -229,6 +229,8 @@ namespace Requestarr.Core.Test.Discord
                 ["SettingsConnections"] = AdminHelpText.WebConnections,
                 ["System"] = AdminHelpText.WebSystem,
                 ["Status"] = AdminHelpText.WebStatus,
+                ["General"] = AdminHelpText.WebGeneral,
+                ["TellNewVersions"] = AdminHelpText.WebTellNewVersions,
                 ["PortalDownloads"] = AdminHelpText.WebDownloads,
                 ["PortalIgnore"] = AdminHelpText.WebIgnore,
                 ["PlexAllowDownloads"] = AdminHelpText.WebAllowDownloads,

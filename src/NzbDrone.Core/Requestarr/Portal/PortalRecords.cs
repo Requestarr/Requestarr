@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using NzbDrone.Common.EnvironmentInfo;
 using Requestarr.Core.Access;
 using Requestarr.Core.Announcements;
 using Requestarr.Core.Backends;
@@ -27,7 +28,10 @@ namespace Requestarr.Core.Portal
 
     // One version's changes, as its update card's Read changes has them: Version is its label (0.7.0004-dev.4f2a9c1),
     // Date the day it was made, and its lines for each audience are New first, then Fixed, then Changed.
-    public record PortalVersion(string Version, DateOnly? Date, IReadOnlyList<PortalChange> Users, IReadOnlyList<PortalChange> Admins);
+    public record PortalVersion(string Version, DateOnly? Date, IReadOnlyList<PortalChange> Users, IReadOnlyList<PortalChange> Admins)
+    {
+        public bool IsInstalled { get; init; }
+    }
 
     public record PortalChange(ChangeKind Kind, string Text);
 
@@ -55,18 +59,21 @@ namespace Requestarr.Core.Portal
         private readonly IBackendService _backends;
         private readonly IOutageRepository _outages;
         private readonly IAnnouncementService _announcements;
+        private readonly INewVersionService _newVersions;
 
         public PortalRecords(IAccessRequestRepository accessRequests,
                              IWelcomeGuardRepository guards,
                              IBackendService backends,
                              IOutageRepository outages,
-                             IAnnouncementService announcements)
+                             IAnnouncementService announcements,
+                             INewVersionService newVersions)
         {
             _accessRequests = accessRequests;
             _guards = guards;
             _backends = backends;
             _outages = outages;
             _announcements = announcements;
+            _newVersions = newVersions;
         }
 
         public PortalAccessRequests AccessRequests()
@@ -104,8 +111,16 @@ namespace Requestarr.Core.Portal
         // Music only once a Lidarr has connected: with none, the web app shows no music anywhere.
         public IReadOnlyList<ContentType> Types() => ContentTypes.Offered.Where(t => t != ContentType.Music || _backends.EverConnected(t)).ToList();
 
-        public IReadOnlyList<PortalVersion> Changes() =>
-            _announcements.VersionNotes().Select(n => new PortalVersion(n.Shown, DayOf(n.Version), Changes(n.Version.Users), Changes(n.Version.Admins))).ToList();
+        // The versions that are out and not installed here, then those up to the one running.
+        public IReadOnlyList<PortalVersion> Changes()
+        {
+            var running = Changelog.Release(BuildInfo.Version);
+            var newer = (_newVersions.Out() ?? NewVersions.None).Versions.Where(v => v.HasNews).Select(v => VersionOf(v, BuildInfo.Display(v.Version)));
+
+            return newer.Concat(_announcements.VersionNotes().Select(n => VersionOf(n.Version, n.Shown) with { IsInstalled = n.Version.Version == running })).ToList();
+        }
+
+        private static PortalVersion VersionOf(ChangelogVersion version, string shown) => new(shown, DayOf(version), Changes(version.Users), Changes(version.Admins));
 
         // The calendar day, wherever it's read.
         private static DateOnly? DayOf(ChangelogVersion version) => version.Date is { } date ? DateOnly.FromDateTime(date) : null;

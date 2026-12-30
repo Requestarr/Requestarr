@@ -231,11 +231,14 @@ namespace NzbDrone.Core.Update
             }
         }
 
+        // Requestarr: its own versions come as a container image, so they have no file and are never installed from here.
+        private UpdatePackage InstallableUpdate() => _checkUpdateService.AvailableUpdate() is { FileName: not null } update ? update : null;
+
         private UpdatePackage GetUpdatePackage(CommandTrigger updateTrigger, bool installMajorUpdate)
         {
             _logger.ProgressDebug("Checking for updates");
 
-            var latestAvailable = _checkUpdateService.AvailableUpdate();
+            var latestAvailable = InstallableUpdate();
 
             if (latestAvailable == null)
             {
@@ -335,7 +338,7 @@ namespace NzbDrone.Core.Update
                     return;
                 }
 
-                var latestAvailable = _checkUpdateService.AvailableUpdate();
+                var latestAvailable = InstallableUpdate();
                 if (latestAvailable == null)
                 {
                     _logger.Debug("No post-install update available");

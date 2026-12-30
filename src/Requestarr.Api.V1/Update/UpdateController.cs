@@ -36,7 +36,8 @@ namespace Requestarr.Api.V1.Update
                 var first = resources.First();
                 first.Latest = true;
 
-                if (first.Version > BuildInfo.Version)
+                // Requestarr: its versions have no file to install.
+                if (first.Version > BuildInfo.Version && first.FileName != null)
                 {
                     first.Installable = true;
                 }
