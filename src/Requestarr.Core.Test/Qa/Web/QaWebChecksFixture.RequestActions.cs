@@ -419,7 +419,7 @@ namespace Requestarr.Core.Test.Qa.Web
             check.Saw($"search for \"{title}\": {await browser.EvalAsync<string>("document.querySelector('[class*=\"PortalSearch-results\"]').innerText.replace(/\\s+/g, ' ')")}");
             await ShotBothAsync(browser, check, "search-library");
             await browser.RunAsync($"{ours}.click()");
-            await browser.WaitForAsync("location.pathname.includes('/library/') && document.body.innerText.includes('Nobody in Requestarr')");
+            await browser.WaitForAsync("location.pathname.includes('/requests/not-requested/') && document.body.innerText.includes('Nobody in Requestarr')");
             check.Saw($"its page: {await browser.EvalAsync<string>("[...document.querySelectorAll('dl')].map(l => l.innerText.replace(/\\s+/g, ' ')).join(' | ')")}");
             await ShotBothAsync(browser, check, "library-title");
             await PressToolbarAsync(browser, "Start removal");

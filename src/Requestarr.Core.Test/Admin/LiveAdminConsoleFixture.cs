@@ -259,7 +259,7 @@ namespace Requestarr.Core.Test.Admin
                 // 8. A Plex link the member asked for (old /admin mediaserver approve): the access-request card's Approve.
                 var userPanel2 = await channel.GetMessageAsync(ulong.Parse(Mocker.Resolve<IRequestarrUserRepository>().Get(user.Id).PanelMessageId));
                 Log($"[plex] their panel buttons before: [{string.Join("] [", Buttons(userPanel2))}]");
-                await Send(dispatcher, FakeInteraction.ModalSubmit(PanelRoutes.LinkPlexForm).WithField(PanelRoutes.PlexUsernameField, "live_test_plex").By(target.Id).InGuild(guild.Id).InChannel(channel.Id));
+                await Send(dispatcher, FakeInteraction.ModalSubmit(PanelRoutes.LinkAccountForm).WithField(PanelRoutes.UsernameField, "live_test_plex").By(target.Id).InGuild(guild.Id).InChannel(channel.Id));
                 var accessRequest = Mocker.Resolve<IMediaServerAccessRequestRepository>().All().Single();
                 var accessCard = (await adminRest.GetMessagesAsync(10).FlattenAsync()).First(m => m.Content.StartsWith("**Media server access request**"));
                 Log($"[plex] access-request card read back: \"{accessCard.Content.Replace("\n", " | ")}\" buttons=[{string.Join("] [", Buttons(accessCard))}]");
@@ -269,7 +269,7 @@ namespace Requestarr.Core.Test.Admin
                 Log($"[plex] Approve on the access-request card: {approved.LastReply.Content.Replace("\n", " | ")}");
                 var panelAfter = await channel.GetMessageAsync(ulong.Parse(Mocker.Resolve<IRequestarrUserRepository>().Get(user.Id).PanelMessageId));
                 Log($"[plex] their panel buttons after: [{string.Join("] [", Buttons(panelAfter))}]; linked account: {Mocker.Resolve<IMediaServerAccountRepository>().GetForUser(user.Id).Single().Username}");
-                Buttons(panelAfter).Should().NotContain(DiscordText.PanelLinkPlex);
+                Buttons(panelAfter).Should().NotContain(DiscordText.PanelLink("Plex"));
 
                 // 9. Old /admin user mediaserver: the member card's Plex menu, someone new invited (here: change the
                 // link).

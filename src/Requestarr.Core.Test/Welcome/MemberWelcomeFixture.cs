@@ -117,7 +117,7 @@ namespace Requestarr.Core.Test.Welcome
             Welcomes.HandleAsync(new ProviderAddedEvent<IMediaServer>(null));
 
             WelcomeOf(Alice).Content.Should().EndWith("\n\n" + plexPart).And.Contain("`/repair` fix a title that's missing or wrong in Plex");
-            PanelIn(ChannelFor(Alice)).Buttons.Select(b => b.Label).Should().Contain(DiscordText.PanelLinkPlex, "the panel follows a server connected too");
+            PanelIn(ChannelFor(Alice)).Buttons.Select(b => b.Label).Should().Contain(DiscordText.PanelLink("Plex"), "the panel follows a server connected too");
 
             Mocker.Resolve<IMediaServerAccountRepository>().Insert(new MediaServerAccount { UserId = UserFor(Alice).Id, Provider = MediaServerProvider.Plex, Username = "alice", Added = DateTime.UtcNow });
             Welcomes.HandleAsync(new MediaServerLinkedEvent(UserFor(Alice).Id));
@@ -135,7 +135,7 @@ namespace Requestarr.Core.Test.Welcome
             Welcomes.HandleAsync(new ProviderDeletedEvent<IMediaServer>(1));
 
             WelcomeOf(Alice).Content.Should().NotContain("Plex");
-            PanelIn(ChannelFor(Alice)).Buttons.Select(b => b.Label).Should().NotContain(DiscordText.PanelLinkPlex);
+            PanelIn(ChannelFor(Alice)).Buttons.Select(b => b.Label).Should().NotContain(DiscordText.PanelLink("Plex"));
         }
 
         [Test]

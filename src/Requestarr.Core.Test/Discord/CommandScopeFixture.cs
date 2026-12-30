@@ -19,7 +19,7 @@ namespace Requestarr.Core.Test.Discord
 
         private FakeInteraction RequestBy(ulong user) => FakeInteraction.SlashCommand("request").WithOption("type", "movie").WithOption("query", "dune").By(user);
 
-        private FakeInteraction PlexFormBy(ulong user) => FakeInteraction.ModalSubmit(PanelRoutes.LinkPlexForm).WithField(PanelRoutes.PlexUsernameField, "x").By(user);
+        private FakeInteraction PlexFormBy(ulong user) => FakeInteraction.ModalSubmit(PanelRoutes.LinkAccountForm).WithField(PanelRoutes.UsernameField, "x").By(user);
 
         [Test]
         public async Task admin_actions_by_a_non_admin_are_refused_even_with_a_valid_custom_id()

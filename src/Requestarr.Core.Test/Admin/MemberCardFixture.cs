@@ -92,12 +92,12 @@ namespace Requestarr.Core.Test.Admin
             await Harness.SendAsync(PlexForm(Alice, "alice_plex"));
             var card = await CardNow(Alice);
             card.Content.Should().Contain(DiscordText.PendingLink(MediaServerProvider.Plex, "alice_plex"));
-            Labels(card).Should().Contain(new[] { DiscordText.ApproveLinkLabel, DiscordText.DenyLinkLabel });
+            Labels(card).Should().Contain(new[] { DiscordText.ApproveLinkLabel("Plex"), DiscordText.DenyLinkLabel("Plex") });
 
             var run = await MemberButton(Alice, AdminRoutes.Link, "1:a");
 
             run.Responder.Replies.First().Content.Should().Contain("Plex `alice_plex`", "the card is refreshed with the link");
-            Labels(run.Responder.Replies.First()).Should().Contain(DiscordText.MediaAccountLabel("Plex", true)).And.NotContain(DiscordText.ApproveLinkLabel);
+            Labels(run.Responder.Replies.First()).Should().Contain(DiscordText.MediaAccountLabel("Plex", true)).And.NotContain(DiscordText.ApproveLinkLabel("Plex"));
             run.LastReply.Ephemeral.Should().BeTrue();
             Mocker.Resolve<IMediaServerAccessRequestRepository>().Get(1).Status.Should().Be(AccessRequestStatus.Approved);
         }
@@ -111,7 +111,7 @@ namespace Requestarr.Core.Test.Admin
 
             Mocker.Resolve<IMediaServerAccessRequestRepository>().Get(1).Status.Should().Be(AccessRequestStatus.Denied);
             Mocker.Resolve<IMediaServerAccountRepository>().GetForUser(UserFor(Alice).Id).Should().BeEmpty();
-            Labels(await CardNow(Alice)).Should().NotContain(DiscordText.ApproveLinkLabel, "a decided request leaves the card");
+            Labels(await CardNow(Alice)).Should().NotContain(DiscordText.ApproveLinkLabel("Plex"), "a decided request leaves the card");
         }
 
         [Test]

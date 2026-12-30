@@ -1,3 +1,0 @@
-audience: admins
-kind: changed
-line: **Plex problems says it plainly:** each row now shows whether it's a movie, a show or music, what's wrong, what your app and Plex each say, and what Fix will do. Filter by type, press a row for details, or ignore it for good.

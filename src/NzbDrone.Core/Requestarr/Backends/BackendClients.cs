@@ -74,6 +74,10 @@ namespace Requestarr.Core.Backends
 
         // The quality profile it's on.
         public int? QualityProfileId { get; init; }
+
+        // When it came into the library, and how much of it is on disk, in bytes.
+        public DateTime? Added { get; init; }
+        public long Size { get; init; }
     }
 
     // A library title's file, and its quality as the app describes it (id, name, resolution, source).
@@ -545,7 +549,12 @@ namespace Requestarr.Core.Backends
         public async Task<List<LibraryTitle>> GetLibraryAsync(BackendSettings settings) =>
             (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, ItemResource) ?? new List<Newtonsoft.Json.Linq.JObject>())
             .Where(item => !IsHidden(settings, item))
-            .Select(item => LibraryTitleOf(item) with { QualityProfileId = (int?)item["qualityProfileId"] }).ToList();
+            .Select(item => LibraryTitleOf(item) with
+            {
+                QualityProfileId = (int?)item["qualityProfileId"],
+                Added = Date(item["added"]),
+                Size = (long?)(item["sizeOnDisk"] ?? item["statistics"]?["sizeOnDisk"]) ?? 0
+            }).ToList();
 
         public async Task<List<LibraryPlace>> GetPlacesAsync(BackendSettings settings) =>
             (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, ItemResource) ?? new List<Newtonsoft.Json.Linq.JObject>())

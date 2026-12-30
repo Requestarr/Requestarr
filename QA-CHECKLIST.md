@@ -5,26 +5,26 @@ What the owner tests on the QA server, in Discord, before a build goes to stagin
 Every pull request adds its items under Unreleased, the way it adds its changelog lines. Each item is a bold name, numbered Steps (at most 5, one short action each), Expect bullets (at most 4, one thing to see each) and a line saying who checks it: the automated checks, naming the check that verifies it (run before every promotion to QA), or the owner, with the reason a person has to (it needs human eyes, the behavior wanted isn't settled, or the automated checks couldn't verify it). No sentence over 20 words and no item over 80; a longer item is two items. Unreleased is what to test since the last build the beta testers got: a change to something an Unreleased item already tests rewrites that item instead of adding another. The promotion to staging gives them the build's number. See docs/development.md#qa-checklist.
 
 ## Unreleased
-- **Plex problems in detail**
+- **Library repair**
   - Steps:
-    1. Open Activity, then Plex problems.
+    1. Open Requests, then Library repair.
     2. Pick a type in the Filter menu.
     3. Press a row.
   - Expect:
     - Each row says its type, what's wrong and what Fix will do.
     - A row without Fix says what you can do.
     - The details show the folder and the files.
-  - Checked automatically: the live plex problem rows check.
-- **Ignore a Plex problem**
+  - Checked automatically: the live library repair rows check.
+- **Ignore something to repair**
   - Steps:
-    1. Open Activity, then Plex problems.
+    1. Open Requests, then Library repair.
     2. Press Ignore on a row, then Check now.
     3. Pick Ignored in the Filter menu.
     4. Press Stop ignoring.
   - Expect:
     - The row stays away after the check.
     - It's under Ignored, and comes back.
-  - Checked automatically: the live plex problems check.
+  - Checked automatically: the live library repair check.
 - **A library title's page**
   - Steps:
     1. In the header search, type a title nobody requested.
@@ -34,6 +34,16 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Its page says where it is, what's downloaded and how Plex shows it.
     - It says Nobody in Requestarr.
     - Start removal asks what to remove first.
+  - Checked automatically: the live library title check.
+- **What nobody requested**
+  - Steps:
+    1. Open Requests, then Not requested.
+    2. Pick a type in the Filter menu.
+    3. Press a heading, then a row.
+  - Expect:
+    - Each title says where it is, its size and when it was added.
+    - The row opens the title's page.
+    - Requested titles aren't listed.
   - Checked automatically: the live library title check.
 - **Search after an import**
   - Steps:
@@ -56,7 +66,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
 - **A repair only an admin can settle**
   - Steps:
     1. Repair a title whose files look like another title's.
-    2. In Plex problems, press Ignore on it.
+    2. In Library repair, press Ignore on it.
   - Expect:
     - Plex isn't changed.
     - Its row says who asked and why.
@@ -165,7 +175,7 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Each row says what's wrong, and goes once it's fixed.
     - No file is deleted.
     - The admin channel says how many were fixed.
-  - Checked automatically: the live plex problems check.
+  - Checked automatically: the live library repair check.
 - **A new copy shows in Plex**
   - Steps:
     1. Replace an episode with /replace.

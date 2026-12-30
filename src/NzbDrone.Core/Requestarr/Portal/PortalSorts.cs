@@ -57,6 +57,15 @@ namespace Requestarr.Core.Portal
             ["found"] = p => p.Found
         };
 
+        public static readonly IReadOnlyDictionary<string, Func<PortalNotRequestedTitle, object>> NotRequested = new Dictionary<string, Func<PortalNotRequestedTitle, object>>
+        {
+            ["title"] = t => t.Title,
+            ["contentType"] = t => t.ContentType,
+            ["instance"] = t => t.Instance,
+            ["downloaded"] = t => t.Downloaded,
+            ["added"] = t => t.Added
+        };
+
         // A list shown in its own order (newest or oldest first), which pages but doesn't sort.
         public static IReadOnlyDictionary<string, Func<T, object>> None<T>() => new Dictionary<string, Func<T, object>>();
 

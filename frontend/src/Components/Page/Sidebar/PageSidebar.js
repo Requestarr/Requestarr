@@ -18,11 +18,27 @@ const HEADER_HEIGHT = parseInt(dimensions.headerHeight);
 const SIDEBAR_WIDTH = parseInt(dimensions.sidebarWidth);
 
 const links = [
-  // The admin portal (docs/admin-portal.md).
+  // The admin portal (docs/admin-portal.md): what was requested, what's in the libraries without a request, and what's
+  // wrong on the media server (only while one is connected).
   {
     iconName: icons.FILM,
     title: () => translate('PortalRequests'),
-    to: '/requests'
+    to: '/requests',
+    children: [
+      {
+        title: () => translate('PortalRequests'),
+        to: '/requests'
+      },
+      {
+        title: () => translate('PortalNotRequested'),
+        to: '/requests/not-requested'
+      },
+      {
+        title: () => translate('PortalLibraryRepair'),
+        to: '/requests/library-repair',
+        needsMediaServer: true
+      }
+    ]
   },
 
   // Like Settings: the members, and the connected media server's users to link (only while one is connected).
@@ -43,8 +59,7 @@ const links = [
     ]
   },
 
-  // Sonarr's Activity menu: what waits on an admin, people asking to join, what's wrong on the media server, and
-  // everything Requestarr recorded.
+  // Sonarr's Activity menu: what waits on an admin, people asking to join, and everything Requestarr recorded.
   {
     iconName: icons.ACTIVITY,
     title: () => translate('Activity'),
@@ -57,11 +72,6 @@ const links = [
       {
         title: () => translate('PortalAccessRequests'),
         to: '/activity/access-requests'
-      },
-      {
-        title: ({ mediaServer }) => translate('PortalServerProblems', { server: mediaServer }),
-        to: '/activity/server-problems',
-        needsMediaServer: true
       },
       {
         title: () => translate('History'),

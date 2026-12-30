@@ -104,7 +104,7 @@ namespace Requestarr.Core.Discord.Handlers
 
             if (problems.Count == 0)
             {
-                return new InteractionReply { Cards = new List<InteractionCard> { new() { Text = MediaServerProblemText.NothingWrong(_fixes.ServerName), Color = Requests.RequestCards.SentColor } }, Ephemeral = true };
+                return new InteractionReply { Cards = new List<InteractionCard> { new() { Text = MediaServerProblemText.NothingToRepair, Color = Requests.RequestCards.SentColor } }, Ephemeral = true };
             }
 
             var shown = Math.Clamp(page, 0, (problems.Count - 1) / PerPage);

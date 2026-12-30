@@ -143,7 +143,7 @@ namespace Requestarr.Core.Test.Discord
             branch.LastReply.Buttons.Single().CustomId.Should().Be("help-home:admin");
 
             var topic = await Harness.SendAsync(FakeInteraction.SelectMenu("help:adminuser", "plex").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
-            topic.LastReply.Content.Should().StartWith("**Linking Plex**");
+            topic.LastReply.Content.Should().StartWith("**Linking your account**");
             topic.LastReply.Buttons.Single().CustomId.Should().Be("help-home:adminuser");
         }
 

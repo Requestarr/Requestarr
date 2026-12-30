@@ -21,6 +21,8 @@ namespace Requestarr.Core.MediaServers
 
     public static class MediaServerProblemText
     {
+        // What the check, its page and its task are called, whatever the media server is.
+        public const string Name = "Library repair";
         public const string NotThereAnyMore = "That one is already handled.";
         public const string CheckFirst = "Press Check first.";
         public const string AppGone = "its app isn't connected any more.";
@@ -44,16 +46,16 @@ namespace Requestarr.Core.MediaServers
 
         public static string Replaced(string title, int files) => $"{title}: {files} wrong {(files == 1 ? "file" : "files")} dropped, searching again.";
 
-        public static string NothingWrong(string server) => $"Nothing is wrong in {server}.";
+        public const string NothingToRepair = "Nothing needs repair.";
 
-        // "Plex check: fixed 2 titles. 2 more need a look."
-        public static InteractionReply Summary(string server, int fixedCount, int left)
+        // "Library repair: fixed 2 titles. 2 more need a look."
+        public static InteractionReply Summary(int fixedCount, int left)
         {
             var done = fixedCount == 0 ? null : $" fixed {Titles(fixedCount)}.";
 
             if (left == 0)
             {
-                return new InteractionReply { Content = $"**{server} check:**{done}" };
+                return new InteractionReply { Content = $"**{Name}:**{done}" };
             }
 
             var subject = fixedCount == 0 ? Titles(left) : $"{left} more";
@@ -61,7 +63,7 @@ namespace Requestarr.Core.MediaServers
 
             return new InteractionReply
             {
-                Content = $"**{server} check:**{done} {subject} {need} a look.",
+                Content = $"**{Name}:**{done} {subject} {need} a look.",
                 Buttons = new List<InteractionButton> { new() { CustomId = MediaServerProblemRoutes.Show, Label = ShowLabel, Style = ButtonStyle.Primary } }
             };
         }

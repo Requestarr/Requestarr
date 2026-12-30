@@ -424,7 +424,7 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         // The Link Plex form from the user's panel, submitted.
         protected FakeInteraction PlexForm(ulong userId, string username) =>
-            FakeInteraction.ModalSubmit(PanelRoutes.LinkPlexForm).WithField(PanelRoutes.PlexUsernameField, username).By(userId).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(userId));
+            FakeInteraction.ModalSubmit(PanelRoutes.LinkAccountForm).WithField(PanelRoutes.UsernameField, username).By(userId).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(userId));
 
         protected FakeInteraction PanelButton(ulong userId, string route) =>
             FakeInteraction.Button(route).By(userId).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(userId));

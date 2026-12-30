@@ -1,17 +1,19 @@
 import React from 'react';
-import { Redirect, Route } from 'react-router-dom';
+import { Redirect, Route, useParams } from 'react-router-dom';
 import NotFound from 'Components/NotFound';
 import Switch from 'Components/Router/Switch';
 import AccessRequestsPage from 'Portal/AccessRequests/AccessRequestsPage';
 import AuditLogPage from 'Portal/Audit/AuditLogPage';
 import SettingsChangesMoved from 'Portal/Audit/SettingsChangesMoved';
+import { libraryPath } from 'Portal/Library/libraryText';
 import LibraryTitlePage from 'Portal/Library/LibraryTitlePage';
+import NotRequestedPage from 'Portal/Library/NotRequestedPage';
 import AddMembersPage from 'Portal/Members/AddMembers/AddMembersPage';
 import MemberDetailPage from 'Portal/Members/MemberDetailPage';
 import MembersPage from 'Portal/Members/MembersPage';
 import ServerUsersPage from 'Portal/Members/ServerUsers/ServerUsersPage';
 import OutagesPage from 'Portal/Outages/OutagesPage';
-import ServerProblemsPage from 'Portal/Problems/ServerProblemsPage';
+import LibraryRepairPage from 'Portal/Problems/LibraryRepairPage';
 import QueuePage from 'Portal/Queue/QueuePage';
 import RequestDetailPage from 'Portal/Requests/RequestDetailPage';
 import RequestsPage from 'Portal/Requests/RequestsPage';
@@ -41,6 +43,13 @@ function movedTo(path: string) {
   };
 }
 
+// A library title's page, which had an address of its own before it was under Not requested.
+function LibraryTitleMoved() {
+  const place = useParams<{ instanceId: string; itemId: string }>();
+
+  return <Redirect to={getPathWithUrlBase(libraryPath(place))} />;
+}
+
 const MOVED = [
   {
     from: '/settings/discord',
@@ -53,6 +62,11 @@ const MOVED = [
   { from: '/settings/changes', component: SettingsChangesMoved },
   { from: '/queue', component: movedTo('/activity/queue') },
   { from: '/access-requests', component: movedTo('/activity/access-requests') },
+  {
+    from: '/activity/server-problems',
+    component: movedTo('/requests/library-repair'),
+  },
+  { from: '/library/:instanceId/:itemId', component: LibraryTitleMoved },
   { from: '/audit', component: movedTo('/activity/history') },
   { from: '/outages', component: movedTo('/system/outages') },
   { from: '/system/whats-new', component: movedTo('/system/updates') },
@@ -84,9 +98,20 @@ function AppRoutes() {
 
       <Route exact={true} path="/requests" component={RequestsPage} />
 
-      <Route path="/requests/:id" component={RequestDetailPage} />
+      <Route
+        exact={true}
+        path="/requests/not-requested"
+        component={NotRequestedPage}
+      />
 
-      <Route path="/library/:instanceId/:itemId" component={LibraryTitlePage} />
+      <Route
+        path={libraryPath({ instanceId: ':instanceId', itemId: ':itemId' })}
+        component={LibraryTitlePage}
+      />
+
+      <Route path="/requests/library-repair" component={LibraryRepairPage} />
+
+      <Route path="/requests/:id" component={RequestDetailPage} />
 
       <Route exact={true} path="/members" component={MembersPage} />
 
@@ -107,8 +132,6 @@ function AppRoutes() {
       <Route path="/activity/queue" component={QueuePage} />
 
       <Route path="/activity/access-requests" component={AccessRequestsPage} />
-
-      <Route path="/activity/server-problems" component={ServerProblemsPage} />
 
       <Route path="/activity/history" component={AuditLogPage} />
 

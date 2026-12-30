@@ -117,7 +117,7 @@ namespace Requestarr.Core.Discord.Handlers
 
             if (asked is not { } provider || !_mediaServers.IsConnected(provider))
             {
-                await responder.Ephemeral(DiscordText.MediaServerNotConnected(asked ?? MediaServerProvider.Plex));
+                await responder.Ephemeral(asked is { } missing ? DiscordText.MediaServerNotConnected(missing) : DiscordText.NoMediaServer);
                 return;
             }
 
@@ -144,7 +144,7 @@ namespace Requestarr.Core.Discord.Handlers
 
             var result = ParseProvider(interaction.CustomIdArgs.ElementAtOrDefault(0)) is { } provider
                 ? await _access.SubmitMediaAsync(interaction.UserId, interaction.Username, interaction.DisplayName, provider, username)
-                : ServiceResult.Fail(DiscordText.MediaServerNotConnected(MediaServerProvider.Plex));
+                : ServiceResult.Fail(DiscordText.NoMediaServer);
 
             await responder.Ephemeral(result.Message);
         }

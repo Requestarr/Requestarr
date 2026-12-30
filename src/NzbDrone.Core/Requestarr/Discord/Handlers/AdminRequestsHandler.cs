@@ -427,8 +427,8 @@ namespace Requestarr.Core.Discord.Handlers
 
             lines.Add(DiscordText.PlexLinkWaiting(_userStore.Find(link.UserId)?.DisplayName ?? $"user {link.UserId}", discordId, link.Provider, link.Username, link.Requested, link.OwnsServer));
             lines.Add(DiscordText.FormatAccess(_access.GetForUser(link.UserId)));
-            reply.Buttons.Add(ActionButton("link-a", at, DiscordText.ApproveLinkLabel, ButtonStyle.Success));
-            reply.Buttons.Add(ActionButton("link-d", at, DiscordText.DenyLinkLabel, ButtonStyle.Danger));
+            reply.Buttons.Add(ActionButton("link-a", at, DiscordText.ApproveLinkLabel(link.Provider.ToString()), ButtonStyle.Success));
+            reply.Buttons.Add(ActionButton("link-d", at, DiscordText.DenyLinkLabel(link.Provider.ToString()), ButtonStyle.Danger));
         }
 
         private void DescribeRemoval(int id, string at, List<string> lines, InteractionReply reply)

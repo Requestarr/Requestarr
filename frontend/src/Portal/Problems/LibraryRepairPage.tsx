@@ -14,7 +14,7 @@ import ProblemsToolbar, { LIST } from './ProblemsToolbar';
 
 // What's wrong on the media server (its daily check found it), each with what can be done about it. The list is read
 // again as each is put right, through the server's live messages.
-function ServerProblemsPage() {
+function LibraryRepairPage() {
   const server = useMediaServer();
   const [round, setRound] = useState(0);
   const onDone = useCallback(() => setRound((current) => current + 1), []);
@@ -34,7 +34,7 @@ function ServerProblemsPage() {
 
   if (!server) {
     return (
-      <PageContent title={translate('Activity')}>
+      <PageContent title={translate('PortalLibraryRepair')}>
         <PageContentBody>
           <Alert kind={kinds.INFO}>{translate('PortalNoMediaServer')}</Alert>
         </PageContentBody>
@@ -43,13 +43,13 @@ function ServerProblemsPage() {
   }
 
   return (
-    <PageContent title={translate('PortalServerProblems', { server })}>
+    <PageContent title={translate('PortalLibraryRepair')}>
       <ProblemsToolbar action={action} />
 
       <PageContentBody>
         <PortalList
           name={LIST}
-          emptyText={translate('PortalServerProblemsEmpty', { server })}
+          emptyText={translate('PortalLibraryRepairEmpty')}
           noMatchText={translate('PortalNothingFound')}
           round={round}
           renderRow={problemRow}
@@ -59,4 +59,4 @@ function ServerProblemsPage() {
   );
 }
 
-export default ServerProblemsPage;
+export default LibraryRepairPage;

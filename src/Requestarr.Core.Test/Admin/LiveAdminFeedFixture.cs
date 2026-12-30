@@ -170,7 +170,7 @@ namespace Requestarr.Core.Test.Admin
             Sonarr.FilesOf[_series][0] = Sonarr.FilesOf[_series][0] with { OriginalName = "Severance.at.Home.2020.S01E01.1080p.WEB-DL-GROUP" };
             await SendAsync(Go(RepairReason.SomethingElse));
             await ToldAsync("to the admins", "Couldn't repair **Severance (2022)** by itself. The admins have been told.");
-            await FedAsync("to the admins", "It's on the Plex problems page.");
+            await FedAsync("to the admins", "It's on the Library repair page.");
             Plex.Under[FirstEpisode].Should().Be("6", "nothing changes that the files don't agree with");
             Log($"[to the admins] the problem's row says who asked: {MediaServerProblemText.AskedBy(Problems.All().Single())}");
 

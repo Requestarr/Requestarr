@@ -103,7 +103,8 @@ Only admins use it. Members never sign in; they use Discord.
 
 - **Requests:** every request. Open one to approve, deny, cancel, add seasons or remove it.
 - **Members:** every member. Add, suspend or remove them, and change their access and limits.
-- **Activity:** the **Queue** of what waits on you, access requests, what's wrong in Plex while it's connected ([4.14](#414-plex-problems)), and **History**, which records everything done, settings changes included.
+- **Requests:** everything requested, **Not requested** (what's in your libraries that nobody asked for) and, while a media server is connected, **Library repair** ([4.14](#414-library-repair)).
+- **Activity:** the **Queue** of what waits on you, access requests, and **History**, which records everything done, settings changes included.
 - **Settings:** Connections, Requests, Series Fixes, Import from Requestrr, General and UI.
 - **System:** Status, Outages, Tasks, Backup, Updates, Events and Log Files.
 
@@ -422,7 +423,7 @@ Plex may see your library under another path than your apps do (`/tv` instead of
 | Plex keeps showing it as another title | Use Fix Match on it in Plex. Requestarr never splits an artist's albums apart. |
 | its old entry is still in Plex, with no file | Delete it in Plex, if it's not a title of its own. |
 
-### 4.14 Plex problems
+### 4.14 Library repair
 
 Once a day, and soon after an update, Requestarr compares what your apps have with what Plex shows. It finds:
 
@@ -431,7 +432,7 @@ Once a day, and soon after an update, Requestarr compares what your apps have wi
 - a title that's there twice
 - an entry whose files are all gone
 
-Each row under **Activity → Plex problems** says what the title is, what's wrong, what your app and Plex each say, and what **Fix** will do. Filter by type at the top right. Press a row for its folder, its files and what happened last time. A row without **Fix** says what you can do instead.
+Each row under **Requests → Library repair** says what the title is, what's wrong, what your app and Plex each say, and what **Fix** will do. Filter by type at the top right. Press a row for its folder, its files and what happened last time. A row without **Fix** says what you can do instead.
 
 A title someone requested is put right without asking, as long as its files say your app is right. Everything else waits for you: **Fix** puts one right and **Fix all** every row it's sure about, after asking. **Ignore** hides a row for good; find it again with the **Ignored** filter. **Check now** compares again; so does **System → Tasks**. The admin channel gets one message when something was found, and **Show them** opens the same list there. If a repair doesn't work, the row says why and isn't tried again until you press **Fix**.
 

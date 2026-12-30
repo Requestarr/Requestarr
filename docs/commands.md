@@ -197,7 +197,7 @@ Opens help that only you can see. It starts with a short overview, then you pick
 - my requests and cancelling
 - your requests from before (when you have imported ones)
 - limits
-- linking Plex
+- linking your media server account
 - removing and keeping titles
 - announcements
 

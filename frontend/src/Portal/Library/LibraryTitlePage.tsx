@@ -28,7 +28,7 @@ import RequestPoster from '../Requests/RequestPoster';
 import TitleLinksLabel from '../Requests/TitleLinksLabel';
 import useMediaServerFix from '../Requests/useMediaServerFix';
 import usePortal from '../usePortal';
-import { downloadedText, libraryPath, serverLookText } from './libraryText';
+import { downloadedText, libraryApi, serverLookText } from './libraryText';
 import useLibraryRemoval from './useLibraryRemoval';
 
 // What the media server shows for it, which can take a while to answer.
@@ -90,8 +90,7 @@ interface LibraryTitleProps {
 // The page once the title has arrived, laid out as a request's page is.
 function LibraryTitle({ title, onDone }: LibraryTitleProps) {
   const { media } = title;
-  // The API has the title at its page's address, without the first slash.
-  const path = libraryPath(title).slice(1);
+  const path = libraryApi(title);
   const [round, setRound] = useState(0);
   const onFixed = useCallback(() => setRound((current) => current + 1), []);
   const mediaServerFix = useMediaServerFix(path, onFixed);
@@ -152,12 +151,9 @@ function LibraryTitle({ title, onDone }: LibraryTitleProps) {
 // A title in a library that nobody requested here: what there is of it, and what an admin can do to it. Once it's
 // requested, its page is the request's.
 function LibraryTitlePage() {
-  const { instanceId, itemId } = useParams<{
-    instanceId: string;
-    itemId: string;
-  }>();
+  const place = useParams<{ instanceId: string; itemId: string }>();
   const { data, isLoading, isNotFound, hasError, reload } =
-    usePortal<PortalLibraryPage>(`library/${instanceId}/${itemId}`);
+    usePortal<PortalLibraryPage>(libraryApi(place));
   const changed = useSelector((state: AppState) => state.app.portalChanged);
 
   useEffect(() => {

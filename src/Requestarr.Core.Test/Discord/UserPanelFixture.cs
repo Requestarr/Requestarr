@@ -38,7 +38,7 @@ namespace Requestarr.Core.Test.Discord
         {
             await ConnectPlex();
 
-            PanelButtons.Should().Equal(DiscordText.PanelMyRequests, DiscordText.PanelMyLimits, DiscordText.PanelLinkPlex, DiscordText.PanelHelp);
+            PanelButtons.Should().Equal(DiscordText.PanelMyRequests, DiscordText.PanelMyLimits, DiscordText.PanelLink("Plex"), DiscordText.PanelHelp);
         }
 
         [Test]
@@ -65,17 +65,17 @@ namespace Requestarr.Core.Test.Discord
         public async Task link_plex_opens_form_and_creates_access_request_then_disappears_on_approval()
         {
             await ConnectPlex();
-            var open = await Harness.SendAsync(PanelButton(Alice, PanelRoutes.LinkPlex));
-            open.Responder.LastModal.CustomId.Should().Be(PanelRoutes.LinkPlexForm);
+            var open = await Harness.SendAsync(PanelButton(Alice, PanelRoutes.LinkAccount));
+            open.Responder.LastModal.CustomId.Should().Be(PanelRoutes.LinkAccountForm);
 
             var submit = await Harness.SendAsync(PlexForm(Alice, "alice_plex"));
             submit.LastReply.Content.Should().Be(DiscordText.AccessRequestSent(MediaServerProvider.Plex));
             Discord.Channels[AdminChannel].Messages.Last().Buttons.Select(b => b.CustomId).Should().Equal("msreq-approve:1", "msreq-deny:1");
-            PanelButtons.Should().Contain(DiscordText.PanelLinkPlex);
+            PanelButtons.Should().Contain(DiscordText.PanelLink("Plex"));
 
             await AdminButton("msreq-approve:1");
 
-            PanelButtons.Should().NotContain(DiscordText.PanelLinkPlex);
+            PanelButtons.Should().NotContain(DiscordText.PanelLink("Plex"));
         }
 
         [Test]

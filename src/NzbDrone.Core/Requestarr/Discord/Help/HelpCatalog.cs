@@ -17,15 +17,17 @@ namespace Requestarr.Core.Discord.Help
         AdminUser
     }
 
-    // Who is reading: the content types they can request and whether Plex is linked.
+    // Who is reading: the content types they can request and whether their media server account is linked.
     // Everything is the admin's view of user help and an admin who isn't a user.
-    // Tmdb: a The Movie Database key is set, so its credits are shown. PlexServer: a Plex server is connected, so
-    // Link Plex is on their panel (the admin's view shows it either way).
+    // Tmdb: a The Movie Database key is set, so its credits are shown. MediaServer: the connected one's
+    // name, which their panel's link button and what's said of it have; null while none is.
     // Imported: an import brought requests of theirs. Subtitles and Repair: what /subtitles and /repair need is
     // connected, so they're there.
-    public record HelpViewer(IReadOnlyCollection<ContentType> Types, bool Linked, bool Tmdb = false, bool PlexServer = true, bool Imported = true, bool Subtitles = true, bool Repair = true)
+    public record HelpViewer(IReadOnlyCollection<ContentType> Types, bool Linked, bool Tmdb = false, string MediaServer = null, bool Imported = true, bool Subtitles = true, bool Repair = true)
     {
-        public static HelpViewer Everything => new(ContentTypes.Requestable, false);
+        public static HelpViewer Everything => new(ContentTypes.Requestable, false, MediaServer: DiscordText.AnyMediaServer);
+
+        public string ServerName => MediaServer ?? DiscordText.AnyMediaServer;
 
         public HelpViewer WithTmdb(bool on) => this with { Tmdb = on };
 
@@ -219,11 +221,11 @@ namespace Requestarr.Core.Discord.Help
             new HelpTopic
             {
                 Key = "plex",
-                Title = "Linking Plex",
+                Title = "Linking your account",
                 Summary = "Ask for access to the media server",
-                Visible = v => v.PlexServer && !v.Linked,
-                Intro = _ => "Enter your Plex username or email. The admin approves it, and the button disappears once your account is linked. The button is only there while the admin has a Plex server connected to Requestarr.",
-                Buttons = new[] { PanelButtons.LinkPlex }
+                Visible = v => v.MediaServer != null && !v.Linked,
+                Intro = v => $"Enter your {v.ServerName} username or email. The admin approves it, and the button disappears once your account is linked.",
+                Buttons = new[] { PanelButtons.LinkAccount }
             },
             new HelpTopic
             {
@@ -290,7 +292,7 @@ namespace Requestarr.Core.Discord.Help
                 Title = "Approvals and the queue",
                 Summary = "Approve or deny requests",
                 Intro = _ => $"Requests that need approval post a card here with **{DiscordText.ApproveLabel}** and **{DiscordText.DenyLabel}**; the reason you give is shown to the user. Use **{DiscordText.AlreadyAvailableLabel}** when the title is already there; a request whose title is already in the library always ends as already available, never denied. When a request is approved, denied or cancelled, the user's request message and this card both change to show it. " +
-                             $"`/admin requests` (or **{DiscordText.PanelPendingQueue}** on the panel, which shows how many) goes through everything waiting on you, oldest first, one private card at a time: requests to approve, access requests from the welcome channel, downloads that failed or got stuck, Plex link requests, and instances that are down. Each card has that item's actions plus **{DiscordText.SkipLabel}** and **{DiscordText.BackLabel}**; acting moves straight to the next. **{DiscordText.CancelLabel}** asks for an optional reason shown to the user. `/request` in this channel requests as you, skipping approval and limits.",
+                             $"`/admin requests` (or **{DiscordText.PanelPendingQueue}** on the panel, which shows how many) goes through everything waiting on you, oldest first, one private card at a time: requests to approve, access requests from the welcome channel, downloads that failed or got stuck, media server requests, and instances that are down. Each card has that item's actions plus **{DiscordText.SkipLabel}** and **{DiscordText.BackLabel}**; acting moves straight to the next. **{DiscordText.CancelLabel}** asks for an optional reason shown to the user. `/request` in this channel requests as you, skipping approval and limits.",
                 Commands = new[] { "admin requests" },
                 Buttons = new[] { PanelButtons.PendingQueue }
             },
@@ -347,8 +349,8 @@ namespace Requestarr.Core.Discord.Help
             {
                 Key = "mediaserver",
                 Title = "Media server requests",
-                Summary = "Link Plex accounts",
-                Intro = _ => $"Users ask with Link Plex on their panel (or a media server button in #{ChannelLayout.WelcomeChannelName}); the card here has Approve and Deny, and the member's card shows the waiting request with **{DiscordText.ApproveLinkLabel}** and **{DiscordText.DenyLinkLabel}**. **{DiscordText.MediaAccountLabel("Plex", false)}** on a member card links an account directly; once linked, **{DiscordText.MediaAccountLabel("Plex", true)}** changes or unlinks it.\n" +
+                Summary = "Link members' accounts",
+                Intro = v => $"Users ask with **{DiscordText.PanelLink(v.ServerName)}** on their panel (or a media server button in #{ChannelLayout.WelcomeChannelName}); the card here has Approve and Deny, and the member's card shows the waiting request with **{DiscordText.ApproveLinkLabel(v.ServerName)}** and **{DiscordText.DenyLinkLabel(v.ServerName)}**. **{DiscordText.MediaAccountLabel(v.ServerName, false)}** on a member card links an account directly; once linked, **{DiscordText.MediaAccountLabel(v.ServerName, true)}** changes or unlinks it.\n" +
                              "These buttons only show for a media server you've connected.",
                 Commands = new[] { "admin user" }
             },
@@ -420,7 +422,7 @@ namespace Requestarr.Core.Discord.Help
 
             foreach (var button in topic.Buttons)
             {
-                lines.Add($"• **{button.Label}** on {(PanelButtons.Admin.Contains(button) ? "the admin panel" : "your panel")}");
+                lines.Add($"• **{button.Label(viewer.ServerName)}** on {(PanelButtons.Admin.Contains(button) ? "the admin panel" : "your panel")}");
             }
 
             return DiscordLimits.Truncate(string.Join("\n", lines), DiscordLimits.MessageLength - 100);

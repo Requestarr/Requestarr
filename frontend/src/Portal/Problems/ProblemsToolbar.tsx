@@ -54,10 +54,10 @@ function ProblemsToolbar({ action }: { action: PortalAction }) {
   const fixAll = useFixAll(action);
   const dispatch = useDispatch();
   const isChecking = useSelector(
-    createCommandExecutingSelector(commandNames.MEDIA_SERVER_LIBRARY_CHECK)
+    createCommandExecutingSelector(commandNames.LIBRARY_REPAIR)
   );
   const onCheckPress = useCallback(() => {
-    dispatch(executeCommand({ name: commandNames.MEDIA_SERVER_LIBRARY_CHECK }));
+    dispatch(executeCommand({ name: commandNames.LIBRARY_REPAIR }));
   }, [dispatch]);
   const isAnyLeft = (list.items as PortalMediaServerProblem[]).some(
     (problem) => !problem.isFixing

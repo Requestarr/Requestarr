@@ -4,7 +4,7 @@ using System.Linq;
 namespace Requestarr.Core.MediaServers
 {
     // The media servers the admin has actually connected, one entry per kind (Plex, Jellyfin). Every media server
-    // button (the welcome channel's, Link Plex on member panels) shows only for these.
+    // button (the welcome channel's, the link button on member panels) shows only for these.
     public interface IMediaServerConnections
     {
         IReadOnlyList<MediaServerProvider> Connected();
@@ -13,6 +13,12 @@ namespace Requestarr.Core.MediaServers
 
         // Whether a connected media server lists a title's editions, with its Editions setting on.
         bool ShowEditions();
+    }
+
+    public static class MediaServerConnectionsExtensions
+    {
+        // The one members link their account on; null while none is connected.
+        public static MediaServerProvider? ToLinkOn(this IMediaServerConnections connections) => connections.Connected().Select(p => (MediaServerProvider?)p).FirstOrDefault();
     }
 
     public class MediaServerConnections : IMediaServerConnections

@@ -1,0 +1,3 @@
+audience: admins
+kind: changed
+line: **Library repair replaces Plex problems:** it's under Requests now, and each row says what type of title it is, what's wrong, what your app and media server each say, and what Fix will do. Filter by type, press a row for details, or ignore it.

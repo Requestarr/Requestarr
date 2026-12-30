@@ -414,9 +414,18 @@ export interface OnboardJob {
 }
 
 // Where a title's own page is: the instance it's in and its ID there.
-export interface PortalLibraryRef {
+interface PortalLibraryRef {
   instanceId: number;
   itemId: number;
+}
+
+// A title in a library that nobody requested. downloaded: its size, null for nothing yet, 0 while that isn't known.
+export interface PortalNotRequested extends PortalLibraryRef {
+  instance: string;
+  contentType: ContentType;
+  title: string;
+  downloaded: number | null;
+  added: string | null;
 }
 
 // quality: the one most files have (isMixed: some have another); parts: how many episodes or tracks there are.

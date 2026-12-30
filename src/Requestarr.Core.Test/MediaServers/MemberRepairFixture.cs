@@ -92,7 +92,7 @@ namespace Requestarr.Core.Test.MediaServers
 
             Plex.Under[First].Should().Be("6");
             Plex.Did.Should().NotContain(d => d.StartsWith("match") || d.StartsWith("split") || d.StartsWith("merge"));
-            Result.Should().StartWith("not repaired: ").And.EndWith("It's on the Plex problems page.");
+            Result.Should().StartWith("not repaired: ").And.EndWith("It's on the Library repair page.");
             MediaServerProblemText.AskedBy(Problems.All().Single()).Should().Be("alice: it's missing");
             Posts.Should().ContainSingle();
         }

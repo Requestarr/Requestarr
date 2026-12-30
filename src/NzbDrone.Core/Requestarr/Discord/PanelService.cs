@@ -17,23 +17,30 @@ namespace Requestarr.Core.Discord
     {
         public const string MyRequests = "panel-requests";
         public const string MyLimits = "panel-limits";
-        public const string LinkPlex = "panel-plex";
-        public const string LinkPlexForm = "panel-plex-form";
-        public const string PlexUsernameField = "username";
+        public const string LinkAccount = "panel-plex";
+        public const string LinkAccountForm = "panel-plex-form";
+        public const string UsernameField = "username";
         public const string Help = "panel-help";
         public const string AdminQueue = "adminpanel-queue";
         public const string AdminUsers = "adminpanel-users";
         public const string AdminHelp = "adminpanel-help";
     }
 
-    public record PanelButton(string Route, string Label, ButtonStyle Style);
+    // Label: what it says, on a connection whose name it has in it.
+    public record PanelButton(string Route, Func<string, string> Label, ButtonStyle Style)
+    {
+        public PanelButton(string route, string label, ButtonStyle style)
+            : this(route, _ => label, style)
+        {
+        }
+    }
 
     // Every panel button, once: the panels and the help topics are both built from these.
     public static class PanelButtons
     {
         public static readonly PanelButton MyRequests = new(PanelRoutes.MyRequests, DiscordText.PanelMyRequests, ButtonStyle.Primary);
         public static readonly PanelButton MyLimits = new(PanelRoutes.MyLimits, DiscordText.PanelMyLimits, ButtonStyle.Secondary);
-        public static readonly PanelButton LinkPlex = new(PanelRoutes.LinkPlex, DiscordText.PanelLinkPlex, ButtonStyle.Success);
+        public static readonly PanelButton LinkAccount = new(PanelRoutes.LinkAccount, DiscordText.PanelLink, ButtonStyle.Success);
         public static readonly PanelButton Help = new(PanelRoutes.Help, DiscordText.PanelHelp, ButtonStyle.Secondary);
         public static readonly PanelButton PendingQueue = new(PanelRoutes.AdminQueue, DiscordText.PanelPendingQueue, ButtonStyle.Primary);
         public static readonly PanelButton Users = new(PanelRoutes.AdminUsers, DiscordText.PanelUsers, ButtonStyle.Secondary);
@@ -41,10 +48,10 @@ namespace Requestarr.Core.Discord
         public static readonly PanelButton Members = new(Handlers.AdminRoutes.Pick, DiscordText.PanelMembers, ButtonStyle.Success);
         public static readonly PanelButton RemoveTitle = new(Removals.RemovalRoutes.Search, DiscordText.RemoveTitleLabel, ButtonStyle.Danger);
 
-        public static readonly IReadOnlyList<PanelButton> User = new[] { MyRequests, MyLimits, LinkPlex, Help };
+        public static readonly IReadOnlyList<PanelButton> User = new[] { MyRequests, MyLimits, LinkAccount, Help };
         public static readonly IReadOnlyList<PanelButton> Admin = new[] { PendingQueue, Users, Members, RemoveTitle, AdminHelp };
 
-        public static InteractionButton ToButton(this PanelButton button) => new() { CustomId = button.Route, Label = button.Label, Style = button.Style };
+        public static InteractionButton ToButton(this PanelButton button, string mediaServer = null) => new() { CustomId = button.Route, Label = button.Label(mediaServer), Style = button.Style };
     }
 
     public interface IPanelService
@@ -193,15 +200,15 @@ namespace Requestarr.Core.Discord
             // Types with an instance that has connected at least once; others aren't shown to users.
             var allowed = access.Where(a => ContentTypes.IsOffered(a.ContentType) && _backends.EverConnected(a.ContentType) && a.State != AccessState.Off).ToList();
 
-            var offerPlex = LinkOffer(user) != null;
-            var buttons = PanelButtons.User.Where(b => b != PanelButtons.LinkPlex || offerPlex).Select(b => b.ToButton()).ToList();
+            var server = LinkOffer(user);
+            var buttons = PanelButtons.User.Where(b => b != PanelButtons.LinkAccount || server != null).Select(b => b.ToButton(server?.ToString())).ToList();
 
             return new InteractionReply { Content = DiscordText.UserPanel(user.DisplayName, allowed), Buttons = buttons };
         }
 
-        // Link Plex only while a Plex server is connected and their account isn't linked yet.
+        // Only while a media server is connected and their account isn't linked yet.
         public MediaServerProvider? LinkOffer(RequestarrUser user) =>
-            _mediaServers.IsConnected(MediaServerProvider.Plex) && !_accounts.GetForUser(user.Id).Any() ? MediaServerProvider.Plex : null;
+            _accounts.GetForUser(user.Id).Any() ? null : _mediaServers.ToLinkOn();
 
         // What Requestarr is, Request access, and one button per media server the admin has connected.
         public InteractionReply WelcomePanel()

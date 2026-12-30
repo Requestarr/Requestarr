@@ -29,8 +29,8 @@ namespace Requestarr.Core.Discord.Handlers
         {
             (InteractionKind.Button, PanelRoutes.MyRequests),
             (InteractionKind.Button, PanelRoutes.MyLimits),
-            (InteractionKind.Button, PanelRoutes.LinkPlex),
-            (InteractionKind.ModalSubmit, PanelRoutes.LinkPlexForm)
+            (InteractionKind.Button, PanelRoutes.LinkAccount),
+            (InteractionKind.ModalSubmit, PanelRoutes.LinkAccountForm)
         };
 
         public async Task HandleAsync(DiscordInteraction interaction, IInteractionResponder responder)
@@ -40,13 +40,6 @@ namespace Requestarr.Core.Discord.Handlers
             if (caller.UserDenial != null)
             {
                 await responder.Ephemeral(caller.UserDenial);
-                return;
-            }
-
-            // Link Plex is on the panel only while a Plex server is connected; an older panel's button does nothing.
-            if (interaction.Route is PanelRoutes.LinkPlex or PanelRoutes.LinkPlexForm && !_mediaServers.IsConnected(MediaServerProvider.Plex))
-            {
-                await responder.Ephemeral(DiscordText.MediaServerNotConnected(MediaServerProvider.Plex));
                 return;
             }
 
@@ -65,19 +58,30 @@ namespace Requestarr.Core.Discord.Handlers
                     await responder.Ephemeral(_requests.QuotaSummary(caller.User));
                     break;
 
-                case PanelRoutes.LinkPlex:
-                    await responder.ShowModalAsync(RequestCards.LinkPlex());
+                default:
+                    await LinkAsync(caller.User, interaction, responder);
                     break;
-
-                case PanelRoutes.LinkPlexForm:
-                {
-                    interaction.Fields.TryGetValue(PanelRoutes.PlexUsernameField, out var username);
-                    await responder.DeferAsync(ephemeral: true);
-                    var result = await _users.RequestMediaServerAccessAsync(caller.User, interaction.UserId, MediaServerProvider.Plex, username);
-                    await responder.Ephemeral(result.Message);
-                    break;
-                }
             }
+        }
+
+        // The button is on the panel only while a media server is connected; an older panel's says so.
+        private async Task LinkAsync(RequestarrUser user, DiscordInteraction interaction, IInteractionResponder responder)
+        {
+            if (_mediaServers.ToLinkOn() is not { } server)
+            {
+                await responder.Ephemeral(DiscordText.NoMediaServer);
+                return;
+            }
+
+            if (interaction.Route == PanelRoutes.LinkAccount)
+            {
+                await responder.ShowModalAsync(RequestCards.LinkAccount(server));
+                return;
+            }
+
+            interaction.Fields.TryGetValue(PanelRoutes.UsernameField, out var username);
+            await responder.DeferAsync(ephemeral: true);
+            await responder.Ephemeral((await _users.RequestMediaServerAccessAsync(user, interaction.UserId, server, username)).Message);
         }
     }
 }
