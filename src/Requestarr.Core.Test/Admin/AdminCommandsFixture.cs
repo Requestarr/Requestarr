@@ -58,7 +58,7 @@ namespace Requestarr.Core.Test.Admin
 
             admin.Options.Value.Single(o => o.Name == "requests").Options.Should().BeNullOrEmpty("it walks everything; no number or title to know");
             admin.Options.Value.Single(o => o.Name == "help").Options.Should().BeNullOrEmpty();
-            DiscordCommandDefinitions.Leaves().Select(l => l.Path).Should().Equal("request", "history", "replace", "upgrade", "repair", "subtitles", "help", "admin user", "admin requests", "admin history", "admin help");
+            DiscordCommandDefinitions.Paths().Should().Equal("request", "history", "replace", "upgrade", "repair", "subtitles", "help", "admin user", "admin requests", "admin history", "admin help");
         }
 
         [TestCase("user add")]

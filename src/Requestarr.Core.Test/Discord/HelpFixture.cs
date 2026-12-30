@@ -3,7 +3,6 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
 using Requestarr.Core.Discord;
-using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Help;
 using Requestarr.Core.Imports;
 using Requestarr.Core.MediaServers;
@@ -13,14 +12,12 @@ using Requestarr.Core.Test.Discord.Harness;
 namespace Requestarr.Core.Test.Discord
 {
     // Members' and admins' help, kept apart and private: who can open which, what each reader gets, and its buttons and
-    // menus. Every card of members' help is read in MemberHelpFixture.
+    // menus. Every card is read in MemberHelpFixture and AdminHelpFixture.
     [TestFixture]
     public class HelpFixture : RequestCardScenario
     {
         private static readonly string[] AllTopics = { "ask", "follow", "fix", "remove", "limits", "news" };
-        private static readonly string[] AllAdminTopics = { "onboarding", "history", "access", "approvals", "cards", "removing", "announcements", "downloads", "limits", "mediaserver", "anime", "channels", "visibility" };
-
-        private static string[] Topics(InteractionRun run) => run.LastReply.SelectMenu.Options.Select(o => o.Value).ToArray();
+        private static readonly string[] AllAdminTopics = { "answer", "members", "remove", "problems", "channels", "users" };
 
         private static string[] CardTopics(InteractionRun run) => run.LastReply.Cards.Single().Menu.Options.Select(o => o.Value).ToArray();
 
@@ -31,6 +28,8 @@ namespace Requestarr.Core.Test.Discord
         private Task<InteractionRun> UserHelp(ulong user) => Harness.SendAsync(UserCommand("help", user));
 
         private Task<InteractionRun> AdminHelp() => Admin("help");
+
+        private Task<InteractionRun> SendAsAdmin(FakeInteraction interaction) => Harness.SendAsync(AsAdmin(interaction));
 
         [Test]
         public async Task user_help_is_private_and_opens_on_the_commands()
@@ -137,73 +136,70 @@ namespace Requestarr.Core.Test.Discord
             (await Harness.SendAsync(UserCommand("admin help", Alice))).LastReply.Content.Should().Be(DiscordText.AdminOnly);
             (await Harness.SendAsync(FakeInteraction.SlashCommand("admin help").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice))))
                 .LastReply.Content.Should().Be(DiscordText.AdminChannelOnly);
-            (await Harness.SendAsync(FakeInteraction.SelectMenu("help:admin", "onboarding").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice))))
-                .LastReply.Content.Should().Be(DiscordText.AdminOnly);
+
+            foreach (var route in new[] { "help-open:admin:answer:0", "help-open:adminuser:ask:0", "help-home:admin" })
+            {
+                (await Click(Alice, route)).LastReply.Content.Should().Be(DiscordText.AdminOnly, route);
+            }
+
+            foreach (var route in new[] { "help:admin", "help-topic:admin:first", "help-topic:adminuser:first" })
+            {
+                (await Harness.SendAsync(FakeInteraction.SelectMenu(route, "answer").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)))).LastReply.Content.Should().Be(DiscordText.AdminOnly, route);
+            }
 
             var run = await AdminHelp();
             run.LastReply.Ephemeral.Should().BeTrue();
-            run.LastReply.Content.Should().StartWith("**Requestarr admin help**");
-            Topics(run).Should().Equal(AllAdminTopics.Append(HelpCatalog.UsersBranchKey));
+            HelpWalk.Title(run.LastReply).Should().Be("Requestarr admin help");
+            CardTopics(run).Should().Equal(AllAdminTopics);
         }
 
         [Test]
         public async Task the_admin_panel_help_button_opens_admin_help()
         {
-            Topics(await AdminButton(PanelRoutes.AdminHelp)).Should().Equal(AllAdminTopics.Append(HelpCatalog.UsersBranchKey));
+            HelpWalk.Title((await AdminButton(PanelRoutes.AdminHelp)).LastReply).Should().Be("Requestarr admin help");
         }
 
+        // From the topics: members' help with everything, in the same message; Back on its first page returns.
         [Test]
-        public async Task what_users_see_opens_members_help_with_everything()
+        public async Task what_members_see_is_members_help_with_everything_and_a_way_back()
         {
             ConnectedMediaServers.Servers.Add(MediaServerProvider.Plex);
-            var branch = await Harness.SendAsync(FakeInteraction.SelectMenu("help:admin", HelpCatalog.UsersBranchKey).By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
+            var members = await SendAsAdmin(FakeInteraction.SelectMenu("help-topic:admin:first", "users"));
 
-            HelpWalk.Title(branch.LastReply).Should().Be("Requestarr help");
-            Commands(branch).Should().Equal("request", "replace", "repair", "upgrade", "history");
-            branch.LastReply.Cards.Single().Menu.CustomId.Should().StartWith($"{HelpCards.RouteTopic}:adminuser:");
+            members.Responder.Responses.Single().Kind.Should().Be(ResponseKind.MessageUpdate);
+            HelpWalk.Title(members.LastReply).Should().Be("Requestarr help");
+            Commands(members).Should().Equal("request", "replace", "repair", "upgrade", "history");
 
-            (await Harness.SendAsync(FakeInteraction.Button($"{HelpCards.RouteOpen}:adminuser:ask:0").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice))))
-                .LastReply.Content.Should().Be(DiscordText.AdminOnly);
+            var ask = await SendAsAdmin(FakeInteraction.Button(members.LastReply.Cards.Single().Rows[0].Button.CustomId));
+            HelpWalk.Title(ask.LastReply).Should().Be("Ask for something");
+            ask.LastReply.Cards.Single().Menu.CustomId.Should().StartWith($"{HelpCards.RouteTopic}:adminuser:");
+
+            var back = await SendAsAdmin(FakeInteraction.Button(members.LastReply.Cards.Single().Buttons.Single(b => b.Label == "Back").CustomId));
+            HelpWalk.Title(back.LastReply).Should().Be("All guides");
+            CardTopics(back).Should().Contain("answer");
         }
 
         [Test]
-        public async Task topic_bodies_are_built_from_the_command_definitions()
+        public async Task the_earlier_admin_menu_and_back_open_the_first_page()
         {
-            var topic = await Harness.SendAsync(FakeInteraction.SelectMenu("help:admin", "onboarding").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
-
-            topic.LastReply.Content.Should().StartWith("**Members: adding and managing**")
-                .And.Contain($"`/admin user member`: {DiscordText.Commands.AdminUser}")
-                .And.Contain($"**{DiscordText.PanelUsers}** on the admin panel")
-                .And.Contain(DiscordText.PanelMembers).And.Contain(DiscordText.AddMemberLabel);
-        }
-
-        [Test]
-        public void admin_help_describes_exactly_the_admin_commands()
-        {
-            HelpCatalog.AdminTopics.SelectMany(t => t.Commands).Distinct().Should().BeEquivalentTo("admin user", "admin history", "admin requests");
-            HelpCatalog.AdminTopics.SelectMany(t => t.Buttons).Should().Contain(PanelButtons.Members);
-        }
-
-        [Test]
-        public void every_admin_command_and_panel_button_has_a_help_topic()
-        {
-            var commands = HelpCatalog.AdminTopics.SelectMany(t => t.Commands).Concat(HelpCatalog.AdminEntryCommands).ToHashSet();
-            var buttons = HelpCatalog.AdminTopics.SelectMany(t => t.Buttons).Concat(HelpCatalog.AdminEntryButtons).Select(b => b.Route).ToHashSet();
-
-            DiscordCommandDefinitions.Leaves().Select(l => l.Path).Where(p => p.StartsWith("admin")).Should().BeSubsetOf(commands, "every command and subcommand needs a help topic");
-            PanelButtons.Admin.Select(b => b.Route).Should().BeSubsetOf(buttons, "every panel button needs a help topic");
+            foreach (var run in new[] { await SendAsAdmin(FakeInteraction.SelectMenu("help:admin", "onboarding")), await SendAsAdmin(FakeInteraction.Button("help-home:admin")) })
+            {
+                run.Responder.Responses.Single().Kind.Should().Be(ResponseKind.Response);
+                run.Responder.Responses.Single().Ephemeral.Should().BeTrue();
+                HelpWalk.Title(run.LastReply).Should().Be("Requestarr admin help");
+            }
         }
 
         [Test]
         public async Task the_tmdb_credit_only_appears_with_a_key()
         {
             (await UserHelp(Alice)).LastReply.Cards.Single().Credit.Should().BeNull();
-            Topics(await AdminHelp()).Should().NotContain("credits");
+            (await AdminHelp()).LastReply.Cards.Single().Credit.Should().BeNull();
 
             TmdbKey.Set("test-key");
 
             (await UserHelp(Alice)).LastReply.Cards.Single().Credit.Text.Should().Contain("is not endorsed, certified, or otherwise approved by TMDB");
-            Topics(await AdminHelp()).Should().Contain("credits");
+            (await AdminHelp()).LastReply.Cards.Single().Credit.Should().NotBeNull();
         }
     }
 }

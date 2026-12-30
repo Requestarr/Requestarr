@@ -34,6 +34,7 @@ namespace Requestarr.Core.Discord.Help
             return trail.LastOrDefault() switch
             {
                 HelpIndex index => IndexCard(book, trail, index.Name, index.Pages),
+                HelpLink link => First(link.Book),
                 HelpGuide guide => Card(book, trail, Heading(trail, guide.Title) + "\n\n" + Body(guide), new List<InteractionCardRow>()),
                 _ => First(book)
             };
@@ -49,7 +50,9 @@ namespace Requestarr.Core.Discord.Help
                 Text = $"### {book.Title}\n{book.Intro}",
                 Rows = rows,
                 Menu = Menu(book, FirstPage, null),
-                Buttons = new List<InteractionButton> { Button(DiscordText.HelpAllGuides, book.Tree, AllGuides, AllGuides) },
+                Buttons = HelpLines.Of(
+                    Button(DiscordText.HelpAllGuides, book.Tree, AllGuides, AllGuides),
+                    book.OpenedFrom is { } from ? Button(DiscordText.BackLabel, from, AllGuides, BackButton) : null).ToList(),
                 Credit = book.CreditsTmdb ? new InteractionCredit(DiscordText.TmdbNotice, DiscordText.TmdbLogoUrl) : null
             });
         }
@@ -132,8 +135,8 @@ namespace Requestarr.Core.Discord.Help
             var parts = HelpLines.Of(
                 Part("Steps", guide.Steps.Select((s, at) => $"{at + 1}. {s}")),
                 Part("What happens next", guide.Next.Select(Bullet)),
-                Part("Good to know", guide.GoodToKnow.Select(Bullet)),
-                guide.Meanings.Count == 0 ? null : string.Join("\n\n", guide.Meanings.Select(m => $"**{m.Name}**\n{m.Text}")));
+                guide.Meanings.Count == 0 ? null : string.Join("\n\n", guide.Meanings.Select(m => $"**{m.Name}**\n{m.Text}")),
+                Part("Good to know", guide.GoodToKnow.Select(Bullet)));
 
             return string.Join("\n\n", parts);
         }

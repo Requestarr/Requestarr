@@ -1,10 +1,10 @@
-using System.Linq;
+using System.IO;
 using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
 using Requestarr.Core.Anime;
-using Requestarr.Core.Discord.Help;
 using Requestarr.Core.Test.Discord.Harness;
+using Requestarr.Core.Test.Framework;
 
 namespace Requestarr.Core.Test.Anime
 {
@@ -23,14 +23,12 @@ namespace Requestarr.Core.Test.Anime
         }
 
         [Test]
-        public async Task admins_get_the_anime_setup_and_default_language_topic()
+        public async Task admins_get_a_guide_for_switching_and_the_setup_guide_has_the_rest()
         {
-            var topic = await Harness.SendAsync(FakeInteraction.SelectMenu("help:admin", "anime").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
+            var guide = await Harness.SendAsync(FakeInteraction.Button("help-open:admin:problems/anime:0").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
 
-            topic.LastReply.Content.Should().StartWith("**Anime, sub/dub and the default language**")
-                .And.Contain(AnimeDefaults.DubTag).And.Contain(AnimeDefaults.SubProfile)
-                .And.Contain("anime.language").And.Contain("approve or deny").And.Contain("different root folders");
-            HelpCatalog.AdminTopics.Select(t => t.Key).Should().Contain("anime");
+            HelpWalk.Title(guide.LastReply).Should().Be("How to switch an anime's language");
+            File.ReadAllText(RepoFiles.Path("docs", "setup-guide.md")).Should().Contain(AnimeDefaults.DubTag).And.Contain(AnimeDefaults.SubTag).And.Contain("different root folders");
         }
     }
 }

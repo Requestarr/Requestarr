@@ -4,7 +4,6 @@ using FluentAssertions;
 using NUnit.Framework;
 using Requestarr.Core.Access;
 using Requestarr.Core.Discord;
-using Requestarr.Core.Discord.Help;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Test.Discord.Harness;
@@ -60,14 +59,6 @@ namespace Requestarr.Core.Test.Welcome
 
             PanelIn(ChannelFor(Alice)).Buttons.Select(b => b.CustomId).Contains(PanelRoutes.LinkAccount).Should().Be(connected);
             (await HelpTopics(Alice)).Contains("watch").Should().Be(connected);
-        }
-
-        [Test]
-        public void the_admin_help_says_when_media_server_buttons_show()
-        {
-            var mediaserver = HelpCatalog.AdminTopics.Single(t => t.Key == "mediaserver").Intro(new HelpViewer());
-
-            mediaserver.Should().Contain("only show for a media server you've connected").And.Contain("changes or unlinks it");
         }
 
         // From the button to a linked account: let in, then Link Plex in the channel they got.

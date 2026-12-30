@@ -32,6 +32,9 @@ namespace Requestarr.Core.Discord.Help
 
     public record HelpMeaning(string Name, string Text);
 
+    // A page that is another help altogether: opening it opens that one's first page.
+    public record HelpLink(string Key, string Name, string Hint, HelpBook Book) : HelpPage(Key, Name, Hint);
+
     // A row of the first page. Path: the page its Open button goes to ("fix/replace").
     public record HelpEntry(string Name, string Hint, string Path);
 
@@ -40,6 +43,9 @@ namespace Requestarr.Core.Discord.Help
     {
         // The Movie Database's notice and logo are at the bottom of the first page while its key is set.
         public bool CreditsTmdb { get; init; }
+
+        // The help this one was opened from: Back on the first page returns to its index.
+        public HelpTree? OpenedFrom { get; init; }
     }
 
     public static class HelpLines

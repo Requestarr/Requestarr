@@ -131,11 +131,9 @@ namespace Requestarr.Core.Test.Requests
         {
             TmdbKey.Set(Key);
 
-            var credits = await Harness.SendAsync(FakeInteraction.SelectMenu("help:admin", "credits").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
+            var help = await Harness.SendAsync(FakeInteraction.SlashCommand("admin help").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
 
-            credits.LastReply.Content.Should().StartWith("**Credits**").And.Contain(DiscordText.TmdbNotice);
-            credits.LastReply.Embeds.Single().Url.Should().Be(DiscordText.TmdbSite);
-            credits.LastReply.Embeds.Single().ThumbnailUrl.Should().Be(DiscordText.TmdbLogoUrl);
+            help.LastReply.Cards.Single().Credit.Should().Be(new InteractionCredit(DiscordText.TmdbNotice, DiscordText.TmdbLogoUrl));
         }
 
         [Test]

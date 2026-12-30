@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Discord;
@@ -83,40 +84,16 @@ namespace Requestarr.Core.Discord.Gateway
             return commands.Where(c => (optional.Repair || c != repair) && (optional.Subtitles || c != getSubtitles)).Select(c => (ApplicationCommandProperties)c.Build()).ToList();
         }
 
-        public record CommandLeaf(string Path, string Description, IReadOnlyList<(string Name, bool Required)> Options)
+        // Every command and subcommand a user can run (the optional ones whether or not they're registered now), as "request", "admin user", ...
+        public static IReadOnlyList<string> Paths() => Build(OptionalCommands.All).OfType<SlashCommandProperties>()
+            .SelectMany(c => PathsOf(c.Name.Value, c.Options.IsSpecified ? c.Options.Value : null)).ToList();
+
+        private static IEnumerable<string> PathsOf(string path, IEnumerable<ApplicationCommandOptionProperties> options)
         {
-            // "/admin user quota member type limit [days]"
-            public string Usage => "/" + Path + string.Concat(Options.Select(o => o.Required ? $" {o.Name}" : $" [{o.Name}]"));
-        }
+            var nested = (options ?? Array.Empty<ApplicationCommandOptionProperties>())
+                .Where(o => o.Type is ApplicationCommandOptionType.SubCommand or ApplicationCommandOptionType.SubCommandGroup).ToList();
 
-        // Every command and subcommand a user can run (the optional ones whether or not they're registered now), as "request", "admin user add", ...
-        public static IReadOnlyList<CommandLeaf> Leaves()
-        {
-            var leaves = new List<CommandLeaf>();
-
-            foreach (var command in Build(OptionalCommands.All).OfType<SlashCommandProperties>())
-            {
-                Walk(command.Name.Value, command.Description.Value, command.Options.IsSpecified ? command.Options.Value : null, leaves);
-            }
-
-            return leaves;
-        }
-
-        private static void Walk(string path, string description, IEnumerable<ApplicationCommandOptionProperties> options, List<CommandLeaf> leaves)
-        {
-            var list = options?.ToList() ?? new List<ApplicationCommandOptionProperties>();
-            var nested = list.Where(o => o.Type == ApplicationCommandOptionType.SubCommand || o.Type == ApplicationCommandOptionType.SubCommandGroup).ToList();
-
-            if (!nested.Any())
-            {
-                leaves.Add(new CommandLeaf(path, description, list.Select(o => (o.Name, o.IsRequired ?? false)).ToList()));
-                return;
-            }
-
-            foreach (var option in nested)
-            {
-                Walk($"{path} {option.Name}", option.Description, option.Options, leaves);
-            }
+            return nested.Count == 0 ? new[] { path } : nested.SelectMany(o => PathsOf($"{path} {o.Name}", o.Options));
         }
 
         private static SlashCommandOptionBuilder Sub(string name, string description) =>
