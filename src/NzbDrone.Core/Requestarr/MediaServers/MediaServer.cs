@@ -42,6 +42,12 @@ namespace Requestarr.Core.MediaServers
         // When its invite was accepted; null while it waits.
         public DateTime? Accepted { get; init; }
 
+        // The server's own ID of the account; null for an invite to an email with none yet.
+        public string AccountId { get; init; }
+
+        // Whether they may download from the libraries, as the server says now; null when it doesn't say.
+        public bool? Downloads { get; init; }
+
         // The account as people see it: its name, or the email an invite not accepted yet went to.
         public string Account => string.IsNullOrEmpty(Username) ? Email : Username;
 
@@ -81,8 +87,10 @@ namespace Requestarr.Core.MediaServers
         IReadOnlyList<MediaServerLibrary> LibrariesFor(IReadOnlyCollection<ContentType> types);
 
         // Shares exactly these libraries with the member's account on the server, inviting it when it has no share yet
-        // (shareId null), or stops sharing when there are none. The share's id on the server, null once nothing is shared.
-        string Share(string username, string shareId, IReadOnlyCollection<string> libraries);
+        // (shareId null), or stops sharing when there are none. Downloads: whether someone invited may download; null for
+        // the connection's own default. A share they have keeps its setting. The share's id on the server, null once
+        // nothing is shared.
+        string Share(string username, string shareId, IReadOnlyCollection<string> libraries, bool? downloads);
 
         // Takes over a share the server already has (one the admin made outside Requestarr): its libraries become these.
         // Never an invite, and never the end of it: when none of these is on the server, the share is left as it is. The
@@ -91,6 +99,18 @@ namespace Requestarr.Core.MediaServers
 
         // Everyone the server is shared with, as the server lists them. Its owner isn't one of them.
         IReadOnlyList<MediaServerShare> Shares();
+
+        // The same, for what must miss nobody: a failure when any of them can't be read, where Shares lists the rest.
+        IReadOnlyList<MediaServerShare> EveryShare();
+
+        // Whether each person's downloads can be turned on and off here.
+        bool OffersDownloads { get; }
+
+        // What an admin should know beside those switches; null when there's nothing.
+        string DownloadsNote { get; }
+
+        // Lets this person download, or stops it. Nothing else about their share changes.
+        void SetDownloads(MediaServerShare share, bool allowed);
 
         // What a member does in the server's own apps once they accepted their invite, naming the libraries they were given
         // (by the server's keys; none for the steps in general). Null when there's nothing to do.
@@ -145,6 +165,12 @@ namespace Requestarr.Core.MediaServers
 
         public virtual bool CheckEditions() => false;
 
+        public virtual bool OffersDownloads => false;
+
+        public virtual string DownloadsNote => null;
+
+        public virtual void SetDownloads(MediaServerShare share, bool allowed) => throw new NotSupportedException();
+
         public virtual MediaServerSetup Setup(IReadOnlyCollection<string> libraries) => null;
 
         public IEnumerable<ProviderDefinition> DefaultDefinitions
@@ -163,11 +189,13 @@ namespace Requestarr.Core.MediaServers
 
         public abstract IReadOnlyList<MediaServerLibrary> LibrariesFor(IReadOnlyCollection<ContentType> types);
 
-        public abstract string Share(string username, string shareId, IReadOnlyCollection<string> libraries);
+        public abstract string Share(string username, string shareId, IReadOnlyCollection<string> libraries, bool? downloads);
 
         public abstract string Adopt(string shareId, IReadOnlyCollection<string> libraries);
 
         public abstract IReadOnlyList<MediaServerShare> Shares();
+
+        public virtual IReadOnlyList<MediaServerShare> EveryShare() => Shares();
 
         public abstract MediaServerShare Owner();
 

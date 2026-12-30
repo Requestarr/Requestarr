@@ -723,6 +723,13 @@ If Plex can't be reached, the admin channel is told once, and Requestarr tries a
 
 **Editions.** Turn on **Editions** in the Plex window to let members pick a version of a movie or show ([4.11](#411-movie-and-show-versions)). It needs Plex Pass on the account that owns the server.
 
+**Downloads.** People you newly share with can't download from your libraries unless you turn on **Allow downloads** in the Plex window. Changing it later changes nobody who already has access.
+
+- **One person:** open **Members**, then **Plex users**, and use the switch in the **Downloads** column. It's on their own page too.
+- **Everyone:** press **Turn off for everyone** on the same page.
+- Plex keeps one setting for each person, for every server you share with them.
+- To download, most people also need their own Plex Pass. Your account doesn't.
+
 Disconnecting Plex in Requestarr leaves the shares as they are. Remove them in Plex if you want them gone.
 
 ## 7. Lidarr (optional)

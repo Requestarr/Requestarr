@@ -35,6 +35,8 @@ namespace Requestarr.Core.Test.MediaServers
                     return new HttpResponse(r, new HttpHeader(), new CookieCollection(), rule.Content, 0, rule.Status);
                 });
 
+        private JObject Sent(HttpMethod method) => JObject.Parse(Encoding.UTF8.GetString(_sent.Single(r => r.Method == method).ContentData));
+
         [SetUp]
         public void Setup()
         {
@@ -86,7 +88,7 @@ namespace Requestarr.Core.Test.MediaServers
                     return new HttpResponse(r, new HttpHeader(), new CookieCollection(), content, 0, HttpStatusCode.OK);
                 });
 
-            Subject.Invite("token", "abc", "alice", new[] { 1001 }).Should().Be("41");
+            Subject.Invite("token", "abc", "alice", new[] { 1001 }, false).Should().Be("41");
 
             var invite = _sent.Single(r => r.Method == HttpMethod.Post);
             invite.Url.FullUri.Should().EndWith("/api/servers/abc/shared_servers");
@@ -96,6 +98,63 @@ namespace Requestarr.Core.Test.MediaServers
             body["shared_server"]["library_section_ids"].ToObject<int[]>().Should().Equal(1001);
         }
 
+        [TestCase(true, "1")]
+        [TestCase(false, "0")]
+        public void an_invite_always_says_whether_they_may_download(bool downloads, string sent)
+        {
+            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, "<MediaContainer />"), (HttpMethod.Post, "/shared_servers", HttpStatusCode.OK, Shares));
+
+            Subject.Invite("token", "abc", "alice", new[] { 1001 }, downloads);
+
+            ((string)Sent(HttpMethod.Post)["sharing_settings"]["allowSync"]).Should().Be(sent);
+        }
+
+        [Test]
+        public void each_share_says_whether_the_account_may_download()
+        {
+            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK,
+                "<MediaContainer><SharedServer id=\"41\" username=\"alice\" userID=\"7\" allowSync=\"1\" /><SharedServer id=\"42\" username=\"bob\" userID=\"8\" allowSync=\"0\" /><SharedServer id=\"43\" username=\"carol\" /></MediaContainer>"));
+
+            Subject.Shares("token", "abc").Select(s => (s.AccountId, s.Downloads)).Should().Equal(("7", true), ("8", false), (null, null));
+        }
+
+        [Test]
+        public void an_invite_to_an_email_with_no_account_is_listed_once_and_only_for_this_server()
+        {
+            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, Shares),
+                (HttpMethod.Get, "/owned/pending", HttpStatusCode.OK, """
+                    [{"id":41,"invitedEmail":"alice@example.com","machineIdentifier":"abc"},
+                     {"id":57,"invitedId":null,"invitedEmail":"new@example.com","machineIdentifier":"abc","sharingSettings":{"allowSync":true},"libraries":[{"id":1001,"key":1}]},
+                     {"id":58,"invitedEmail":"other@example.com","machineIdentifier":"another"}]
+                    """));
+
+            var shares = Subject.Shares("token", "abc");
+
+            shares.Select(s => s.Id).Should().Equal("41", "57");
+            shares[1].Should().BeEquivalentTo(new { Account = "new@example.com", Downloads = true, Libraries = new[] { "1001" }, Accepted = (System.DateTime?)null, Unnamed = (string)null });
+        }
+
+        [Test]
+        public void without_the_waiting_invites_everyone_else_is_listed_unless_nobody_may_be_missed()
+        {
+            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, Shares), (HttpMethod.Get, "/owned/pending", HttpStatusCode.InternalServerError, ""));
+
+            Subject.Shares("token", "abc").Select(s => s.Id).Should().Contain("41");
+            Subject.Invoking(p => p.EveryShare("token", "abc")).Should().Throw<MediaServerException>();
+        }
+
+        [Test]
+        public void turning_downloads_on_or_off_sends_only_that_for_the_account_or_the_email_invited()
+        {
+            Answers((HttpMethod.Post, "/api/v2/sharing_settings", HttpStatusCode.Created, "{}"));
+
+            Subject.SetDownloads("token", new MediaServerShare("41", "alice", "alice@example.com") { AccountId = "7" }, true);
+            Sent(HttpMethod.Post).ToString(Newtonsoft.Json.Formatting.None).Should().Be("""{"invitedId":7,"settings":{"allowSync":true}}""");
+            _sent.Clear();
+            Subject.SetDownloads("token", new MediaServerShare("57", "", "new@example.com"), false);
+            Sent(HttpMethod.Post).ToString(Newtonsoft.Json.Formatting.None).Should().Be("""{"invitedEmail":"new@example.com","settings":{"allowSync":false}}""");
+        }
+
         [Test]
         public void an_invite_still_waiting_for_the_account_keeps_the_share_plex_tv_answers_with()
         {
@@ -103,7 +162,7 @@ namespace Requestarr.Core.Test.MediaServers
             Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, "<MediaContainer />"),
                 (HttpMethod.Post, "/shared_servers", HttpStatusCode.OK, "<MediaContainer><SharedServer id=\"57\"><Section id=\"1001\" /></SharedServer></MediaContainer>"));
 
-            Subject.Invite("token", "abc", "alice", new[] { 1001 }).Should().Be("57");
+            Subject.Invite("token", "abc", "alice", new[] { 1001 }, false).Should().Be("57");
 
             _sent.Last().Headers.Accept.Should().Be("application/xml");
         }
@@ -113,7 +172,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, Shares), (HttpMethod.Put, "/shared_servers/41", HttpStatusCode.OK, ""));
 
-            Subject.Invite("token", "abc", "alice@example.com", new[] { 1001, 1002 }).Should().Be("41");
+            Subject.Invite("token", "abc", "alice@example.com", new[] { 1001, 1002 }, false).Should().Be("41");
 
             _sent.Should().NotContain(r => r.Method == HttpMethod.Post);
         }

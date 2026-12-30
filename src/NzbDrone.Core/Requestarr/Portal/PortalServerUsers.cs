@@ -16,16 +16,18 @@ namespace Requestarr.Core.Portal
     }
 
     // Someone the media server is shared with, or who owns it, who isn't linked to a member: their account, and the member
-    // suggested. Unnamed: what's known of one with no name or email, who can't be linked; null for any other.
-    public record PortalServerUser(string Id, string Username, string Email, int? MemberId, ServerUserMatch Match, bool OwnsServer = false, string Unnamed = null);
+    // suggested. Id: their share's. Unnamed: what's known of one with no name or email, who can't be linked; null for any
+    // other. Downloads: whether they may download, as the server says now; null when it doesn't say.
+    public record PortalServerUser(string Id, string Username, string Email, int? MemberId, ServerUserMatch Match, bool OwnsServer = false, string Unnamed = null, bool? Downloads = null);
 
     // A member who can be linked and has no account on the server yet.
     public record PortalLinkableMember(int Id, string Name);
 
     // The connected server's name (as its provider is called), its unlinked users with the members to pick from, and
     // everyone linked. OwnerKnown: whether the server said who owns it. Error: why the server's list couldn't be read.
+    // OffersDownloads and DownloadsNote: whether each person has a download switch, and what to know beside them.
     public record PortalServerUsers(string Server, bool OwnerKnown, IReadOnlyList<PortalServerUser> Users, IReadOnlyList<PortalLinkableMember> Members,
-                                    IReadOnlyList<MediaServerLink> Linked, string Error = null);
+                                    IReadOnlyList<MediaServerLink> Linked, string Error = null, bool OffersDownloads = false, string DownloadsNote = null);
 
     public interface IPortalServerUsers
     {
@@ -65,15 +67,17 @@ namespace Requestarr.Core.Portal
             // The owner first; the rest in the server's order (by name) within each kind of match.
             var users = all.Unlinked
                 .Select(s => suggested.TryGetValue(s.Id, out var pick)
-                    ? new PortalServerUser(s.Id, s.Username, s.Email, pick.MemberId, pick.Match, s.OwnsServer)
-                    : new PortalServerUser(s.Id, s.Username, s.Email, null, ServerUserMatch.None, s.OwnsServer, s.Unnamed))
+                    ? new PortalServerUser(s.Id, s.Username, s.Email, pick.MemberId, pick.Match, s.OwnsServer, Downloads: s.Downloads)
+                    : new PortalServerUser(s.Id, s.Username, s.Email, null, ServerUserMatch.None, s.OwnsServer, s.Unnamed, s.Downloads))
                 .OrderByDescending(u => u.OwnsServer)
                 .ThenByDescending(u => u.Match)
                 .ToList();
 
             var linkable = members.Select(m => new PortalLinkableMember(m.Member.Id, m.Member.DisplayName)).ToList();
 
-            return new PortalServerUsers(all.Server, all.Owner != null || all.Linked.Any(l => l.Owner != null), users, linkable, all.Linked, all.Error);
+            var isOwnerKnown = all.Owner != null || all.Linked.Any(l => l.Owner != null);
+
+            return new PortalServerUsers(all.Server, isOwnerKnown, users, linkable, all.Linked, all.Error, all.OffersDownloads, all.DownloadsNote);
         }
 
         // A link made here never replaces one: that's what changing it is for.

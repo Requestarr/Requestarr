@@ -11,7 +11,9 @@ import { kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import SelectCell from '../../Components/Select/SelectCell';
 import { PortalServerUser, PortalServerUsers } from '../../PortalTypes';
+import DownloadsSwitch from './DownloadsSwitch';
 import ServerAccount from './ServerAccount';
+import { Downloads } from './useDownloads';
 import styles from './ServerUsersTable.css';
 
 // One of the server's users as a row: Servarr's select state keys rows by a number.
@@ -29,7 +31,7 @@ const TAGS = {
   none: { kind: kinds.DEFAULT, label: 'PortalMatchNone' },
 } as const;
 
-function columns(server: string): Column[] {
+function columns({ server, offersDownloads }: PortalServerUsers): Column[] {
   return [
     {
       name: 'user',
@@ -41,17 +43,42 @@ function columns(server: string): Column[] {
       label: () => translate('PortalDiscordMember'),
       isVisible: true,
     },
+    {
+      name: 'downloads',
+      label: () => translate('PortalDownloads'),
+      isVisible: offersDownloads,
+    },
   ];
+}
+
+// The owner has every library and no share of their own to change.
+function DownloadsCell({ row, downloads }: { row: Row; downloads: Downloads }) {
+  return (
+    <TableRowCell>
+      {row.ownsServer ? (
+        translate('PortalDownloadsOwner')
+      ) : (
+        <DownloadsSwitch
+          downloads={downloads}
+          shareId={row.shareId}
+          allowed={row.downloads}
+        />
+      )}
+    </TableRowCell>
+  );
 }
 
 interface RowProps {
   row: Row;
+
+  // Null where the server has no download setting.
+  downloads: Downloads | null;
   picked: number | null;
   choices: { key: string; value: string }[];
   onPick: (rowId: number, memberId: number | null) => void;
 }
 
-function UserRow({ row, picked, choices, onPick }: RowProps) {
+function UserRow({ row, downloads, picked, choices, onPick }: RowProps) {
   const tag = TAGS[row.match];
   const onChange = useCallback(
     ({ value }: { value: string }) =>
@@ -78,17 +105,19 @@ function UserRow({ row, picked, choices, onPick }: RowProps) {
           onChange={onChange}
         />
       </TableRowCell>
+      {downloads && <DownloadsCell row={row} downloads={downloads} />}
     </TableRow>
   );
 }
 
 // Someone the server gives no name for: what's known of them, and nothing to link.
-function UnnamedRow({ row }: { row: Row }) {
+function UnnamedRow({ row, downloads }: Pick<RowProps, 'row' | 'downloads'>) {
   return (
     <TableRow>
       <SelectCell id={row.id} isDisabled={true} />
       <TableRowCell>{row.unnamed}</TableRowCell>
       <TableRowCell />
+      {downloads && <DownloadsCell row={row} downloads={downloads} />}
     </TableRow>
   );
 }
@@ -96,6 +125,7 @@ function UnnamedRow({ row }: { row: Row }) {
 interface ServerUsersTableProps {
   list: PortalServerUsers;
   rows: Row[];
+  downloads: Downloads;
   picks: Record<number, number | null>;
   onPick: (rowId: number, memberId: number | null) => void;
 }
@@ -104,9 +134,11 @@ interface ServerUsersTableProps {
 function ServerUsersTable({
   list,
   rows,
+  downloads,
   picks,
   onPick,
 }: ServerUsersTableProps) {
+  const offered = list.offersDownloads ? downloads : null;
   const [{ allSelected, allUnselected }, selectDispatch] = useSelect();
   const choices = [
     { key: NOBODY, value: translate('None') },
@@ -123,17 +155,18 @@ function ServerUsersTable({
       selectAll={true}
       allSelected={allSelected}
       allUnselected={allUnselected}
-      columns={columns(list.server)}
+      columns={columns(list)}
       onSelectAllChange={onSelectAllChange}
     >
       <TableBody>
         {rows.map((row) =>
           row.unnamed ? (
-            <UnnamedRow key={row.id} row={row} />
+            <UnnamedRow key={row.id} row={row} downloads={offered} />
           ) : (
             <UserRow
               key={row.id}
               row={row}
+              downloads={offered}
               picked={picks[row.id] ?? null}
               choices={choices}
               onPick={onPick}

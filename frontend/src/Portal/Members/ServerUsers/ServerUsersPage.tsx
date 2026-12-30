@@ -13,6 +13,7 @@ import LinkedUsers from './LinkedUsers';
 import ServerUsersTable, { Row } from './ServerUsersTable';
 import ServerUsersToolbar from './ServerUsersToolbar';
 import UnlinkedMembers from './UnlinkedMembers';
+import useDownloads, { Downloads } from './useDownloads';
 import { LinkOutcome, useLink, usePicks } from './useServerUserLinks';
 
 interface UsersProps {
@@ -29,20 +30,27 @@ interface UsersProps {
 function ToMatch({
   list,
   rows,
+  downloads,
   picks,
   onPick,
-}: { list: PortalServerUsers; rows: Row[] } & ReturnType<typeof usePicks>) {
-  const { error, server } = list;
+}: {
+  list: PortalServerUsers;
+  rows: Row[];
+  downloads: Downloads;
+} & ReturnType<typeof usePicks>) {
+  const { error, server, downloadsNote } = list;
 
   if (rows.length) {
     return (
       <>
         <Alert kind={kinds.INFO}>
-          {translate('PortalMatchAccounts', { server })}
+          <div>{translate('PortalMatchAccounts', { server })}</div>
+          <div>{downloadsNote}</div>
         </Alert>
         <ServerUsersTable
           list={list}
           rows={rows}
+          downloads={downloads}
           picks={picks}
           onPick={onPick}
         />
@@ -52,7 +60,8 @@ function ToMatch({
 
   return error ? null : (
     <Alert kind={kinds.INFO}>
-      {translate('PortalEveryoneLinked', { server })}
+      <div>{translate('PortalEveryoneLinked', { server })}</div>
+      <div>{downloadsNote}</div>
     </Alert>
   );
 }
@@ -93,6 +102,7 @@ function Users(props: UsersProps) {
   } = props;
   const [{ selectedState }] = useSelect();
   const { picks, onPick } = usePicks(rows);
+  const downloads = useDownloads(list, reload);
   const { isLinking, outcome, link } = linking;
   const confirmed = useMemo(
     () => rows.filter((r) => selectedState[r.id] && picks[r.id] != null),
@@ -114,7 +124,8 @@ function Users(props: UsersProps) {
       title={translate('PortalServerUsers', { server: list.server })}
     >
       <ServerUsersToolbar
-        server={list.server}
+        list={list}
+        downloads={downloads}
         confirmed={confirmed.length}
         isRefreshing={isRefreshing}
         isLinking={isLinking}
@@ -123,10 +134,17 @@ function Users(props: UsersProps) {
       />
       <PageContentBody>
         <Outcome outcome={outcome} />
+        <Outcome outcome={downloads.notice} />
         <Unread list={list} />
-        <ToMatch list={list} rows={rows} picks={picks} onPick={onPick} />
+        <ToMatch
+          list={list}
+          rows={rows}
+          downloads={downloads}
+          picks={picks}
+          onPick={onPick}
+        />
         <UnlinkedMembers list={list} picks={picks} onLinked={onLinkChanged} />
-        <LinkedUsers list={list} action={linkAction} />
+        <LinkedUsers list={list} action={linkAction} downloads={downloads} />
       </PageContentBody>
     </PageContent>
   );

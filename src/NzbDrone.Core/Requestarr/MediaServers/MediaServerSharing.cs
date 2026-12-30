@@ -255,6 +255,13 @@ namespace Requestarr.Core.MediaServers
                 return;
             }
 
+            // Removed, not only suspended: they're new if they ever come back.
+            if (user.Status == UserStatus.Removed && account.Downloads != null)
+            {
+                account.Downloads = null;
+                SaveShare(account);
+            }
+
             var wanted = Wanted(user, server);
             var keys = wanted.Select(l => l.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
 
@@ -276,6 +283,7 @@ namespace Requestarr.Core.MediaServers
                     return;
                 }
 
+                RememberDownloads(server, user, account, keys);
                 invited = Apply(server, account, keys);
             }
             catch (MediaServerException ex)
@@ -289,6 +297,16 @@ namespace Requestarr.Core.MediaServers
             if (invited)
             {
                 await ToldInvitedAsync(user, account, wanted);
+            }
+        }
+
+        // A share about to end for someone still a member (suspended, or all their access off) is one they get back as it was.
+        private static void RememberDownloads(IMediaServer server, RequestarrUser user, MediaServerAccount account, List<string> keys)
+        {
+            if (user.Status != UserStatus.Removed && account.HasOwnShare() && Target(account, keys).Count == 0)
+            {
+                // Tried again after the share did end, it isn't listed: what was remembered then stays.
+                account.Downloads = server.Shares().FirstOrDefault(s => s.Id == account.RemoteShareId)?.Downloads ?? account.Downloads;
             }
         }
 
@@ -382,7 +400,7 @@ namespace Requestarr.Core.MediaServers
             var wasShared = account.RemoteShareId != null;
 
             // Relinked to another account: the old account's share is let go before the new one's starts.
-            if (wasShared && account.SharedWith != account.Username)
+            if (wasShared && account.SharedWith != account.Username && !IsUnderItsOtherName(server, account))
             {
                 Release(server, account);
             }
@@ -400,7 +418,7 @@ namespace Requestarr.Core.MediaServers
                     account.KeptLibraries = new List<string>();
                 }
 
-                shareId = server.Share(account.Username, adopted == null ? current : null, keys);
+                shareId = server.Share(account.Username, adopted == null ? current : null, keys, account.Downloads);
             }
 
             // A new share is a new invite, including one sent again because the member left the old share.
@@ -419,8 +437,18 @@ namespace Requestarr.Core.MediaServers
             return invited;
         }
 
+        // Relinked by the name or email the same account also goes by: its share, and its settings, stay as they are.
+        private static bool IsUnderItsOtherName(IMediaServer server, MediaServerAccount account) =>
+            server.Shares().Any(s => s.Id == account.RemoteShareId && s.IsFor(account.Username));
+
         private static void SetStatus(MediaServerAccount account, bool invited, MediaServerShare takenOver, bool ended)
         {
+            // Back on the server, which keeps the setting from here on.
+            if (account.RemoteShareId != null)
+            {
+                account.Downloads = null;
+            }
+
             // The invite of a share taken over may still wait for the friend: they're in once they accept it.
             if (invited || takenOver is { Accepted: null })
             {
@@ -487,7 +515,7 @@ namespace Requestarr.Core.MediaServers
             }
             else if (account.LosesLibraries())
             {
-                server.Share(account.SharedWith, account.RemoteShareId, Array.Empty<string>());
+                server.Share(account.SharedWith, account.RemoteShareId, Array.Empty<string>(), null);
             }
             else if (account.ShareError != null || !account.KeptLibraries.ToHashSet().SetEquals(account.SharedLibraries ?? new List<string>()))
             {
@@ -501,7 +529,7 @@ namespace Requestarr.Core.MediaServers
         {
             other.KeptLibraries = (other.KeptLibraries ?? new List<string>()).Intersect(kept ?? new List<string>()).ToList();
             other.SharedLibraries = Target(other, _users.Find(other.UserId.Value) is { } user ? Wanted(user, server).Select(l => l.Key) : Array.Empty<string>());
-            other.RemoteShareId = server.Share(other.Username, other.RemoteShareId, other.SharedLibraries);
+            other.RemoteShareId = server.Share(other.Username, other.RemoteShareId, other.SharedLibraries, null);
             other.SharedWith = other.RemoteShareId == null ? null : other.Username;
             SaveShare(other);
         }
@@ -551,7 +579,7 @@ namespace Requestarr.Core.MediaServers
 
         // Only the share's fields: an admin may be relinking the account meanwhile, and its name is theirs to save.
         private void SaveShare(MediaServerAccount account) =>
-            _accounts.SetFields(account, a => a.RemoteShareId, a => a.SharedWith, a => a.SharedLibraries, a => a.KeptLibraries, a => a.OwnerId, a => a.ShareError, a => a.ShareStatus, a => a.SetupFrom);
+            _accounts.SetFields(account, a => a.RemoteShareId, a => a.SharedWith, a => a.SharedLibraries, a => a.KeptLibraries, a => a.OwnerId, a => a.ShareError, a => a.ShareStatus, a => a.SetupFrom, a => a.Downloads);
 
         private static string AuditAction(bool invited, bool unshared)
         {

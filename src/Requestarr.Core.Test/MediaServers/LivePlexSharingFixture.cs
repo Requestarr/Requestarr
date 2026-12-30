@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Xml.Linq;
@@ -28,6 +29,8 @@ namespace Requestarr.Core.Test.MediaServers
         // The dev stack's plex.tv stand-in, also compared with real plex.tv (LivePlexTvStandInFixture).
         internal static readonly HttpClient StandIn = new() { BaseAddress = new Uri($"http://localhost:{Environment.GetEnvironmentVariable("DEV_PLEX_TV_TEST_PORT") ?? "33401"}") };
 
+        private string _token;
+
         protected override string Account => PlexAccount;
         protected override string AccountInLog => PlexAccount;
 
@@ -42,6 +45,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             Mocker.SetConstant<IPlexServerApi>(Mocker.Resolve<PlexServerApi>());
             var token = SignInAtStandIn(Mocker, out var plexTv);
+            _token = token;
             var server = plexTv.Servers(token).Single();
             var libraries = XDocument.Parse(Get(StandIn, $"/api/servers/{server.Id}", token)).Descendants("Section")
                 .Select(s => new PlexLibrary { Key = (string)s.Attribute("key"), Title = (string)s.Attribute("title"), Type = TypeOf((string)s.Attribute("type")) })
@@ -65,10 +69,40 @@ namespace Requestarr.Core.Test.MediaServers
         protected override bool InviteWaits => true;
 
         // As the account's owner would in Plex.
-        protected override async Task AcceptAsync()
+        protected override Task AcceptAsync()
         {
-            using var accepted = await StandIn.PostAsync($"/stand-in/accept?username={PlexAccount}", null);
+            AcceptAtStandIn(new[] { PlexAccount });
+
+            return Task.CompletedTask;
+        }
+
+        internal static void AcceptAtStandIn(IEnumerable<string> accounts)
+        {
+            using var accepted = StandIn.PostAsync($"/stand-in/accept?{string.Join("&", accounts.Select(a => "username=" + a))}", null).GetAwaiter().GetResult();
             accepted.EnsureSuccessStatusCode();
+        }
+
+        protected override async Task<bool?> DownloadsInPlexAsync()
+        {
+            using var read = JsonDocument.Parse(await StandIn.GetStringAsync("/stand-in/shares"));
+
+            return read.RootElement.GetProperty("shares").EnumerateArray()
+                .Where(s => s.GetProperty("username").GetString() == PlexAccount)
+                .Select(s => (bool?)(s.GetProperty("allowSync").GetString() == "1"))
+                .SingleOrDefault();
+        }
+
+        protected override async Task SetDownloadsInPlexAsync(bool allowed)
+        {
+            using var read = JsonDocument.Parse(await StandIn.GetStringAsync("/stand-in/shares"));
+            var id = read.RootElement.GetProperty("shares").EnumerateArray().Single(s => s.GetProperty("username").GetString() == PlexAccount).GetProperty("id").GetString();
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v2/sharing_settings")
+            {
+                Content = new StringContent($"{{\"invitedId\":{id},\"settings\":{{\"allowSync\":{(allowed ? "true" : "false")}}}}}", Encoding.UTF8, "application/json")
+            };
+            request.Headers.Add("X-Plex-Token", _token);
+            using var answer = await StandIn.SendAsync(request);
+            answer.EnsureSuccessStatusCode();
         }
 
         protected override Task CleanUpAsync() => EndStandInSharesAsync("username", PlexAccount);

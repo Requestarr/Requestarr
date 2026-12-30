@@ -27,9 +27,11 @@ namespace Requestarr.Core.Test.MediaServers
     // way), the test member onboarded (movies needing approval, TV automatic, music off), asking to link a Plex account
     // from their panel's form, and the portal approving it. The account then has exactly the movie and TV libraries, and
     // the member's channel and the admin channel say so. Once the invite is accepted, with the bot off, the member gets
-    // Plex's setup steps in their channel, once, when it's back. TV turned off leaves only movies; suspending ends the share and
-    // restoring shares again; removing ends it and keeps the link. What the account has is read back after each step,
-    // each check its own way. Needs the stack's Requestarr stopped (it uses the dev bot) and the dev stack's Plex up.
+    // Plex's setup steps in their channel, once, when it's back. They can't download until an admin allows it; allowed, they
+    // still can after each change below, and one made in Plex itself shows in Requestarr. TV turned off leaves only
+    // movies; suspending ends the share and restoring shares again; removing ends it and keeps the link. What the account
+    // has is read back after each step, each check its own way. Needs the stack's Requestarr stopped (it uses the dev bot)
+    // and the dev stack's Plex up.
     public abstract class LivePlexSharingCheck : DbTest
     {
         protected static readonly Actor Admin = Actor.Web("qa-checks");
@@ -54,6 +56,12 @@ namespace Requestarr.Core.Test.MediaServers
         protected virtual bool InviteWaits => false;
 
         protected virtual Task AcceptAsync() => Task.CompletedTask;
+
+        // Whether the account may download, read from the server's own side, and changing it there as the admin would in
+        // Plex.
+        protected abstract Task<bool?> DownloadsInPlexAsync();
+
+        protected abstract Task SetDownloadsInPlexAsync(bool allowed);
 
         // Every share and invite the check made ended.
         protected abstract Task CleanUpAsync();
@@ -128,6 +136,7 @@ namespace Requestarr.Core.Test.MediaServers
                 noted.Should().Contain(Account);
 
                 await SetupStepsAsync(live, user.Id, channel);
+                await DownloadsSwitchedAsync();
 
                 // 2. TV turned off: only movies stay shared, on the same share.
                 var changed = people.ChangeAccess(user.Id, new[] { new MemberAccessChange(ContentType.Tv, AccessState.Off) }, Admin);
@@ -135,6 +144,7 @@ namespace Requestarr.Core.Test.MediaServers
                 Log($"[access] TV off: {changed.Message} | {AccountInLog} has: {Describe(shared)}");
                 Stored("[access]", user.Id);
                 shared.Should().BeEquivalentTo(MoviesOnly);
+                await DownloadsAreAsync("[downloads] after the libraries changed:", true);
 
                 // 3. Suspended: nothing shared; restored: shared again (a new invite they accept).
                 await people.SuspendAsync(user.Id, Admin);
@@ -145,6 +155,7 @@ namespace Requestarr.Core.Test.MediaServers
                 Stored("[suspend]", user.Id);
                 whileSuspended.Should().BeEmpty();
                 restored.Should().BeEquivalentTo(MoviesOnly);
+                await DownloadsAreAsync("[downloads] suspended and back:", true);
 
                 // The new invite, sent before an update that brought the steps and accepted after it: one library now.
                 if (InviteWaits)
@@ -163,6 +174,53 @@ namespace Requestarr.Core.Test.MediaServers
                 account.Should().NotBeNull();
                 account.ShareStatus.Should().Be(ShareStatus.Revoked);
             }
+
+            await NewPeopleAsync();
+        }
+
+        // Off for someone new while nothing was changed; then on, by Requestarr, and off and on again in Plex itself.
+        private async Task DownloadsSwitchedAsync()
+        {
+            var links = Mocker.Resolve<MediaServerLinks>();
+            var link = links.All().Linked.Single();
+            await DownloadsAreAsync("[downloads] newly invited:", false);
+            link.Downloads.Should().BeFalse();
+
+            var allowed = Mocker.Resolve<MediaServerDownloads>().Set(link.ShareId, true, Admin);
+            Log($"[downloads] turned on: {Hidden(allowed.Message)}");
+            allowed.Success.Should().BeTrue();
+            await DownloadsAreAsync("[downloads] turned on:", true);
+
+            foreach (var inPlex in new[] { false, true })
+            {
+                await SetDownloadsInPlexAsync(inPlex);
+                var shown = links.All().Linked.Single().Downloads;
+                Log($"[downloads] turned {MediaServerText.OnOrOff(inPlex)} in Plex: Requestarr shows {shown}");
+                shown.Should().Be(inPlex);
+            }
+        }
+
+        // The connection's own setting decides for someone new, also one who had it otherwise before.
+        private async Task NewPeopleAsync()
+        {
+            var plex = Mocker.GetMock<IMediaServerFactory>().Object.FirstConnected();
+            var settings = (PlexSettings)plex.Definition.Settings;
+            var library = settings.Libraries.Where(l => l.Type != null).Select(l => l.Key).Take(1).ToList();
+
+            foreach (var allowed in new[] { true, false })
+            {
+                settings.AllowDownloads = allowed;
+                var share = plex.Share(Account, null, library, null);
+                await DownloadsAreAsync($"[downloads] invited with Allow downloads {MediaServerText.OnOrOff(allowed)}:", allowed);
+                plex.Share(Account, share, Array.Empty<string>(), null);
+            }
+        }
+
+        private async Task DownloadsAreAsync(string step, bool expected)
+        {
+            var now = await DownloadsInPlexAsync();
+            Log($"{step} {(now == null ? "not said" : MediaServerText.OnOrOff(now.Value))}, read from Plex's side");
+            now.Should().Be(expected);
         }
 
         // Nothing while the invite waits, nor while the bot is off when it's accepted; the steps once it's back, and not again

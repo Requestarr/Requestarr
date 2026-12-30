@@ -9,6 +9,13 @@
   margin-top: 4px;
 }
 
+/* As Servarr's own box in a row (TableSelectCell). */
+.switch {
+  composes: input from '~Components/Form/CheckInput.css';
+
+  margin: 0;
+}
+
 .linked {
   margin-top: 30px;
 }

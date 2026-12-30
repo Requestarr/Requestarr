@@ -36,6 +36,9 @@ namespace Requestarr.Http.Portal
     // The member a link goes to.
     public record MoveLinkBody(int MemberId);
 
+    // Whether the person may download from the media server.
+    public record DownloadsBody(bool Allowed);
+
     public record AccessLevel(ContentType ContentType, AccessState State);
 
     public record ApproveAccessBody(List<AccessLevel> Levels);
@@ -50,16 +53,18 @@ namespace Requestarr.Http.Portal
         private readonly IPortalOnboarding _onboarding;
         private readonly IPortalServerUsers _serverUsers;
         private readonly IMediaServerLinks _links;
+        private readonly IMediaServerDownloads _downloads;
         private readonly IPortalMediaServerFix _fix;
         private readonly IMediaServerProblems _problems;
 
-        public PortalActionsController(IPortalActions actions, IPortalMemberActions members, IPortalOnboarding onboarding, IPortalServerUsers serverUsers, IMediaServerLinks links, IPortalMediaServerFix fix, IMediaServerProblems problems)
+        public PortalActionsController(IPortalActions actions, IPortalMemberActions members, IPortalOnboarding onboarding, IPortalServerUsers serverUsers, IMediaServerLinks links, IMediaServerDownloads downloads, IPortalMediaServerFix fix, IMediaServerProblems problems)
         {
             _actions = actions;
             _members = members;
             _onboarding = onboarding;
             _serverUsers = serverUsers;
             _links = links;
+            _downloads = downloads;
             _fix = fix;
             _problems = problems;
         }
@@ -260,6 +265,13 @@ namespace Requestarr.Http.Portal
 
         [HttpDelete("/api/v1/portal/members/{id:int}/media-link")]
         public Task<IActionResult> Unlink(int id) => Act(admin => Task.FromResult(_links.Unlink(id, admin)));
+
+        [HttpPost("/api/v1/portal/server-users/{shareId}/downloads")]
+        public Task<IActionResult> SetDownloads(string shareId, [FromBody] DownloadsBody body) =>
+            body == null ? Missing() : Act(admin => Task.FromResult(_downloads.Set(shareId, body.Allowed, admin)));
+
+        [HttpPost("/api/v1/portal/server-users/downloads/turn-off")]
+        public Task<IActionResult> TurnOffDownloads() => Act(admin => Task.FromResult(_downloads.TurnOffForEveryone(admin)));
 
         [HttpPost("/api/v1/portal/members/{id:int}/post-history")]
         public Task<IActionResult> PostHistory(int id) => Act(admin => Task.FromResult(_members.PostHistory(id, admin)));

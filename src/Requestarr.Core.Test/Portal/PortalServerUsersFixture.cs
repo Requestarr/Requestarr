@@ -27,8 +27,8 @@ namespace Requestarr.Core.Test.Portal
             Mocker.SetConstant<IMediaServerLinks>(Mocker.Resolve<MediaServerLinks>());
             _shares = new List<MediaServerShare>
             {
-                new("1", "oneradchad", "chad@example.com"),
-                new("2", "linked-already", "linked@example.com"),
+                new("1", "oneradchad", "chad@example.com") { Downloads = true },
+                new("2", "linked-already", "linked@example.com") { Downloads = false },
                 new("3", "stranger", "stranger@example.com")
             };
             _accounts = new List<MediaServerAccount> { new() { UserId = 20, Provider = MediaServerProvider.Plex, Username = "LINKED@example.com" } };
@@ -67,10 +67,10 @@ namespace Requestarr.Core.Test.Portal
 
             list.Server.Should().Be("Plex");
             list.Users.Should().Equal(
-                new PortalServerUser("1", "oneradchad", "chad@example.com", 10, ServerUserMatch.Same),
+                new PortalServerUser("1", "oneradchad", "chad@example.com", 10, ServerUserMatch.Same, Downloads: true),
                 new PortalServerUser("3", "stranger", "stranger@example.com", null, ServerUserMatch.None));
             list.Members.Select(m => m.Name).Should().Equal("Chad", "Paused");
-            list.Linked.Should().Equal(new MediaServerLink(20, "Linked", "LINKED@example.com", false));
+            list.Linked.Should().Equal(new MediaServerLink(20, "Linked", "LINKED@example.com", false, ShareId: "2", Downloads: false));
         }
 
         [Test]

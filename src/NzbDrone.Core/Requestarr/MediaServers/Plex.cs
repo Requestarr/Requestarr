@@ -29,6 +29,10 @@ namespace Requestarr.Core.MediaServers
         // Plex's own web app finds the server by its ID, wherever the admin is.
         public override string PageOf(string key) => $"https://app.plex.tv/desktop/#!/server/{Settings.ServerId}/details?key={Uri.EscapeDataString($"/library/metadata/{key}")}";
 
+        public override bool OffersDownloads => true;
+
+        public override string DownloadsNote => MediaServerText.PlexDownloadsNote;
+
         public override bool ShowsEditions => Settings.Editions && Settings.PlexPass;
 
         public override ValidationResult Test()
@@ -113,7 +117,7 @@ namespace Requestarr.Core.MediaServers
                 .ToList();
 
         // Plex shares through the admin's account on plex.tv, which numbers the libraries its own way.
-        public override string Share(string username, string shareId, IReadOnlyCollection<string> libraries)
+        public override string Share(string username, string shareId, IReadOnlyCollection<string> libraries, bool? downloads)
         {
             var sections = SectionsFor(libraries);
 
@@ -130,8 +134,10 @@ namespace Requestarr.Core.MediaServers
 
             return shareId != null && _plexTv.UpdateShare(Settings.AuthToken, Settings.ServerId, shareId, sections)
                 ? shareId
-                : _plexTv.Invite(Settings.AuthToken, Settings.ServerId, username, sections);
+                : _plexTv.Invite(Settings.AuthToken, Settings.ServerId, username, sections, downloads ?? Settings.AllowDownloads);
         }
+
+        public override void SetDownloads(MediaServerShare share, bool allowed) => _plexTv.SetDownloads(Settings.AuthToken, share, allowed);
 
         public override string Adopt(string shareId, IReadOnlyCollection<string> libraries)
         {
@@ -162,6 +168,8 @@ namespace Requestarr.Core.MediaServers
                 .Select(s => s with { Libraries = (s.Libraries ?? Array.Empty<string>()).Where(keys.ContainsKey).Select(id => keys[id]).ToList() })
                 .ToList();
         }
+
+        public override IReadOnlyList<MediaServerShare> EveryShare() => _plexTv.EveryShare(Settings.AuthToken, Settings.ServerId);
 
         // The libraries as the server names them now, or as they were when mapped while it can't be reached.
         public override MediaServerSetup Setup(IReadOnlyCollection<string> libraries)

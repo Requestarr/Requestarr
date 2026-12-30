@@ -342,6 +342,9 @@ export interface PortalServerUser {
 
   // What's known of someone with neither name nor email, who can't be linked.
   unnamed: string | null;
+
+  // Whether they may download, as the server says now; left out when it doesn't say.
+  downloads?: boolean;
   memberId: number | null;
   match: ServerUserMatch;
 }
@@ -356,6 +359,10 @@ export interface MediaServerLink {
 
   // The account as the server has it when it owns the server; null for any other.
   owner: { username: string; email: string } | null;
+
+  // Its share, and whether it may download, as the server says now; left out when it doesn't say.
+  shareId?: string;
+  downloads?: boolean;
 }
 
 // One member's link and the accounts it can be changed to, for the window on their page.
@@ -373,6 +380,10 @@ export interface PortalServerUsers {
   error?: string;
   server: string;
   ownerKnown: boolean;
+
+  // Whether each person's downloads can be turned on and off, and what to know beside the switches.
+  offersDownloads: boolean;
+  downloadsNote?: string;
   users: PortalServerUser[];
   members: { id: number; name: string }[];
   linked: MediaServerLink[];

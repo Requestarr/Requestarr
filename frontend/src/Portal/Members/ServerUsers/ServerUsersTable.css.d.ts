@@ -4,6 +4,7 @@ interface CssExports {
   'actions': string;
   'linked': string;
   'member': string;
+  'switch': string;
   'tag': string;
   'unlink': string;
 }

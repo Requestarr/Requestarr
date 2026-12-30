@@ -33,6 +33,7 @@ import {
 } from '../PortalTypes';
 import { RequestTableRow } from '../Requests/requestCell';
 import usePortal from '../usePortal';
+import MediaAccountDetail from './MediaAccount/MediaAccountDetail';
 import useMediaServer from './MediaAccount/useMediaServer';
 import { memberStatusKind } from './MemberStatusLabel';
 import useMemberDetailActions from './useMemberDetailActions';
@@ -49,18 +50,35 @@ function DiscordId({ id }: { id: string }) {
   );
 }
 
+interface SummaryProps {
+  detail: PortalMemberDetail;
+  server?: string;
+  round: number;
+  onDone: () => void;
+}
+
 // The member's rows, title then value: their account on the media server, who they are, then one row per type they have
 // a setting for; a row with nothing to show is left out.
 function memberRows(
-  detail: PortalMemberDetail,
-  server: string | undefined,
+  { detail, server, round, onDone }: SummaryProps,
   dateText: (date: string | null) => string
 ): [string, ReactNode][] {
   const { member } = detail;
   const rows: [string, ReactNode][] = [
     [
       translate('PortalServerAccount', { server: server ?? '' }),
-      server && (member.mediaAccount ?? translate('PortalNotLinked')),
+      server &&
+        (member.mediaAccount ? (
+          <MediaAccountDetail
+            key={member.mediaAccount}
+            memberId={member.id}
+            account={member.mediaAccount}
+            round={round}
+            onDone={onDone}
+          />
+        ) : (
+          translate('PortalNotLinked')
+        )),
     ],
     [
       translate('PortalDiscordId'),
@@ -79,18 +97,13 @@ function memberRows(
   return rows.filter(([, value]) => value);
 }
 
-interface SummaryProps {
-  detail: PortalMemberDetail;
-  server?: string;
-}
-
-function Summary({ detail, server }: SummaryProps) {
+function Summary(props: SummaryProps) {
   const dateText = useDateText();
 
   return (
     <FieldSet legend={translate('Details')}>
       <DescriptionList>
-        {memberRows(detail, server, dateText).map(([title, value]) => (
+        {memberRows(props, dateText).map(([title, value]) => (
           <DescriptionListItem key={title} title={title} data={value} />
         ))}
       </DescriptionList>
@@ -220,7 +233,12 @@ function MemberDetail({ detail, round, onDone }: MemberDetailProps) {
           }
         />
         <div className={detailsStyles.contentContainer}>
-          <Summary detail={detail} server={server} />
+          <Summary
+            detail={detail}
+            server={server}
+            round={round}
+            onDone={onDone}
+          />
           <MemberSections detail={detail} round={round} />
         </div>
       </PageContentBody>

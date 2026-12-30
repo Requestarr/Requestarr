@@ -17,8 +17,9 @@ namespace Requestarr.Core.Test.MediaServers
     // Live: the dev stack's plex.tv stand-in (docker/plex-tv-stand-in.py) still answers like real plex.tv, so the fast
     // checks that use it prove something. Each call Requestarr makes to plex.tv is made to both, as the test server owner
     // on real plex.tv (PlexTvTestAccounts) and signed in at the stand-in, both about the dev stack's test Plex: signing
-    // in, the server list, the server's libraries, its shares, and inviting the test member, updating and ending the
-    // share, then updating and ending it again once it's gone. Every field the stand-in answers with must be in real
+    // in, the server list, the server's libraries, its shares, and inviting the test member, changing whether they may
+    // download, updating and ending the share, then updating and ending it again once it's gone; and inviting an email
+    // with no account, which waits, changing its downloads and ending it. Every field the stand-in answers with must be in real
     // plex.tv's answer, of the same kind, and both must answer each call alike (a success, or the same refusal). Only
     // the names of fields are logged, never values. At the end the share is ended on both. Never runs in CI
     // (ManualTest). Needs the dev stack up, its test Plex claimed by the test server owner.
@@ -26,6 +27,11 @@ namespace Requestarr.Core.Test.MediaServers
     [ManualTest]
     public class LivePlexTvStandInFixture : CoreTest
     {
+        // An address nobody has (example.com is kept for that), so its invite only ever waits.
+        private const string NoAccount = "requestarr-check@example.com";
+
+        private const string SettingsPath = "/api/v2/sharing_settings";
+
         private readonly List<string> _differences = new();
 
         // The share this check made at the stand-in, ended at the end: the dev stack's test member keeps their own.
@@ -51,6 +57,7 @@ namespace Requestarr.Core.Test.MediaServers
             }
 
             UseRealHttp();
+            var downloadsBefore = PlexTvTestAccounts.MemberDownloads();
             var real = new Side(PlexTvTestAccounts.PlexTvAddress, PlexTvTestAccounts.OwnerToken);
             var standIn = new Side(LivePlexSharingFixture.StandIn.BaseAddress.ToString().TrimEnd('/'), LivePlexSharingFixture.SignInAtStandIn(Mocker, out _));
 
@@ -61,6 +68,12 @@ namespace Requestarr.Core.Test.MediaServers
             finally
             {
                 var endedOnPlexTv = PlexTvTestAccounts.CleanUp(serverId);
+                if (downloadsBefore is { } before)
+                {
+                    PlexTvTestAccounts.SetMemberDownloads(before);
+                }
+
+                await LivePlexSharingFixture.EndStandInSharesAsync("username", NoAccount);
                 if (_standInShare != null)
                 {
                     await LivePlexSharingFixture.EndStandInSharesAsync("id", _standInShare);
@@ -87,19 +100,27 @@ namespace Requestarr.Core.Test.MediaServers
             Both(real, standIn, "its shares, before the invite", HttpMethod.Get, _ => sharesPath, xml: true, fields: false);
 
             var movies = new Dictionary<Side, string> { [real] = MoviesId(servers.Real), [standIn] = MoviesId(servers.StandIn) };
-            var invite = (Func<Side, string>)(side => $"{{\"server_id\":\"{serverId}\",\"shared_server\":{{\"library_section_ids\":[{movies[side]}],\"invited_email\":\"{member}\"}},\"sharing_settings\":{{}}}}");
-            var invited = Both(real, standIn, "invite the test member", HttpMethod.Post, _ => sharesPath, xml: true, body: invite);
+            var invite = (Func<Side, string, string>)((side, who) => $"{{\"server_id\":\"{serverId}\",\"shared_server\":{{\"library_section_ids\":[{movies[side]}],\"invited_email\":\"{who}\"}},\"sharing_settings\":{{\"allowSync\":\"0\"}}}}");
+            var invited = Both(real, standIn, "invite the test member", HttpMethod.Post, _ => sharesPath, xml: true, body: side => invite(side, member));
             var listed = Both(real, standIn, "its shares, the invite", HttpMethod.Get, _ => sharesPath, xml: true);
             Log($"the invite's answer names the share: plex.tv {Names(invited.Real)}, the stand-in {Names(invited.StandIn)}");
 
             var share = new Dictionary<Side, string> { [real] = ShareId(listed.Real), [standIn] = ShareId(listed.StandIn) };
             _standInShare = share[standIn];
             var sharePath = (Func<Side, string>)(side => $"{sharesPath}/{share[side]}");
+            var account = new Dictionary<Side, string> { [real] = AccountId(listed.Real), [standIn] = AccountId(listed.StandIn) };
+            Both(real, standIn, "allow the member's downloads", HttpMethod.Post, _ => SettingsPath, body: side => $"{{\"invitedId\":{account[side]},\"settings\":{{\"allowSync\":true}}}}");
             var update = (Func<Side, string>)(side => $"{{\"server_id\":\"{serverId}\",\"shared_server\":{{\"library_section_ids\":[{movies[side]}]}}}}");
             Both(real, standIn, "update the share", HttpMethod.Put, sharePath, xml: true, body: update);
             Both(real, standIn, "end the share", HttpMethod.Delete, sharePath, xml: true);
             Both(real, standIn, "update the share once it's gone", HttpMethod.Put, sharePath, xml: true, body: update);
             Both(real, standIn, "end the share once it's gone", HttpMethod.Delete, sharePath, xml: true);
+
+            var waiting = Both(real, standIn, "invite an email with no account", HttpMethod.Post, _ => sharesPath, xml: true, body: side => invite(side, NoAccount));
+            Both(real, standIn, "the invites waiting", HttpMethod.Get, _ => "/api/v2/shared_servers/owned/pending");
+            Both(real, standIn, "allow the invited email's downloads", HttpMethod.Post, _ => SettingsPath, body: _ => $"{{\"invitedEmail\":\"{NoAccount}\",\"settings\":{{\"allowSync\":true}}}}");
+            var invites = new Dictionary<Side, string> { [real] = ShareId(waiting.Real), [standIn] = ShareId(waiting.StandIn) };
+            Both(real, standIn, "end the waiting invite", HttpMethod.Delete, side => $"{sharesPath}/{invites[side]}", xml: true);
         }
 
         // One call to both sides; its answers (and, unless fields is false, their fields) compared and logged. The
@@ -200,6 +221,9 @@ namespace Requestarr.Core.Test.MediaServers
         // The newest share: the invite just made (the stand-in may also hold the dev stack's test member's, made earlier).
         private static string ShareId(string shares) =>
             (string)XDocument.Parse(shares).Descendants("SharedServer").Last().Attribute("id");
+
+        private static string AccountId(string shares) =>
+            (string)XDocument.Parse(shares).Descendants("SharedServer").Last().Attribute("userID");
 
         // For the log: the element names and whether one carries an id.
         private static string Names(string answer)

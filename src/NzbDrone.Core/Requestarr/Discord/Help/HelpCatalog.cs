@@ -364,6 +364,7 @@ namespace Requestarr.Core.Discord.Help
                 Title = "Media server requests",
                 Summary = "Link members' accounts",
                 Intro = v => $"Users ask with **{DiscordText.PanelLink(v.ServerName)}** on their panel; the card here has Approve and Deny, and the member's card shows the waiting request with **{DiscordText.ApproveLinkLabel(v.ServerName)}** and **{DiscordText.DenyLinkLabel(v.ServerName)}**. **{DiscordText.MediaAccountLabel(v.ServerName, false)}** on a member card links an account directly; once linked, **{DiscordText.MediaAccountLabel(v.ServerName, true)}** changes or unlinks it.\n" +
+                             $"Who can download from it is set in the web app, under **Members**, then **{v.ServerName} users**.\n" +
                              "These buttons only show for a media server you've connected.",
                 Commands = new[] { "admin user" }
             },
