@@ -43,7 +43,7 @@ namespace Requestarr.Core.Discord
         public static string Member(MemberWelcomeParts parts) => string.Join("\n\n", HelpLines.Of(
             $"{MemberGreeting(parts.DiscordUserId)} This is your private request channel. Only you and the admins can see it.",
             parts.CanRequest.Any() ? FirstRequest(parts.CanRequest) : null,
-            parts.CanRequest.Any() ? Fixes(parts) : null,
+            Fixes(parts).When(parts.CanRequest.Any()),
             $"**Need help?**\nType {CommandMentions.Of("help")}. It lists every command, and has step-by-step guides for everything you can do here.",
             $"**See what's being added**\nOpen <#{parts.FeedChannelId}>, and press **{DiscordText.FeedFollowLabel}** on a title to hear when it's ready.".When(parts.FeedChannelId != null),
             Link(parts.LinkOffer),
