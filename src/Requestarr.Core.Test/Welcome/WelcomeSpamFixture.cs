@@ -8,6 +8,7 @@ using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Provisioning;
 using Requestarr.Core.Test.Discord.Harness;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Test.Welcome
 {
@@ -30,6 +31,9 @@ namespace Requestarr.Core.Test.Welcome
         // An open request, so every later click can't do anything.
         private async Task OpenRequest() => await AskForAccess(Carol, null, "movie");
 
+        // What every press is answered with while it waits.
+        private static string Waiting => DiscordText.WelcomeSent(new[] { ContentType.Movie });
+
         private async Task<string> Click() => (await Press(Carol)).LastReply.Content;
 
         [Test]
@@ -50,16 +54,16 @@ namespace Requestarr.Core.Test.Welcome
 
             for (var i = 1; i <= 4; i++)
             {
-                (await Click()).Should().Be(DiscordText.WelcomePending(Now));
+                (await Click()).Should().Be(Waiting);
             }
 
-            (await Click()).Should().Be(DiscordText.WelcomePending(Now) + "\n" + DiscordText.WelcomeSlowDown(TimeSpan.FromMinutes(1)));
+            (await Click()).Should().Be(Waiting + "\n" + DiscordText.WelcomeSlowDown(TimeSpan.FromMinutes(1)));
 
             Now = Now.AddSeconds(20);
             (await Click()).Should().Be(DiscordText.WelcomeSlowDown(TimeSpan.FromSeconds(40)));
 
             Now = Now.AddMinutes(1);
-            (await Click()).Should().Be(DiscordText.WelcomePending(Now.AddSeconds(-80)), "the minute is over");
+            (await Click()).Should().Be(Waiting, "the minute is over");
         }
 
         [Test]
@@ -129,7 +133,7 @@ namespace Requestarr.Core.Test.Welcome
             run.LastReply.Content.Should().Be(DiscordText.Unblocked(Carol));
             HasBlockedRole.Should().BeFalse();
             Guard.Blocked.Should().BeNull();
-            (await Click()).Should().Be(DiscordText.WelcomePending(LastRequest.Requested), "back to normal, counting from zero");
+            (await Click()).Should().Be(Waiting, "back to normal, counting from zero");
             AuditTrail.Should().Contain(a => a.Action == "access.unblock");
         }
 

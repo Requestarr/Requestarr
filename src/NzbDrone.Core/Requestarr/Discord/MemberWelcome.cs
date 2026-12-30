@@ -56,6 +56,7 @@ namespace Requestarr.Core.Discord
         private readonly IHistoryPosting _history;
         private readonly IMediaServerConnections _mediaServers;
         private readonly ISubtitleConnection _subtitles;
+        private readonly IGuildSetupService _guildSetup;
         private readonly IDiscordGuildGateway _gateway;
         private readonly Logger _logger;
 
@@ -72,6 +73,7 @@ namespace Requestarr.Core.Discord
                              IHistoryPosting history,
                              IMediaServerConnections mediaServers,
                              ISubtitleConnection subtitles,
+                             IGuildSetupService guildSetup,
                              IDiscordGuildGateway gateway,
                              Logger logger)
         {
@@ -83,6 +85,7 @@ namespace Requestarr.Core.Discord
             _history = history;
             _mediaServers = mediaServers;
             _subtitles = subtitles;
+            _guildSetup = guildSetup;
             _gateway = gateway;
             _logger = logger;
         }
@@ -210,7 +213,7 @@ namespace Requestarr.Core.Discord
         {
             var canRequest = CanRequest(user);
             var oldRequests = _history.NotInChannel(user.Id);
-            var parts = new DiscordText.MemberWelcomeParts(discordId, canRequest, _panels.LinkOffer(user), oldRequests, _subtitles.IsConnected, _mediaServers.ToLinkOn());
+            var parts = new DiscordText.MemberWelcomeParts(discordId, canRequest, _panels.LinkOffer(user), oldRequests, _subtitles.IsConnected, _mediaServers.ToLinkOn(), _guildSetup.GetConfig()?.MemberFeedChannelId);
             var buttons = new List<InteractionButton>();
 
             if (oldRequests > 0)

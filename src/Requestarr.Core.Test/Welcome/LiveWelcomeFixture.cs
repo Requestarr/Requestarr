@@ -32,8 +32,8 @@ using Requestarr.Test.Common.Categories;
 namespace Requestarr.Core.Test.Welcome
 {
     // Live: the real bot in the dev server. Reads back both channel groups and their permissions, the welcome
-    // channel (read-only for a non-admin, no media server buttons), and the blocked channel. As the test member: asks
-    // for access, is denied, is refused within the cooldown, asks again after it and is approved (their channel
+    // channel (read-only for a non-admin, one button, its first line by what's connected), and the blocked channel. As the
+    // test member: asks for access, changes it while it waits (one card, edited), is denied, is refused within the cooldown, asks again after it and is approved (their channel
     // appears); then clicks until blocked (the blocked channel shows, the welcome channel hides), is unblocked by the
     // button and by removing the role by hand. Also: the admin panel moves below a new post, a pin leaves no "pinned a
     // message" notice, and version cards with Read changes. Clicks are simulated through the real handlers; the effects
@@ -79,17 +79,15 @@ namespace Requestarr.Core.Test.Welcome
             Mocker.SetConstant<NzbDrone.Core.Configuration.IConfigService>(Mocker.Resolve<NzbDrone.Core.Configuration.ConfigService>());
             Mocker.SetConstant<IRadarrApi>(Mocker.Resolve<RadarrApi>());
             Mocker.SetConstant<ISonarrApi>(Mocker.Resolve<SonarrApi>());
+            Mocker.SetConstant<ILidarrApi>(Mocker.Resolve<LidarrApi>());
             Mocker.SetConstant<IBackendService>(Mocker.Resolve<BackendService>());
-            Mocker.Resolve<IBackendService>().SyncFromProvisioning(new BackendsProvisioning
-            {
-                Radarr = new List<BackendInstanceProvisioning> { new() { Name = "Radarr (test)", Url = LiveDev.RadarrUrl, ApiKey = LiveDev.RadarrKey, DefaultAccess = "approval", QualityProfile = "HD-1080p", RootFolder = "/data/movies", Default = true } }
-            });
-            Mocker.Resolve<IBackendService>().CheckAllAsync().GetAwaiter().GetResult();
+            await ConnectAsync(1);
             Mocker.SetConstant<ITmdbSettingsStore>(new TmdbSettingsStore());
             Mocker.SetConstant<ITmdbClient>(new TmdbClient(new TmdbSettingsStore(), Moq.Mock.Of<NzbDrone.Core.Messaging.Events.IEventAggregator>(), LogManager.GetLogger("LiveTmdb")));
             Mocker.SetConstant<IMetadataService>(Mocker.Resolve<MetadataService>());
             Mocker.SetConstant<IAvailabilitySettingsStore>(new AvailabilitySettingsStore());
-            Mocker.SetConstant<IMediaServerConnections>(new Requestarr.Core.Test.Discord.Harness.FakeMediaServers());
+            var mediaServers = new FakeMediaServers();
+            Mocker.SetConstant<IMediaServerConnections>(mediaServers);
             Mocker.SetConstant<IOutageRepository>(Mocker.Resolve<OutageRepository>());
             Mocker.SetConstant<IAccessRequestRepository>(Mocker.Resolve<AccessRequestRepository>());
             Mocker.SetConstant<IWelcomeGuardRepository>(Mocker.Resolve<WelcomeGuardRepository>());
@@ -146,7 +144,7 @@ namespace Requestarr.Core.Test.Welcome
             Mocker.SetConstant<IAnnouncementService>(announcements);
             Mocker.SetConstant<IAnimeService>(Mocker.Resolve<AnimeService>());
             Mocker.UseRequestService();
-            var handlers = new IInteractionHandler[] { Mocker.Resolve<WelcomeHandler>(), Mocker.Resolve<AccessRequestHandler>(), Mocker.Resolve<AdminConsoleHandler>(), Mocker.Resolve<AdminRequestsHandler>(), Mocker.Resolve<VersionCardHandler>() };
+            var handlers = new IInteractionHandler[] { Mocker.Resolve<WelcomeHandler>(), Mocker.Resolve<PanelHandler>(), Mocker.Resolve<AccessRequestHandler>(), Mocker.Resolve<AdminConsoleHandler>(), Mocker.Resolve<AdminRequestsHandler>(), Mocker.Resolve<VersionCardHandler>() };
             var dispatcher = new InteractionDispatcher(handlers, LogManager.GetLogger("LiveDiscord"));
 
             try
@@ -229,16 +227,35 @@ namespace Requestarr.Core.Test.Welcome
                 upgraded.Should().ContainSingle().Which.Flags.GetValueOrDefault().HasFlag(MessageFlags.ComponentsV2).Should().BeTrue();
                 welcome = upgraded[0];
 
+                // The first line follows what's connected, in the same message; a media server never adds a button.
+                foreach (var (kinds, line) in new[] { (1, "Ask for a movie, and"), (2, "Ask for a movie or a show, and"), (3, "Ask for a movie, a show or music, and") })
+                {
+                    await ConnectAsync(kinds);
+                    await panels.EnsureWelcomeAsync();
+                    var shown = await welcomeRest.GetMessageAsync(welcome.Id);
+                    Log($"[kinds] {kinds} connected: {CardsOf(shown)} buttons [{string.Join("] [", Buttons(shown))}]");
+                    CardsOf(shown).Should().Contain(line);
+                }
+
+                mediaServers.Servers.Add(MediaServerProvider.Plex);
+                await panels.EnsureWelcomeAsync();
+                var withServer = await welcomeRest.GetMessageAsync(welcome.Id);
+                Log($"[kinds] a media server connected too: buttons [{string.Join("] [", Buttons(withServer))}]");
+                Buttons(withServer).Should().Equal(DiscordText.RequestAccessLabel);
+                CardsOf(withServer).Should().NotContain("Plex");
+
                 // 3. An access request, denied; refused within the cooldown.
                 Task<InteractionRun> Press(string customId = WelcomeRoutes.Request) =>
                     Send(dispatcher, FakeInteraction.Button(customId).By(member.Id, member.Username).InGuild(guild.Id).InChannel(welcomeChannel));
+
+                Task<InteractionRun> PressOn(InteractionReply shown, string route) => Press(shown.Buttons.Single(b => b.CustomId.StartsWith(route + ":")).CustomId);
 
                 async Task<InteractionRun> Ask(string note)
                 {
                     var form = await Press();
                     Log($"[request] form: \"{form.LastReply.Content.Replace("\n", " | ")}\" options [{string.Join("] [", form.LastReply.SelectMenu.Options.Select(o => o.Label))}]");
-                    var picked = await Send(dispatcher, FakeInteraction.SelectMenu(WelcomeRoutes.Types, "movie").By(member.Id).InGuild(guild.Id).InChannel(welcomeChannel));
-                    var next = await Send(dispatcher, FakeInteraction.Button(picked.LastReply.Buttons.Single().CustomId).By(member.Id).InGuild(guild.Id).InChannel(welcomeChannel));
+                    var picked = await Send(dispatcher, FakeInteraction.SelectMenu(form.LastReply.SelectMenu.CustomId, "movie").By(member.Id).InGuild(guild.Id).InChannel(welcomeChannel));
+                    var next = await PressOn(picked.LastReply, WelcomeRoutes.Note);
                     return await Send(dispatcher, FakeInteraction.ModalSubmit(next.Responder.LastModal.CustomId).WithField(WelcomeRoutes.NoteField, note).By(member.Id, member.Username).InGuild(guild.Id).InChannel(welcomeChannel));
                 }
 
@@ -256,10 +273,23 @@ namespace Requestarr.Core.Test.Welcome
                 Log($"[panels] newest message in #{ChannelLayout.AdminChannelName} after the card: {(newest.Id.ToString() == guildSetup.GetConfig().AdminPanelMessageId ? "the admin panel" : "something else")} (pinned: {newest.IsPinned})");
                 newest.Id.ToString().Should().Be(guildSetup.GetConfig().AdminPanelMessageId, "the panel moved below the card");
 
+                // Changed while it waits: the same card, edited.
+                var changing = await PressOn(sent.LastReply, WelcomeRoutes.Change);
+                Log($"[change] form: \"{changing.LastReply.Content.Replace("\n", " | ")}\" picked [{string.Join("] [", changing.LastReply.SelectMenu.Options.Where(o => o.Default).Select(o => o.Label))}]");
+                var both = await Send(dispatcher, FakeInteraction.SelectMenu(changing.LastReply.SelectMenu.CustomId, "movie", "music").By(member.Id).InGuild(guild.Id).InChannel(welcomeChannel));
+                Log($"[change] {member.Username}: \"{(await PressOn(both.LastReply, WelcomeRoutes.Send)).LastReply.Content.Replace("\n", " | ")}\"");
+                var asks = (await adminRest.GetMessagesAsync(20).FlattenAsync()).Where(m => m.Content.StartsWith("🙋")).ToList();
+                Log($"[change] cards: {asks.Count}, the same one: {asks[0].Id == card.Id}: \"{asks[0].Content.Replace("\n", " | ")}\"");
+                asks.Should().ContainSingle().Which.Id.Should().Be(card.Id);
+                asks[0].Content.Should().Contain("Would like: Movies, Music").And.Contain("please let me in");
+
                 var request = Mocker.Resolve<IAccessRequestRepository>().All().Single();
                 await Send(dispatcher, AsOwner(FakeInteraction.Button($"{AccessRoutes.Deny}:{request.Id}")));
                 var denied = await Send(dispatcher, AsOwner(FakeInteraction.ModalSubmit($"{AccessRoutes.DenyForm}:{request.Id}").WithField(AccessRoutes.ReasonField, "Live test denial")));
                 Log($"[deny] {denied.LastReply.Content}; {member.Username} was sent a private message with the reason");
+                var late = await PressOn(both.LastReply, WelcomeRoutes.Send);
+                Log($"[change] sent from the form still open after the answer: \"{late.LastReply.Content}\"");
+                late.LastReply.Content.Should().Contain("was declined: Live test denial");
                 var refused = await Press();
                 Log($"[cooldown] pressing again: \"{refused.LastReply.Content}\"");
                 refused.LastReply.Content.Should().StartWith("Your last request was declined: Live test denial").And.Contain("You can ask again");
@@ -270,7 +300,9 @@ namespace Requestarr.Core.Test.Welcome
                 request = Mocker.Resolve<IAccessRequestRepository>().Get(request.Id);
                 request.Decided = DateTime.UtcNow.AddDays(-AccessSettings.DefaultDenialCooldownDays - 1);
                 Mocker.Resolve<IAccessRequestRepository>().Update(request);
-                await Ask("Live test: second try");
+                var untouched = await PressOn((await Press()).LastReply, WelcomeRoutes.Send);
+                Log($"[request] sent untouched: \"{untouched.LastReply.Content.Replace("\n", " | ")}\"");
+                untouched.LastReply.Content.Should().Contain("You asked for movies, TV shows and music.");
                 var second = Mocker.Resolve<IAccessRequestRepository>().All().OrderBy(r => r.Id).Last();
                 var chooser = (await Send(dispatcher, AsOwner(FakeInteraction.Button($"{AccessRoutes.Approve}:{second.Id}")))).LastReply;
                 Log($"[approve] chooser: \"{chooser.Content.Replace("\n", " | ")}\"");
@@ -282,9 +314,21 @@ namespace Requestarr.Core.Test.Welcome
                 theirChannel.CategoryId.Should().Be(usersGroup.Id);
                 theirChannel.Name.Should().Be(ChannelLayout.UserChannelName(member.Username), "the live channel, not an archived one");
                 approved.LastReply.Content.Should().Contain($"<#{theirChannel.Id}>");
-                var secondCard = (await adminRest.GetMessagesAsync(20).FlattenAsync()).First(m => m.Content.StartsWith("🙋") && m.Content.Contains("second try"));
+                var secondCard = (await adminRest.GetMessagesAsync(20).FlattenAsync()).First(m => m.Id.ToString() == second.CardMessageId);
                 Log($"[approve] second card: \"{secondCard.Content.Replace("\n", " | ")}\"");
                 (await Press()).LastReply.Content.Should().Be(DiscordText.WelcomeAlreadyIn(user.PrivateChannelId));
+                var told = (await (await (await host.Client.Rest.GetUserAsync(member.Id)).CreateDMChannelAsync()).GetMessagesAsync(1).FlattenAsync()).Single();
+                Log($"[approve] the private message, read back: \"{told.Content}\"");
+                told.Content.Should().Be($"You're in! Open <#{theirChannel.Id}> and type **/request** to ask for your first title.");
+
+                // The media server is asked for in their own channel: their welcome says so, and Link Plex sends it.
+                await Mocker.Resolve<MemberWelcome>().EnsureAsync(user.Id);
+                var own = (await theirChannel.GetMessagesAsync(20).FlattenAsync()).Single(m => m.Content.StartsWith("Welcome, "));
+                Log($"[own welcome] {own.Content.Replace("\n", " | ")}");
+                own.Content.Should().Contain($"See what's being added in <#{guildSetup.GetConfig().MemberFeedChannelId}>").And.Contain("No Plex access yet? Press Link Plex below");
+                var linkAsked = await Send(dispatcher, FakeInteraction.ModalSubmit(PanelRoutes.LinkAccountForm).WithField(PanelRoutes.UsernameField, "live-check").By(member.Id, member.Username).InGuild(guild.Id).InChannel(theirChannel.Id));
+                var linkCard = (await adminRest.GetMessagesAsync(10).FlattenAsync()).First(m => m.Content.Contains("live-check"));
+                Log($"[own welcome] Link Plex: \"{linkAsked.LastReply.Content}\"; the admins' card: \"{linkCard.Content.Replace("\n", " | ")}\"");
 
                 // 5. Repeated clicks: the long wait, then blocked; read back from Discord; Unblock restores.
                 async Task ClickUntilBlocked()
@@ -416,6 +460,30 @@ namespace Requestarr.Core.Test.Welcome
                 await host.StopAsync();
                 Log("[cleanup] bot disconnected (run docker/dev.sh reset-dev to restore the dev stack)");
             }
+        }
+
+        // The first this many of the dev stack's test apps, connected: movies, then TV, then music.
+        private async Task ConnectAsync(int kinds)
+        {
+            static List<BackendInstanceProvisioning> One(string name, string url, string key, string profile, string folder) =>
+                new() { new() { Name = name, Url = url, ApiKey = key, DefaultAccess = "approval", QualityProfile = profile, RootFolder = folder, Default = true } };
+
+            var apps = new BackendsProvisioning { Radarr = One("Radarr (test)", LiveDev.RadarrUrl, LiveDev.RadarrKey, "HD-1080p", "/data/movies") };
+
+            if (kinds > 1)
+            {
+                apps.Sonarr = One("Sonarr (test)", LiveDev.SonarrUrl, LiveDev.SonarrKey, "HD-1080p", "/data/tv");
+            }
+
+            if (kinds > 2)
+            {
+                apps.Lidarr = One("Lidarr (test)", LiveDev.LidarrUrl, LiveDev.LidarrKey, "Standard", "/data/music");
+                apps.Lidarr[0].MetadataProfile = "Standard";
+            }
+
+            var backends = Mocker.Resolve<IBackendService>();
+            backends.SyncFromProvisioning(apps);
+            await backends.CheckAllAsync();
         }
 
         // What a server holds, read back from Discord: panels per channel, the member's channels and where they are, and

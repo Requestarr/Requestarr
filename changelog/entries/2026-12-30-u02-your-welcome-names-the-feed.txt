@@ -1,0 +1,3 @@
+audience: users
+kind: changed
+line: **Your channel's first message** now links to the feed of what's being added, where Follow tells you when something is ready.

@@ -23,6 +23,10 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### New
 - **Repair has its own command:** use /repair instead of picking Missing or wrong in Plex in /replace. It also takes wrong pictures and titles that are there twice, and your channel always says what was done, or that nothing was wrong.
 
+#### Changed
+- **Asking for access is one button:** press Request access, then Send. Everything is picked already, a note is optional, and you can change what you asked for while you wait. Once you're in, you ask for Plex or another media server from your own channel.
+- **Your channel's first message** now links to the feed of what's being added, where Follow tells you when something is ready.
+
 ### For admins
 
 #### New
@@ -43,6 +47,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 - **Importing from Requestrr:** the page now says how many requests are in as soon as they are, while it goes on checking their downloads.
 - **History names the title:** repairs, replacements and upgrades in History now say which title it was, who asked, why and how it ended, and link to the title's page.
 - **Fix in Plex says why:** when Plex can't show a title, the page you pressed it on now gives the reason. It used to say only that the admins had been told.
+- **The welcome channel's message** is shorter, with one button. When someone changes what they asked for while it waits, the card you already have changes; you don't get a second one. Media server requests now come only from members' own channels.
 
 ## 0.7.0067 (2026-12-29)
 

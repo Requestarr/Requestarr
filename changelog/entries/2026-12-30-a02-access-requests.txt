@@ -1,0 +1,3 @@
+audience: admins
+kind: changed
+line: **The welcome channel's message** is shorter, with one button. When someone changes what they asked for while it waits, the card you already have changes; you don't get a second one. Media server requests now come only from members' own channels.

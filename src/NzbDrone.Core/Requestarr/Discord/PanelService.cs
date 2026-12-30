@@ -210,17 +210,19 @@ namespace Requestarr.Core.Discord
         public MediaServerProvider? LinkOffer(RequestarrUser user) =>
             _accounts.GetForUser(user.Id).Any() ? null : _mediaServers.ToLinkOn();
 
-        // What Requestarr is, Request access, and one button per media server the admin has connected.
-        public InteractionReply WelcomePanel()
+        // What Requestarr is and how to join, with the one button to do it.
+        public InteractionReply WelcomePanel() => new()
         {
-            var types = ContentTypes.Requestable.Where(_backends.EverConnected).ToList();
-            var media = _mediaServers.Connected();
-            var buttons = new List<InteractionButton> { new() { CustomId = WelcomeRoutes.Request, Label = DiscordText.RequestAccessLabel, Style = ButtonStyle.Primary } };
-
-            buttons.AddRange(media.Select(p => new InteractionButton { CustomId = $"{WelcomeRoutes.Media}:{p.ToString().ToLowerInvariant()}", Label = DiscordText.MediaAccessLabel(p), Style = ButtonStyle.Secondary }));
-
-            return new InteractionReply { Cards = { new InteractionCard { Color = DiscordText.WelcomeColor, Text = DiscordText.WelcomeMessage(types, media), Buttons = buttons } } };
-        }
+            Cards =
+            {
+                new InteractionCard
+                {
+                    Color = DiscordText.WelcomeColor,
+                    Text = DiscordText.WelcomeMessage(ContentTypes.Requestable.Where(_backends.EverConnected).ToList()),
+                    Buttons = new List<InteractionButton> { new() { CustomId = WelcomeRoutes.Request, Label = DiscordText.RequestAccessLabel, Style = ButtonStyle.Primary } }
+                }
+            }
+        };
 
         // Report a problem, always the newest message, below the reports; it says reports are public when they're filed.
         public InteractionReply BugReportsPanel() => new()

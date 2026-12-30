@@ -81,7 +81,8 @@ namespace Requestarr.Core.Discord.Interactions
         public List<InteractionTextField> Fields { get; init; } = new();
     }
 
-    public record InteractionTextField(string CustomId, string Label, bool Required = true, int MaxLength = 400, bool Paragraph = true);
+    // Value: what's in the field when it opens.
+    public record InteractionTextField(string CustomId, string Label, bool Required = true, int MaxLength = 400, bool Paragraph = true, string Value = null);
 
     public class InteractionEmbed
     {

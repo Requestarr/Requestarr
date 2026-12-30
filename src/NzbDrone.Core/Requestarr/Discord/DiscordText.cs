@@ -732,7 +732,7 @@ namespace Requestarr.Core.Discord
 
         // The first message in a member's channel (the wording the owner approved, 2026-12-13): each line only when the
         // member can use it, commands as mentions they can click. RepairIn: the media server /repair is for, if any.
-        public record MemberWelcomeParts(string DiscordUserId, IReadOnlyList<ContentType> CanRequest, MediaServerProvider? LinkOffer, int OldRequests, bool Subtitles = false, MediaServerProvider? RepairIn = null);
+        public record MemberWelcomeParts(string DiscordUserId, IReadOnlyList<ContentType> CanRequest, MediaServerProvider? LinkOffer, int OldRequests, bool Subtitles = false, MediaServerProvider? RepairIn = null, string FeedChannelId = null);
 
         public static string MemberWelcome(MemberWelcomeParts parts)
         {
@@ -766,6 +766,11 @@ namespace Requestarr.Core.Discord
 
             var sections = new List<string> { $"{MemberWelcomeGreeting(parts.DiscordUserId)} This is your private request channel.", string.Join("\n", commands) };
 
+            if (parts.FeedChannelId is { } feed)
+            {
+                sections.Add($"See what's being added in <#{feed}>, and press **{FeedFollowLabel}** to hear when it's ready.");
+            }
+
             if (parts.LinkOffer is { } server)
             {
                 sections.Add($"No {server} access yet? Press {PanelLink(server.ToString())} below and enter your {server} username or email. An admin will approve it.");
@@ -795,7 +800,7 @@ namespace Requestarr.Core.Discord
                 ContentType.Music => "music",
                 _ => Label(t).ToLowerInvariant()
             }).ToList();
-            var list = things.Count == 1 ? things[0] : string.Join(", ", things.Take(things.Count - 1)) + " or " + things[^1];
+            var list = Listed(things, "or");
 
             return things[0] is "movie" or "show" ? "a " + list : list;
         }
@@ -1527,31 +1532,46 @@ namespace Requestarr.Core.Discord
         // The welcome channel: what Requestarr is, and buttons to ask for access. Everyone in the server reads it.
         public const string RequestAccessLabel = "Request access";
 
-        public static string MediaAccessLabel(MediaServerProvider provider) => $"{provider} access";
+        // The welcome channel's message (the owner's wording, 2026-12-29), a card: a big heading, then normal-size text.
+        public static string WelcomeMessage(IReadOnlyList<ContentType> types) =>
+            "# Welcome to Requestarr\n" +
+            $"Ask for {AskedForThings(types.Count == 0 ? new[] { ContentType.Movie, ContentType.Tv } : types)}, and it's added to the library.\n\n" +
+            "**New here? Start with the button below**\n" +
+            $"1. Press **{RequestAccessLabel}** and send the short form. You don't need a title yet.\n" +
+            "2. An admin lets you in. You'll get a private message.\n" +
+            "3. You get your own private channel. Type **/request** there and pick your first title.\n" +
+            "4. You're told when it's ready.\n\n" +
+            "**Already have access?**\n" +
+            $"Your channel is under **{ChannelLayout.UsersCategoryName}**.";
 
-        public static string WelcomeMessage(IReadOnlyCollection<ContentType> types, IReadOnlyCollection<MediaServerProvider> mediaServers)
+        // "a movie, a show or music".
+        private static string AskedForThings(IReadOnlyList<ContentType> types)
         {
-            var what = types.Count == 0 ? "movies and TV shows" : string.Join(" and ", types.Select(WelcomeName));
-            var media = mediaServers.Count == 0
-                ? string.Empty
-                : $"\nTo watch on {string.Join(" or ", mediaServers)}, press its button and give your username; you can ask for that on its own or with Requestarr access.";
+            var things = types.OrderBy(t => t).Select(t => t switch
+            {
+                ContentType.Movie => "a movie",
+                ContentType.Tv => "a show",
+                _ => Label(t).ToLowerInvariant()
+            });
 
-            // A card: a big heading, then normal-size text.
-            return "# Welcome to Requestarr\n" +
-                   $"Requestarr lets members of this server ask for {what}. You search for a title, request it, and once it's ready to watch you get a message here in Discord.\n\n" +
-                   "Each member has a private channel for their requests that only they and the admins can see.\n" +
-                   "### New here?\n" +
-                   $"Press **{RequestAccessLabel}** and the admin will take a look; the answer comes as a private message.\n" +
-                   "### Already a member?\n" +
-                   $"Your channel is in the **{ChannelLayout.UsersCategoryName}** group." + media;
+            return Listed(things.ToList(), "or");
         }
 
-        private static string WelcomeName(ContentType type) => type switch
+        // "movies, TV shows and music".
+        private static string KindNames(IEnumerable<ContentType> types)
         {
-            ContentType.Movie => "movies",
-            ContentType.Tv => "TV shows",
-            _ => Label(type).ToLowerInvariant()
-        };
+            var names = types.OrderBy(t => t).Select(t => t switch
+            {
+                ContentType.Movie => "movies",
+                ContentType.Tv => "TV shows",
+                _ => Label(t).ToLowerInvariant()
+            });
+
+            return Listed(names.ToList(), "and");
+        }
+
+        private static string Listed(IReadOnlyList<string> names, string word) =>
+            names.Count == 1 ? names[0] : $"{string.Join(", ", names.SkipLast(1))} {word} {names[^1]}";
 
         // The blocked channel's one message, a card; only someone holding the blocked role sees it. The owner's words:
         // the block is a pause an admin lifts (Unblock), not a verdict.
@@ -1566,14 +1586,28 @@ namespace Requestarr.Core.Discord
         public const uint WelcomeColor = 0x1BB3A6;
         public const uint BlockedColor = 0xD9534F;
 
-        // Answers to a welcome button click, privately.
+        // Answers to a press of Request access, privately.
         public const string WelcomeBlocked = "Requestarr has paused access requests from you. " + BlockedLift;
         public const string WelcomeBlockedNow = BlockedExplanation;
         public const string WelcomeSuspended = "Your Requestarr access is paused right now. If you think that's a mistake, message the server admin.";
 
         public static string WelcomeAlreadyIn(string channelId) => $"You're already in: your request channel is <#{channelId}>.";
 
-        public static string WelcomePending(DateTime since) => $"Your request from <t:{Unix(since)}:R> is waiting for the admin. You'll get a private message with the answer.";
+        // Their request is with the admins: said when it's sent, and at every press while it waits.
+        public static string WelcomeSent(IReadOnlyCollection<ContentType> types) =>
+            "**Sent. Now an admin takes a look**\n" +
+            (types.Count == 0 ? string.Empty : $"You asked for {KindNames(types)}. ") +
+            "There's nothing else to do. When you're let in, you'll get a private message with a link to your channel.";
+
+        public const string ChangeAskLabel = "Change what I asked for";
+
+        public static string AccessRequestNotChanged(TimeSpan left) => $"That change wasn't saved: you've made a few in a row. {WelcomeSlowDown(left)}";
+
+        // A form or button from before an update that it no longer fits.
+        public const string WelcomeFormChanged = $"This form is out of date. Press **{RequestAccessLabel}** again.";
+
+        // The earlier media server button, on a welcome message Discord still shows someone.
+        public const string MediaAccessAfterApproval = $"You ask for that from your own channel now. New here? Press **{RequestAccessLabel}** first.";
 
         public static string WelcomeDeniedWait(string reason, DateTime from) =>
             $"Your last request was declined{ReasonSentence(reason)} You can ask again <t:{Unix(from)}:R>.";
@@ -1590,8 +1624,6 @@ namespace Requestarr.Core.Discord
             return ".!?".Contains(trimmed[^1]) ? $": {trimmed}" : $": {trimmed}.";
         }
 
-        public static string WelcomeMediaLinked(MediaServerProvider provider) => $"Your {provider} account is already linked.";
-
         public static string WelcomeSlowDown(TimeSpan left) => $"Please wait {Wait(left)} before trying again.";
 
         private static string Wait(TimeSpan left) =>
@@ -1602,19 +1634,33 @@ namespace Requestarr.Core.Discord
 
         public const string NoMediaServer = "No media server is connected to Requestarr, so there's nothing to ask for there yet.";
 
-        public static string MediaServerNotConnected(MediaServerProvider provider) => $"{provider} isn't connected to Requestarr, so there's nothing to ask for there yet.";
+        // The private form a Request access click opens. offered: every kind there is to ask for; picked: those in the menu
+        // now, all of them at first. note: the one already sent, when they change what they asked for.
+        public static string AccessForm(IReadOnlyCollection<ContentType> offered, IReadOnlyCollection<ContentType> picked, string note)
+        {
+            const string titlesLater = "You'll choose titles after you're let in.";
+            var yourNote = note == null ? string.Empty : $"\nYour note: “{note}”";
 
-        // The private form a Request access click opens.
-        public const string AccessFormIntro = "**Request access**\nPick what you'd like to request, then press **Continue** to add a note for the admin (optional).";
-        public const string AccessFormPlaceholder = "What would you like to request?";
+            if (offered.Count < 2)
+            {
+                return $"You're asking to {(offered.Count == 0 ? "join" : $"request {KindNames(offered)}")}. {titlesLater}{yourNote}";
+            }
+
+            var menu = picked.Count == offered.Count
+                ? $"Everything is picked. Remove what you don't want, or just press **{SendAskLabel}**."
+                : $"Pick what you want, then press **{SendAskLabel}**.";
+
+            return $"**What do you want to be able to ask for?**\n{menu} {titlesLater}{yourNote}";
+        }
+
+        public const string SendAskLabel = "Send";
+
+        public static string AccessNoteButton(string note) => note == null ? "Add a note" : "Change the note";
+
         public const string AccessFormTitle = "Request access to Requestarr";
         public const string AccessNoteLabel = "A note for the admin (optional)";
 
-        public static string MediaAccessOption(MediaServerProvider provider) => $"{provider} access";
-
         public static string MediaUsernameLabel(MediaServerProvider provider) => $"Your {provider} username or email";
-
-        public static string MediaFormTitle(MediaServerProvider provider) => $"Request {provider} access";
 
         // Admins ask like everyone, and get their channel straight away.
         public static string AdminChannelReady(string channelId) =>
@@ -1626,8 +1672,6 @@ namespace Requestarr.Core.Discord
         public static string AdminRequestsInOwnChannel(string channelId) => channelId != null
             ? $"This channel is for admin actions. Make your requests in your own channel: <#{channelId}>."
             : $"This channel is for admin actions. Press **{RequestAccessLabel}** in #{ChannelLayout.WelcomeChannelName} to get your own request channel; as an admin it's ready straight away.";
-
-        public const string AccessRequestSentToAdmin = "Thanks! Your request was sent to the admin. You'll get a private message with the answer.";
 
         // The card in the admin channel and in /admin requests.
         public const string ApproveAccessLabel = "Approve…";
@@ -1666,7 +1710,7 @@ namespace Requestarr.Core.Discord
             $"❌ Declined by {admin}{ReasonSentence(request.Reason)}";
 
         public static string AccessRequestApprovedMember(string channelId) =>
-            $"✅ **You're in!** Your Requestarr access was approved{(channelId != null ? $"; your request channel is <#{channelId}>" : string.Empty)}. Have a look at the panel there to get started.";
+            $"You're in! Open {(channelId == null ? "your channel" : $"<#{channelId}>")} and type **/request** to ask for your first title.";
 
         public static string AccessRequestDeniedMember(string reason, DateTime? askAgain) =>
             $"Your Requestarr access request was declined{ReasonSentence(reason)}" +
@@ -1677,10 +1721,10 @@ namespace Requestarr.Core.Discord
         public const string NotBlocked = "They aren't blocked.";
 
         public static string BlockedAdminNotice(ulong discordId, string name) =>
-            $"🚫 **{name ?? "A member"}** (<@{discordId}>) pressed the welcome buttons too many times in a short while, so Requestarr paused their access requests. " +
+            $"🚫 **{name ?? "A member"}** (<@{discordId}>) pressed **{RequestAccessLabel}** too many times in a short while, so Requestarr paused their access requests. " +
             $"They now see only #{ChannelLayout.BlockedChannelName}, which tells them an admin can lift the pause. **{UnblockLabel}** lifts it, as does removing their **{ChannelLayout.BlockedRoleName}** role.";
 
-        public static string BlockedLine(DateTime since) => $"🚫 Access requests paused since <t:{Unix(since)}:R> (repeated clicks on the welcome buttons).";
+        public static string BlockedLine(DateTime since) => $"🚫 Access requests paused since <t:{Unix(since)}:R> (repeated clicks on {RequestAccessLabel}).";
 
         public static string Unblocked(ulong discordId) => $"<@{discordId}>'s access requests are no longer paused: they see the welcome channel again and can ask for access.";
 

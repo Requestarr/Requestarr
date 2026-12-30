@@ -118,7 +118,7 @@ CHECKS = {
     "live Read changes": Check("live", "LiveWelcomeFixture", "admin", ("[cards]",)),
     "live member feed": Check("live", "LiveMemberFeedFixture", "admin", ("[new install]", "[updated]", "[visibility]", "[feed]", "[follow]", "[admin card]")),
     "live admin feed": Check("live", "LiveAdminFeedFixture", "requests", ("[channel]", "[repaired]", "[nothing wrong]", "[to the admins]", "[settled]", "[replaced]", "[upgrade, no approval]", "[upgrade approved]", "[upgrade denied]")),
-    "live access requests": Check("live", "LiveWelcomeFixture", "access", ("[spam]", "[block]", "[unblock]")),
+    "live access requests": Check("live", "LiveWelcomeFixture", "access", ("[kinds]", "[change]", "[own welcome]", "[spam]", "[block]", "[unblock]")),
     "live checklist channel": Check("live", "LiveQaFixture", "other", ("[channels]", "[checklist]")),
     "live passing": Check("live", "LiveQaFixture", "other", ("[pass]", "[complete]")),
     "live failing": Check("live", "LiveQaFixture", "other", ("[fail]",)),

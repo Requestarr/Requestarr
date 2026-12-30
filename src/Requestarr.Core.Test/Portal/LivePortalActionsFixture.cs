@@ -78,7 +78,7 @@ namespace Requestarr.Core.Test.Portal
             Log($"[member] test member: {member.Username}");
 
             // 1. Access requests: they ask from the welcome channel; the portal approves; the admin channel's card closes.
-            await Mocker.Resolve<IAccessRequestService>().SubmitAsync(member.Id, member.Username, member.Username, new[] { ContentType.Movie }, "live portal check", null, null);
+            await Mocker.Resolve<IAccessRequestService>().SubmitAsync(member.Id, member.Username, member.Username, new[] { ContentType.Movie }, "live portal check");
             var asked = Mocker.Resolve<IAccessRequestRepository>().Pending().Single();
             var approved = await people.ApproveAccessAsync(asked.Id, new Dictionary<ContentType, AccessState> { [ContentType.Movie] = AccessState.NeedsApproval }, Admin);
             var card = await Read(live, live.AdminChannel, ulong.Parse(Mocker.Resolve<IAccessRequestRepository>().Get(asked.Id).CardMessageId));

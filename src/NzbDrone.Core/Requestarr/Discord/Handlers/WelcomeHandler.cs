@@ -1,37 +1,36 @@
-using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Requestarr.Core.Access;
 using Requestarr.Core.Discord.Interactions;
-using Requestarr.Core.MediaServers;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Discord.Handlers
 {
-    // The welcome channel's buttons, for anyone in the server, and the private form they open. Whether a click may do
-    // anything is decided by the access request service (one open request, cooldowns, the spam guard).
+    // The welcome channel's Request access button, for anyone in the server, and the private form it opens. Whether a
+    // press may do anything is decided by the access request service (one open request, cooldowns, the spam guard).
     public class WelcomeHandler : IInteractionHandler
     {
         private readonly ICallerResolver _callers;
         private readonly IAccessRequestService _access;
-        private readonly IMediaServerConnections _mediaServers;
 
-        public WelcomeHandler(ICallerResolver callers, IAccessRequestService access, IMediaServerConnections mediaServers)
+        public WelcomeHandler(ICallerResolver callers, IAccessRequestService access)
         {
             _callers = callers;
             _access = access;
-            _mediaServers = mediaServers;
         }
 
         public IEnumerable<(InteractionKind Kind, string Route)> Routes => new[]
         {
             (InteractionKind.Button, WelcomeRoutes.Request),
-            (InteractionKind.Button, WelcomeRoutes.Media),
             (InteractionKind.SelectMenu, WelcomeRoutes.Types),
-            (InteractionKind.Button, WelcomeRoutes.Continue),
+            (InteractionKind.Button, WelcomeRoutes.Send),
+            (InteractionKind.Button, WelcomeRoutes.Note),
             (InteractionKind.ModalSubmit, WelcomeRoutes.Form),
-            (InteractionKind.ModalSubmit, WelcomeRoutes.MediaForm)
+            (InteractionKind.Button, WelcomeRoutes.Change),
+            (InteractionKind.Button, WelcomeRoutes.EarlierMedia),
+            (InteractionKind.ModalSubmit, WelcomeRoutes.EarlierMediaForm)
         };
 
         public async Task HandleAsync(DiscordInteraction interaction, IInteractionResponder responder)
@@ -48,10 +47,11 @@ namespace Requestarr.Core.Discord.Handlers
             {
                 WelcomeRoutes.Request => RequestAccessAsync(interaction, responder),
                 WelcomeRoutes.Types => PickAsync(interaction, responder),
-                WelcomeRoutes.Continue => ContinueAsync(interaction, responder),
-                WelcomeRoutes.Form => SubmitAsync(interaction, responder, caller.IsAdmin),
-                WelcomeRoutes.Media => RequestMediaAsync(interaction, responder),
-                WelcomeRoutes.MediaForm => SubmitMediaAsync(interaction, responder),
+                WelcomeRoutes.Send => SendAsync(interaction, responder, note: null, caller.IsAdmin),
+                WelcomeRoutes.Note => NoteAsync(interaction, responder),
+                WelcomeRoutes.Form => SendWithNoteAsync(interaction, responder, caller.IsAdmin),
+                WelcomeRoutes.Change => ChangeAsync(interaction, responder),
+                WelcomeRoutes.EarlierMedia or WelcomeRoutes.EarlierMediaForm => responder.Ephemeral(DiscordText.MediaAccessAfterApproval),
                 _ => Task.CompletedTask
             });
         }
@@ -60,157 +60,131 @@ namespace Requestarr.Core.Discord.Handlers
         {
             var answer = await _access.ClickAsync(interaction.UserId);
 
-            if (!answer.OpenForm)
-            {
-                await responder.Ephemeral(answer.Message);
-                return;
-            }
-
-            // Nothing to pick from: straight to the note.
-            if (!_access.OfferedTypes().Any() && !_mediaServers.Connected().Any())
-            {
-                await responder.ShowModalAsync(Form(Array.Empty<ContentType>(), null, fromWelcome: true));
-                return;
-            }
-
-            await responder.RespondAsync(FormMessage(Array.Empty<ContentType>(), null, true));
+            await responder.RespondAsync(answer.OpenForm ? FormMessage(_access.OfferedTypes(), null) : Reply(answer));
         }
 
         private async Task PickAsync(DiscordInteraction interaction, IInteractionResponder responder)
         {
-            var types = interaction.Values.Select(HandlerSupport.ParseType).Where(t => t.HasValue).Select(t => t.Value).ToList();
-            var media = interaction.Values.Select(v => v.StartsWith("media:") ? ParseProvider(v.Substring(6)) : null).FirstOrDefault(p => p.HasValue);
-            await responder.UpdateMessageAsync(FormMessage(types, media, true));
+            var picked = interaction.Values.Select(HandlerSupport.ParseType).OfType<ContentType>().ToList();
+
+            await responder.UpdateMessageAsync(FormMessage(picked, Waiting(interaction, interaction.CustomIdArgs.ElementAtOrDefault(0))));
         }
 
-        private static async Task ContinueAsync(DiscordInteraction interaction, IInteractionResponder responder)
+        private async Task NoteAsync(DiscordInteraction interaction, IInteractionResponder responder)
         {
-            var (types, media) = Parse(interaction.CustomIdArgs);
-            await responder.ShowModalAsync(Form(types, media, fromWelcome: false));
-        }
-
-        private async Task SubmitAsync(DiscordInteraction interaction, IInteractionResponder responder, bool isAdmin)
-        {
-            var args = interaction.CustomIdArgs;
-            var (types, media) = Parse(args);
-            interaction.Fields.TryGetValue(WelcomeRoutes.NoteField, out var note);
-            interaction.Fields.TryGetValue(WelcomeRoutes.UsernameField, out var username);
-
-            await responder.DeferAsync(ephemeral: true);
-            var result = await _access.SubmitAsync(interaction.UserId, interaction.Username, interaction.DisplayName, types, note, media, username, isAdmin);
-
-            // From the private form: the form becomes the answer. Opened straight from the welcome message
-            // (nothing to pick): a private answer, and the welcome message stays as it is.
-            if (args.ElementAtOrDefault(2) == "f")
+            if (IsEarlierForm(interaction.CustomIdArgs))
             {
-                await responder.EditAsync(new InteractionReply { Content = result.Message, Ephemeral = true });
-            }
-            else
-            {
-                await responder.Ephemeral(result.Message);
-            }
-        }
-
-        private async Task RequestMediaAsync(DiscordInteraction interaction, IInteractionResponder responder)
-        {
-            var asked = ParseProvider(interaction.CustomIdArgs.ElementAtOrDefault(0));
-
-            if (asked is not { } provider || !_mediaServers.IsConnected(provider))
-            {
-                await responder.Ephemeral(asked is { } missing ? DiscordText.MediaServerNotConnected(missing) : DiscordText.NoMediaServer);
+                await responder.Ephemeral(DiscordText.WelcomeFormChanged);
                 return;
             }
 
-            var answer = await _access.ClickAsync(interaction.UserId, provider);
-
-            if (!answer.OpenForm)
-            {
-                await responder.Ephemeral(answer.Message);
-                return;
-            }
+            var (picked, change) = (interaction.CustomIdArgs.ElementAtOrDefault(0), interaction.CustomIdArgs.ElementAtOrDefault(2));
 
             await responder.ShowModalAsync(new InteractionModal
             {
-                CustomId = $"{WelcomeRoutes.MediaForm}:{Key(provider)}",
-                Title = DiscordText.MediaFormTitle(provider),
-                Fields = new List<InteractionTextField> { new(WelcomeRoutes.UsernameField, DiscordText.MediaUsernameLabel(provider), Required: true, MaxLength: 100, Paragraph: false) }
+                CustomId = $"{WelcomeRoutes.Form}:{picked}::{change}",
+                Title = DiscordText.AccessFormTitle,
+                Fields = new List<InteractionTextField> { new(WelcomeRoutes.NoteField, DiscordText.AccessNoteLabel, Required: false, Value: Waiting(interaction, change)?.Note) }
             });
         }
 
-        private async Task SubmitMediaAsync(DiscordInteraction interaction, IInteractionResponder responder)
+        private async Task SendWithNoteAsync(DiscordInteraction interaction, IInteractionResponder responder, bool isAdmin)
         {
-            interaction.Fields.TryGetValue(WelcomeRoutes.UsernameField, out var username);
-            await responder.DeferAsync(ephemeral: true);
+            if (IsEarlierForm(interaction.CustomIdArgs))
+            {
+                await responder.Ephemeral(DiscordText.WelcomeFormChanged);
+                return;
+            }
 
-            var result = ParseProvider(interaction.CustomIdArgs.ElementAtOrDefault(0)) is { } provider
-                ? await _access.SubmitMediaAsync(interaction.UserId, interaction.Username, interaction.DisplayName, provider, username)
-                : ServiceResult.Fail(DiscordText.NoMediaServer);
-
-            await responder.Ephemeral(result.Message);
+            await SendAsync(interaction, responder, interaction.Fields.GetValueOrDefault(WelcomeRoutes.NoteField) ?? string.Empty, isAdmin);
         }
 
-        // The private form: one menu with the types (and connected media servers), and Continue once something's picked.
-        private InteractionReply FormMessage(IReadOnlyCollection<ContentType> types, MediaServerProvider? media, bool ephemeral)
+        // The form becomes the answer. note: null when they sent it without opening the note.
+        private async Task SendAsync(DiscordInteraction interaction, IInteractionResponder responder, string note, bool isAdmin)
         {
-            var options = _access.OfferedTypes()
-                .Select(t => new InteractionSelectOption(DiscordText.Label(t), Key(t), null, types.Contains(t)))
-                .Concat(_mediaServers.Connected().Select(p => new InteractionSelectOption(DiscordText.MediaAccessOption(p), $"media:{Key(p)}", null, media == p)))
-                .ToList();
+            var args = interaction.CustomIdArgs;
+            var types = (args.ElementAtOrDefault(0) ?? string.Empty).Split(',').Select(HandlerSupport.ParseType).OfType<ContentType>().ToList();
+
+            await responder.DeferAsync(ephemeral: true);
+            var answer = AskId(args.ElementAtOrDefault(2)) is { } change
+                ? await _access.ChangeAsync(change, interaction.UserId, types, note)
+                : await _access.SubmitAsync(interaction.UserId, interaction.Username, interaction.DisplayName, types, note, isAdmin);
+
+            await responder.EditAsync(Reply(answer));
+        }
+
+        // Change what I asked for: the form again, with what they asked for.
+        private async Task ChangeAsync(DiscordInteraction interaction, IInteractionResponder responder)
+        {
+            var asked = Waiting(interaction, interaction.CustomIdArgs.ElementAtOrDefault(0));
+
+            if (asked != null)
+            {
+                await responder.UpdateMessageAsync(FormMessage(asked.ContentTypes, asked));
+                return;
+            }
+
+            // Answered meanwhile: they're told the answer.
+            var id = AskId(interaction.CustomIdArgs.ElementAtOrDefault(0)) ?? 0;
+            await responder.UpdateMessageAsync(Reply(_access.Answer(id, interaction.UserId)));
+        }
+
+        // The private form: what they'll be able to ask for (a menu only when there's a choice), Send, and a note if they
+        // like. changing: the ask they sent, when that's what the form is for.
+        private InteractionReply FormMessage(IReadOnlyCollection<ContentType> picked, AccessRequest changing)
+        {
+            var offered = _access.OfferedTypes();
+            var shown = offered.Where(t => picked.Contains(t)).ToList();
+
+            if (shown.Count == 0)
+            {
+                shown = offered.ToList();
+            }
+
+            var form = $"{string.Join(",", shown.Select(Key))}::{changing?.Id}";
 
             return new InteractionReply
             {
-                Content = DiscordText.AccessFormIntro,
-                Ephemeral = ephemeral,
-                SelectMenu = new InteractionSelectMenu
-                {
-                    CustomId = WelcomeRoutes.Types,
-                    Placeholder = DiscordText.AccessFormPlaceholder,
-                    MinValues = 1,
-                    MaxValues = options.Count,
-                    Options = options
-                },
+                Content = DiscordText.AccessForm(offered, shown, changing?.Note),
+                Ephemeral = true,
+                SelectMenu = offered.Count < 2
+                    ? null
+                    : new InteractionSelectMenu
+                    {
+                        CustomId = $"{WelcomeRoutes.Types}:{changing?.Id}",
+                        MinValues = 1,
+                        MaxValues = offered.Count,
+                        Options = offered.Select(t => new InteractionSelectOption(DiscordText.Label(t), Key(t), null, shown.Contains(t))).ToList()
+                    },
                 Buttons = new List<InteractionButton>
                 {
-                    new()
-                    {
-                        CustomId = $"{WelcomeRoutes.Continue}:{string.Join(",", types.Select(Key))}:{(media.HasValue ? Key(media.Value) : string.Empty)}",
-                        Label = DiscordText.ContinueLabel,
-                        Style = ButtonStyle.Primary,
-                        Disabled = types.Count == 0 && media == null
-                    }
+                    new() { CustomId = $"{WelcomeRoutes.Send}:{form}", Label = DiscordText.SendAskLabel, Style = ButtonStyle.Primary },
+                    new() { CustomId = $"{WelcomeRoutes.Note}:{form}", Label = DiscordText.AccessNoteButton(changing?.Note), Style = ButtonStyle.Secondary }
                 }
             };
         }
 
-        private static InteractionModal Form(IReadOnlyCollection<ContentType> types, MediaServerProvider? media, bool fromWelcome)
+        private static InteractionReply Reply(WelcomeAnswer answer)
         {
-            var fields = new List<InteractionTextField> { new(WelcomeRoutes.NoteField, DiscordText.AccessNoteLabel, Required: false, MaxLength: 400) };
+            var reply = new InteractionReply { Content = answer.Message, Ephemeral = true };
 
-            if (media is { } provider)
+            if (answer.Waiting is { } asked)
             {
-                fields.Add(new InteractionTextField(WelcomeRoutes.UsernameField, DiscordText.MediaUsernameLabel(provider), Required: true, MaxLength: 100, Paragraph: false));
+                reply.Buttons.Add(new InteractionButton { CustomId = $"{WelcomeRoutes.Change}:{asked.Id}", Label = DiscordText.ChangeAskLabel, Style = ButtonStyle.Secondary });
             }
 
-            return new InteractionModal
-            {
-                CustomId = $"{WelcomeRoutes.Form}:{string.Join(",", types.Select(Key))}:{(media.HasValue ? Key(media.Value) : string.Empty)}:{(fromWelcome ? "d" : "f")}",
-                Title = DiscordText.AccessFormTitle,
-                Fields = fields
-            };
+            return reply;
         }
 
-        private static (List<ContentType> Types, MediaServerProvider? Media) Parse(IReadOnlyList<string> args) =>
-            ((args.ElementAtOrDefault(0) ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries).Select(HandlerSupport.ParseType).Where(t => t.HasValue).Select(t => t.Value).ToList(),
-             ParseProvider(args.ElementAtOrDefault(1)));
+        // Their own ask while it still waits for an admin, or null.
+        private AccessRequest Waiting(DiscordInteraction interaction, string askId) =>
+            AskId(askId) is { } id && _access.PendingFor(interaction.UserId) is { } asked && asked.Id == id ? asked : null;
 
-        private static MediaServerProvider? ParseProvider(string value) => value?.ToLowerInvariant() switch
-        {
-            "plex" => MediaServerProvider.Plex,
-            "jellyfin" => MediaServerProvider.Jellyfin,
-            _ => null
-        };
+        private static int? AskId(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
 
-        private static string Key(MediaServerProvider provider) => provider.ToString().ToLowerInvariant();
+        // A form opened before asking for a media server left it (December 2026), with one picked, or opened without a
+        // message of its own.
+        private static bool IsEarlierForm(IReadOnlyList<string> args) => !string.IsNullOrEmpty(args.ElementAtOrDefault(1)) || args.ElementAtOrDefault(2) == "d";
 
         private static string Key(ContentType type) => type switch
         {

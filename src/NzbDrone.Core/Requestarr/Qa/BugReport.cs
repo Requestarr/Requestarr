@@ -112,7 +112,7 @@ namespace Requestarr.Core.Qa
         public BugReportGuard Find(string discordUserId) => Query(g => g.DiscordUserId == discordUserId).SingleOrDefault();
     }
 
-    // The report limit, modelled on the welcome buttons' spam guard: a short wait between reports, and a ceiling per day.
+    // The report limit, modelled on Request access's spam guard: a short wait between reports, and a ceiling per day.
     public static class BugReportLimit
     {
         // How long the person waits before they can send another report; null when they can send one now.

@@ -8,12 +8,13 @@ using Requestarr.Core.Discord.Help;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Test.Discord.Harness;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Test.Welcome
 {
-    // Media server access from Discord. Each connected media server gets a button on the welcome message, and Link Plex
-    // on member panels (with its help topic) shows only while a Plex server is connected. Asking for a media server
-    // alone goes to the admin like Link Plex; asked for together with Requestarr, it follows the approval.
+    // Media server access from Discord. It's asked for from a member's own channel, never the welcome channel: Link Plex
+    // on their panel (with its help topic) shows only while a Plex server is connected. Requests from when the welcome
+    // channel took them are answered as they were.
     [TestFixture]
     public class MediaServerAccessFixture : WelcomeScenario
     {
@@ -26,22 +27,24 @@ namespace Requestarr.Core.Test.Welcome
         }
 
         [Test]
-        public async Task a_connected_media_server_gets_its_own_button()
+        public async Task the_welcome_message_and_its_form_never_offer_a_media_server()
         {
             ConnectedMediaServers.Servers.Add(MediaServerProvider.Plex);
             await Mocker.Resolve<IPanelService>().EnsureWelcomeAsync();
 
-            WelcomeMessage.Cards.Single().Buttons.Select(b => b.CustomId).Should().Equal(WelcomeRoutes.Request, $"{WelcomeRoutes.Media}:plex");
-            WelcomeMessage.Cards.Single().Text.Should().Contain("Plex");
+            WelcomeMessage.Cards.Single().Buttons.Select(b => b.CustomId).Should().Equal(WelcomeRoutes.Request);
+            WelcomeMessage.Cards.Single().Text.Should().NotContain("Plex");
+            (await Press(Carol)).LastReply.SelectMenu.Options.Select(o => o.Value).Should().Equal("movie", "tv");
         }
 
         [Test]
-        public async Task without_a_connected_media_server_its_button_does_nothing()
+        public async Task the_earlier_media_server_button_and_form_say_where_to_ask_now()
         {
-            var run = await Press(Carol, $"{WelcomeRoutes.Media}:plex");
+            (await Press(Carol, "welcome-media:plex")).LastReply.Content.Should().Be("You ask for that from your own channel now. New here? Press **Request access** first.");
 
-            run.LastReply.Content.Should().Be(DiscordText.MediaServerNotConnected(MediaServerProvider.Plex));
-            run.Responder.LastModal.Should().BeNull();
+            var form = await Harness.SendAsync(FakeInteraction.ModalSubmit("welcome-media-form:plex").WithField("username", "carol_plex").By(Carol, "carol").InGuild(FakeDiscordGuild.Guild).InChannel(WelcomeChannel));
+            form.LastReply.Content.Should().Be(DiscordText.MediaAccessAfterApproval);
+            Mocker.Resolve<IMediaServerAccessRequestRepository>().All().Should().BeEmpty();
         }
 
         [TestCase(false)]
@@ -67,41 +70,50 @@ namespace Requestarr.Core.Test.Welcome
             mediaserver.Should().Contain("only show for a media server you've connected").And.Contain("changes or unlinks it");
         }
 
+        // From the button to a linked account: let in, then Link Plex in the channel they got.
         [Test]
-        public async Task media_server_access_alone_goes_to_the_admin_like_link_plex()
+        public async Task someone_new_asks_for_the_media_server_from_their_own_channel_once_theyre_in()
         {
             ConnectedMediaServers.Servers.Add(MediaServerProvider.Plex);
-            await Mocker.Resolve<IPanelService>().EnsureWelcomeAsync();
+            await AskForAccess(Carol, null);
+            await Approve(LastRequest.Id, ("movie", "auto"));
 
-            var open = await Press(Carol, $"{WelcomeRoutes.Media}:plex");
-            open.Responder.LastModal.CustomId.Should().Be($"{WelcomeRoutes.MediaForm}:plex");
+            ChannelFor(Carol).Messages.First(m => m.Content.StartsWith("Welcome, ")).Content.Should().Contain("No Plex access yet? Press Link Plex below");
+            PanelIn(ChannelFor(Carol)).Buttons.Select(b => b.CustomId).Should().Contain(PanelRoutes.LinkAccount);
 
-            var sent = await Harness.SendAsync(FakeInteraction.ModalSubmit($"{WelcomeRoutes.MediaForm}:plex").WithField(WelcomeRoutes.UsernameField, "carol_plex")
-                .By(Carol, "carol").InGuild(FakeDiscordGuild.Guild).InChannel(WelcomeChannel));
+            var sent = await Harness.SendAsync(FakeInteraction.ModalSubmit(PanelRoutes.LinkAccountForm).WithField(PanelRoutes.UsernameField, "carol_plex").By(Carol, "carol").InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Carol)));
 
             sent.LastReply.Content.Should().Be(DiscordText.AccessRequestSent(MediaServerProvider.Plex));
-            AdminRoom.Messages.Last().Buttons.Select(b => b.CustomId).Should().Equal("msreq-approve:1", "msreq-deny:1");
-            UserFor(Carol).PrivateChannelId.Should().BeNull("asking for Plex doesn't add anyone to Requestarr");
-            (await Press(Carol, $"{WelcomeRoutes.Media}:plex")).LastReply.Content.Should().Be(DiscordText.AccessRequestAlreadyPending);
+            Mocker.Resolve<IMediaServerAccessRequestRepository>().GetPendingForUser(UserFor(Carol).Id).Single().Username.Should().Be("carol_plex");
+        }
+
+        // Asked for before the update, on its own: a record without a channel, and its card with the admins.
+        [Test]
+        public async Task a_media_server_request_already_waiting_is_answered_as_before()
+        {
+            ConnectedMediaServers.Servers.Add(MediaServerProvider.Plex);
+            var users = Mocker.Resolve<IUserManagementService>();
+            await users.RequestMediaServerAccessAsync(users.EnsureAdminUser(Carol, "carol", "carol"), Carol, MediaServerProvider.Plex, "carol_plex");
+
+            await Harness.SendAsync(AsAdmin(FakeInteraction.Button("msreq-approve:1")));
+
+            Mocker.Resolve<IMediaServerAccountRepository>().Find(UserFor(Carol).Id, MediaServerProvider.Plex).Username.Should().Be("carol_plex");
+            UserFor(Carol).PrivateChannelId.Should().BeNull();
         }
 
         [Test]
-        public async Task media_server_access_together_with_requestarr_follows_the_approval()
+        public async Task a_media_server_asked_for_with_requestarr_before_the_update_still_follows_the_approval()
         {
             ConnectedMediaServers.Servers.Add(MediaServerProvider.Plex);
-            var click = await Press(Carol);
-            click.LastReply.SelectMenu.Options.Select(o => o.Value).Should().Equal("movie", "tv", "media:plex");
+            await AskForAccess(Carol, null, "movie");
+            var waiting = LastRequest;
+            (waiting.MediaProvider, waiting.MediaUsername) = (MediaServerProvider.Plex, "carol_plex");
+            Mocker.Resolve<IAccessRequestRepository>().Update(waiting);
 
-            var picked = await Harness.SendAsync(FakeInteraction.SelectMenu(WelcomeRoutes.Types, "movie", "media:plex").By(Carol).InGuild(FakeDiscordGuild.Guild).InChannel(WelcomeChannel));
-            var form = await Harness.SendAsync(FakeInteraction.Button(picked.LastReply.Buttons.Single().CustomId).By(Carol).InGuild(FakeDiscordGuild.Guild).InChannel(WelcomeChannel));
-            form.Responder.LastModal.Fields.Select(f => f.CustomId).Should().Equal(WelcomeRoutes.NoteField, WelcomeRoutes.UsernameField);
+            await Access.ChangeAsync(waiting.Id, Carol, new[] { ContentType.Tv }, "hello");
+            await Approve(waiting.Id);
 
-            await Harness.SendAsync(FakeInteraction.ModalSubmit(form.Responder.LastModal.CustomId).WithField(WelcomeRoutes.UsernameField, "carol_plex").By(Carol, "carol").InGuild(FakeDiscordGuild.Guild).InChannel(WelcomeChannel));
-            LastRequest.MediaProvider.Should().Be(MediaServerProvider.Plex);
-
-            await Approve(LastRequest.Id);
-
-            Mocker.Resolve<IMediaServerAccessRequestRepository>().GetPendingForUser(UserFor(Carol).Id).Single().Username.Should().Be("carol_plex", "it goes to the admin the same way as Link Plex");
+            Mocker.Resolve<IMediaServerAccessRequestRepository>().GetPendingForUser(UserFor(Carol).Id).Single().Username.Should().Be("carol_plex");
         }
     }
 }

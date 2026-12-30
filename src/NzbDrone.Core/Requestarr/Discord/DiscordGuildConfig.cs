@@ -29,7 +29,7 @@ namespace Requestarr.Core.Discord
         public string WelcomeChannelId { get; set; }
         public string WelcomeMessageId { get; set; }
 
-        // Someone who keeps clicking the welcome buttons gets the blocked role: it hides the welcome channel and
+        // Someone who keeps pressing Request access gets the blocked role: it hides the welcome channel and
         // shows the blocked channel, with its one message.
         public string BlockedRoleId { get; set; }
         public string BlockedChannelId { get; set; }
