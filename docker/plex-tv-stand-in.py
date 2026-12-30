@@ -291,14 +291,15 @@ class StandIn(BaseHTTPRequestHandler):
                     pin["authToken"] = TOKEN_START + secrets.token_hex(8)
             return self.answer(204 if pin else 404, {})
         if path.path == "/stand-in/nameless":
+            title = urllib.parse.parse_qs(path.query).get("title", [""])[0]
             with lock:
-                title = urllib.parse.parse_qs(path.query).get("title", [""])[0]
                 share = add_share(title=title, accepted=int(time.time()) if title else 0)
             return self.answer(201, {"id": share["id"]})
         if path.path == "/stand-in/accept":
+            accepting = urllib.parse.parse_qs(path.query).get("username", [])
             with lock:
                 for share in shares.values():
-                    if share["username"] in urllib.parse.parse_qs(path.query).get("username", []):
+                    if share["username"] in accepting:
                         share["accepted"] = int(time.time())
                 save_shares()
             return self.answer(204, {})

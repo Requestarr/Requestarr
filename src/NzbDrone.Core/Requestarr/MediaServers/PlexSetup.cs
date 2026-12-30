@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.Discord;
@@ -14,7 +15,10 @@ namespace Requestarr.Core.MediaServers
         public const string PlexUrl = "https://app.plex.tv/desktop/";
         private const string ExtrasLabel = "Turn off extras";
 
-        // Libraries: the names of those they were given; none for the steps in general, as in help. Kinds: what they hold.
+        // The steps naming no library, as in help.
+        public static MediaServerSetup InGeneral => For(Array.Empty<string>(), Array.Empty<ContentType>());
+
+        // Libraries: the names of those they were given. Kinds: what they hold.
         public static MediaServerSetup For(IReadOnlyList<string> libraries, IEnumerable<ContentType> kinds)
         {
             var held = kinds.Distinct().OrderBy(k => k).Select(k => k == ContentType.Tv ? "TV" : DiscordText.Label(k).ToLowerInvariant()).ToList();

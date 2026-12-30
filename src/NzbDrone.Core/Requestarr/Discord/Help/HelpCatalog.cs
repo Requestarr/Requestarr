@@ -27,7 +27,7 @@ namespace Requestarr.Core.Discord.Help
     // it has none or they aren't linked.
     public record HelpViewer(IReadOnlyCollection<ContentType> Types, bool Linked, bool Tmdb = false, string MediaServer = null, bool Imported = true, bool Subtitles = true, bool Repair = true, MediaServerSetup Setup = null)
     {
-        public static HelpViewer Everything => new(ContentTypes.Requestable, false, MediaServer: DiscordText.AnyMediaServer, Setup: PlexSetup.For(Array.Empty<string>(), Array.Empty<ContentType>()));
+        public static HelpViewer Everything => new(ContentTypes.Requestable, false, MediaServer: DiscordText.AnyMediaServer, Setup: PlexSetup.InGeneral);
 
         public string ServerName => MediaServer ?? DiscordText.AnyMediaServer;
 

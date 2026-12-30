@@ -101,7 +101,13 @@ namespace Requestarr.Core.MediaServers
         // Whether nothing is left to post: the steps are, there are none for this member, or their channel never took them.
         private async Task<bool> IsDoneAsync(IMediaServer server, MediaServerAccount account, MediaServerShare share, DateTime accepted)
         {
-            if (accepted < account.SetupFrom || !ulong.TryParse(_users.Find(account.UserId.Value)?.PrivateChannelId, out var channel) || server.Setup(share.Libraries) is not { } setup)
+            // Accepted before the steps came: no news to them.
+            if (accepted < account.SetupFrom)
+            {
+                return true;
+            }
+
+            if (!ulong.TryParse(_users.Find(account.UserId.Value)?.PrivateChannelId, out var channel) || server.Setup(share.Libraries) is not { } setup)
             {
                 return true;
             }

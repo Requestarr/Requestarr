@@ -168,7 +168,7 @@ namespace Requestarr.Core.MediaServers
         {
             if (libraries is not { Count: > 0 })
             {
-                return PlexSetup.For(Array.Empty<string>(), Array.Empty<ContentType>());
+                return PlexSetup.InGeneral;
             }
 
             var given = NamedNow().Where(l => libraries.Contains(l.Key)).ToList();
