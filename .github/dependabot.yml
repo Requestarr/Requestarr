@@ -24,6 +24,48 @@ updates:
     ignore:
       - dependency-name: "SonarAnalyzer.CSharp"
         versions: [">= 10.0"]
+      # Held at the major version Prowlarr uses (docs/development.md#dependency-updates); .github/held_updates.py says when
+      # Prowlarr moves. GitHub still raises security alerts for them.
+      - dependency-name: "DryIoc.Microsoft.DependencyInjection"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "DryIoc.dll"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "FluentAssertions"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "FluentMigrator.Runner.Core"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "FluentMigrator.Runner.Postgres"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "FluentMigrator.Runner.SQLite"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "FluentValidation"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.AspNetCore.Cryptography.KeyDerivation"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.DependencyInjection"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.Hosting.WindowsServices"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.NET.Test.Sdk"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "NLog"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "NLog.Extensions.Logging"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "NUnit"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Sentry"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Swashbuckle.AspNetCore.SwaggerGen"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.Drawing.Common"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.ServiceProcess.ServiceController"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "coverlet.collector"
+        update-types: ["version-update:semver-major"]
     groups:
       backend:
         applies-to: version-updates
@@ -46,6 +88,121 @@ updates:
     labels: [dependencies]
     commit-message:
       prefix: "Web app packages"
+    # Held at the major version Prowlarr uses (docs/development.md#dependency-updates); .github/held_updates.py says when
+    # Prowlarr moves. GitHub still raises security alerts for them.
+    ignore:
+      - dependency-name: "@babel/core"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@babel/eslint-parser"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@babel/plugin-proposal-export-default-from"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@babel/preset-env"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@babel/preset-react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@babel/preset-typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@fortawesome/fontawesome-free"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@fortawesome/fontawesome-svg-core"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@fortawesome/free-regular-svg-icons"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@fortawesome/free-solid-svg-icons"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@microsoft/signalr"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@sentry/browser"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-window"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "babel-loader"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "copy-to-clipboard"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "css-loader"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint-config-prettier"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint-plugin-prettier"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint-plugin-simple-import-sort"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "filemanager-webpack-plugin"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "filesize"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "fork-ts-checker-webpack-plugin"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "history"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "jquery"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "postcss-loader"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "postcss-mixins"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "postcss-nested"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "prettier"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dnd"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dnd-html5-backend"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dnd-multi-backend"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dnd-touch-backend"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-google-recaptcha"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-measure"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-popper"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-redux"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-router"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-router-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-tabs"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-virtualized"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-window"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "redux"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "redux-actions"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "redux-thunk"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "reselect"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "style-loader"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "stylelint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "stylelint-order"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "ts-loader"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       frontend:
         applies-to: version-updates
@@ -90,6 +247,14 @@ updates:
     labels: [dependencies]
     commit-message:
       prefix: "Base images"
+    # Node follows Sonarr's version, .NET follows Prowlarr's (docs/development.md#dependency-updates).
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dotnet/sdk"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dotnet/aspnet"
+        update-types: ["version-update:semver-major"]
     groups:
       images:
         applies-to: version-updates
