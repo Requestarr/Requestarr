@@ -1,12 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Help;
+using Requestarr.Core.Discord.Help.Members;
 using Requestarr.Core.Discord.Interactions;
-using Requestarr.Core.MediaServers;
-using Requestarr.Core.Metadata;
-using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Discord.Handlers
@@ -16,24 +13,12 @@ namespace Requestarr.Core.Discord.Handlers
     public class HelpHandler : IInteractionHandler
     {
         private readonly ICallerResolver _callers;
-        private readonly IUserMediaAccessRepository _access;
-        private readonly IMediaServerAccountRepository _accounts;
-        private readonly IMetadataService _metadata;
-        private readonly Backends.IBackendService _backends;
-        private readonly IMediaServerConnections _mediaServers;
-        private readonly IRequestRepository _requests;
-        private readonly IOptionalCommandCheck _optionalCommands;
+        private readonly IHelpViewers _viewers;
 
-        public HelpHandler(ICallerResolver callers, IUserMediaAccessRepository access, IMediaServerAccountRepository accounts, IMetadataService metadata, Backends.IBackendService backends, IMediaServerConnections mediaServers, IRequestRepository requests, IOptionalCommandCheck optionalCommands)
+        public HelpHandler(ICallerResolver callers, IHelpViewers viewers)
         {
-            _optionalCommands = optionalCommands;
-            _requests = requests;
-            _mediaServers = mediaServers;
             _callers = callers;
-            _access = access;
-            _accounts = accounts;
-            _metadata = metadata;
-            _backends = backends;
+            _viewers = viewers;
         }
 
         public IEnumerable<(InteractionKind Kind, string Route)> Routes => new[]
@@ -42,6 +27,8 @@ namespace Requestarr.Core.Discord.Handlers
             (InteractionKind.SlashCommand, "admin help"),
             (InteractionKind.Button, PanelRoutes.Help),
             (InteractionKind.Button, PanelRoutes.AdminHelp),
+            (InteractionKind.Button, HelpCards.RouteOpen),
+            (InteractionKind.SelectMenu, HelpCards.RouteTopic),
             (InteractionKind.SelectMenu, HelpCatalog.RouteTopic),
             (InteractionKind.Button, HelpCatalog.RouteHome)
         };
@@ -49,16 +36,7 @@ namespace Requestarr.Core.Discord.Handlers
         public async Task HandleAsync(DiscordInteraction interaction, IInteractionResponder responder)
         {
             var caller = _callers.Resolve(interaction);
-            var entry = (interaction.Kind, interaction.Route) switch
-            {
-                (InteractionKind.SlashCommand, "help") or (InteractionKind.Button, PanelRoutes.Help) => HelpTree.User,
-                (InteractionKind.SlashCommand, "admin help") or (InteractionKind.Button, PanelRoutes.AdminHelp) => HelpTree.Admin,
-                _ => (HelpTree?)null
-            };
-
-            var args = interaction.CustomIdArgs;
-            var picked = interaction.Values.Count > 0 ? interaction.Values[0] : null;
-            var tree = entry ?? HelpCatalog.ParseKey(args.Count > 0 ? args[0] : null) ?? HelpTree.User;
+            var tree = TreeOf(interaction);
 
             if (tree != HelpTree.User && caller.AdminDenial != null)
             {
@@ -66,7 +44,7 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
-            var viewer = (tree == HelpTree.User ? Viewer(caller) : Everything)?.WithTmdb(_metadata.CastEnabled);
+            var viewer = tree == HelpTree.User ? Viewer(caller) : _viewers.Everything();
 
             if (viewer == null)
             {
@@ -74,33 +52,62 @@ namespace Requestarr.Core.Discord.Handlers
                 return;
             }
 
-            if (entry != null)
+            if (tree == HelpTree.Admin)
             {
-                await responder.RespondAsync(HelpCatalog.Home(tree, viewer));
+                await AdminHelpAsync(interaction, responder, viewer);
                 return;
             }
 
-            if (interaction.Route == HelpCatalog.RouteHome)
-            {
-                await responder.UpdateMessageAsync(HelpCatalog.Home(tree, viewer));
-                return;
-            }
-
-            await responder.UpdateMessageAsync(Topic(tree, viewer, picked));
+            await MemberHelpAsync(interaction, responder, MemberHelp.Book(viewer, tree));
         }
 
-        // The admin tree's users branch opens as a tree of its own.
-        private InteractionReply Topic(HelpTree tree, HelpViewer viewer, string picked) =>
-            tree == HelpTree.Admin && picked == HelpCatalog.UsersBranchKey
-                ? HelpCatalog.Home(HelpTree.AdminUser, Everything.WithTmdb(_metadata.CastEnabled))
-                : HelpCatalog.Topic(tree, viewer, picked);
+        // Which help was opened, or the one the pressed button or menu belongs to.
+        private static HelpTree TreeOf(DiscordInteraction interaction) => interaction.Route switch
+        {
+            "help" when interaction.Kind == InteractionKind.SlashCommand => HelpTree.User,
+            "admin help" or PanelRoutes.AdminHelp => HelpTree.Admin,
+            PanelRoutes.Help => HelpTree.User,
+            _ => HelpTrees.Parse(interaction.CustomIdArgs.ElementAtOrDefault(0))
+        };
 
-        private string MediaServer => _mediaServers.ToLinkOn()?.ToString();
+        private static async Task MemberHelpAsync(DiscordInteraction interaction, IInteractionResponder responder, HelpBook book)
+        {
+            switch (interaction.Route)
+            {
+                case HelpCards.RouteOpen:
+                    await responder.UpdateMessageAsync(HelpCards.Show(book, interaction.CustomIdArgs.ElementAtOrDefault(1)));
+                    break;
 
-        // What every user could see, linking included: each type whose app has connected.
-        private HelpViewer Everything => new HelpViewer(ContentTypes.Requestable.Where(_backends.EverConnected).ToList(), false, MediaServer: MediaServer ?? DiscordText.AnyMediaServer, Setup: _mediaServers.Setup()).With(_optionalCommands.Now());
+                case HelpCards.RouteTopic:
+                    await responder.UpdateMessageAsync(HelpCards.Show(book, interaction.Values.ElementAtOrDefault(0)));
+                    break;
 
-        // An active user sees topics for their own access; an admin who isn't a user sees everything.
+                // Opened anew, also from a menu or Back of help from before it had cards: a plain message can't become one.
+                default:
+                    await responder.RespondAsync(HelpCards.First(book));
+                    break;
+            }
+        }
+
+        private static async Task AdminHelpAsync(DiscordInteraction interaction, IInteractionResponder responder, HelpViewer viewer)
+        {
+            var picked = interaction.Values.ElementAtOrDefault(0);
+
+            if (picked == HelpCatalog.UsersBranchKey)
+            {
+                await responder.RespondAsync(HelpCards.First(MemberHelp.Book(viewer, HelpTree.AdminUser)));
+                return;
+            }
+
+            await (interaction.Route switch
+            {
+                HelpCatalog.RouteTopic => responder.UpdateMessageAsync(HelpCatalog.Topic(viewer, picked)),
+                HelpCatalog.RouteHome => responder.UpdateMessageAsync(HelpCatalog.Home(viewer)),
+                _ => responder.RespondAsync(HelpCatalog.Home(viewer))
+            });
+        }
+
+        // An active member reads about what they have; an admin who isn't a member about everything.
         private HelpViewer Viewer(CallerContext caller)
         {
             if (!caller.RightServer)
@@ -108,20 +115,12 @@ namespace Requestarr.Core.Discord.Handlers
                 return null;
             }
 
-            var user = caller.User;
-
-            if (user != null && user.Status == UserStatus.Active && user.PrivateChannelId != null)
+            if (caller.User is { Status: UserStatus.Active, PrivateChannelId: not null } member)
             {
-                var access = _access.GetForUser(user.Id);
-                var types = ContentTypes.Offered.Where(t => _backends.EverConnected(t) && (access.FirstOrDefault(a => a.ContentType == t)?.State ?? _backends.DefaultAccess(t)) != AccessState.Off).ToList();
-                var imported = _requests.All().Any(r => r.Imported && r.OwnerUserId == user.Id);
-
-                var linked = _accounts.GetForUser(user.Id).Any();
-
-                return new HelpViewer(types, linked, MediaServer: MediaServer, Imported: imported, Setup: linked ? _mediaServers.Setup() : null).With(_optionalCommands.Now());
+                return _viewers.For(member);
             }
 
-            return caller.IsAdmin ? Everything : null;
+            return caller.IsAdmin ? _viewers.Everything() : null;
         }
     }
 }

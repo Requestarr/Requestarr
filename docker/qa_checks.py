@@ -110,6 +110,7 @@ CHECKS = {
     "live plex.tv stand-in": Check("live", "LivePlexTvStandInFixture", "admin", ("[compare]",)),
     "live member renames": Check("live", "LiveMemberRenamesFixture", "admin", ("[stored]", "[history]", "[search]", "[channel]", "[portal]")),
     "live member channels": Check("live", "LiveDiscordFixture", "admin", ("[add]", "[permissions]", "[move]", "[group]")),
+    "live help": Check("live", "LiveHelpFixture", "admin", ("[everything]", "[another server]", "[no server]", "[tv only]", "[music only]")),
     "live member welcome": Check("live", "LiveMemberWelcomeFixture", "admin", ("[new]", "[access]", "[plex]", "[no server]", "[old]", "[already]", "[start]")),
     "live shared library": Check("live", "LiveRemovalFixture", "admin", ("[shared]",)),
     "live deleting turned off": Check("live", "LiveRemovalFixture", "admin", ("[by-hand]",)),
@@ -189,7 +190,7 @@ LIVE_LANES = [
      "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture"],
     # 260, 10, 35, 55, 20, 20, 35, 120 (after the web checks)
     ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture", "LiveMemberWelcomeFixture",
-     "LiveMemberFeedFixture"],  # 265, 115, 20, 20, 30
+     "LiveMemberFeedFixture", "LiveHelpFixture"],  # 265, 115, 20, 20, 30, 65
     ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture", "LiveImportRoleFixture",
      "LiveReplaceAndUpgradeFixture"],  # about 100, 135, 145, 35, 80
     ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture",
@@ -207,7 +208,7 @@ LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # they start with them empty (some checks leave their titles there on purpose).
 NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFixture", "LiveImportRoleFixture", "LivePlexSharingFixture",
                "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture", "LiveMemberWelcomeFixture",
-               "LiveMemberFeedFixture", "LiveAdminFeedFixture"}
+               "LiveMemberFeedFixture", "LiveAdminFeedFixture", "LiveHelpFixture"}
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
                "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
@@ -233,7 +234,7 @@ NO_SIGN_IN = {"LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture"
 MAX_BOTS = 5
 LAYOUT_APART_SECONDS = 25
 # Signed in with a bot of their own that makes no layout: hidden channels of their own.
-NO_LAYOUT = NO_SIGN_IN | {"LiveImportAlertsFixture", "LiveImportHistoryFixture", "LiveImportRoleFixture", "LiveFixInPlexFixture"}
+NO_LAYOUT = NO_SIGN_IN | {"LiveImportAlertsFixture", "LiveImportHistoryFixture", "LiveImportRoleFixture", "LiveFixInPlexFixture", "LiveHelpFixture"}
 # Checks that wait for the web checks to end: renaming the test member makes the dev stack's Requestarr, there for the
 # web checks, rename them in its own data, which the web checks show; the Plex checks need the dev stack's test Plex, which
 # the web checks bring up again at the commit.

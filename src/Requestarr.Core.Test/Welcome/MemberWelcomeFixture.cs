@@ -52,7 +52,6 @@ namespace Requestarr.Core.Test.Welcome
             WelcomeOf(Alice).Content.Should().Be(
                 $"Welcome, <@{Alice}>! This is your private request channel.\n\n" +
                 "`/request` ask for a movie or show\n" +
-                "`/history` see what you've asked for\n" +
                 "`/replace` swap out a broken episode, movie or song\n" +
                 "`/upgrade` get a better-quality copy\n" +
                 "`/help` everything else\n\n" +
@@ -64,10 +63,11 @@ namespace Requestarr.Core.Test.Welcome
         [Test]
         public async Task commands_are_mentions_people_can_click_once_the_bot_knows_them()
         {
+            _oldRequests = 3;
             CommandMentions.Learn(new[] { ("request", 11UL), ("history", 12UL), ("replace", 13UL), ("upgrade", 15UL), ("help", 14UL) });
             await Welcomes.EnsureAsync(UserFor(Alice).Id);
 
-            WelcomeOf(Alice).Content.Should().Contain("</request:11> ask for").And.Contain("</history:12>").And.Contain("</replace:13>").And.Contain("</upgrade:15>").And.Contain("</help:14>");
+            WelcomeOf(Alice).Content.Should().Contain("</request:11> ask for").And.Contain("</history:12> post what you asked for with the old request bot").And.Contain("</replace:13>").And.Contain("</upgrade:15>").And.Contain("</help:14>");
         }
 
         [Test]

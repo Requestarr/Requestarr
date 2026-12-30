@@ -161,6 +161,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             titles.Clock = () => now += Requestarr.Core.Library.LibraryTitles.FreshFor;
             Mocker.SetConstant<Requestarr.Core.Library.ILibraryTitles>(titles);
             Mocker.UseRequestService();
+            Mocker.SetConstant<Requestarr.Core.Discord.Help.IHelpViewers>(Mocker.Resolve<Requestarr.Core.Discord.Help.HelpViewers>());
             Mocker.SetConstant<ILanguageSwitchService>(Mocker.Resolve<LanguageSwitchService>());
             Mocker.SetConstant<Requestarr.Core.Music.IQualitySwitchService>(Mocker.Resolve<Requestarr.Core.Music.QualitySwitchService>());
             Mocker.SetConstant<Requestarr.Core.Removals.IRemovalService>(Mocker.Resolve<Requestarr.Core.Removals.RemovalService>());

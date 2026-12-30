@@ -169,7 +169,6 @@ namespace Requestarr.Core.Discord
         public const string ChooseSeasonsPrompt = "Pick the seasons you want, then press Continue. Turn on \"Also new seasons\" to keep getting new ones.";
         public const string Specials = "Specials";
         public const string SpecialsHint = "Season 0: extras and one-off episodes";
-        public const string AlsoFutureSeasons = "Also new seasons as they air";
         public const string BackLabel = "Back";
         public const string BackToResults = "Back to results";
         public const string InLibraryShort = "In library";
@@ -257,7 +256,9 @@ namespace Requestarr.Core.Discord
 
         private static string SeasonPage((int From, int To) page) => page.From == page.To ? $"season {page.From}" : $"seasons {page.From}–{page.To}";
 
-        public static string FutureToggle(bool on) => $"Also new seasons: {(on ? "on" : "off")}";
+        public const string FutureSeasons = "Also new seasons";
+
+        public static string FutureToggle(bool on) => $"{FutureSeasons}: {(on ? "on" : "off")}";
 
         // The Movie Database: a short credit wherever its data appears, the full notice in Help and the docs.
         public const string TmdbAttribution = "Cast from TMDB";
@@ -745,8 +746,6 @@ namespace Requestarr.Core.Discord
                 commands.Add($"{CommandMentions.Of("request")} ask for {RequestableThings(parts.CanRequest)}");
             }
 
-            commands.Add($"{CommandMentions.Of("history")} see what you've asked for");
-
             // /replace and /upgrade work on whatever the member has access to, as /request does.
             if (parts.CanRequest.Any())
             {
@@ -762,6 +761,12 @@ namespace Requestarr.Core.Discord
             if (parts.Subtitles && parts.CanRequest.Any(t => t != ContentType.Music))
             {
                 commands.Add($"{CommandMentions.Of(Subtitles.SubtitleRoutes.Command)} {Subtitles.SubtitleText.WelcomeLine}");
+            }
+
+            // Only with old requests not in their channel yet: it posts those, and nothing else.
+            if (parts.OldRequests > 0)
+            {
+                commands.Add($"{CommandMentions.Of("history")} post what you asked for with the old request bot");
             }
 
             commands.Add($"{CommandMentions.Of("help")} everything else");
@@ -1145,9 +1150,12 @@ namespace Requestarr.Core.Discord
 
         private static string Closing(DateTime utc) => $"<t:{new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeSeconds()}:f>";
 
+        public const string StillWatching = "Still watching?";
+        public const string StillListening = "Still listening?";
+
         // The "still watching?" prompt, in each voter's own channel.
         public static string RemovalPrompt(Removals.RemovalProposal proposal, DateTime closes, bool flagged) =>
-            $"🗳️ **{(proposal.ContentType == ContentType.Music ? "Still listening?" : "Still watching?")}** · {RemovalScope(proposal)} may be removed from {RemovedFrom(proposal)}. " +
+            $"🗳️ **{(proposal.ContentType == ContentType.Music ? StillListening : StillWatching)}** · {RemovalScope(proposal)} may be removed from {RemovedFrom(proposal)}. " +
             (flagged
                 ? $"You asked to keep it, so it stays unless the admin decides otherwise. You can take that back until {Closing(closes)}."
                 : $"Press **{RemovalKeepLabel}** if you still {Enjoy(proposal.ContentType)} it: one keep is enough. Voting closes {Closing(closes)}; nothing changes until then.");
@@ -1213,7 +1221,7 @@ namespace Requestarr.Core.Discord
             $"These are test timings for this local test stack, not the real settings ({voteDays} days, {timeoutDays} days, reminder on day {reminderDay}). Removals already open keep their times. `.\\docker\\dev.ps1 fast-votes off` turns it off.";
 
         // The automated live check's timings are seconds.
-        private static string FastDuration(TimeSpan span) =>
+        public static string FastDuration(TimeSpan span) =>
             span < TimeSpan.FromMinutes(1) ? Plural((int)Math.Round(span.TotalSeconds), "second") : Duration(span);
 
         public static string FastVotesOff(int voteDays, int timeoutDays, int reminderDay) =>
@@ -1908,6 +1916,12 @@ namespace Requestarr.Core.Discord
         public static string NowFollowing(string show) => $"You're now following **{show}**.";
 
         public static string NoLongerFollowing(string show) => $"You're no longer following {show}.";
+
+        // Help's cards.
+        public const uint HelpColor = WelcomeColor;
+        public const string HelpOpen = "Open";
+        public const string HelpAllGuides = "All guides";
+        public const string HelpMoreAbout = "More about...";
 
         public static class Commands
         {

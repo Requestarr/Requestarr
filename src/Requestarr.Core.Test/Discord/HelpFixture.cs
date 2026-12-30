@@ -1,4 +1,3 @@
-using System;
 using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -6,126 +5,130 @@ using NUnit.Framework;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Help;
+using Requestarr.Core.Imports;
 using Requestarr.Core.MediaServers;
-using Requestarr.Core.Requests;
+using Requestarr.Core.Removals;
 using Requestarr.Core.Test.Discord.Harness;
-using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Test.Discord
 {
-    // Separate user and admin help trees: private, menu-driven, filtered to what the caller can use, built from the
-    // command and panel definitions.
+    // Members' and admins' help, kept apart and private: who can open which, what each reader gets, and its buttons and
+    // menus. Every card of members' help is read in MemberHelpFixture.
     [TestFixture]
     public class HelpFixture : RequestCardScenario
     {
-        // What a user with every type sees; Linking Plex only while a Plex server is connected, which the admin's view
-        // of user help always shows.
-        private static readonly string[] AllUserTopics = { "request", "seasons", "anime", "follow", "feed", "downloads", "replace", "upgrade", "mine", "limits", "removals", "news" };
-        private static readonly string[] EveryUserTopic = { "request", "seasons", "anime", "follow", "feed", "downloads", "replace", "upgrade", "mine", "history", "limits", "plex", "removals", "news" };
+        private static readonly string[] AllTopics = { "ask", "follow", "fix", "remove", "limits", "news" };
         private static readonly string[] AllAdminTopics = { "onboarding", "history", "access", "approvals", "cards", "removing", "announcements", "downloads", "limits", "mediaserver", "anime", "channels", "visibility" };
 
         private static string[] Topics(InteractionRun run) => run.LastReply.SelectMenu.Options.Select(o => o.Value).ToArray();
+
+        private static string[] CardTopics(InteractionRun run) => run.LastReply.Cards.Single().Menu.Options.Select(o => o.Value).ToArray();
+
+        private static string[] Commands(InteractionRun run) => HelpWalk.CommandsNamed(string.Concat(run.LastReply.Cards.Single().Rows.Select(r => r.Text))).ToArray();
+
+        private Task<InteractionRun> Open(string path) => Click(Alice, $"{HelpCards.RouteOpen}:user:{path}:0");
 
         private Task<InteractionRun> UserHelp(ulong user) => Harness.SendAsync(UserCommand("help", user));
 
         private Task<InteractionRun> AdminHelp() => Admin("help");
 
         [Test]
-        public async Task user_help_is_private_with_a_topic_menu()
+        public async Task user_help_is_private_and_opens_on_the_commands()
         {
             var run = await UserHelp(Alice);
 
             run.Responder.Responses.Single().Ephemeral.Should().BeTrue();
-            run.LastReply.Content.Should().StartWith("**Requestarr help**").And.Contain("movies and tv");
-            run.LastReply.SelectMenu.CustomId.Should().Be("help:user");
-            Topics(run).Should().Equal(AllUserTopics);
-        }
-
-        [Test]
-        public async Task subtitles_has_a_topic_while_a_subtitle_app_is_connected()
-        {
-            ConnectedSubtitles.IsConnected = true;
-
-            Topics(await UserHelp(Alice)).Should().Contain("subtitles");
-            (await Harness.SendAsync(FakeInteraction.SelectMenu("help:user", "subtitles").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice))))
-                .LastReply.Content.Should().Contain("**Forced:** foreign language parts only");
+            HelpWalk.Title(run.LastReply).Should().Be("Requestarr help");
+            Commands(run).Should().Equal("request", "replace", "upgrade");
+            CardTopics(run).Should().Equal(AllTopics);
         }
 
         [Test]
         public async Task the_panel_help_button_opens_the_same_help()
         {
-            Topics(await Harness.SendAsync(PanelButton(Alice, PanelRoutes.Help))).Should().Equal(AllUserTopics);
+            Commands(await Harness.SendAsync(PanelButton(Alice, PanelRoutes.Help))).Should().Equal("request", "replace", "upgrade");
         }
 
         [Test]
-        public async Task topics_a_user_cannot_use_are_not_shown()
+        public async Task help_follows_what_is_connected_and_what_the_member_has()
         {
-            await SetAccess(Alice, "tv", "off");
-            Topics(await UserHelp(Alice)).Should().Equal("request", "follow", "feed", "downloads", "replace", "upgrade", "mine", "limits", "removals", "news");
+            ConnectedSubtitles.IsConnected = true;
+            ConnectedMediaServers.Servers.Add(MediaServerProvider.Plex);
+            var toPost = 2;
+            Mocker.GetMock<IHistoryPosting>().Setup(p => p.NotInChannel(Users.FindByDiscordId(Alice).Id)).Returns(() => toPost);
+
+            Commands(await UserHelp(Alice)).Should().Equal("request", "replace", "repair", "upgrade", "subtitles", "history");
+            HelpWalk.Text((await Open("watch")).LastReply).Should().Contain("Get access");
 
             await Harness.SendAsync(AdminCommand("user mediaserver", Alice).WithOption("service", "plex").WithOption("username", "alice_plex"));
-            Topics(await UserHelp(Alice)).Should().NotContain("plex");
+            HelpWalk.Text((await Open("watch")).LastReply).Should().Contain("Pin the libraries").And.NotContain("Get access");
+
+            await SetAccess(Alice, "tv", "off");
+            HelpWalk.Title((await Open("ask/show")).LastReply).Should().Be("Ask for something", "she can't ask for shows any more");
 
             await SetAccess(Alice, "movie", "off");
-            Topics(await UserHelp(Alice)).Should().Equal("mine", "limits", "removals", "news");
+            Commands(await UserHelp(Alice)).Should().Equal("history");
+
+            toPost = 0;
+            Commands(await UserHelp(Alice)).Should().BeEmpty("they're posted, which happens once");
         }
 
+        // Versions are on, but another cut of a movie needs a connection of its own; a show's replaces its episodes.
         [Test]
-        public async Task someone_with_imported_requests_is_told_how_to_have_them_posted()
-        {
-            Mocker.Resolve<IRequestRepository>().Insert(new Request { OwnerUserId = Users.FindByDiscordId(Alice).Id, Title = "Heat", ContentType = ContentType.Movie, Imported = true, Requested = DateTime.UtcNow });
-
-            Topics(await UserHelp(Alice)).Should().Contain("history");
-        }
-
-        [Test]
-        public async Task setting_up_the_media_server_is_for_those_linked_and_opens_its_pages()
+        public async Task a_certain_version_is_there_only_for_kinds_that_can_have_one()
         {
             ConnectedMediaServers.Servers.Add(MediaServerProvider.Plex);
-            Topics(await UserHelp(Alice)).Should().NotContain("setup");
-            Topics(await Harness.SendAsync(FakeInteraction.SlashCommand("help").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel))).Should().Contain("setup");
+            ConnectedMediaServers.Editions = true;
+            HelpWalk.Text((await Open("ask")).LastReply).Should().Contain("A certain version").And.Contain("Such as extended episodes.");
 
-            await Harness.SendAsync(AdminCommand("user mediaserver", Alice).WithOption("service", "plex").WithOption("username", "alice_plex"));
-            Topics(await UserHelp(Alice)).Should().Contain("setup");
-
-            var topic = (await Harness.SendAsync(FakeInteraction.SelectMenu("help:user", "setup").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)))).LastReply;
-            topic.Content.Should().Contain("**3. Pin our libraries**");
-            topic.Buttons.Select(b => b.Url).Should().Equal(null, PlexSetup.ExtrasUrl, PlexSetup.PlexUrl);
-        }
-
-        [Test]
-        public async Task the_request_topic_only_mentions_types_the_user_has()
-        {
             await SetAccess(Alice, "tv", "off");
-
-            var topic = await Harness.SendAsync(FakeInteraction.SelectMenu("help:user", "request").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
-
-            topic.LastReply.Content.Should().Contain("tmdb:603").And.NotContain("tvdb:");
+            HelpWalk.Text((await Open("ask")).LastReply).Should().NotContain("A certain version");
         }
 
         [Test]
-        public async Task topics_open_in_place_with_back_to_the_overview()
+        public async Task the_channels_and_the_vote_are_as_this_server_has_them()
         {
-            var topic = await Harness.SendAsync(FakeInteraction.SelectMenu("help:user", "seasons").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
+            var config = Mocker.Resolve<IGuildSetupService>().GetConfig();
+            var removals = Mocker.Resolve<IRemovalSettings>();
+
+            HelpWalk.Text((await Open("follow/feed")).LastReply).Should().Contain(HelpChannels.Of(config).Feed);
+            HelpWalk.Text((await Open("remove/movie")).LastReply).Should().Contain($"The vote is open for {DiscordText.FastDuration(removals.VoteWindow)}.");
+        }
+
+        [Test]
+        public async Task cards_change_in_place_and_back_goes_up()
+        {
+            var topic = await Harness.SendAsync(FakeInteraction.SelectMenu($"{HelpCards.RouteTopic}:user:first", "ask").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
 
             topic.Responder.Responses.Single().Kind.Should().Be(ResponseKind.MessageUpdate);
-            topic.LastReply.Content.Should().StartWith("**TV seasons**").And.Contain(DiscordText.AllSeasons).And.Contain(DiscordText.ChooseSeasonsLabel);
-            topic.LastReply.Buttons.Single().CustomId.Should().Be("help-home:user");
+            HelpWalk.Title(topic.LastReply).Should().Be("Ask for something");
 
-            var home = await Click(Alice, "help-home:user");
-            home.LastReply.Content.Should().StartWith("**Requestarr help**");
-            home.LastReply.Buttons.Should().BeEmpty();
+            var above = await Click(Alice, topic.LastReply.Cards.Single().Buttons.Single().CustomId);
+            HelpWalk.Title(above.LastReply).Should().Be("All guides");
+        }
+
+        // Help opened before it had cards: its menu and Back open the new help, as a message of its own.
+        [Test]
+        public async Task the_earlier_menu_and_back_open_the_first_page()
+        {
+            var menu = await Harness.SendAsync(FakeInteraction.SelectMenu("help:user", "seasons").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
+            var back = await Click(Alice, "help-home:user");
+
+            foreach (var run in new[] { menu, back })
+            {
+                run.Responder.Responses.Single().Kind.Should().Be(ResponseKind.Response);
+                run.Responder.Responses.Single().Ephemeral.Should().BeTrue();
+                HelpWalk.Title(run.LastReply).Should().Be("Requestarr help");
+            }
         }
 
         [Test]
-        public async Task an_admin_running_help_only_sees_user_topics()
+        public async Task an_admin_running_help_only_sees_members_help()
         {
             var run = await Harness.SendAsync(FakeInteraction.SlashCommand("help").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
 
-            Topics(run).Should().Equal(EveryUserTopic);
-            Topics(run).Should().NotContain(AllAdminTopics.Except(new[] { "limits", "anime", "downloads", "history" }));
-            run.LastReply.SelectMenu.Options.Select(o => o.Label).Should().NotContain(HelpCatalog.AdminTopics.Where(t => t.Key != "limits").Select(t => t.Title));
-            run.LastReply.SelectMenu.CustomId.Should().Be("help:user");
+            CardTopics(run).Should().Equal(AllTopics);
+            Commands(run).Should().Equal("request", "replace", "upgrade", "history");
         }
 
         [Test]
@@ -150,17 +153,17 @@ namespace Requestarr.Core.Test.Discord
         }
 
         [Test]
-        public async Task what_users_see_shows_every_user_topic_with_back_to_admin_help()
+        public async Task what_users_see_opens_members_help_with_everything()
         {
+            ConnectedMediaServers.Servers.Add(MediaServerProvider.Plex);
             var branch = await Harness.SendAsync(FakeInteraction.SelectMenu("help:admin", HelpCatalog.UsersBranchKey).By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
 
-            branch.LastReply.SelectMenu.CustomId.Should().Be("help:adminuser");
-            Topics(branch).Should().Equal(EveryUserTopic);
-            branch.LastReply.Buttons.Single().CustomId.Should().Be("help-home:admin");
+            HelpWalk.Title(branch.LastReply).Should().Be("Requestarr help");
+            Commands(branch).Should().Equal("request", "replace", "repair", "upgrade", "history");
+            branch.LastReply.Cards.Single().Menu.CustomId.Should().StartWith($"{HelpCards.RouteTopic}:adminuser:");
 
-            var topic = await Harness.SendAsync(FakeInteraction.SelectMenu("help:adminuser", "plex").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
-            topic.LastReply.Content.Should().StartWith("**Linking your account**");
-            topic.LastReply.Buttons.Single().CustomId.Should().Be("help-home:adminuser");
+            (await Harness.SendAsync(FakeInteraction.Button($"{HelpCards.RouteOpen}:adminuser:ask:0").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice))))
+                .LastReply.Content.Should().Be(DiscordText.AdminOnly);
         }
 
         [Test]
@@ -182,40 +185,25 @@ namespace Requestarr.Core.Test.Discord
         }
 
         [Test]
-        public void every_registered_command_and_panel_button_has_a_help_topic()
+        public void every_admin_command_and_panel_button_has_a_help_topic()
         {
-            var topics = HelpCatalog.UserTopics.Concat(HelpCatalog.AdminTopics).ToList();
-            var commands = topics.SelectMany(t => t.Commands).Concat(HelpCatalog.UserEntryCommands).Concat(HelpCatalog.AdminEntryCommands).ToHashSet();
-            var buttons = topics.SelectMany(t => t.Buttons).Concat(HelpCatalog.UserEntryButtons).Concat(HelpCatalog.AdminEntryButtons).Select(b => b.Route).ToHashSet();
-            var registered = DiscordCommandDefinitions.Leaves().Select(l => l.Path).ToList();
+            var commands = HelpCatalog.AdminTopics.SelectMany(t => t.Commands).Concat(HelpCatalog.AdminEntryCommands).ToHashSet();
+            var buttons = HelpCatalog.AdminTopics.SelectMany(t => t.Buttons).Concat(HelpCatalog.AdminEntryButtons).Select(b => b.Route).ToHashSet();
 
-            registered.Where(p => !commands.Contains(p)).Should().BeEmpty("every command and subcommand needs a help topic");
-            PanelButtons.User.Concat(PanelButtons.Admin).Select(b => b.Route).Where(r => !buttons.Contains(r)).Should().BeEmpty("every panel button needs a help topic");
-            commands.Should().BeSubsetOf(registered, "help must not describe commands that no longer exist");
+            DiscordCommandDefinitions.Leaves().Select(l => l.Path).Where(p => p.StartsWith("admin")).Should().BeSubsetOf(commands, "every command and subcommand needs a help topic");
+            PanelButtons.Admin.Select(b => b.Route).Should().BeSubsetOf(buttons, "every panel button needs a help topic");
         }
 
         [Test]
-        public async Task the_credits_topic_with_the_tmdb_notice_and_logo_only_appears_with_a_key()
+        public async Task the_tmdb_credit_only_appears_with_a_key()
         {
-            Topics(await UserHelp(Alice)).Should().NotContain("credits");
+            (await UserHelp(Alice)).LastReply.Cards.Single().Credit.Should().BeNull();
             Topics(await AdminHelp()).Should().NotContain("credits");
 
             TmdbKey.Set("test-key");
 
-            Topics(await UserHelp(Alice)).Should().EndWith("credits");
+            (await UserHelp(Alice)).LastReply.Cards.Single().Credit.Text.Should().Contain("is not endorsed, certified, or otherwise approved by TMDB");
             Topics(await AdminHelp()).Should().Contain("credits");
-
-            var credits = await Harness.SendAsync(FakeInteraction.SelectMenu("help:user", "credits").By(Alice).InGuild(FakeDiscordGuild.Guild).InChannel(ChannelOf(Alice)));
-            credits.LastReply.Content.Should().Contain("is not endorsed, certified, or otherwise approved by TMDB");
-            credits.LastReply.Embeds.Single().ThumbnailUrl.Should().Be(DiscordText.TmdbLogoUrl);
-            credits.LastReply.Embeds.Single().ImageUrl.Should().BeNull("the logo stays small, less prominent than Requestarr's own mark");
-        }
-
-        [Test]
-        public void user_help_never_mentions_admin_commands()
-        {
-            HelpCatalog.UserTopics.SelectMany(t => t.Commands).Should().NotContain(c => c.StartsWith("admin"));
-            HelpCatalog.UserTopics.SelectMany(t => t.Buttons).Should().NotContain(b => PanelButtons.Admin.Contains(b));
         }
     }
 }

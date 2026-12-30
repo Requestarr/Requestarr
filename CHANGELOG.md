@@ -27,6 +27,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### Changed
 - **Asking for access is one button:** press Request access, then Send. Everything is picked already, a note is optional, and you can change what you asked for while you wait. Once you're in, you ask for Plex or another media server from your own channel.
 - **Your channel's first message** now links to the feed of what's being added, where Follow tells you when something is ready.
+- **Help is now a guide:** it opens on the commands you can use, and Open takes you to the steps for that task. All guides is the full index, from asking for something to removing it. You only see what you can use.
 
 ### For admins
 

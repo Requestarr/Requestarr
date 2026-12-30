@@ -38,7 +38,7 @@ namespace Requestarr.Core.Discord.Gateway
                 }
                 else
                 {
-                    await _interaction.RespondWithFilesAsync(files, reply.Content, embeds: Embeds(reply), ephemeral: reply.Ephemeral, components: Components(reply), allowedMentions: AllowedMentions.None);
+                    await _interaction.RespondWithFilesAsync(files, Text(reply), embeds: Embeds(reply), ephemeral: reply.Ephemeral, components: Components(reply), allowedMentions: AllowedMentions.None, flags: Flags(reply));
                 }
 
                 if (reply.Ephemeral)
@@ -60,7 +60,7 @@ namespace Requestarr.Core.Discord.Gateway
             {
                 var sent = files.Count == 0
                     ? await _interaction.FollowupAsync(Text(reply), embeds: Embeds(reply), ephemeral: reply.Ephemeral, components: Components(reply), allowedMentions: AllowedMentions.None, flags: Flags(reply))
-                    : await _interaction.FollowupWithFilesAsync(files, reply.Content, embeds: Embeds(reply), ephemeral: reply.Ephemeral, components: Components(reply), allowedMentions: AllowedMentions.None);
+                    : await _interaction.FollowupWithFilesAsync(files, Text(reply), embeds: Embeds(reply), ephemeral: reply.Ephemeral, components: Components(reply), allowedMentions: AllowedMentions.None, flags: Flags(reply));
 
                 if (reply.Ephemeral && sent != null)
                 {
@@ -107,8 +107,16 @@ namespace Requestarr.Core.Discord.Gateway
                 {
                     await component.UpdateAsync(m =>
                     {
-                        m.Content = reply.Content;
                         m.Components = Components(reply) ?? new ComponentBuilder().Build();
+
+                        if (reply.IsCards)
+                        {
+                            m.Flags = Flags(reply);
+                            m.Attachments = files;
+                            return;
+                        }
+
+                        m.Content = reply.Content;
 
                         if (!reply.KeepEmbeds)
                         {
@@ -218,27 +226,7 @@ namespace Requestarr.Core.Discord.Gateway
 
             foreach (var source in menus.Take(5))
             {
-                var menu = new SelectMenuBuilder()
-                    .WithCustomId(source.CustomId)
-                    .WithPlaceholder(DiscordLimits.Truncate(source.Placeholder, 150))
-                    .WithMinValues(source.MinValues);
-
-                if (source.Kind == SelectMenuKind.User)
-                {
-                    menu.WithType(ComponentType.UserSelect).WithMaxValues(source.MaxValues);
-                }
-                else
-                {
-                    menu.WithMaxValues(Math.Min(source.MaxValues, source.Options.Count));
-
-                    foreach (var option in source.Options.Take(DiscordLimits.ChoicesPerMenu))
-                    {
-                        var label = DiscordLimits.Truncate(option.Label, DiscordLimits.OptionLabelLength);
-                        menu.AddOption(label, option.Value, DiscordLimits.Truncate(option.Description, DiscordLimits.OptionLabelLength), isDefault: option.Default);
-                    }
-                }
-
-                builder.WithSelectMenu(menu, row++);
+                builder.WithSelectMenu(Menu(source), row++);
             }
 
             var index = 0;
@@ -261,6 +249,29 @@ namespace Requestarr.Core.Discord.Gateway
             return builder.Build();
         }
 
+        private static SelectMenuBuilder Menu(InteractionSelectMenu source)
+        {
+            var menu = new SelectMenuBuilder()
+                .WithCustomId(source.CustomId)
+                .WithPlaceholder(DiscordLimits.Truncate(source.Placeholder, DiscordLimits.PlaceholderLength))
+                .WithMinValues(source.MinValues);
+
+            if (source.Kind == SelectMenuKind.User)
+            {
+                return menu.WithType(ComponentType.UserSelect).WithMaxValues(source.MaxValues);
+            }
+
+            menu.WithMaxValues(Math.Min(source.MaxValues, source.Options.Count));
+
+            foreach (var option in source.Options.Take(DiscordLimits.ChoicesPerMenu))
+            {
+                var label = DiscordLimits.Truncate(option.Label, DiscordLimits.OptionLabelLength);
+                menu.AddOption(label, option.Value, DiscordLimits.Truncate(option.Description, DiscordLimits.OptionLabelLength), isDefault: option.Default);
+            }
+
+            return menu;
+        }
+
         // Cards need the newer layout's flag; a message with cards has no text or embeds of its own.
         public static MessageFlags Flags(InteractionReply reply) => reply.IsCards ? MessageFlags.ComponentsV2 : MessageFlags.None;
 
@@ -273,16 +284,31 @@ namespace Requestarr.Core.Discord.Gateway
             foreach (var card in reply.Cards)
             {
                 var container = new ContainerBuilder().WithAccentColor(card.Color.HasValue ? new Color(card.Color.Value) : null);
-                container.WithTextDisplay(DiscordLimits.Truncate(card.Text, 4000));
+                container.WithTextDisplay(DiscordLimits.Truncate(card.Text, DiscordLimits.CardTextLength));
 
                 if (card.Images.Any())
                 {
                     container.WithMediaGallery(card.Images.Take(DiscordLimits.GalleryItems).Select(name => DiscordAssets.Scheme + name));
                 }
 
+                foreach (var row in card.Rows)
+                {
+                    container.WithSection(new[] { new TextDisplayBuilder(row.Text) }, CardButton(row.Button));
+                }
+
+                if (card.Menu != null)
+                {
+                    container.WithActionRow(new IMessageComponentBuilder[] { Menu(card.Menu) });
+                }
+
                 if (card.Buttons.Any())
                 {
-                    container.WithActionRow(card.Buttons.Take(5).Select(b => (IMessageComponentBuilder)new ButtonBuilder(DiscordLimits.Truncate(b.Label, 80), b.CustomId, Map(b.Style), isDisabled: b.Disabled)).ToList());
+                    container.WithActionRow(card.Buttons.Take(5).Select(b => (IMessageComponentBuilder)CardButton(b)).ToList());
+                }
+
+                if (card.Credit != null)
+                {
+                    container.WithSection(new[] { new TextDisplayBuilder($"-# {card.Credit.Text}") }, new ThumbnailBuilder(new UnfurledMediaItemProperties(card.Credit.LogoUrl)));
                 }
 
                 builder.WithContainer(container);
@@ -290,6 +316,9 @@ namespace Requestarr.Core.Discord.Gateway
 
             return builder.Build();
         }
+
+        private static ButtonBuilder CardButton(InteractionButton button) =>
+            new(DiscordLimits.Truncate(button.Label, 80), button.CustomId, Map(button.Style), isDisabled: button.Disabled);
 
         public static Embed[] Embeds(InteractionReply reply)
         {

@@ -4,9 +4,9 @@ using FluentAssertions;
 using NUnit.Framework;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Help;
+using Requestarr.Core.Discord.Help.Members;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Test.Discord.Harness;
-using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Test.MediaServers
 {
@@ -44,10 +44,10 @@ namespace Requestarr.Core.Test.MediaServers
         [Test]
         public void help_and_the_checks_messages_name_no_other_server()
         {
-            var viewer = new HelpViewer(ContentTypes.Requestable, false, MediaServer: Another);
-            var linking = HelpCatalog.UserTopics.Concat(HelpCatalog.AdminTopics).Where(t => t.Key is "plex" or "mediaserver").Select(t => HelpCatalog.Body(t, viewer)).ToList();
+            var viewer = new HelpViewer { Server = ConnectedMediaServers.Help() };
 
-            linking.Should().HaveCount(2).And.OnlyContain(b => b.Contains($"Link {Another}") && !b.Contains("Plex"));
+            HelpCatalog.Body(HelpCatalog.AdminTopics.Single(t => t.Key == "mediaserver"), viewer).Should().Contain($"Link {Another}").And.NotContain("Plex");
+            string.Join("\n", HelpWalk.Cards(MemberHelp.Book(viewer)).Values.Select(HelpWalk.Text)).Should().Contain($"Link {Another}").And.NotContain("Plex");
             MediaServerProblemText.Summary(1, 2).Content.Should().Be("**Library repair:** fixed 1 title. 2 more need a look.");
             MediaServerText.AlreadyConnected(Another).Should().StartWith($"{Another} is already connected");
         }

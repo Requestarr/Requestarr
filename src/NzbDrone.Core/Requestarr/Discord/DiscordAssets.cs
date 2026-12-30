@@ -32,11 +32,12 @@ namespace Requestarr.Core.Discord
             return copy.ToArray();
         }
 
-        // The files a message's embeds point to (each once), then the files the message brings itself (a card's
+        // The files a message's embeds and a card's credit point to (each once), then the files the message brings itself (a card's
         // screenshots).
         public static IReadOnlyList<(string Name, byte[] Bytes)> For(InteractionReply reply) =>
             (reply?.Embeds ?? new List<InteractionEmbed>())
                 .SelectMany(e => new[] { e.ImageUrl, e.ThumbnailUrl, e.FooterIconUrl })
+                .Concat((reply?.Cards ?? new List<InteractionCard>()).Select(c => c.Credit?.LogoUrl))
                 .Where(u => u != null && u.StartsWith(Scheme, StringComparison.Ordinal))
                 .Select(u => u.Substring(Scheme.Length))
                 .Distinct()

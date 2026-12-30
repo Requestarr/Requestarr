@@ -183,26 +183,22 @@ There's no admin step and no limit. The search runs in the background and the an
 
 ### `/help`
 
-Opens help that only you can see. It starts with a short overview, then you pick topics from a menu, with **Back** to return. Topics:
+Opens help that only you can see: a guide for each thing you can do, with an index to find it. It's one message that changes in place.
 
-- requesting and searching by ID
-- TV seasons
-- anime: sub or dub
-- following an existing request
-- the feed
-- downloads and availability
-- replacing a bad copy (when you can request something)
-- getting a better copy (when you can request something)
-- subtitles (while a Bazarr is connected)
-- my requests and cancelling
-- your requests from before (when you have imported ones)
-- limits
-- linking your media server account
-- setting up the media server, with its steps (once you're linked)
-- removing and keeping titles
-- announcements
+- **The first page** lists the commands you can use, each with an **Open** button to its guides.
+- **All guides** is the index: Ask for something, Follow a title, Fix something, Watch on your media server, Remove a title, Limits and approvals, News and problems. Where the steps differ for movies, shows and music, there's a guide for each.
+- **A guide** is one task: its steps, what happens next, and what's good to know.
+- **More about...**, on every card, goes straight to a topic. **Back** goes up one level.
 
-You only see topics you can use: no seasons or anime topic without TV access, no topic about linking once you're linked.
+It only shows what you can use: nothing about a kind you can't request, about a media server or subtitles while none is connected, or about old requests once they're posted. Your media server goes by its own name, and how to get access goes once your account is linked. Channel names are links, and commands can be pressed.
+
+Some detail that isn't in the guides:
+
+- **An artist the server already has:** pick another quality on the artist's card. A higher one switches at once. A lower one asks an admin first, because everyone on the artist gets it and its files are downloaded again.
+- **Kinds of release the server doesn't keep by default** (live albums, for example) can need an admin's approval.
+- **By ID, for music:** `lidarr:` and the artist's MusicBrainz ID.
+- **A title that's already the best the server keeps** says so in `/upgrade`.
+- **An outage notice** stays pinned at the top of the announcements while it lasts.
 
 ## For admins
 
@@ -266,9 +262,9 @@ Admin help, only you can see it, in `#requestarr-admin` only. Topics:
 - the admin updates: what's new in each version
 - channel groups and panels
 - the admin role and command visibility
-- **What users see**: the full user help, so you can walk someone through theirs
+- **What users see**: opens members' help with everything in it, so you can walk someone through theirs
 
-`/help` always shows user help, even to an admin.
+`/help` always shows members' help, even to an admin.
 
 ### Admin panel
 
@@ -360,4 +356,4 @@ Requestarr keeps within Discord's limits:
 
 ## The Movie Database
 
-Cast and TV episode counts come from The Movie Database (setup guide 4.6). Wherever cast appears, Requestarr shows a short "Cast from TMDB" credit with TMDB's small logo in the card footer. While a key is set, `/help` and `/admin help` have a **Credits** topic with TMDB's logo and its notice: Requestarr uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
+Cast and TV episode counts come from The Movie Database (setup guide 4.6). Wherever cast appears, Requestarr shows a short "Cast from TMDB" credit with TMDB's small logo in the card footer. While a key is set, the first page of `/help` ends with TMDB's logo and its notice, and `/admin help` has a **Credits** topic with them: Requestarr uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
