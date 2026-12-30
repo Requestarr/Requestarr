@@ -16,7 +16,7 @@ run: the checkout must be at the commit (the checks are built from it). It has G
      with sign-in required and a throwaway login (headless Edge or Chrome, light and dark theme), seed the requests they
      act on ("Automated check: ...") and afterwards remove those and everything the checks did there, audit entries
      included, then reset the dev stack for the checks that need it just reset; and every live check runs on the dev
-     server, in LIVE_LANES side by side. At the end it resets the dev stack and runs the read-back of the running stack.
+     server, in LIVE_LANES side by side. Then the read-back of the running stack, the results, and the dev stack's reset.
      Results, read-backs and screenshots go in DIR (default _qa-checks/<short commit>).
 rerun: only the live checks that failed in the last full run of the checkout's commit, when what failed was outside
      Requestarr (a public service's error, a dropped connection). Everything else in that run stands. The reason and the
@@ -190,26 +190,25 @@ GH_WAIT_SECONDS = 30
 # under the compose project requestarr-dev-lane3, on ports of its own). What's left is the one test member, whose
 # nickname and roles every lane sees. Balanced by how long each check took with all lanes running (seconds).
 LIVE_LANES = [
-    # Version words finds the lane's admin and announcements channels the QA check's setup made.
     # The Plex checks use the dev stack's test Plex and its plex.tv stand-in, which only the dev stack has, and real plex.tv
     # with the throwaway Plex test accounts, one after another (they share the test member's Plex account).
-    ["LiveQaFixture", "LiveVersionWordsFixture", "LiveMemberRenamesFixture", "LivePlexSharingFixture", "LivePlexUsersFixture",
-     "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture"],
-    # 260, 10, 35, 55, 20, 20, 35, 120 (after the web checks)
+    ["LivePlexSharingFixture", "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture",
+     "LivePlexTvSharingFixture", "LiveMemberRenamesFixture"],  # 135, 178, 22, 50, 122, 36 (after the dev stack is up: 65)
     ["LiveWelcomeFixture", "LiveAnnouncementsFixture", "LiveDiscordFixture", "LiveMemberWelcomeFixture", "LiveNewVersionFixture",
-     "LiveMemberFeedFixture", "LiveHelpFixture"],  # 265, 115, 20, 20, 30, 65
+     "LiveHelpFixture"],  # 188, 142, 64, 25, 8, 83
     ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture", "LiveImportRoleFixture",
-     "LiveReplaceAndUpgradeFixture"],  # about 100, 135, 145, 35, 80
+     "LiveMusicFixture"],  # 154, 125, 83, 26, 140
     ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture",
-     "LiveDeletedTitleFixture", "LiveSubtitlesFixture"],  # about 90, 120, 80, 75, 30, 130
-    # Only the last three set up a lane's layout in the dev server.
+     "LiveDeletedTitleFixture", "LiveAdminFeedFixture"],  # 93, 124, 94, 98, 69, 83
     ["LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",
-     "LiveReplaceEpisodeFixture", "LiveAdminFeedFixture", "LiveMusicFixture"],  # 50, 30, 20, 55, 50, 75, 55, 125
+     "LiveReplaceEpisodeFixture"],  # 104, 54, 62, 73, 88, 167
     # The first starts a second Sonarr and Radarr beside its lane's own, the other a Plex.
-    ["LiveEditionsFixture", "LiveFixInPlexFixture"],  # 270, 165
+    ["LiveEditionsFixture", "LiveFixInPlexFixture", "LiveMemberFeedFixture"],  # 291, 204, 91
     # These start a Plex beside their lane's test apps.
-    ["LiveSimilarTitlesFixture", "LivePlexCheckFixture"],  # 420, 130
-    ["LiveOtherTitlesFilesFixture", "LiveLibraryTitleFixture", "LivePlexRowsFixture"],  # 220, 100, 75
+    ["LiveSimilarTitlesFixture", "LivePlexCheckFixture"],  # 411, 195
+    ["LiveOtherTitlesFilesFixture", "LiveLibraryTitleFixture", "LivePlexRowsFixture", "LiveSubtitlesFixture"],  # 246, 101, 91, 143
+    # Version words finds the lane's admin and announcements channels the QA check's setup made.
+    ["LiveQaFixture", "LiveVersionWordsFixture", "LiveReplaceAndUpgradeFixture"],  # 209, 10, 287
 ]
 LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # The checks that use no test Sonarr or Radarr (a lane of only these gets none), and those that add titles to them, so
@@ -245,11 +244,13 @@ MAX_BOTS = 5
 LAYOUT_APART_SECONDS = 25
 # Signed in with a bot of their own that makes no layout: hidden channels of their own.
 NO_LAYOUT = NO_SIGN_IN | {"LiveImportAlertsFixture", "LiveImportHistoryFixture", "LiveImportRoleFixture", "LiveFixInPlexFixture", "LiveHelpFixture"}
-# Checks that wait for the web checks to end: renaming the test member makes the dev stack's Requestarr, there for the
-# web checks, rename them in its own data, which the web checks show; the Plex checks need the dev stack's test Plex, which
-# the web checks bring up again at the commit.
-AFTER_WEB = {"LiveMemberRenamesFixture", "LivePlexSharingFixture", "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture",
-             "LivePlexTvStandInFixture", "LivePlexTvSharingFixture"}
+# Checks that wait for the dev stack to be up at the commit: they use its test Plex. The one web check that looks at Plex
+# only switches its stand-in's Plex Pass, which none of these reads.
+AFTER_STACK = {"LivePlexSharingFixture", "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture",
+               "LivePlexTvSharingFixture"}
+# And one that waits for the web checks to end: renaming the test member makes the dev stack's Requestarr, there for the
+# web checks, rename them in its own data, which the web checks show.
+AFTER_WEB = {"LiveMemberRenamesFixture"}
 # The web checks that need a Requestarr just set up (FRESH_WEB) run on a second one beside the dev stack, at the same time
 # as the others: compose.yaml's stack under the project of the lane after the live checks', with that lane's prefix on
 # its Discord names, the dev bot, and a port of its own.
@@ -259,8 +260,7 @@ FRESH_PORT = "39799"
 BOT_READY = "Discord bot ready in server"
 BOT_READY_TRIES = 60
 BOT_READY_WAIT_SECONDS = 3
-# The read-back reads the running dev stack, so it runs last, once it's reset and its bot has settled.
-READ_BACK_AFTER_SECONDS = 10
+# The read-back reads the running dev stack (it changes nothing), once every other check is done with it.
 LIVE_ON_RUNNING_STACK = "LiveReadBackFixture"
 
 
@@ -660,15 +660,32 @@ class Bots:
             yield
 
 
-def run_live(out, env, commit, web_done, chosen=None):
-    """Every lane at once: {fixture: (passed, log)}. web_done is set once the web checks have ended. chosen: only these
-    checks, each in its own lane."""
+class Waits:
+    """What some live checks wait for: the dev stack up at the commit (AFTER_STACK), the web checks ended (AFTER_WEB)."""
+
+    def __init__(self):
+        self.stack_up = threading.Event()
+        self.web_done = threading.Event()
+
+    def over(self):
+        self.stack_up.set()
+        self.web_done.set()
+
+    def before(self, fixture):
+        if fixture in AFTER_STACK:
+            self.stack_up.wait()
+        if fixture in AFTER_WEB:
+            self.web_done.wait()
+
+
+def run_live(out, env, commit, waits, chosen=None):
+    """Every lane at once: {fixture: (passed, log)}. chosen: only these checks, each in its own lane."""
     os.makedirs(os.path.join(out, "live"), exist_ok=True)
     live_env = live_env_for(out, env, commit)
     bots = Bots()
     chosen_lanes = [(number, [f for f in fixtures if chosen is None or f in chosen]) for number, fixtures in enumerate(LIVE_LANES, 1)]
     with ThreadPoolExecutor(max_workers=len(LIVE_LANES)) as pool:
-        lanes = [pool.submit(run_lane, number, fixtures, out, live_env, web_done, bots) for number, fixtures in chosen_lanes if fixtures]
+        lanes = [pool.submit(run_lane, number, fixtures, out, live_env, waits, bots) for number, fixtures in chosen_lanes if fixtures]
         return {fixture: result for lane in lanes for fixture, result in lane.result().items()}
 
 
@@ -680,7 +697,7 @@ def lane_env(number, live_env):
                 LIVE_PYTHON=sys.executable)
 
 
-def run_lane(number, fixtures, out, live_env, web_done, bots):
+def run_lane(number, fixtures, out, live_env, waits, bots):
     """A lane's checks one after another. One its test Sonarr and Radarr failed for fails with Docker's words, and the
     lane goes on: the other lanes' results are kept either way."""
     env = lane_env(number, live_env)
@@ -688,8 +705,7 @@ def run_lane(number, fixtures, out, live_env, web_done, bots):
     results = {}
     makes_layout = next((f for f in fixtures if f not in NO_LAYOUT), None)
     for index, fixture in enumerate(fixtures):
-        if fixture in AFTER_WEB:
-            web_done.wait()
+        waits.before(fixture)
         try:
             if backends and (index == 0 or fixture in EMPTY_FIRST):
                 empty_lane_backends(env)
@@ -753,13 +769,14 @@ def reset_dev_after(env):
         stack(["reset-dev"])
 
 
-def run_all_web(out, env, commit, timings):
+def run_all_web(out, env, commit, timings, stack_up):
     """The dev stack up at the commit (which builds the image), then side by side: the web checks on the owner's dev data
     there, and those that need a Requestarr just set up on a second one."""
     password = secrets.token_urlsafe(24)
     timed("dev stack up at the commit, signed in", timings, lambda: stack(["up"], login_env(password), ref=commit))
     # No check may depend on what the owner's indexers have that day, should the real download test have been left on.
     stack(["real-apps", "unlink"])
+    stack_up.set()
     with ThreadPoolExecutor(max_workers=1) as pool:
         fresh = pool.submit(timed, "web app checks on a Requestarr just set up (the test member's made-up history)", timings,
                             lambda: run_web_fresh(out, env))
@@ -1067,32 +1084,31 @@ def run(args):
     try:
         timed("build", timings, lambda: subprocess.run(["dotnet", "build", os.path.join(REPO, "src", "Requestarr.sln"), "-v", "q", "-nologo"], check=True))
         clean_lanes_in_discord(env)
-        web_done = threading.Event()
+        waits = Waits()
         with ThreadPoolExecutor(max_workers=2) as pool:
             live_part = None
             if only in (None, "live"):
                 live_part = pool.submit(timed, "live Discord checks (dev server, bot and test member, in %d lanes)" % len(LIVE_LANES),
-                                        timings, lambda: run_live(out, env, commit, web_done))
+                                        timings, lambda: run_live(out, env, commit, waits))
             try:
-                web = run_all_web(out, env, commit, timings) if only in (None, "web") else {}
+                web = run_all_web(out, env, commit, timings, waits.stack_up) if only in (None, "web") else {}
             finally:
-                web_done.set()
+                waits.over()
             live = live_part.result() if live_part else {}
+        if only is None:
+            live[LIVE_ON_RUNNING_STACK] = timed("read-back of the running dev stack", timings,
+                                                lambda: run_one_live(LIVE_ON_RUNNING_STACK, out, live_env_for(out, env, commit)))
+            suite = timed("full suite (the rest of its run on GitHub)", timings, lambda: finish_suite(suite_run, out))
+        results = results_for(items, web, live)
+        # The parts overlap, so the run's time is the clock's, not the sum of theirs.
+        total = time.monotonic() - started
+        save_run(out, {"commit": commit, "only": only, "suite": suite, "live": {f: passed for f, (passed, _) in live.items()},
+                       "results": results, "reviewed": False, "timings": timings, "seconds": round(total)})
+        failed = failures(suite, live)
+        # Reported before the reset, which changes no result.
+        report(results, failed, out, total)
     finally:
         timed("dev stack reset", timings, lambda: reset_dev_after(env))
-    if only is None:
-        # The bot moves its panel below what it posted on starting a few seconds later (PanelService.MoveDelay).
-        time.sleep(READ_BACK_AFTER_SECONDS)
-        live[LIVE_ON_RUNNING_STACK] = timed("read-back of the running dev stack", timings,
-                                            lambda: run_one_live(LIVE_ON_RUNNING_STACK, out, live_env_for(out, env, commit)))
-        suite = timed("full suite (the rest of its run on GitHub)", timings, lambda: finish_suite(suite_run, out))
-    results = results_for(items, web, live)
-    # The parts overlap, so the run's time is the clock's, not the sum of theirs.
-    total = time.monotonic() - started
-    save_run(out, {"commit": commit, "only": only, "suite": suite, "live": {f: passed for f, (passed, _) in live.items()},
-                   "results": results, "reviewed": False, "timings": timings, "seconds": round(total)})
-    failed = failures(suite, live)
-    report(results, failed, out, total)
     return 1 if failed or not all(r["passed"] for r in results) else 0
 
 
@@ -1130,20 +1146,19 @@ def rerun(args):
         shutil.copyfile(os.path.join(out, "live", fixture + ".log"), os.path.join(out, "live", fixture + ".first.log"))
     started = time.monotonic()
     env = dict(os.environ, **secrets_env())
-    web_done = threading.Event()
-    web_done.set()
+    waits = Waits()
+    waits.over()
     subprocess.run(["dotnet", "build", os.path.join(REPO, "src", "Requestarr.sln"), "-v", "q", "-nologo"], check=True)
     clean_lanes_in_discord(env)
     try:
-        live = run_live(out, env, commit, web_done, checks)
+        live = run_live(out, env, commit, waits, checks)
+        if LIVE_ON_RUNNING_STACK in checks:
+            live[LIVE_ON_RUNNING_STACK] = run_one_live(LIVE_ON_RUNNING_STACK, out, live_env_for(out, env, commit))
+        finish_run(run_data, live, sorted(checks), because, time.monotonic() - started)
+        save_run(out, run_data)
+        report(run_data["results"], failures(run_data["suite"], live), out, run_data["seconds"])
     finally:
         reset_dev_after(env)
-    # The stack was just reset again, so its read-back is too.
-    time.sleep(READ_BACK_AFTER_SECONDS)
-    live[LIVE_ON_RUNNING_STACK] = run_one_live(LIVE_ON_RUNNING_STACK, out, live_env_for(out, env, commit))
-    finish_run(run_data, live, sorted(checks), because, time.monotonic() - started)
-    save_run(out, run_data)
-    report(run_data["results"], failures(run_data["suite"], live), out, run_data["seconds"])
     return 1 if failed_live(run_data) else 0
 
 
@@ -1502,7 +1517,7 @@ def self_test():
         ("every live check has read-backs to show", all(c.tags for c in CHECKS.values() if c.kind == "live")),
         ("every live check an item names runs", all(c.target in LIVE + [LIVE_ON_RUNNING_STACK] for c in CHECKS.values() if c.kind == "live")),
         ("each live check in one lane", len(LIVE) == len(set(LIVE)) and LIVE_ON_RUNNING_STACK not in LIVE),
-        ("the lanes' lists name only lane checks", NO_BACKENDS | EMPTY_FIRST | NO_LAYOUT | AFTER_WEB <= set(LIVE) and not NO_BACKENDS & EMPTY_FIRST),
+        ("the lanes' lists name only lane checks", NO_BACKENDS | EMPTY_FIRST | NO_LAYOUT | AFTER_STACK | AFTER_WEB <= set(LIVE) and not NO_BACKENDS & EMPTY_FIRST),
         ("the second Requestarr keeps its port", lane_compose_env(fresh_env({"DEV_DISCORD_BOT_TOKEN": "t", "DEV_DISCORD_GUILD_ID": "1"}, "p"))["STACK_REQUESTARR_PORT"] == FRESH_PORT
          and lane_compose_env(lanes[0])["STACK_REQUESTARR_PORT"] == "0"),
         ("each lane its own names, project and ports", lanes[2]["QA_CHECKS_LANE"] == "lane3-" and lanes[2]["LIVE_COMPOSE_PROJECT"] == "requestarr-dev-lane3"
