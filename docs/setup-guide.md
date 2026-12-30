@@ -401,7 +401,7 @@ One added to the library by hand later gets the tag and the profile too. Leave b
 
 A file can be downloaded and still not show in Plex, or show as something else. Members use `/repair`. Admins can also press **Fix in Plex** on the request's page in the web app, which covers everything the title has. Requestarr then:
 
-1. finds the title's folder in Plex and scans only that folder
+1. finds the title's folder in Plex and scans only that folder (the whole library when Plex has nothing in it yet)
 2. looks for every entry in the library that has, or had, a file from that folder, whatever it's called
 3. corrects those by the title's own ID, so its files end up in one entry
 4. refreshes its information, and reads the result back

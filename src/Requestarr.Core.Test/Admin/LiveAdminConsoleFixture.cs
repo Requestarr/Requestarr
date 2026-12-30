@@ -157,7 +157,8 @@ namespace Requestarr.Core.Test.Admin
                     Log($"[commands] /{command.Name} default permission={command.DefaultMemberPermissions.RawValue} subcommands=[{string.Join(" ", subs)}]");
                 }
 
-                registered.Select(c => c.Name).Should().BeEquivalentTo("admin", "help", "history", "replace", "request", "upgrade");
+                // /repair is there while the dev stack, whose bot this is too, has a Plex.
+                registered.Select(c => c.Name).Where(n => n != RepairRoutes.Command).Should().BeEquivalentTo("admin", "help", "history", "replace", "request", "upgrade");
                 registered.Single(c => c.Name == "admin").Options.Select(o => o.Name).Should().Equal("user", "requests", "history", "help");
 
                 // 2. The admin panel's buttons, read back from the panel (the newest message, not pinned).

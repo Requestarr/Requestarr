@@ -83,7 +83,7 @@ namespace Requestarr.Core.Test.Portal
             await ScanAsync(MovieLibrary);
             await UntilAsync(() => ShownAsync(MovieLibrary), all => IsShown(all, $"tmdb://{Heat}"), Within);
 
-            // Plex looks through a library when it's made; one it never has, it won't look at a folder of.
+            // Looked through while it's empty: Plex passes over a single folder of it then, so the fix has it look at everything.
             await ScanAsync(ShowLibrary);
             var show = await AddShowAsync();
             var artist = await AddArtistAsync();
@@ -198,7 +198,7 @@ namespace Requestarr.Core.Test.Portal
             var fix = Mocker.Resolve<PortalMediaServerFix>();
             var asked = await fix.StartAsync(instance.Id, item, WebAdmin);
             var state = await UntilAsync(() => Task.FromResult(fix.StateOf(instance.Id, item)), s => !s.IsRunning, Within);
-            Log($"[{part}] Fix in Plex: {asked.Message} -> {state.Message}");
+            Log($"[{part}] Fix in Plex: {asked.Message} -> {state.Message} {Mocker.Resolve<IMediaServerFixes>().LatestFor(instance.Id, item)?.Reason}");
             asked.Success.Should().BeTrue();
             state.Succeeded.Should().BeTrue();
         }

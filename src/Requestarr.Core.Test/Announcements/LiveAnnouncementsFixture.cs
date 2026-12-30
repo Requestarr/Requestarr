@@ -344,7 +344,11 @@ namespace Requestarr.Core.Test.Announcements
                 movedCards[2].Should().Contain("New compose file").And.Contain(VersionCards.ComposeFile(new Version(0, 3, 0)));
                 stillThere.Should().BeEmpty();
                 compose.Should().ContainSingle();
-                (await Others()).Where(t => !t.StartsWith(DiscordText.BuildNeedsComposeStart)).Should().BeEquivalentTo(otherAfter, "only version cards go");
+
+                // The panel moves below the compose message: the new one is posted before the old one goes.
+                async Task<List<string>> OthersThen() => (await Others()).Where(t => !t.StartsWith(DiscordText.BuildNeedsComposeStart)).ToList();
+                await LiveLeftovers.GoneAsync(async () => (await OthersThen()).Count <= otherAfter.Count);
+                (await OthersThen()).Should().BeEquivalentTo(otherAfter, "only version cards go");
                 announcements.CurrentVersion = () => build;
                 announcements.Changelog = () => ChangelogSource.FromMarkdown(embedded);
 
