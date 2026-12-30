@@ -26,7 +26,7 @@ namespace Requestarr.Core.Test.Discord
 
         private static string[] CardTopics(InteractionRun run) => run.LastReply.Cards.Single().Menu.Options.Select(o => o.Value).ToArray();
 
-        private static string[] Commands(InteractionRun run) => HelpWalk.CommandsNamed(run.LastReply.Cards.Single().Rows.Select(r => r.Text).Aggregate(string.Concat)).ToArray();
+        private static string[] Commands(InteractionRun run) => HelpWalk.CommandsNamed(string.Concat(run.LastReply.Cards.Single().Rows.Select(r => r.Text))).ToArray();
 
         private Task<InteractionRun> Open(string path) => Click(Alice, $"{HelpCards.RouteOpen}:user:{path}:0");
 

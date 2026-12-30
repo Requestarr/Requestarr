@@ -75,7 +75,9 @@ namespace Requestarr.Core.Discord.Help
 
             return Everything() with
             {
-                Kinds = ContentTypes.Offered.Where(t => _backends.EverConnected(t) && (access.FirstOrDefault(a => a.ContentType == t)?.State ?? _backends.DefaultAccess(t)) != AccessState.Off).ToList(),
+                Kinds = ContentTypes.Offered
+                    .Where(t => _backends.EverConnected(t) && (access.FirstOrDefault(a => a.ContentType == t)?.State ?? _backends.DefaultAccess(t)) != AccessState.Off)
+                    .ToList(),
                 IsLinked = _accounts.GetForUser(member.Id).Any(),
                 HasOldRequests = _requests.OwnedBy(member.Id).Any(r => r.Imported)
             };

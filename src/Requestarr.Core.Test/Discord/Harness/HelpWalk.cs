@@ -14,7 +14,7 @@ namespace Requestarr.Core.Test.Discord.Harness
         public static Dictionary<string, InteractionReply> Cards(HelpBook book)
         {
             var cards = new Dictionary<string, InteractionReply> { [HelpCards.FirstPage] = HelpCards.First(book) };
-            var toPress = new Queue<InteractionButton>(Buttons(cards[HelpCards.FirstPage]));
+            var toPress = new Queue<InteractionButton>(Buttons(cards[HelpCards.FirstPage].Cards.Single()));
 
             while (toPress.TryDequeue(out var button))
             {
@@ -25,7 +25,7 @@ namespace Requestarr.Core.Test.Discord.Harness
 
                 var card = cards[PathOf(button)] = Press(book, button);
 
-                foreach (var next in Buttons(card))
+                foreach (var next in Buttons(card.Cards.Single()))
                 {
                     toPress.Enqueue(next);
                 }
@@ -54,7 +54,7 @@ namespace Requestarr.Core.Test.Discord.Harness
         }
 
         public static IEnumerable<string> Ids(InteractionCard card) =>
-            card.Rows.Select(r => r.Button).Concat(card.Buttons).Select(b => b.CustomId).Append(card.Menu.CustomId);
+            Buttons(card).Select(b => b.CustomId).Append(card.Menu.CustomId);
 
         // How many parts Discord counts in a message.
         public static int Parts(IEnumerable<IMessageComponent> components) => components.Sum(c => 1 + c switch
@@ -68,8 +68,8 @@ namespace Requestarr.Core.Test.Discord.Harness
         public static IEnumerable<string> CommandsNamed(string text) =>
             Regex.Matches(text, "`/([a-z ]+)`").Select(m => m.Groups[1].Value).Distinct();
 
-        private static IEnumerable<InteractionButton> Buttons(InteractionReply reply) =>
-            reply.Cards.Single().Rows.Select(r => r.Button).Concat(reply.Cards.Single().Buttons);
+        // The Open buttons of its rows, then those at the bottom.
+        public static IEnumerable<InteractionButton> Buttons(InteractionCard card) => card.Rows.Select(r => r.Button).Concat(card.Buttons);
 
         private static string PathOf(InteractionButton button) => button.CustomId.Split(':')[2];
     }

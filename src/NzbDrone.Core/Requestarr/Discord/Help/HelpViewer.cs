@@ -47,7 +47,7 @@ namespace Requestarr.Core.Discord.Help
     // How a vote on removing a title goes on this server.
     public record HelpRemovals(string VoteLasts, bool HasReminder, bool DeletesFiles)
     {
-        public static HelpRemovals Default => new(DiscordText.Plural(Core.Removals.RemovalSettings.DefaultVoteDays, "day"), true, true);
+        public static HelpRemovals Default => new(DiscordText.Plural(Core.Removals.RemovalSettings.DefaultVoteDays, "day"), HasReminder: true, DeletesFiles: true);
     }
 
     // The channels members' help sends people to: links once Requestarr has made them, their names until then.

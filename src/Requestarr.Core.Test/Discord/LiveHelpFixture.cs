@@ -96,7 +96,7 @@ namespace Requestarr.Core.Test.Discord
 
                 shown.OfType<TextDisplayComponent>().Select(t => t.Content).Should().Equal(
                     new[] { card.Text }.Concat(card.Rows.Select(r => r.Text)).Concat(card.Credit == null ? Array.Empty<string>() : new[] { $"-# {card.Credit.Text}" }), path);
-                shown.OfType<ButtonComponent>().Select(b => b.Label).Should().Equal(card.Rows.Select(r => r.Button).Concat(card.Buttons).Select(b => b.Label), path);
+                shown.OfType<ButtonComponent>().Select(b => b.Label).Should().Equal(HelpWalk.Buttons(card).Select(b => b.Label), path);
 
                 var menu = shown.OfType<SelectMenuComponent>().Single();
                 menu.Options.Select(o => o.Label).Should().Equal(card.Menu.Options.Select(o => o.Label), path);

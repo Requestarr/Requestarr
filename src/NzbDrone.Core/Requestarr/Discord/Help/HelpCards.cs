@@ -34,14 +34,14 @@ namespace Requestarr.Core.Discord.Help
             return trail.LastOrDefault() switch
             {
                 HelpIndex index => IndexCard(book, trail, index.Name, index.Pages),
-                HelpGuide guide => Card(book, trail, new InteractionCard { Text = Heading(trail, guide.Title) + "\n\n" + Body(guide) }),
+                HelpGuide guide => Card(book, trail, Heading(trail, guide.Title) + "\n\n" + Body(guide), new List<InteractionCardRow>()),
                 _ => First(book)
             };
         }
 
         public static InteractionReply First(HelpBook book)
         {
-            var rows = book.Entries.Select((e, at) => Row($"**{e.Name}**", e.Hint, book.Tree, e.Path, at)).ToList();
+            var rows = book.Entries.Select((e, at) => Row(e.Name, e.Hint, book.Tree, e.Path, at)).ToList();
 
             return Reply(new InteractionCard
             {
@@ -56,22 +56,21 @@ namespace Requestarr.Core.Discord.Help
 
         private static InteractionReply IndexCard(HelpBook book, IReadOnlyList<HelpPage> trail, string title, IReadOnlyList<HelpPage> pages)
         {
-            var path = PathOf(trail);
-            var rows = pages.Select((p, at) => Row($"**{p.Name}**", p.Hint, book.Tree, path.Length == 0 ? p.Key : path + PathSeparator + p.Key, at)).ToList();
+            var rows = pages.Select((p, at) => Row(p.Name, p.Hint, book.Tree, PathOf(trail.Append(p)), at)).ToList();
 
-            return Card(book, trail, new InteractionCard { Text = Heading(trail, title), Rows = rows });
+            return Card(book, trail, Heading(trail, title), rows);
         }
 
         // Any card but the first: the menu, and Back.
-        private static InteractionReply Card(HelpBook book, IReadOnlyList<HelpPage> trail, InteractionCard card)
+        private static InteractionReply Card(HelpBook book, IReadOnlyList<HelpPage> trail, string text, List<InteractionCardRow> rows)
         {
             var path = trail.Count == 0 ? AllGuides : PathOf(trail);
 
             return Reply(new InteractionCard
             {
                 Color = DiscordText.HelpColor,
-                Text = card.Text,
-                Rows = card.Rows,
+                Text = text,
+                Rows = rows,
                 Menu = Menu(book, path, trail.ElementAtOrDefault(0)),
                 Buttons = new List<InteractionButton> { Button(DiscordText.BackLabel, book.Tree, Above(trail), BackButton) }
             });
@@ -144,7 +143,7 @@ namespace Requestarr.Core.Discord.Help
         private static string Bullet(string line) => $"- {line}";
 
         private static InteractionCardRow Row(string name, string hint, HelpTree tree, string path, int at) =>
-            new($"{name}\n{hint}", Button(DiscordText.HelpOpen, tree, path, at.ToString()));
+            new($"**{name}**\n{hint}", Button(DiscordText.HelpOpen, tree, path, at.ToString()));
 
         private static InteractionButton Button(string label, HelpTree tree, string path, string which) =>
             new() { CustomId = $"{RouteOpen}:{HelpTrees.Key(tree)}:{path}:{which}", Label = label, Style = ButtonStyle.Secondary };
