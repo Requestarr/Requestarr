@@ -14,6 +14,16 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Nothing in it is about your own setup.
     - Nothing is missing, said twice or hard to follow.
   - Checked by the owner, needs human eyes: whether it reads well to a person is a judgment.
+- **Make a bot with the guide**
+  - Steps:
+    1. Open [section 2 of the setup guide](https://github.com/Requestarr/Requestarr/blob/qa/docs/setup-guide.md#2-create-your-discord-bot).
+    2. Do its steps 1 to 5 with a new, throwaway bot.
+    3. Delete the bot.
+  - Expect:
+    - Every name in the guide is on Discord's page.
+    - Discord refuses nothing.
+    - The link ends as the guide says.
+  - Checked by the owner, needs human eyes: Discord's developer pages only open for a signed-in person.
 - **Where a report goes**
   - Steps:
     1. Press Report a problem on a server without a GitHub access key.
