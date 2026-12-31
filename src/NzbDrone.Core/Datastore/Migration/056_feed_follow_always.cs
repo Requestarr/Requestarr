@@ -14,7 +14,9 @@ namespace NzbDrone.Core.Datastore.Migration
                 .AddColumn("FeedCardDue").AsBoolean().WithDefaultValue(false)
                 .AddColumn("EpisodesSeen").AsString().Nullable();
             Execute.Sql("UPDATE \"Requests\" SET \"FeedCardDue\" = 1 WHERE \"FeedMessageId\" IS NOT NULL");
-            Delete.Column("MoreToCome").FromTable("Requests");
+
+            // Dropped by the database itself: Delete.Column rebuilds the table on SQLite, without its columns' defaults.
+            Execute.Sql("ALTER TABLE \"Requests\" DROP COLUMN \"MoreToCome\"");
         }
     }
 }
