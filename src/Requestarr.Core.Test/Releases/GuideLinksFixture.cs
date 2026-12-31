@@ -67,8 +67,9 @@ namespace Requestarr.Core.Test.Releases
 
             foreach (var link in opened)
             {
-                link.Should().Contain("/docs/setup-guide.md#");
-                Anchors("docs/setup-guide.md").Should().Contain(link.Split('#')[1]);
+                var guide = Regex.Match(link, @"docs/[a-z-]+\.md(?=#)").Value;
+                guide.Should().NotBeEmpty("{0} opens a part of a guide", link);
+                Anchors(guide).Should().Contain(link.Split('#')[1]);
             }
         }
 

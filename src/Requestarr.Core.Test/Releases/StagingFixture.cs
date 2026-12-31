@@ -97,8 +97,8 @@ namespace Requestarr.Core.Test.Releases
         [Test]
         public void forgot_your_password_opens_the_guides_steps_for_choosing_a_new_sign_in()
         {
-            Read("frontend", "src", "login.html").Should().Contain("https://github.com/Requestarr/Requestarr/blob/HEAD/docs/setup-guide.md#36-cant-sign-in");
-            Read("docs", "setup-guide.md").Should().Contain("<a id=\"36-cant-sign-in\"></a>").And.Contain("(admin-guide.md#reset-the-web-apps-sign-in)");
+            Read("frontend", "src", "login.html").Should().Contain("https://github.com/Requestarr/Requestarr/blob/HEAD/docs/admin-guide.md#reset-the-web-apps-sign-in");
+            Read("docs", "setup-guide.md").Should().Contain("<a id=\"36-cant-sign-in\"></a>", "versions already out open it").And.Contain("(admin-guide.md#reset-the-web-apps-sign-in)");
             Read("docs", "admin-guide.md").Should().Contain("### Reset the web app's sign-in\n", "GitHub makes the link's address from this heading");
         }
 

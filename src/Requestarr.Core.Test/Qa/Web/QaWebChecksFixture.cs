@@ -69,8 +69,8 @@ namespace Requestarr.Core.Test.Qa.Web
             document.body.innerHTML = strip('light', '#f1f3f4') + strip('dark', '#35363a');
         })()";
 
-        // The setup guide's steps for a forgotten sign-in, and whether the page opened at them.
-        private const string ResetStepsHeading = "[...document.querySelectorAll('h3')].find(h => h.innerText.includes(\"Can't sign in\"))";
+        // The admin guide's steps for a forgotten sign-in, and whether the page opened at them.
+        private const string ResetStepsHeading = "[...document.querySelectorAll('h3')].find(h => h.innerText.includes(\"Reset the web app's sign-in\"))";
         private const string ResetStepsInView = $"(h => h && h.getBoundingClientRect().top >= 0 && h.getBoundingClientRect().bottom <= innerHeight)({ResetStepsHeading})";
 
         // The Connections settings page: its section headings, its connection cards, and an open modal's words.
@@ -1140,7 +1140,7 @@ namespace Requestarr.Core.Test.Qa.Web
             var address = await browser.EvalAsync<string>("location.href");
             var heading = await browser.EvalAsync<string>($"{ResetStepsHeading}.innerText.trim()");
             check.Saw($"Forgot your password? opens {address} at \"{heading}\".");
-            address.Should().EndWith("/docs/setup-guide.md#36-cant-sign-in", "a link to a section nearby scrolls past these steps");
+            address.Should().EndWith("/docs/admin-guide.md#reset-the-web-apps-sign-in", "a link to a section nearby scrolls past these steps");
             await check.ShotAsync(browser, "forgot-password");
         });
 
