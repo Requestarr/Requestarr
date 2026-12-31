@@ -1,4 +1,3 @@
-using System.IO;
 using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
@@ -23,12 +22,12 @@ namespace Requestarr.Core.Test.Anime
         }
 
         [Test]
-        public async Task admins_get_a_guide_for_switching_and_the_setup_guide_has_the_rest()
+        public async Task admins_get_a_guide_for_switching_and_the_reference_has_the_rest()
         {
             var guide = await Harness.SendAsync(FakeInteraction.Button("help-open:admin:problems/anime:0").By(FakeDiscordGuild.Owner, "owner").InGuild(FakeDiscordGuild.Guild).InChannel(AdminChannel));
 
             HelpWalk.Title(guide.LastReply).Should().Be("How to switch an anime's language");
-            File.ReadAllText(RepoFiles.Path("docs", "setup-guide.md")).Should().Contain(AnimeDefaults.DubTag).And.Contain(AnimeDefaults.SubTag).And.Contain("different root folders");
+            Guides.Read("docs/reference.md").Should().Contain(AnimeDefaults.DubTag).And.Contain(AnimeDefaults.SubTag);
         }
     }
 }

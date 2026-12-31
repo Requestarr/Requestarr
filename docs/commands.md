@@ -169,7 +169,7 @@ Asks for a better-quality copy of a title in the library, for the kinds you can 
 - **Resolution** (TV and movies): **Keep** yours, or a higher one the server allows, such as 4K.
 - **Quality:** **Keep** yours, or a better version at the picked resolution, each with what it means, such as "Remux (untouched disc copy, best)". Music has this menu only, with no Keep.
 
-The best one allowed is picked to start with. A choice that needs an admin says "(an admin will need to OK it)". **Upgrade** asks for it; **Cancel** closes the card. Each connection's **Upgrades** setting says what happens at once, what waits for an admin and what's turned off (section 4.10 of the setup guide). At once, a search for the better copy starts, and it swaps in when it's found; your channel then says so ("The upgrade is in: **Severance S1E2** is now 1080p Blu-ray."). When nothing better turns up in the days the connection sets (7 to start with), you hear so in your channel and the title stays as it was. Waiting for an admin, the ask goes to the admin queue and you hear back in your channel. At the best quality the server keeps, it says so.
+The best one allowed is picked to start with. A choice that needs an admin says "(an admin will need to OK it)". **Upgrade** asks for it; **Cancel** closes the card. Each connection's **Upgrades** setting says what happens at once, what waits for an admin and what's turned off ([Upgrades](reference.md#upgrades)). At once, a search for the better copy starts, and it swaps in when it's found; your channel then says so ("The upgrade is in: **Severance S1E2** is now 1080p Blu-ray."). When nothing better turns up in the days the connection sets (7 to start with), you hear so in your channel and the title stays as it was. Waiting for an admin, the ask goes to the admin queue and you hear back in your channel. At the best quality the server keeps, it says so.
 
 ### `/subtitles {title}`
 
@@ -262,7 +262,7 @@ Some detail that isn't in the guides:
 - **Pressing Request access too often:** the numbers are under [The welcome channel](#the-welcome-channel).
 - **Outages** are also kept in Requestarr's own record: when each started and ended, and who announced it.
 - **When the members' group is full,** new channels go to another group, named for a place from fantasy or science fiction.
-- **How Requestarr hears about downloads,** and what it sets up in Sonarr for anime: the [setup guide](setup-guide.md), 4.9 and 4.7.
+- **How Requestarr hears about downloads,** and what it sets up in Sonarr for anime: [Requestarr's address for media managers](reference.md#requestarrs-address-for-media-managers) and [What Requestarr adds to your apps](reference.md#what-requestarr-adds-to-your-apps).
 
 `/help` always shows members' help, even to an admin.
 
@@ -357,4 +357,4 @@ Requestarr keeps within Discord's limits:
 
 ## The Movie Database
 
-Cast and TV episode counts come from The Movie Database (setup guide 4.6). Wherever cast appears, Requestarr shows a short "Cast from TMDB" credit with TMDB's small logo in the card footer. While a key is set, the first page of `/help` and of `/admin help` ends with TMDB's logo and its notice: Requestarr uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
+Cast and TV episode counts come from The Movie Database ([Use your own Movie Database key](optional-setup.md#use-your-own-movie-database-key)). Wherever cast appears, Requestarr shows a short "Cast from TMDB" credit with TMDB's small logo in the card footer. While a key is set, the first page of `/help` and of `/admin help` ends with TMDB's logo and its notice: Requestarr uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.

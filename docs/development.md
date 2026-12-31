@@ -21,7 +21,7 @@ The app listens on http://localhost:9797.
 docker build -f docker/Dockerfile -t requestarr:local .
 ```
 
-Then follow the [setup guide](setup-guide.md#3-install-requestarr) with `requestarr:local` as the image. A build of your own has no built-in key for The Movie Database.
+Then follow [Install](setup-guide.md#2-install) with `requestarr:local` as the image. A build of your own has no built-in key for The Movie Database.
 
 ## Tests
 
@@ -153,6 +153,16 @@ Not run in CI: the live checks, which are tagged `ManualTest` (see the test harn
 - **Once a week on `dev`** (Mondays), and by hand: `.github/code_scan.py` opens an issue labelled `security` for each open finding that has no open issue, titled `Code scan finding 27: …`. Issues are public and findings aren't, so the issue names the rule and links to the finding, which only maintainers can open. By hand on another branch, a finding fails the run instead.
 - **A finding that isn't a problem** is dismissed with its reason on GitHub (Security, Code scanning); a dismissed finding counts nowhere.
 
+## The guides
+
+What admins read: [Install Requestarr](setup-guide.md), [Optional setup](optional-setup.md), [Admin guide](admin-guide.md), [Reference](reference.md), [Troubleshooting](troubleshooting.md), [Beta](beta.md) and the [command reference](commands.md). When you change one:
+
+- Each page has one job.
+- A task has numbered steps, then **Result**.
+- Settings, buttons and messages go in tables.
+- No sentence that only announces, connects or repeats.
+- Links name the page or task, never a number.
+
 ## Changelog
 
 The changelog records what changed for the people who use Requestarr, and Requestarr posts it in Discord: when a server starts on a new version, the whole entry goes to the admins' updates channel and the **For users** lines go to the announcements channel, word for word (which versions each server shows: [Version posts](#version-posts)). The web app's System, then What's new, shows the same.
@@ -228,7 +238,7 @@ A version is **MAJOR.MINOR.BUILD**, with BUILD a running four-digit number: **0.
 
 So the first build under build numbers is **0.7.0004** (MINOR 7, the first not used before). The image published by hand as `test-org-move`, and every dev and QA build, went to no tester, so they don't count.
 
-**Going back.** Database migrations only go forward, and Requestarr doesn't refuse a database a newer release has changed: an older release opening it may misbehave. So going back to an earlier build means restoring the backup taken before the upgrade, never only running the older image. Requestarr takes that backup itself: when it starts on a newer build than the one that last ran (the version it records on every start) or on a database its migrations will change, it backs the database and `config.xml` up first, as an **Update** backup under System → Backup, before migrating (`Requestarr.Core.Updates.UpdateBackup`). An older build on a newer database keeps running and says so, in its log and as a health warning on System → Status, with how to restore (`NewerDatabaseCheck`). Rolling back is the older tag, then that restore in the web app (setup guide, [3.5](setup-guide.md#35-going-back-to-an-older-version)). The same holds for production when it's packaged.
+**Going back.** Database migrations only go forward, and Requestarr doesn't refuse a database a newer release has changed: an older release opening it may misbehave. So going back to an earlier build means restoring the backup taken before the upgrade, never only running the older image. Requestarr takes that backup itself: when it starts on a newer build than the one that last ran (the version it records on every start) or on a database its migrations will change, it backs the database and `config.xml` up first, as an **Update** backup under System → Backup, before migrating (`Requestarr.Core.Updates.UpdateBackup`). An older build on a newer database keeps running and says so, in its log and as a health warning on System → Status, with how to restore (`NewerDatabaseCheck`). Rolling back is the older tag, then that restore in the web app ([Go back to an older version](admin-guide.md#go-back-to-an-older-version)). The same holds for production when it's packaged.
 
 **Worked example.**
 
@@ -323,7 +333,7 @@ The automation then looks at every screenshot against its item's Expect; one tha
 
 **The owner's hold.** The owner can hold staging whatever the checklist says ("don't promote to staging until I say"): `./release.sh hold-staging "<their words>"` records their words, who recorded them and when in `.staging-hold` (on this machine, not in git). While it's there the gate answers HELD and blocked, and `promote-staging` refuses without `--owner-override "<their words>"`; that promotion records the hold beside the override and lifts it once staging has moved. `./release.sh lift-staging-hold` lifts it otherwise.
 
-**Bug reports.** Every server has `#requestarr-bug-reports` in the Requestarr Info group: members and admins read it, nobody types in it, and its **Report a problem** button opens a menu of Requestarr's parts (one list, `BugReportComponents`, so it grows with the app) and a short form. Requestarr adds the environment, version, time and the reporter's Discord name, keeps the report, posts it as a card and, when the install files reports, opens a GitHub issue labelled `bug report`, `env: …`, `version: …` and `component: …` (and `test` from the dev server). Each person can send a few a day, a couple of minutes apart. The dev, QA and beta servers file whenever they have a key: `REQUESTARR_GITHUB_ISSUES_TOKEN`, a variable of the container (`DEV_GITHUB_ISSUES_TOKEN` and `GITHUB_ISSUES_TOKEN` in `docker/secrets.env` for the local stacks), never set in the web app. The maintainer's servers have one; anyone else's install hasn't, production or beta. Without a key a report stays on its server: nothing there says it reaches anyone else, and its card has **Open it on GitHub**, a new issue with the details filled in (`NewIssueLink`) and without the reporter's name, since they weren't told it would be public. It stays there even when a key is added later. A report GitHub refused is tried again each time the bot connects, without its reporter sending it again; the card then shows the issue. Settings: `bugReports:` in the provisioning file (setup guide, [10.4](setup-guide.md#104-every-other-setting)).
+**Bug reports.** Every server has `#requestarr-bug-reports` in the Requestarr Info group: members and admins read it, nobody types in it, and its **Report a problem** button opens a menu of Requestarr's parts (one list, `BugReportComponents`, so it grows with the app) and a short form. Requestarr adds the environment, version, time and the reporter's Discord name, keeps the report, posts it as a card and, when the install files reports, opens a GitHub issue labelled `bug report`, `env: …`, `version: …` and `component: …` (and `test` from the dev server). Each person can send a few a day, a couple of minutes apart. The dev, QA and beta servers file whenever they have a key: `REQUESTARR_GITHUB_ISSUES_TOKEN`, a variable of the container (`DEV_GITHUB_ISSUES_TOKEN` and `GITHUB_ISSUES_TOKEN` in `docker/secrets.env` for the local stacks), never set in the web app. The maintainer's servers have one; anyone else's install hasn't, production or beta. Without a key a report stays on its server: nothing there says it reaches anyone else, and its card has **Open it on GitHub**, a new issue with the details filled in (`NewIssueLink`) and without the reporter's name, since they weren't told it would be public. It stays there even when a key is added later. A report GitHub refused is tried again each time the bot connects, without its reporter sending it again; the card then shows the issue. Settings: `bugReports:` in the provisioning file ([Other keys](#other-keys)).
 
 **How the bug reports channel reads.** Reports in the order they came in, the **Report a problem** panel last. The panel moves below each new card as a new message (the old one is removed, never edited first, so nothing is marked "edited" for nothing). The reporter's private menu becomes "Sending your report…" and is removed once the card is posted: it replied to the panel, which moves, and would otherwise be left pointing at a deleted message. A report sent from a failing checklist item answers in the checklist channel instead.
 
@@ -335,7 +345,7 @@ Four branches, each with its own environment.
 |---|---|---|
 | `dev` | Every pull request merges here once the `build` check passes. Automated and live testing. | The dev stack, on the dev Discord server and bot (`DEV_DISCORD_*`). |
 | `qa` | The owner's manual QA of a version picked from `dev`. Moves only on the owner's word ("promote to QA"). | The QA stack, on the QA Discord server and bot (`DISCORD_*`). Never touched by automated testing. |
-| `staging` | Beta testers, on a version the owner passed in QA. Moves only on "QA passed". | Anyone's beta, installed from the setup guide ([3.7](setup-guide.md#37-trying-the-beta)), and the maintainer's own ([The beta server](#the-beta-server)). Both run the published `beta` image. |
+| `staging` | Beta testers, on a version the owner passed in QA. Moves only on "QA passed". | Anyone's beta, installed as [Beta](beta.md) says, and the maintainer's own ([The beta server](#the-beta-server)). Both run the published `beta` image. |
 | `main` | Production: only released code. Moves only on the owner's "ship it". | Published as `latest` and version tags. |
 
 `dev` is the repository's default branch, so Dependabot's pull requests (security fixes included) land there and move up like any other change (see [Dependency updates](#dependency-updates)). All four branches have the same rules on GitHub (one ruleset): a pull request is required, `build` must pass, no force push, no deletion, nobody bypasses.
@@ -401,7 +411,7 @@ It lists any commit a lower branch is missing and fails; the Drift workflow runs
 
 #### The beta server
 
-For whoever maintains Requestarr: a beta of their own, installed as the setup guide says ([3.7](setup-guide.md#37-trying-the-beta)), that each beta promotion updates. Nobody else needs any of this.
+For whoever maintains Requestarr: a beta of their own, installed as [Beta](beta.md) says, that each beta promotion updates. Nobody else needs any of this.
 
 When the server runs Portainer and it's set up on the machine that promotes, `promote-staging` ends by updating it: it waits until the Image workflow has published the image and read Docker Hub's copy back without a login, recreates `requestarr-beta` with the image downloaded again, waits until it's healthy, and says which build it runs (`docker/beta-server.py`). Never at any other time, and never on a schedule. If any of that fails, or without the setup, the promotion is still done and the script says how to do it by hand. If the promotion stopped before this, `./release.sh update-beta` does it alone.
 
@@ -432,7 +442,7 @@ Staging pushes the image production will ship without a tag, and the beta image 
 
 **Docker Hub's copy.** Docker and most Docker apps look on Docker Hub first, so the Image workflow's last step copies what it published to Docker Hub's `requestarr/requestarr` under the same tags, all but a beta build's own: Docker Hub has the one tag `beta` (the owner, 2026-12-24), and GitHub's registry keeps every beta build, to go back to. The image's version label says which build `beta` is. It's the same image, not rebuilt: the step then reads each copy back without a login and fails unless its digest matches GitHub's. Docker Hub's account is `requestarr` (a free personal account), and its access token, with Read & Write, is the repository secret `DOCKERHUB_TOKEN`. Without the secret, a push to `staging` or `main` fails at that step (GitHub's registry already has the image), and a test tag only lists what it would copy. `python3 .github/build_numbers.py image push staging <commit>` prints the copies as `copies=`.
 
-**Installed as the beta is.** Dev's and QA's stacks have settings of their own, so `docker/image-as-installed.sh IMAGE VERSION` starts an image the way the setup guide ([3.7](setup-guide.md#37-trying-the-beta)) installs the beta: as the beta, port 9797, an empty `/config` and `TZ`, nothing else. It fails if the log says Requestarr changed its update setting, if the log's startup line or System, Status shows another version than the build's (0.7.0004), or if updates don't come from the container. A fresh install has no bot, so the dev and QA stacks' own check (docker/dev.ps1 and dev.sh) fails on either line in their log, where the bot runs. The build check's Docker image job runs it on every pull request (as 0.7.9999), and the Image workflow on what it publishes. The image says it is Docker's with Servarr's `package_info` (`UpdateMethod=Docker`, as linuxserver's and hotio's images do); without it Requestarr turns its update setting back to its own updater on every start.
+**Installed as the beta is.** Dev's and QA's stacks have settings of their own, so `docker/image-as-installed.sh IMAGE VERSION` starts an image the way [Beta](beta.md) installs it: as the beta, port 9797, an empty `/config` and `TZ`, nothing else. It fails if the log says Requestarr changed its update setting, if the log's startup line or System, Status shows another version than the build's (0.7.0004), or if updates don't come from the container. A fresh install has no bot, so the dev and QA stacks' own check (docker/dev.ps1 and dev.sh) fails on either line in their log, where the bot runs. The build check's Docker image job runs it on every pull request (as 0.7.9999), and the Image workflow on what it publishes. The image says it is Docker's with Servarr's `package_info` (`UpdateMethod=Docker`, as linuxserver's and hotio's images do); without it Requestarr turns its update setting back to its own updater on every start.
 
 The web UI and backend are built on the runner's own platform and the backend is published for the target, so only the last image stage runs emulated. Images contain no secrets but one, on purpose: Requestarr's own key for The Movie Database, built in from the repository secret `TMDB_API_KEY` as a secret mount (never a build argument, so it's in no image history), and the Image workflow fails in Requestarr's repository when it's missing. Everything else comes from committed files (`secrets.env` and every `.env` file are in `.gitignore` and `.dockerignore`), and the workflow checks each platform's published image for files that could hold secrets (outside the base image's public CA certificates), secret-looking environment variables and build steps, and that it starts and answers on its port. The image carries the `org.opencontainers.image.*` labels: version, commit, branch and source repository.
 
@@ -461,7 +471,7 @@ No release step publishes anything extra for this: the staging promotion's push 
 
 `NewVersionNotice` keeps one message in `#requestarr-admin` right: posted silently, changed when a still newer version is out, gone once the server is updated. System, Updates lists the same versions, and `UpdateCheck` warns on System, Status. When GitHub can't be read, or answers something odd, nothing is said and the next look tries again. **Tell me about new versions** (Settings, General) turns all of it off.
 
-**What must not change,** because servers of every age read it: the repository's address and that it's public, the workflow's file name (`image.yml`), the branch names, `CHANGELOG.md`'s place and its headings (`## 0.7.0072 (2026-12-30)`, `### For admins`, `#### New`), the leads **Before you upgrade:** and **New compose file:**, and what **How to update** opens: the setup guide's heading "3.4 Updating" and, for older betas, the `b6-updating` anchor in `docs/beta.md`. The book icon beside a health message opens `dev`'s setup guide, so a heading it uses (`GuideLinksFixture` lists them) that has to change leaves an anchor with its old name. A heading an older version doesn't know is skipped, so new ones may be added. If one of these has to move, release a version that reads the new place first, and leave the old one as it was.
+**What must not change,** because servers of every age read it: the repository's address and that it's public, the workflow's file name (`image.yml`), the branch names, `CHANGELOG.md`'s place and its headings (`## 0.7.0072 (2026-12-30)`, `### For admins`, `#### New`), the leads **Before you upgrade:** and **New compose file:**, and what **How to update** opens: the `34-updating` anchor in `docs/setup-guide.md` and, for older betas, the `b6-updating` anchor in `docs/beta.md`. The book icon beside a health message opens `dev`'s setup guide, so a heading it uses (`GuideLinksFixture` lists them) that has to change leaves an anchor with its old name. A heading an older version doesn't know is skipped, so new ones may be added. If one of these has to move, release a version that reads the new place first, and leave the old one as it was.
 
 GitHub keeps a workflow's runs for about 400 days. A branch with none left says nothing until its next release.
 
@@ -651,17 +661,203 @@ Dev's plex.tv stand-in keeps its shares on its own volume, so a restart of the s
 
 ## Provisioning file
 
-Requestarr reads a YAML provisioning file at every start. It uses `$REQUESTARR_PROVISIONING_FILE` if set, otherwise `provisioning.yml` in the data folder. Keys in the file win over UI changes, and keys left out are not touched. Secret values are `${VAR}` references to environment variables; `${VAR:-default}` supplies a default and `$${VAR}` is a literal. If the file is invalid, the app logs the error and reports a health-check error.
+Sets Requestarr's settings from a file at every start, instead of in the web app. Optional.
 
-| Section | Status |
+### Set it up
+
+Create both files in the folder with `compose.yaml`.
+
+1. Create `secrets.env`. Keep it out of version control. On Linux, run `chmod 600 secrets.env`.
+
+   ```ini
+   REQUESTARR_ADMIN_USERNAME=admin
+   REQUESTARR_ADMIN_PASSWORD=choose-a-long-password
+   # At least 20 random characters, such as from: openssl rand -hex 16
+   REQUESTARR_API_KEY=
+   # Developer Portal: Bot
+   DISCORD_BOT_TOKEN=
+   # Developer Portal: General Information
+   DISCORD_APPLICATION_ID=
+   # Discord, Developer Mode on: right-click the server, Copy ID
+   DISCORD_GUILD_ID=
+   SONARR_API_KEY=
+   RADARR_API_KEY=
+   ```
+
+2. Create `provisioning.yml`:
+
+   ```yaml
+   version: 1
+
+   general:
+     instanceName: Requestarr
+     logLevel: info
+
+   auth:
+     method: forms
+     required: enabled                   # or disabledForLocalAddresses
+     username: ${REQUESTARR_ADMIN_USERNAME}
+     password: ${REQUESTARR_ADMIN_PASSWORD}
+     apiKey: ${REQUESTARR_API_KEY}
+
+   discord:
+     botToken: ${DISCORD_BOT_TOKEN}
+     applicationId: ${DISCORD_APPLICATION_ID}
+     guildId: ${DISCORD_GUILD_ID}
+
+   availability:
+     webhookUrl: http://requestarr:9797  # Requestarr's address for media managers
+
+   backends:
+     sonarr:
+       - name: Sonarr
+         url: http://sonarr:8989
+         apiKey: ${SONARR_API_KEY}
+         qualityProfile: HD-1080p
+         rootFolder: /tv
+     radarr:
+       - name: Radarr
+         url: http://radarr:7878
+         apiKey: ${RADARR_API_KEY}
+         qualityProfile: HD-1080p
+         rootFolder: /movies
+   ```
+
+3. In `compose.yaml`, change these parts under `requestarr:`
+
+   ```yaml
+       env_file: secrets.env
+       environment:
+         TZ: Etc/UTC
+         REQUESTARR_PROVISIONING_FILE: /provisioning/provisioning.yml
+       volumes:
+         - ./config:/config
+         - ./provisioning.yml:/provisioning/provisioning.yml:ro
+   ```
+
+4. Run `docker compose up -d`.
+
+**Result:** the log says `Provisioning applied from /provisioning/provisioning.yml`. Settings from the file are read-only in the web app.
+
+### Change a setting
+
+1. Edit `provisioning.yml` or `secrets.env`.
+2. Run `docker compose up -d --force-recreate`.
+
+### Rules
+
+| In the file | Effect |
 |---|---|
-| `general` (instanceName, logLevel, urlBase, analyticsEnabled, launchBrowser, theme) | applied |
-| `auth` (method, required, username, password, apiKey) | applied |
-| `discord` (botToken, applicationId, guildId, admin role and channel IDs) | validated; applied in Phase 1 |
-| `backends.sonarr` / `radarr` / `lidarr` (lists, any number of instances) | validated; applied in Phase 1 |
-| `mediaServers.plex` / `jellyfin` | validated; applied in a later phase |
+| `${NAME}` | Replaced with the value from `secrets.env` |
+| `${NAME:-default}` | Uses `default` when the value is empty |
+| A key that's set | Overrides the web app |
+| A key that's left out | Keeps the web app's setting |
+| A connection you remove | Turned off, not deleted |
+| A mistake | Shown under **System → Status** and in the log, with the line or variable |
 
-See `docker/provisioning.yml` for a complete example.
+Upgrades and Plex can only be set in the web app.
+
+### Connection keys
+
+`sonarr`, `radarr` and `lidarr` each take a list.
+
+| Key | Required | Values | Default |
+|---|---|---|---|
+| `name` | Yes | Unique name | |
+| `url` | Yes | Address, without `/api` | |
+| `apiKey` | Yes | `${NAME}` from `secrets.env` | |
+| `browserUrl` | | Address for links | Same as `url` |
+| `qualityProfile` | | Name or ID | The first one |
+| `rootFolder` | | A folder that exists in the app | The first one |
+| `seriesType` | | Sonarr: `standard`, `daily`, `anime` | |
+| `metadataProfile` | | Lidarr: name | Standard, or the first one |
+| `purpose` | | `everything`, `anime` (Sonarr), `specialEditions` (Sonarr, Radarr), `nothing` | |
+| `defaultAccess` | | `auto`, `approval`, `off` | `auto` |
+| `applySeriesFixes` | | `global`, `on`, `off` | `global` |
+| `defaultVersion` | | See below | `standard` |
+| `extendedEpisodes` | | Sonarr: `replace`, `separate` | `replace` |
+| `enabled` | | `true`, `false` | |
+| `pollingOnly` | | `true`: check downloads on the timer only | |
+
+**`defaultVersion` values:**
+
+| App | Values |
+|---|---|
+| Sonarr | `standard`, `extended` |
+| Radarr | `standard`, `extended`, `directors`, `final`, `unrated`, `uncut`, `uncensored`, `ultimate`, `imax`, `openmatte`, `remastered`, `restored`, `special`, `collectors`, `anniversary`, `assembly`, `rogue`, `imperial`, `diamond`, `signature`, `redux`, `encore`, `despecialized`, `fanedit` |
+
+**`anime`, for a Sonarr.** A list you leave out keeps its default.
+
+```yaml
+      anime:
+        enabled: true          # false: no Dub or Sub on this Sonarr
+        language: dub          # dub (default) or sub
+        dub:
+          required: [Dual Audio, Dual-Audio, Dubbed, English Dub]
+        sub:
+          ignored: [Dubbed, English Dub]
+```
+
+### Other keys
+
+All optional. Values shown are the defaults, unless a comment says there's none. Add each line under its heading if your file already has that heading.
+
+```yaml
+general:
+  urlBase: /requestarr                     # no default: for a reverse proxy with a path
+  allowedHosts: requestarr, 192.168.1.10   # no default: any name is accepted
+
+discord:
+  adminRoleName: Requestarr Admin
+  adminRoleId: 123456789012345678          # no default: use a role you already have
+
+availability:
+  pollMinutes: 15                          # at least 5
+
+removal:
+  voteDays: 7
+  requesterTimeoutDays: 7
+  reminderDay: 5                           # 0: no reminder
+  deleteFiles: false
+
+accessRequests:
+  denialCooldownDays: 7
+  spam:
+    windowMinutes: 60
+    shortCooldownClicks: 5
+    shortCooldownMinutes: 1
+    longCooldownClicks: 10
+    longCooldownHours: 24
+    blockClicks: 5
+    blockWithinHours: 24
+
+auditLog:
+  keepFor: 1 year                          # 90 days, 6 months, 1 year, 2 years or forever
+
+importedHistory:
+  whenOnboarding: false
+
+botProfile:
+  keepUpToDate: true
+  takeOver: false
+
+tmdb:
+  apiKey: ${TMDB_API_KEY:-}                # your own key instead of the included one
+
+bugReports:
+  fileIssues: false                        # true: each report becomes a public GitHub issue. Always on in the beta.
+  githubToken: ${GITHUB_ISSUES_TOKEN:-}
+  repository: Requestarr/Requestarr
+  reportsPerDay: 5                         # per person
+  minutesBetween: 2                        # per person, between two reports
+```
+
+| Key | Note |
+|---|---|
+| `allowedHosts` | List every name and address Requestarr is reached by, including the one your apps use. Others are refused. Not needed when sign-in is required everywhere. |
+| `githubToken` | Needs permission to write issues on `repository`. Without it, no report is filed. |
+
+The port is set in `compose.yaml`.
 
 ## Discord interaction harness
 

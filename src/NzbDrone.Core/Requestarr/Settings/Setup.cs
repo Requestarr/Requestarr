@@ -38,7 +38,7 @@ namespace Requestarr.Core.Settings
 
     public class SetupService : ISetupService
     {
-        // The permissions the setup guide's invite link asks for (docs/setup-guide.md, section 2).
+        // The permissions the setup guide's invite link asks for (docs/setup-guide.md, Create the Discord bot).
         public const string InvitePermissions = "2251800082205712";
 
         // Inviting the bot to another server only so an import can read it: View Channels and Read Message History,

@@ -161,10 +161,10 @@ namespace Requestarr.Core.Test.Removals
         [Test]
         public void removals_are_documented_for_users_and_admins()
         {
-            var guide = File.ReadAllText(RepoFiles.Path("docs", "setup-guide.md"));
             var commands = File.ReadAllText(RepoFiles.Path("docs", "commands.md"));
 
-            guide.Should().Contain("### 5.9 Removing titles").And.Contain("**without** adding it to the exclusion list").And.Contain("voteDays: 7").And.Contain("reminderDay: 5").And.Contain("**Remove a title:**");
+            Guides.Read("docs/admin-guide.md").Should().Contain("## Removing titles").And.Contain("Not added to the exclusion list").And.Contain("**Delete files in media managers**").And.Contain("**Remove a title**");
+            Guides.Read("docs/development.md").Should().Contain("voteDays: 7").And.Contain("reminderDay: 5");
             commands.Should().Contain("### Removing and keeping titles").And.Contain("### Removals").And.Contain("| **Remove a title** |");
             File.ReadAllText(RepoFiles.Path("docker", "provisioning.yml")).Should().Contain("removal:");
         }

@@ -1312,7 +1312,7 @@
   "SetupAdminsIntro": "Tick who runs Requestarr with you. Requestarr gives them its Requestarr Admin role in Discord. The server's owner is always an admin.",
   "SetupAdminsSaved": "Saved. The admin role is up to date in Discord.",
   "SetupDiscord": "The Discord bot",
-  "SetupDiscordIntro": "Create the bot in the Discord Developer Portal (the setup guide, section 2), paste its token here and save. Requestarr reads everything else from Discord.",
+  "SetupDiscordIntro": "Create the bot in the Discord Developer Portal (see the setup guide), paste its token here and save. Requestarr reads everything else from Discord.",
   "SetupImportFromRequestrr": "Moving from Requestrr? Import your past requests",
   "SetupInstance": "Media manager",
   "SetupInstanceIntro": "Where requests go. Add one with the + card; add more any time under Settings, then Connections.",

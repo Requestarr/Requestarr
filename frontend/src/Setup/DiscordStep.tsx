@@ -123,7 +123,7 @@ function Server({ setup, onSaved }: StepProps) {
   );
 }
 
-// The bot: only its token is typed (the setup guide, section 2). Saving connects it, Requestarr reads its
+// The bot: only its token is typed (the setup guide's Create the Discord bot). Saving connects it, Requestarr reads its
 // application from Discord and shows its name and picture, then the admin adds it to their server (or picks one it's
 // already in), and picks the admins, all here.
 function DiscordStep({ setup, onSaved }: StepProps) {
