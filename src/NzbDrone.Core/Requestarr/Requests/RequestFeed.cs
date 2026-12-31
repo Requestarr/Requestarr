@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NLog;
@@ -17,6 +16,9 @@ namespace Requestarr.Core.Requests
     {
         // The title's card as the request stands now: posted, edited, or gone when the request has no place in the feed.
         Task UpdateAsync(Request request, MediaLookupResult item = null);
+
+        // Cards still in the feed that should have gone, and cards an earlier version drew.
+        Task CatchUpAsync();
     }
 
     public class RequestFeed : IRequestFeed, IHandleAsync<DiscordReadyEvent>
@@ -78,17 +80,48 @@ namespace Requestarr.Core.Requests
 
         public void HandleAsync(DiscordReadyEvent message) => CatchUpAsync().GetAwaiter().GetResult();
 
-        // Cards of titles that have left the feed, still in it because Discord was away or refused.
-        private async Task CatchUpAsync()
+        // One Discord refuses is tried again at the next check.
+        public async Task CatchUpAsync()
         {
             if (_configs.FindByGuild(_gateway.GuildId.ToString()) is not { } config)
             {
                 return;
             }
 
-            foreach (var request in _requests.All().Where(r => r.FeedMessageId != null && !BelongsIn(config, r)))
+            foreach (var request in _requests.InFeed())
             {
-                await UpdateAsync(request);
+                if (!BelongsIn(config, request))
+                {
+                    await UpdateAsync(request);
+                }
+                else if (request.FeedCardDue && ulong.TryParse(config.MemberFeedChannelId, out var channel))
+                {
+                    await RedrawAsync(channel, request.Id);
+                }
+            }
+        }
+
+        // Edited where it is, never posted again: a card someone deleted stays deleted.
+        private async Task RedrawAsync(ulong channel, int requestId)
+        {
+            await _posting.WaitAsync();
+
+            try
+            {
+                if (_requests.Find(requestId) is { FeedCardDue: true } request && ulong.TryParse(request.FeedMessageId, out var message))
+                {
+                    await _gateway.EditMessageAsync(channel, message, RequestCards.FeedCard(request));
+                    request.FeedCardDue = false;
+                    _requests.SetFields(request, r => r.FeedCardDue);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug(ex, "Request {0}: its feed card could not be drawn again", requestId);
+            }
+            finally
+            {
+                _posting.Release();
             }
         }
 

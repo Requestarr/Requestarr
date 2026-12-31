@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -207,8 +208,9 @@ namespace Requestarr.Core.Requests
         Task<MediaLookupResult> LookupItemAsync(BackendInstance instance, ContentType type, int externalId);
 
         // After a removal: the whole title closes the request as removed; seasons leave the request
-        // (and close it once none are left). Its people get their messages reposted with the note.
-        Task ApplyRemovalAsync(Request request, IReadOnlyCollection<int> seasons, string note);
+        // (and close it once none are left). Its people get their messages reposted with the note; followers who hear of
+        // it anyway, only edited. Returns its followers.
+        Task<IReadOnlyCollection<int>> ApplyRemovalAsync(Request request, IReadOnlyCollection<int> seasons, string note, IReadOnlyCollection<int> toldAlready);
 
         // A title deleted from its instance outside Requestarr (or moved by hand to another): the request ends as removed,
         // as a removal through Requestarr ends one, so a later request for it is a new one. Its people are told once.
@@ -228,6 +230,10 @@ namespace Requestarr.Core.Requests
         // An artist's quality switched: every open request for it on the instance takes the profile, and its people are
         // told (their messages reposted with the note). Returns everyone told.
         Task<IReadOnlyCollection<int>> ApplyQualityAsync(BackendInstance instance, int artistKey, int qualityId, string notice, string note);
+
+        // A ready title got a better or another copy: a notice for whoever follows it from the feed, except the member
+        // who asked for the copy and hears it anyway.
+        Task TellFollowersAsync(int backendId, int itemId, int askedBy, string news);
 
         // A notice for a member in their own channel, mentioning them; nothing for someone without one.
         Task NotifyAsync(int userId, string message);
@@ -251,6 +257,9 @@ namespace Requestarr.Core.Requests
         public const string RemovedAction = "request.removed";
 
         public const int MaxSearchResults = 10;
+
+        // How long a new episode's news waits for the rest of its season to come in.
+        public static readonly TimeSpan SeasonWait = TimeSpan.FromHours(6);
 
         private readonly IRequestRepository _requests;
         private readonly IRequestSubscriberRepository _subscribers;
@@ -281,6 +290,9 @@ namespace Requestarr.Core.Requests
         private readonly Removals.IRemovalProposalRepository _removals;
         private readonly NzbDrone.Core.Messaging.Events.IEventAggregator _events;
         private readonly Logger _logger;
+
+        // Request ID -> since when its new episodes wait for the rest of their season.
+        private readonly ConcurrentDictionary<int, DateTime> _seasonsSince = new();
 
         public RequestService(IRequestRepository requests,
                               IRequestSubscriberRepository subscribers,
@@ -1062,6 +1074,7 @@ namespace Requestarr.Core.Requests
             request.Fulfilled = Clock();
             SetDecider(request, admin, adminName);
             _requests.Update(request);
+            SaveEpisodesSeen(request, null);
 
             _audit.Record(admin, "request.available", "request", request.Id.ToString(), item?.LibraryId != null ? "already in the library" : "marked by the admin");
             await RefreshOrNotify(request, item, DiscordText.RequestAlreadyAvailableNotice(request.Label, request.Id));
@@ -1146,28 +1159,58 @@ namespace Requestarr.Core.Requests
             return true;
         }
 
-        // A show that's ready got more episodes: only news for whoever follows it from the feed, which promised it.
+        // A show that's ready got more episodes, in any season: only news for whoever follows it from the feed, which
+        // promised it. An episode once seen stays seen, so one replaced by a better copy isn't new.
         private async Task TellOfNewEpisodesAsync(Request request, ProgressSnapshot snapshot)
         {
-            var added = snapshot.Have - request.PartsHave;
+            var seen = request.EpisodesSeen;
+            var added = snapshot.Episodes.Except(seen ?? snapshot.Episodes).ToList();
 
-            // Never counted down: an episode replaced by a better copy isn't a new one.
-            request.PartsHave = Math.Max(request.PartsHave, snapshot.Have);
-            request.PartsTotal = snapshot.Total;
-            request.MoreToCome = snapshot.MoreToCome;
-            _requests.SetFields(request, r => r.PartsHave, r => r.PartsTotal, r => r.MoreToCome);
-
-            if (!request.MoreToCome)
+            if (seen != null && (added.Count == 0 || WaitsForSeason(request, snapshot, added)))
             {
-                await _feed.UpdateAsync(request);
+                return;
             }
 
-            if (added > 0)
+            SaveEpisodesSeen(request, snapshot.Episodes.Union(seen ?? new List<int>()));
+            _seasonsSince.TryRemove(request.Id, out _);
+
+            if (added.Count > 0)
             {
                 var item = await ItemForAsync(request);
-                await RefreshFollowers(request, item, DiscordText.NewEpisodes(added), _subscribers.ForRequest(request.Id).Where(f => f.FromFeed), null);
+                await RefreshFollowers(request, item, DiscordText.NewEpisodes(added.Count), EpisodeFollowers(request), null);
             }
         }
+
+        // Null: whatever is there at the next look is where the news starts.
+        private void SaveEpisodesSeen(Request request, IEnumerable<int> episodes)
+        {
+            request.EpisodesSeen = episodes?.ToList();
+            _requests.SetFields(request, r => r.EpisodesSeen);
+        }
+
+        // Two requests can be for one show (two versions of it): someone who follows both hears from the older one.
+        private IEnumerable<RequestSubscriber> EpisodeFollowers(Request request)
+        {
+            var older = _requests.ReadyOn(request.BackendId.Value, request.ExternalItemId.Value).Where(r => r.Id < request.Id && r.IsWatchedForEpisodes);
+            var told = older.SelectMany(FeedFollowers).Select(f => f.UserId).ToHashSet();
+
+            return FeedFollowers(request).Where(f => !told.Contains(f.UserId));
+        }
+
+        // The rest of a new episode's season is still coming in: told of together, once it's there or SeasonWait is over.
+        private bool WaitsForSeason(Request request, ProgressSnapshot snapshot, IReadOnlyList<int> added)
+        {
+            if (!added.Select(Request.SeasonOf).Intersect(snapshot.SeasonsArriving).Any())
+            {
+                return false;
+            }
+
+            var since = _seasonsSince.GetOrAdd(request.Id, _ => Clock());
+
+            return Clock() - since < SeasonWait;
+        }
+
+        private IEnumerable<RequestSubscriber> FeedFollowers(Request request) => _subscribers.ForRequest(request.Id).Where(f => f.FromFeed);
 
         // The count of what's there so far, which only the feed shows; true when it moved. RecordProgress saves it.
         private static bool RecordParts(Request request, ProgressSnapshot snapshot)
@@ -1175,7 +1218,6 @@ namespace Requestarr.Core.Requests
             var before = (request.PartsHave, request.PartsTotal);
             request.PartsHave = snapshot.Have;
             request.PartsTotal = snapshot.Total;
-            request.MoreToCome = snapshot.MoreToCome;
 
             return before != (snapshot.Have, snapshot.Total);
         }
@@ -1209,6 +1251,10 @@ namespace Requestarr.Core.Requests
                 request.Fulfilled = Clock();
                 request.ProgressSizeLeft = null;
                 _requests.Update(request);
+
+                // Ready again, after seasons were added: that news covers the seasons asked for, and others are still to tell.
+                var covered = request.EpisodesSeen == null ? snapshot.Episodes : snapshot.Episodes.Where(e => request.Seasons.Contains(Request.SeasonOf(e)));
+                SaveEpisodesSeen(request, covered.Union(request.EpisodesSeen ?? new List<int>()));
                 _audit.Record(Actor.System, "request.fulfilled", "request", request.Id.ToString(), request.ContentType == ContentType.Movie ? null : DiscordText.AvailableParts(request));
                 return true;
             }
@@ -1478,11 +1524,6 @@ namespace Requestarr.Core.Requests
                 return DiscordText.AccessOff(request.ContentType);
             }
 
-            if (!RequestCards.HasNewsToCome(request))
-            {
-                return DiscordText.FeedNothingToCome(request.Label);
-            }
-
             // Someone who followed it another way keeps their message, and stops with the next press.
             follower ??= new RequestSubscriber { RequestId = request.Id, UserId = user.Id, Added = Clock() };
             follower.FromFeed = true;
@@ -1627,7 +1668,7 @@ namespace Requestarr.Core.Requests
             }
         }
 
-        public async Task ApplyRemovalAsync(Request request, IReadOnlyCollection<int> seasons, string note)
+        public async Task<IReadOnlyCollection<int>> ApplyRemovalAsync(Request request, IReadOnlyCollection<int> seasons, string note, IReadOnlyCollection<int> toldAlready)
         {
             if (seasons == null || seasons.Count == 0)
             {
@@ -1638,6 +1679,7 @@ namespace Requestarr.Core.Requests
                 request.Seasons = request.Seasons.Except(seasons).ToList();
                 request.AvailableSeasons = (request.AvailableSeasons ?? new List<int>()).Except(seasons).ToList();
                 request.Albums?.RemoveAll(a => seasons.Contains(a.Key));
+                SaveEpisodesSeen(request, request.EpisodesSeen?.Where(e => !seasons.Contains(Request.SeasonOf(e))));
 
                 if (request.Seasons.Count == 0 && !request.MonitorFutureSeasons)
                 {
@@ -1647,7 +1689,9 @@ namespace Requestarr.Core.Requests
 
             _requests.Update(request);
             _audit.Record(Actor.System, RemovedAction, "request", request.Id.ToString(), RemovedParts(request, seasons));
-            await RefreshMessagesAsync(request, null, ownerRepost: true, note);
+            await RefreshMessagesAsync(request, null, ownerRepost: true, note, toldAlready: toldAlready);
+
+            return _subscribers.ForRequest(request.Id).Select(f => f.UserId).ToList();
         }
 
         private static string RemovedParts(Request request, IReadOnlyCollection<int> seasons)
@@ -2035,7 +2079,7 @@ namespace Requestarr.Core.Requests
         // deleted and a fresh one, mentioning them, is posted with only the buttons valid now. The
         // owner's own Cancel click edits in place instead (ownerRepost false). The admin card is
         // edited in place. Returns whether the owner's message was handled (else: notice fallback).
-        private async Task<bool> RefreshMessagesAsync(Request request, MediaLookupResult item = null, bool ownerRepost = true, string note = null, int? skipUserId = null, string notice = null)
+        private async Task<bool> RefreshMessagesAsync(Request request, MediaLookupResult item = null, bool ownerRepost = true, string note = null, int? skipUserId = null, string notice = null, IReadOnlyCollection<int> toldAlready = null)
         {
             var instance = _backends.Find(request.BackendId ?? 0);
             item ??= await TryLookup(instance, request);
@@ -2068,7 +2112,10 @@ namespace Requestarr.Core.Requests
                 handled = true;
             }
 
-            await RefreshFollowers(request, item, note, _subscribers.ForRequest(request.Id).Where(f => f.UserId != skipUserId), notice);
+            var followers = _subscribers.ForRequest(request.Id).Where(f => f.UserId != skipUserId).ToList();
+            var told = followers.Where(f => toldAlready?.Contains(f.UserId) == true).ToList();
+            await RefreshFollowers(request, item, note, followers.Except(told), notice);
+            await EditFollowersAsync(request, item, note, told);
             await UpdateCardsAsync(request, item);
             _events.PublishEvent(new AdminQueueChangedEvent());
 
@@ -2101,8 +2148,7 @@ namespace Requestarr.Core.Requests
                 {
                     try
                     {
-                        var reply = RequestCards.Status(request, item, Mention(follower.UserId), note, OwnerNameFor(request, follower));
-                        follower.MessageId = (await Repost(channel, message, reply)).ToString();
+                        follower.MessageId = (await Repost(channel, message, FollowerReply(request, item, note, follower))).ToString();
                         _subscribers.Update(follower);
                         continue;
                     }
@@ -2115,6 +2161,30 @@ namespace Requestarr.Core.Requests
                 if (notice != null)
                 {
                     await NotifyAsync(follower.UserId, notice);
+                }
+            }
+        }
+
+        private InteractionReply FollowerReply(Request request, MediaLookupResult item, string note, RequestSubscriber follower) =>
+            RequestCards.Status(request, item, Mention(follower.UserId), note, OwnerNameFor(request, follower));
+
+        // Followers who hear the news another way: the message they have about the title shows it where it is, with no ping.
+        private async Task EditFollowersAsync(Request request, MediaLookupResult item, string note, IEnumerable<RequestSubscriber> followers)
+        {
+            foreach (var follower in followers)
+            {
+                if (!ulong.TryParse(follower.MessageChannelId, out var channel) || !ulong.TryParse(follower.MessageId, out var message))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    await _gateway.EditMessageAsync(channel, message, FollowerReply(request, item, note, follower));
+                }
+                catch (Exception ex)
+                {
+                    _logger.Debug(ex, "Request {0}: follower {1}'s message could not be edited", request.Id, follower.UserId);
                 }
             }
         }
@@ -2163,6 +2233,14 @@ namespace Requestarr.Core.Requests
             if (!await RefreshMessagesAsync(request, item, ownerRepost: true, note, skipUserId, notice))
             {
                 await SendToMemberAsync(request.OwnerUserId, notice);
+            }
+        }
+
+        public async Task TellFollowersAsync(int backendId, int itemId, int askedBy, string news)
+        {
+            foreach (var userId in _requests.ReadyOn(backendId, itemId).SelectMany(FeedFollowers).Select(f => f.UserId).Where(id => id != askedBy).Distinct())
+            {
+                await NotifyAsync(userId, news);
             }
         }
 

@@ -244,6 +244,17 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - The upgrade cards say who decided.
     - Members can't see the channel.
   - Checked automatically: the live admin feed check.
+- **Follow a title that's ready**
+  - Steps:
+    1. In the feed, find a title that's ready to watch and not yours.
+    2. Press Follow.
+    3. Get a new season, an upgrade or a new copy of it.
+    4. Remove a title you follow.
+  - Expect:
+    - Every card has Follow, older ones too.
+    - Your channel gets one message for each.
+    - No message says who asked.
+  - Checked automatically: the live member feed check.
 
 ## 0.7.0067 (2026-12-29)
 - **Press anywhere on a row**

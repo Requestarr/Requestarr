@@ -50,6 +50,9 @@ namespace Requestarr.Core.Requests
         // show): it has no requester, counts against nobody's limits and is nobody's request.
         public const int NoRequester = 0;
 
+        // More than any season has.
+        private const int EpisodesPerSeason = 10000;
+
         public int OwnerUserId { get; set; }
         public ContentType ContentType { get; set; }
         public string Title { get; set; }
@@ -132,11 +135,16 @@ namespace Requestarr.Core.Requests
         public string FeedMessageId { get; set; }
         public string TroubleMessageId { get; set; }
 
-        // How many of the episodes or albums asked for are there, of those out by now; and whether a show that's ready has
-        // more to come.
+        // Its card was posted by a version that drew it differently, and hasn't been drawn again yet.
+        public bool FeedCardDue { get; set; }
+
+        // How many of the episodes or albums asked for are there, of those out by now.
         public int PartsHave { get; set; }
         public int PartsTotal { get; set; }
-        public bool MoreToCome { get; set; }
+
+        // The episodes a ready show had when it was last looked at, in any season, each by its EpisodeKey: another one is
+        // news. Null until it has been looked at.
+        public List<int> EpisodesSeen { get; set; }
 
         // The poster as the backend gave it when the request was made, for the cards' thumbnail.
         public string PosterUrl { get; set; }
@@ -156,12 +164,16 @@ namespace Requestarr.Core.Requests
         // Sent and not finished: Sonarr / Radarr are searching, downloading, or partly there.
         public bool IsTracked => Status == RequestStatus.Approved && ExternalItemId.HasValue;
 
-        // Ready, with episodes still to come that whoever follows it from the feed wants to hear about.
-        public bool IsWatchedForEpisodes => Status == RequestStatus.Available && ContentType == ContentType.Tv && MoreToCome && FeedMessageId != null && ExternalItemId.HasValue;
+        // A ready show in the feed: whoever follows it there hears about each new episode, in any season.
+        public bool IsWatchedForEpisodes => Status == RequestStatus.Available && ContentType == ContentType.Tv && FeedMessageId != null && ExternalItemId.HasValue;
 
         public bool HasRequester => OwnerUserId != NoRequester;
 
         public string Label => Titles.WithYear(Title, Year);
+
+        public static int EpisodeKey(int season, int episode) => (season * EpisodesPerSeason) + episode;
+
+        public static int SeasonOf(int episodeKey) => episodeKey / EpisodesPerSeason;
     }
 
     public class RequestSubscriber : ModelBase
@@ -189,6 +201,12 @@ namespace Requestarr.Core.Requests
 
         // The title's active request on this app.
         Request ActiveOn(int backendId, ContentType type, int externalId);
+
+        // The requests for a title, by its number in its app, that are ready or were before more of it was asked for.
+        List<Request> ReadyOn(int backendId, int itemId);
+
+        // Those with a card in the members' feed.
+        List<Request> InFeed();
     }
 
     public class RequestRepository : BasicRepository<Request>, IRequestRepository
@@ -197,8 +215,8 @@ namespace Requestarr.Core.Requests
         // resources do.
         protected override bool PublishModelEvents => true;
 
-        // A check of the title can save the row it read before its card was posted.
-        protected override IReadOnlyCollection<string> SavedApart => new[] { nameof(Request.FeedMessageId), nameof(Request.TroubleMessageId) };
+        // A save of the row can come from before its card was posted, or before its new episodes were told of.
+        protected override IReadOnlyCollection<string> SavedApart => new[] { nameof(Request.FeedMessageId), nameof(Request.FeedCardDue), nameof(Request.TroubleMessageId), nameof(Request.EpisodesSeen) };
 
         public RequestRepository(IMainDatabase database, IEventAggregator eventAggregator)
             : base(database, eventAggregator)
@@ -217,6 +235,11 @@ namespace Requestarr.Core.Requests
 
         public Request ActiveOn(int backendId, ContentType type, int externalId) =>
             ForTitle(type, externalId).Where(r => r.BackendId == backendId && r.IsActive).Newest().FirstOrDefault();
+
+        public List<Request> ReadyOn(int backendId, int itemId) =>
+            Query(r => r.BackendId == backendId && r.ExternalItemId == itemId).Where(r => r.Status == RequestStatus.Available || (r.Status == RequestStatus.Approved && r.Fulfilled.HasValue)).ToList();
+
+        public List<Request> InFeed() => Query(r => r.FeedMessageId != null);
 
         public List<Request> OwnedBy(int userId) => Query(r => r.OwnerUserId == userId);
 

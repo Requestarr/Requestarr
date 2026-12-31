@@ -687,35 +687,27 @@ namespace Requestarr.Core.Requests
             return lines;
         }
 
-        // Whether following the title still brings news: until it's ready, and on for a show with more to come.
-        public static bool HasNewsToCome(Request request) => request.Status == RequestStatus.Approved || request is { ContentType: ContentType.Tv, MoreToCome: true };
-
-        // A title in the feed every member reads: what it is and how far along, and nothing about whose it is.
-        public static InteractionReply FeedCard(Request request)
+        // A title in the feed every member reads: what it is and how far along, and nothing about whose it is. Everyone
+        // sees the same card, so Follow is always on it, and answers whoever presses it.
+        public static InteractionReply FeedCard(Request request) => new()
         {
-            var reply = new InteractionReply
+            Quiet = true,
+            Embeds = new List<InteractionEmbed>
             {
-                Quiet = true,
-                Embeds = new List<InteractionEmbed>
+                new()
                 {
-                    new()
-                    {
-                        Title = DiscordLimits.Truncate(DiscordText.FeedTitle(request), DiscordLimits.EmbedTitleLength),
-                        Description = DiscordText.FeedLine(request),
-                        ThumbnailUrl = request.PosterUrl,
-                        ImageUrl = DiscordText.FeedCardWidthUrl,
-                        Color = StateColor(request)
-                    }
+                    Title = DiscordLimits.Truncate(DiscordText.FeedTitle(request), DiscordLimits.EmbedTitleLength),
+                    Description = DiscordText.FeedLine(request),
+                    ThumbnailUrl = request.PosterUrl,
+                    ImageUrl = DiscordText.FeedCardWidthUrl,
+                    Color = StateColor(request)
                 }
-            };
-
-            if (HasNewsToCome(request))
+            },
+            Buttons = new List<InteractionButton>
             {
-                reply.Buttons.Add(new InteractionButton { CustomId = $"{RequestRoutes.FeedFollow}:{request.Id}", Label = DiscordText.FeedFollowLabel, Style = ButtonStyle.Secondary });
+                new() { CustomId = $"{RequestRoutes.FeedFollow}:{request.Id}", Label = DiscordText.FeedFollowLabel, Style = ButtonStyle.Secondary }
             }
-
-            return reply;
-        }
+        };
 
         // A request as the admins see it: only the buttons valid now. removal: the request's open (or latest) removal,
         // shown at every step.

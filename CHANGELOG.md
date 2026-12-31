@@ -23,6 +23,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### New
 - **Repair has its own command:** use /repair when a title is missing or wrong, instead of /replace. It also takes wrong pictures, titles that are there twice and ones that play another title's episodes. Repair never changes a file, and replace never repairs.
 - **Setting up Plex:** after you accept a Plex invite, your channel gets short steps for hiding Plex's extras and pinning the libraries you were given. The same steps are in your help.
+- **Follow on every title in the feed:** also when it's ready to watch. You then hear about new episodes and seasons, a better or replaced copy, and its removal, each once.
 
 #### Fixed
 - **Shows whose names start the same:** an episode of one could come in for the other and stay. Now it's noticed, taken out, and the right one is searched for.

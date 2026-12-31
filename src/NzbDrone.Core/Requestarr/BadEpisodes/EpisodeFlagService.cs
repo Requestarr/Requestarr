@@ -442,6 +442,12 @@ namespace Requestarr.Core.BadEpisodes
             }
 
             await RepostMemberMessageAsync(flag, instance);
+
+            if (state == FlagState.Replaced)
+            {
+                await _requests.TellFollowersAsync(flag.BackendId, flag.SeriesId, flag.UserId, DiscordText.NewCopyIn(flag.Show, ReplaceLabels.Part(flag)));
+            }
+
             await _feed.ResultAsync(flag.FeedCardId, result);
         }
 

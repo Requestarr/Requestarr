@@ -15,11 +15,13 @@ using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Handlers;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Music;
 using Requestarr.Core.Qa;
 using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Test.Framework;
+using Requestarr.Core.Upgrades;
 using Requestarr.Core.Users;
 using Requestarr.Test.Common.Categories;
 using UserStatus = Requestarr.Core.Users.UserStatus;
@@ -32,8 +34,9 @@ namespace Requestarr.Core.Test.Requests
     // member's account can see and post in is Discord's own answer for it, with no role, as a member and as someone
     // blocked. Then a made-up person's show goes through the feed: its card, Follow pressed as the test member (through
     // the test harness: a user account is never automated), the update in the test member's channel, and the
-    // admins' card while its download has failed. Everything made
-    // here is removed afterwards, pass or fail, and the running dev stack isn't touched.
+    // admins' card while its download has failed. Then a ready season, movie and album: followed and left again, each kind
+    // of news a follower gets, and a card from before the update drawn again. Everything made here is removed
+    // afterwards, pass or fail, and the running dev stack isn't touched.
     //   set -a; . docker/secrets.env; set +a; export QA_CHECKS_LANE=lane1-
     //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LiveMemberFeedFixture" --logger "console;verbosity=detailed"
     [TestFixture]
@@ -41,6 +44,7 @@ namespace Requestarr.Core.Test.Requests
     public class LiveMemberFeedFixture : DbTest
     {
         private const string Requester = "Someone Else";
+        private const int BackendId = 1;
         private const string OldAnnouncement = "An announcement from before the update";
 
         private DiscordSocketClient _client;
@@ -49,6 +53,8 @@ namespace Requestarr.Core.Test.Requests
         private ulong _discordId;
         private RequestarrUser _member;
         private ulong _memberChannel;
+        private int _requesterId;
+        private Request _movie;
 
         [Test]
         public async Task members_get_a_feed_in_a_group_of_its_own_and_can_follow_from_it()
@@ -70,7 +76,9 @@ namespace Requestarr.Core.Test.Requests
                 await OnboardAsync();
                 await UpdateAsync();
                 await VisibilityAsync();
-                await FollowAsync();
+                var show = await FollowAsync();
+                await FollowReadyAsync(show);
+                await RedrawnAsync();
             }
             finally
             {
@@ -154,7 +162,11 @@ namespace Requestarr.Core.Test.Requests
                 ChannelLayout.UserChannel(LiveDev.GuildId, _client.CurrentUser.Id, _setup.AdminRoleId, _discordId, false));
             _member = Mocker.Resolve<IRequestarrUserRepository>().Insert(new RequestarrUser { DisplayName = target.Username, Status = UserStatus.Active, PrivateChannelId = _memberChannel.ToString(), Added = DateTime.UtcNow });
             Mocker.Resolve<IUserIdentityRepository>().Insert(new UserIdentity { UserId = _member.Id, Provider = UserIdentity.DiscordProvider, ExternalId = _discordId.ToString(), Username = target.Username, Linked = DateTime.UtcNow });
-            Mocker.Resolve<IUserMediaAccessRepository>().Insert(new UserMediaAccess { UserId = _member.Id, ContentType = ContentType.Tv, State = AccessState.NeedsApproval });
+
+            foreach (var type in new[] { ContentType.Tv, ContentType.Movie, ContentType.Music })
+            {
+                Mocker.Resolve<IUserMediaAccessRepository>().Insert(new UserMediaAccess { UserId = _member.Id, ContentType = type, State = AccessState.NeedsApproval });
+            }
         }
 
         // The layout of the version before, with the messages it would have, then the update's first start.
@@ -224,59 +236,126 @@ namespace Requestarr.Core.Test.Requests
         }
 
         // Someone else's show: its card, followed, stopped and followed again as the test member, then its episodes come.
-        private async Task FollowAsync()
+        private async Task<Request> FollowAsync()
         {
-            var requester = Mocker.Resolve<IRequestarrUserRepository>().Insert(new RequestarrUser { DisplayName = Requester, Status = UserStatus.Active, Added = DateTime.UtcNow });
-            var request = Mocker.Resolve<IRequestRepository>().Insert(new Request
-            {
-                OwnerUserId = requester.Id,
-                Title = "Severance",
-                Year = 2022,
-                TvdbId = 371980,
-                ContentType = ContentType.Tv,
-                Seasons = new List<int> { 1 },
-                BackendId = 1,
-                ExternalItemId = 1,
-                Status = RequestStatus.Approved,
-                Requested = DateTime.UtcNow,
-                Decided = DateTime.UtcNow
-            });
+            _requesterId = Mocker.Resolve<IRequestarrUserRepository>().Insert(new RequestarrUser { DisplayName = Requester, Status = UserStatus.Active, Added = DateTime.UtcNow }).Id;
+            var request = await ApprovedAsync(new Request { Title = "Severance", Year = 2022, TvdbId = 371980, ContentType = ContentType.Tv, Seasons = new List<int> { 1 }, ExternalItemId = 1 });
             var requests = Mocker.Resolve<IRequestService>();
-            await Mocker.Resolve<IRequestFeed>().UpdateAsync(request);
-            var posted = await CardAsync("approved");
+            var posted = await CardAsync(request, "approved");
 
-            await requests.ApplyProgressAsync(request, new ProgressSnapshot(false, Array.Empty<int>(), DownloadProgress.Downloading, null, null) { Have = 4, Total = 10, MoreToCome = true });
-            (await CardAsync("downloading")).Embeds.Single().Description.Should().Be("TV · Downloading, 4 of 10 episodes");
+            await requests.ApplyProgressAsync(request, new ProgressSnapshot(false, Array.Empty<int>(), DownloadProgress.Downloading, null, null) { Have = 4, Total = 10 });
+            (await CardAsync(request, "downloading")).Embeds.Single().Description.Should().Be("TV · Downloading, 4 of 10 episodes");
 
-            var dispatcher = new InteractionDispatcher(new IInteractionHandler[] { Mocker.Resolve<FeedHandler>() }, NLog.LogManager.GetLogger("LiveDiscord"));
-            var follow = Buttons(posted).Should().ContainSingle(b => b.Label == DiscordText.FeedFollowLabel).Subject.CustomId;
-            (await PressAsync(dispatcher, follow)).Should().Be("You're following Severance (2022). Updates come to your channel. Press again to stop.");
-            (await PressAsync(dispatcher, follow)).Should().Be("You stopped following Severance (2022).");
-            await PressAsync(dispatcher, follow);
+            await FollowAndStopAsync(posted, "Severance (2022)");
+            await PressAsync(posted);
 
             // Its download fails: the admins get one card about it, which says so when that's over.
             request = requests.Find(request.Id);
-            await requests.ApplyProgressAsync(request, new ProgressSnapshot(false, Array.Empty<int>(), DownloadProgress.Failed, "No files found are eligible for import", null) { Have = 4, Total = 10, MoreToCome = true });
+            await requests.ApplyProgressAsync(request, new ProgressSnapshot(false, Array.Empty<int>(), DownloadProgress.Failed, "No files found are eligible for import", null) { Have = 4, Total = 10 });
             var trouble = await AdminCardAsync("failed");
 
             request = requests.Find(request.Id);
-            await requests.ApplyProgressAsync(request, new ProgressSnapshot(true, new[] { 1 }, DownloadProgress.Imported, null, null) { Have = 10, Total = 10 });
-            var ready = await CardAsync("ready");
-            ready.Id.Should().Be(posted.Id, "one card, edited where it is");
-            Buttons(ready).Should().BeEmpty("nothing is left to hear about");
+            await requests.ApplyProgressAsync(request, new ProgressSnapshot(true, new[] { 1 }, DownloadProgress.Imported, null, null) { Have = 10, Total = 10, Episodes = new[] { Request.EpisodeKey(1, 1) } });
+            (await CardAsync(request, "ready")).Id.Should().Be(posted.Id, "one card, edited where it is");
             (await AdminCardAsync("over")).Id.Should().Be(trouble.Id, "the same card, changed where it is");
 
             var update = (await MessagesAsync(_memberChannel)).Should().ContainSingle().Subject;
             Log($"[follow] in the test member's channel: \"{update.Content.Replace("\n", " | ")}\"");
             update.Content.Should().Contain($"<@{_discordId}>").And.Contain("Severance");
+
+            return requests.Find(request.Id);
         }
 
-        // The feed's one card as Discord has it: silent, mentioning and naming nobody.
-        private async Task<IMessage> CardAsync(string when)
+        // A ready season, movie and album: each followed and left again, then the news of each kind, one message each.
+        private async Task FollowReadyAsync(Request show)
         {
-            var card = (await MessagesAsync(ulong.Parse(Config.MemberFeedChannelId))).Should().ContainSingle().Subject;
+            var requests = Mocker.Resolve<IRequestService>();
+            var showCard = await CardAsync(show, "ready season");
+            (await PressAsync(showCard)).Should().Be(DiscordText.FeedNotFollowing("Severance (2022)"), "it was followed while it downloaded");
+            await FollowAndStopAsync(showCard, "Severance (2022)");
+            await PressAsync(showCard);
+
+            _movie = await ReadyAsync(new Request { Title = "Dune", Year = 2021, TmdbId = 438631, ContentType = ContentType.Movie, ExternalItemId = 2 });
+            var album = await ReadyAsync(new Request { Title = "Radiohead", TmdbId = 1, ContentType = ContentType.Music, ExternalItemId = 3, Seasons = new List<int> { 1 }, Albums = new List<RequestAlbum> { new() { Key = 1, Title = "Kid A", Year = 2000 } } });
+            await FollowAndStopAsync(await CardAsync(album, "ready album"), album.Label);
+            var movieCard = await CardAsync(_movie, "ready movie");
+            await FollowAndStopAsync(movieCard, "Dune (2021)");
+            await PressAsync(movieCard);
+
+            var newSeason = new ProgressSnapshot(true, new[] { 1 }, DownloadProgress.Imported, null, null) { Have = 10, Total = 10, Episodes = new[] { Request.EpisodeKey(1, 1), Request.EpisodeKey(2, 1), Request.EpisodeKey(2, 2) } };
+            await NewsAsync("a new season", DiscordText.NewEpisodes(2), async () => await requests.ApplyProgressAsync(requests.Find(show.Id), newSeason));
+            await NewsAsync("an upgrade", "is now 4K", () => requests.TellFollowersAsync(BackendId, 2, _requesterId, UpgradeText.Finished("Dune (2021)", "4K")));
+            await NewsAsync("a replacement", "The new version is ready.", () => requests.TellFollowersAsync(BackendId, 2, _requesterId, DiscordText.NewCopyIn("Dune (2021)", null)));
+            await NewsAsync("a removal", DiscordText.FinalRemoved, () => requests.ApplyRemovalAsync(requests.Find(show.Id), null, null, Array.Empty<int>()));
+        }
+
+        // A card as the version before left it, without the button: drawn again where it is.
+        private async Task RedrawnAsync()
+        {
+            var card = await CardAsync(_movie, "before the update");
+            var requests = Mocker.Resolve<IRequestRepository>();
+            var request = requests.Get(_movie.Id);
+            var before = RequestCards.FeedCard(request);
+            before.Buttons.Clear();
+            var feed = ulong.Parse(Config.MemberFeedChannelId);
+            await _gateway.EditMessageAsync(feed, card.Id, before);
+            Buttons((await MessagesAsync(feed)).Single(m => m.Id == card.Id)).Should().BeEmpty();
+            var count = (await MessagesAsync(feed)).Count;
+            request.FeedCardDue = true;
+            requests.SetFields(request, r => r.FeedCardDue);
+
+            await Mocker.Resolve<IRequestFeed>().CatchUpAsync();
+
+            (await CardAsync(request, "after the update")).Id.Should().Be(card.Id);
+            (await MessagesAsync(feed)).Should().HaveCount(count, "nothing is posted again");
+        }
+
+        private async Task<Request> ApprovedAsync(Request request)
+        {
+            request.OwnerUserId = _requesterId;
+            request.BackendId = BackendId;
+            request.Status = RequestStatus.Approved;
+            request.Requested = DateTime.UtcNow;
+            request.Decided = DateTime.UtcNow;
+            request = Mocker.Resolve<IRequestRepository>().Insert(request);
+            await Mocker.Resolve<IRequestFeed>().UpdateAsync(request);
+
+            return request;
+        }
+
+        private async Task<Request> ReadyAsync(Request request)
+        {
+            request = await ApprovedAsync(request);
+            var requests = Mocker.Resolve<IRequestService>();
+            await requests.ApplyProgressAsync(requests.Find(request.Id), new ProgressSnapshot(true, request.Seasons, DownloadProgress.Imported, null, null));
+
+            return requests.Find(request.Id);
+        }
+
+        private async Task FollowAndStopAsync(IMessage card, string title)
+        {
+            (await PressAsync(card)).Should().Be(DiscordText.FeedFollowing(title));
+            (await PressAsync(card)).Should().Be(DiscordText.FeedNotFollowing(title));
+        }
+
+        // One new message in the test member's channel, mentioning them and naming nobody else.
+        private async Task NewsAsync(string what, string expected, Func<Task> happens)
+        {
+            var before = (await MessagesAsync(_memberChannel)).Select(m => m.Id).ToList();
+            await happens();
+            var news = (await MessagesAsync(_memberChannel)).Where(m => !before.Contains(m.Id)).Should().ContainSingle(what).Subject;
+            Log($"[follow] {what}: \"{news.Content.Replace("\n", " | ")}\"");
+            news.Content.Should().Contain($"<@{_discordId}>").And.Contain(expected).And.NotContain(Requester);
+        }
+
+        // A request's card in the feed as Discord has it: silent, mentioning and naming nobody, with Follow.
+        private async Task<IMessage> CardAsync(Request request, string when)
+        {
+            var id = Mocker.Resolve<IRequestRepository>().Get(request.Id).FeedMessageId;
+            var card = (await MessagesAsync(ulong.Parse(Config.MemberFeedChannelId))).Should().ContainSingle(m => m.Id.ToString() == id).Subject;
             var embed = card.Embeds.Single();
             Log($"[feed] {when}: \"{embed.Title}\" \"{embed.Description}\" buttons [{string.Join(", ", Buttons(card).Select(b => b.Label))}]");
+            Buttons(card).Should().ContainSingle(b => b.Label == DiscordText.FeedFollowLabel);
             card.Content.Should().BeEmpty();
             card.MentionedUserIds.Should().BeEmpty();
             card.Flags.Should().HaveFlag(MessageFlags.SuppressNotification);
@@ -291,9 +370,10 @@ namespace Requestarr.Core.Test.Requests
             return card;
         }
 
-        private async Task<string> PressAsync(InteractionDispatcher dispatcher, string customId)
+        private async Task<string> PressAsync(IMessage card)
         {
-            var built = FakeInteraction.Button(customId).By(_discordId).InGuild(LiveDev.GuildId).InChannel(ulong.Parse(Config.MemberFeedChannelId)).Build();
+            var dispatcher = new InteractionDispatcher(new IInteractionHandler[] { Mocker.Resolve<FeedHandler>() }, NLog.LogManager.GetLogger("LiveDiscord"));
+            var built = FakeInteraction.Button(Buttons(card).Single().CustomId).By(_discordId).InGuild(LiveDev.GuildId).InChannel(ulong.Parse(Config.MemberFeedChannelId)).Build();
             var responder = new RecordingResponder(null, built.ChannelId, built.MessageId, false);
             await dispatcher.DispatchAsync(built, responder);
             Log($"[follow] pressed as the test member: \"{responder.LastReply.Content}\"");

@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
 using Requestarr.Core.Discord;
+using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Users;
@@ -14,10 +15,6 @@ namespace Requestarr.Core.Test.Requests
     [TestFixture]
     public class RequestFeedFixture : FeedScenario
     {
-        // The dispatcher and the fake server have no member role checks: the feed's own checks decide who may follow.
-        private Task<InteractionRun> Follow(ulong member, int requestId) =>
-            Harness.SendAsync(FakeInteraction.Button($"{RequestRoutes.FeedFollow}:{requestId}").By(member).InGuild(FakeDiscordGuild.Guild).InChannel(FeedChannel));
-
         [Test]
         public async Task a_title_has_its_card_once_its_approved_and_the_card_names_nobody()
         {
@@ -48,7 +45,7 @@ namespace Requestarr.Core.Test.Requests
         }
 
         [Test]
-        public async Task the_card_follows_the_download_where_it_is_and_loses_follow_when_the_movie_is_there()
+        public async Task the_card_follows_the_download_where_it_is_and_keeps_follow_when_the_movie_is_there()
         {
             var request = await SentMovie();
             var message = Feed.MessageIds.Single();
@@ -62,11 +59,11 @@ namespace Requestarr.Core.Test.Requests
 
             Feed.MessageIds.Should().Equal(message);
             FeedCardOf(request.Id).Embeds.Single().Description.Should().Be("Movie · Ready to watch");
-            FeedCardOf(request.Id).Buttons.Should().BeEmpty();
+            ButtonIds(FeedCardOf(request.Id)).Should().Equal($"feed-follow:{request.Id}");
         }
 
         [Test]
-        public async Task a_show_counts_its_episodes_and_keeps_follow_while_more_are_to_come()
+        public async Task a_show_counts_its_episodes_and_keeps_follow_when_its_complete()
         {
             var request = await SentShow(Alice, Severance, 1);
             var series = request.ExternalItemId.Value;
@@ -84,7 +81,7 @@ namespace Requestarr.Core.Test.Requests
             Sonarr.Season(series, 1, aired: 9, withFiles: 9);
             await Availability.CheckAllAsync();
             FeedCardOf(request.Id).Embeds.Single().Description.Should().Be("TV · Ready to watch");
-            FeedCardOf(request.Id).Buttons.Should().BeEmpty("the season is complete, and no other was asked for");
+            ButtonIds(FeedCardOf(request.Id)).Should().Equal($"feed-follow:{request.Id}");
         }
 
         [Test]
@@ -136,7 +133,7 @@ namespace Requestarr.Core.Test.Requests
             ChannelFor(Bob).Messages.SelectMany(Texts).Should().NotContain(t => t.Contains("alice"), "the feed doesn't say whose request it is, so what follows doesn't either");
         }
 
-        private static string[] Texts(Requestarr.Core.Discord.Interactions.InteractionReply reply) =>
+        private static string[] Texts(InteractionReply reply) =>
             reply.Embeds.SelectMany(e => new[] { e.Title, e.Description, e.Footer }).Append(reply.Content).Where(t => t != null).ToArray();
 
         [Test]
@@ -164,34 +161,6 @@ namespace Requestarr.Core.Test.Requests
 
             (await Follow(Bob, request.Id)).LastReply.Content.Should().Be(DiscordText.FeedNotFollowing("Dune (2021)"));
             Mocker.Resolve<IRequestSubscriberRepository>().ForRequest(request.Id).Should().BeEmpty();
-        }
-
-        [Test]
-        public async Task a_show_thats_ready_tells_its_followers_of_new_episodes_and_loses_follow_at_the_end()
-        {
-            var request = await SentShow(Alice, Severance, 1);
-            var series = request.ExternalItemId.Value;
-            Sonarr.Season(series, 1, aired: 4, withFiles: 4, upcoming: 1);
-            await Availability.CheckAllAsync();
-            FeedCardOf(request.Id).Embeds.Single().Description.Should().Be("TV · Ready to watch");
-            FeedCardOf(request.Id).Buttons.Should().ContainSingle("an episode is still to come");
-            await Follow(Bob, request.Id);
-            var alices = ChannelFor(Alice).Messages.Count;
-            var bobs = ChannelFor(Bob).Messages.Count;
-
-            Sonarr.Season(series, 1, aired: 5, withFiles: 4);
-            await Availability.CheckAllAsync();
-            FeedCardOf(request.Id).Buttons.Should().ContainSingle("it has aired but isn't here yet");
-            ChannelFor(Bob).Messages.Count.Should().Be(bobs);
-
-            Sonarr.Season(series, 1, aired: 5, withFiles: 5);
-            await Availability.CheckAllAsync();
-            await Availability.CheckAllAsync();
-
-            ChannelFor(Bob).Messages.Count.Should().Be(bobs + 1, "once an episode");
-            Latest(Bob).Content.Should().Contain("A new episode is ready to watch.").And.NotContain("alice");
-            ChannelFor(Alice).Messages.Count.Should().Be(alices, "whoever asked hears what they always did");
-            FeedCardOf(request.Id).Buttons.Should().BeEmpty();
         }
 
         [Test]
@@ -267,13 +236,37 @@ namespace Requestarr.Core.Test.Requests
         }
 
         [Test]
-        public async Task a_late_press_on_a_movie_thats_there_says_so()
+        public async Task cards_from_before_an_update_are_drawn_again_where_they_are_once()
         {
             var request = await SentMovie();
-            Radarr.Imported(request.ExternalItemId.Value);
-            await Availability.CheckAllAsync();
+            var message = Feed.MessageIds.Single();
+            Feed.Messages[0] = new InteractionReply { Embeds = Feed.Messages[0].Embeds };
+            await Mocker.Resolve<IRequestFeed>().CatchUpAsync();
+            FeedCardOf(request.Id).Buttons.Should().BeEmpty("only cards an update left behind are drawn again");
 
-            (await Follow(Bob, request.Id)).LastReply.Content.Should().Be("Dune (2021) is already here, so there's nothing more to follow.");
+            request = Reload(request.Id);
+            request.FeedCardDue = true;
+            RequestStore.SetFields(request, r => r.FeedCardDue);
+            await Mocker.Resolve<IRequestFeed>().CatchUpAsync();
+
+            ButtonIds(FeedCardOf(request.Id)).Should().Equal($"feed-follow:{request.Id}");
+            Feed.MessageIds.Should().Equal(new[] { message }, "edited, with no new post");
+            Reload(request.Id).FeedCardDue.Should().BeFalse();
+        }
+
+        [Test]
+        public async Task a_card_someone_deleted_isnt_posted_again_by_an_update()
+        {
+            var request = await SentMovie();
+            await Discord.DeleteMessageAsync(FeedChannel, Feed.MessageIds.Single());
+            request = Reload(request.Id);
+            request.FeedCardDue = true;
+            RequestStore.SetFields(request, r => r.FeedCardDue);
+
+            await Mocker.Resolve<IRequestFeed>().CatchUpAsync();
+
+            Feed.Messages.Should().BeEmpty();
+            Reload(request.Id).FeedCardDue.Should().BeFalse();
         }
     }
 }

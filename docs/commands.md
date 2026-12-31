@@ -49,7 +49,7 @@ Pick one to see its card.
 The card also says if the title is:
 
 - **Already in the library:** nothing to request.
-- **Already requested by someone:** press **Follow request**. You'll be notified with them, and it doesn't use your quota. **Follow** on a title's card in `#requestarr-feed` does the same.
+- **Already requested by someone:** press **Follow request**. You'll be notified with them, and it doesn't use your quota. **Follow** on a title's card in `#requestarr-feed` does the same, also when the title is ready.
 - **Previously denied:** shows the reason. You can request it again.
 - **Your own pending request:** has a **Cancel request** button.
 
@@ -297,7 +297,7 @@ Also posted there by themselves:
 
 `#requestarr-admin-updates` is for admins too, and nobody writes in it: what's new in each version. A server updated from before this channel has its version cards moved here from `#requestarr-admin`, in order.
 
-`#requestarr-feed` is for every member: one card for each title being added, changed where it is, with how far along it is ("TV · Downloading, 4 of 10 episodes") and **Follow**, which stays on a show that still gets episodes and brings news of each new one. It starts with requests approved after it was made. It never says who asked or who follows, and a title removed later leaves it.
+`#requestarr-feed` is for every member: one card for each title being added, changed where it is, with how far along it is ("TV · Downloading, 4 of 10 episodes") and **Follow**. Following a title brings its news to your channel until it's ready, and after that its new episodes and seasons, a better or replaced copy, and its removal. It starts with requests approved after it was made. It never says who asked or who follows, and a title removed later leaves it.
 
 Media server access requests post a card here with **Approve** and **Deny**; the member's card offers the same.
 

@@ -177,7 +177,7 @@ namespace Requestarr.Core.Test.Welcome
                 .And.Contain($"</replace:{CommandId("replace")}>\n  Bad picture, bad sound or the wrong version.")
                 .And.Contain($"</upgrade:{CommandId("upgrade")}>\n  Get a better-quality copy.")
                 .And.Contain($"**Need help?**\nType </help:{CommandId("help")}>. It lists every command")
-                .And.EndWith($"**See what's being added**\nOpen <#{_channel}>, and press **Follow** on a title to hear when it's ready.");
+                .And.EndWith($"**See what's being added**\nOpen <#{_channel}>, and press **Follow** on a title to hear about it.");
             welcome.MentionedUserIds.Should().Contain(_discordId, "it greets the member by name");
             welcome.Components.Should().BeEmpty("no old requests, no button");
             posts[^1].Content.Should().StartWith("**Requestarr · ", "the panel comes after it");

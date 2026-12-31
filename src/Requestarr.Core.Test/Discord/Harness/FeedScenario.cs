@@ -65,6 +65,11 @@ namespace Requestarr.Core.Test.Discord.Harness
         protected InteractionReply FeedCardOf(int requestId) =>
             ulong.TryParse(Reload(requestId).FeedMessageId, out var id) && Feed.MessageIds.IndexOf(id) is >= 0 and var place ? Feed.Messages[place] : null;
 
+        // Follow pressed on a request's card in the feed. The dispatcher and the fake server have no member role checks: the
+        // feed's own checks decide who may follow.
+        protected Task<InteractionRun> Follow(ulong member, int requestId) =>
+            Harness.SendAsync(FakeInteraction.Button($"{RequestRoutes.FeedFollow}:{requestId}").By(member).InGuild(FakeDiscordGuild.Guild).InChannel(FeedChannel));
+
         protected static string State(InteractionReply card) => card.Embeds[0].Description.Split('\n')[0];
 
         protected static string[] ButtonIds(InteractionReply reply) => reply.Buttons.Select(b => b.CustomId).ToArray();
