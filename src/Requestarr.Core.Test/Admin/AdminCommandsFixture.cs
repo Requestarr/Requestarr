@@ -107,14 +107,12 @@ namespace Requestarr.Core.Test.Admin
         }
 
         [Test]
-        public void the_setup_guide_admin_section_describes_the_new_layout()
+        public void the_guides_name_todays_admin_commands_and_no_old_ones()
         {
-            var guide = File.ReadAllText(RepoFiles.Path("docs", "setup-guide.md"));
-            var start = guide.IndexOf("## 5. Admin setup in Discord");
-            var admin = guide.Substring(start, guide.IndexOf("## 6. ") - start);
+            var guides = Guides.All();
 
-            admin.Should().Contain("**Add or find a member**").And.Contain("### 5.6 The member card").And.Contain("`/admin requests`").And.Contain("### 5.7 When Sonarr or Radarr can't be reached");
-            admin.Should().NotContain("/admin user add").And.NotContain("/admin queue").And.NotContain("/admin approve").And.NotContain("/admin mediaserver");
+            guides.Should().Contain("**Add or find a member**").And.Contain("`/admin requests`").And.Contain("`/admin user`");
+            guides.Should().NotContain("/admin user add").And.NotContain("/admin queue").And.NotContain("/admin approve").And.NotContain("/admin mediaserver");
         }
     }
 }

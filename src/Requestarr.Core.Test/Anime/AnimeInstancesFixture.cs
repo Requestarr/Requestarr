@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -85,9 +84,9 @@ namespace Requestarr.Core.Test.Anime
         }
 
         [Test]
-        public void the_setup_guide_warns_about_separate_instances()
+        public void the_guide_warns_about_separate_instances()
         {
-            var guide = File.ReadAllText(RepoFiles.Path("docs", "setup-guide.md"));
+            var guide = Guides.Read("docs/optional-setup.md");
 
             guide.Should().Contain("different root folders").And.Contain("appears twice");
         }

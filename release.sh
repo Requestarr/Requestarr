@@ -510,7 +510,7 @@ update_beta_server() {
         echo "The beta server's update didn't finish, or couldn't be confirmed. The promotion itself is done."
     fi
     echo "Once the image is published (gh run list --workflow image.yml), update the beta server by hand:"
-    echo "      pull requestarr/requestarr:beta again and recreate its container (docs/setup-guide.md, 3.4)."
+    echo "      pull requestarr/requestarr:beta again and recreate its container (docs/beta.md)."
 }
 
 # Only for a promotion the owner asked for that stopped before its last step.

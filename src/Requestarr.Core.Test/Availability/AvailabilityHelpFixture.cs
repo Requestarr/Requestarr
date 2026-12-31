@@ -27,18 +27,13 @@ namespace Requestarr.Core.Test.Availability
         }
 
         [Test]
-        public void the_setup_guide_and_the_command_reference_explain_downloads_and_the_feed()
+        public void the_guides_and_the_command_reference_explain_downloads_and_the_feed()
         {
-            var guide = File.ReadAllText(RepoFiles.Path("docs", "setup-guide.md"));
+            var reference = Guides.Read("docs/reference.md");
             var commands = File.ReadAllText(RepoFiles.Path("docs", "commands.md"));
 
-            guide.Should().Contain("### 4.9 Downloads and availability")
-                .And.Contain("webhookUrl: http://requestarr:9797")
-                .And.Contain("Docker, Sonarr/Radarr in the same Compose file")
-                .And.Contain("Not in Docker, all on one machine")
-                .And.Contain("When it can't reach Requestarr")
-                .And.Contain("`#requestarr-feed`")
-                .And.Contain("`pollingOnly`");
+            reference.Should().Contain("### Requestarr's address for media managers").And.Contain("`http://requestarr:9797`").And.Contain("`#requestarr-feed`");
+            Guides.Read("docs/development.md").Should().Contain("webhookUrl: http://requestarr:9797").And.Contain("`pollingOnly`");
             commands.Should().Contain("⬇️ **Downloading**").And.Contain("**Add seasons**").And.Contain("### Cards in the admin channel, and the feed").And.Contain("never deleted");
         }
     }

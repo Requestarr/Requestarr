@@ -21,8 +21,8 @@ namespace Requestarr.Core.Test.Releases
         {
             var compose = Read("deploy", "beta", "compose.yaml");
 
-            // The same file the setup guide shows, so what an admin pastes and what a version's message links to never differ.
-            var shown = Regex.Match(Read("docs", "setup-guide.md"), @"^   ```yaml\n(?<file>   name: requestarr-beta\n.+?)^   ```", RegexOptions.Multiline | RegexOptions.Singleline).Groups["file"].Value;
+            // The same file the beta's page shows, so what an admin pastes and what a version's message links to never differ.
+            var shown = Regex.Match(Read("docs", "beta.md"), @"^   ```yaml\n(?<file>   name: requestarr-beta\n.+?)^   ```", RegexOptions.Multiline | RegexOptions.Singleline).Groups["file"].Value;
             compose.Should().Contain("image: requestarr/requestarr:beta").And.EndWith(Regex.Replace(shown, "^   ", string.Empty, RegexOptions.Multiline));
 
             // The image needs no variable to run as beta.
@@ -92,14 +92,14 @@ namespace Requestarr.Core.Test.Releases
             Read("docker", "compose.yaml").Should().Contain("REQUESTARR_AUTH_REQUIRED: ${STACK_AUTH_REQUIRED:-disabledForLocalAddresses}");
             Read("docker", "dev.ps1").Should().Contain("STACK_AUTH_REQUIRED = 'enabled'").And.Contain("'DEV_AUTH_REQUIRED' 'disabledForLocalAddresses'");
             Read("docker", "dev.sh").Should().Contain("STACK_AUTH_REQUIRED=\"enabled\"").And.Contain("STACK_AUTH_REQUIRED=\"${auth_required:-${DEV_AUTH_REQUIRED:-disabledForLocalAddresses}}\"");
-            Read("docs", "setup-guide.md").Should().Contain("Changing the web app's password").And.Contain("REQUESTARR_ADMIN_PASSWORD");
         }
 
         [Test]
         public void forgot_your_password_opens_the_guides_steps_for_choosing_a_new_sign_in()
         {
             Read("frontend", "src", "login.html").Should().Contain("https://github.com/Requestarr/Requestarr/blob/HEAD/docs/setup-guide.md#36-cant-sign-in");
-            Read("docs", "setup-guide.md").Should().Contain("### 3.6 Can't sign in\n", "GitHub makes the link's address from this heading");
+            Read("docs", "setup-guide.md").Should().Contain("<a id=\"36-cant-sign-in\"></a>").And.Contain("(admin-guide.md#reset-the-web-apps-sign-in)");
+            Read("docs", "admin-guide.md").Should().Contain("### Reset the web app's sign-in\n", "GitHub makes the link's address from this heading");
         }
 
         [Test]
@@ -128,13 +128,14 @@ namespace Requestarr.Core.Test.Releases
         }
 
         [Test]
-        public void the_setup_guide_writes_up_docker_compose_only_and_names_the_rest()
+        public void the_guides_write_up_docker_compose_only_and_name_the_rest()
         {
             var guide = Read("docs", "setup-guide.md");
-            var others = guide[guide.IndexOf("#### Using something else?")..guide.IndexOf("### 3.2 ")];
+            var others = guide[guide.IndexOf("### Other Docker apps")..guide.IndexOf("## 3. ")];
 
-            others.Should().Contain("Portainer").And.Contain("`requestarr/requestarr`").And.Contain("`latest`").And.Contain("`beta`").And.Contain("`9797`").And.Contain("`/config`").And.Contain("`TZ`").And.NotContain("1. ", "no steps for any of them");
-            guide.Should().Contain("docker compose pull\ndocker compose up -d").And.Contain("the way your Docker app does it").And.NotContain("Re-pull").And.NotContain("Download**");
+            others.Should().Contain("Portainer").And.Contain("`requestarr/requestarr`").And.Contain("`latest`").And.Contain("`9797`").And.Contain("`/config`").And.Contain("`TZ`").And.NotContain("1. ", "no steps for any of them");
+            Read("docs", "admin-guide.md").Should().Contain("docker compose pull\n   docker compose up -d").And.Contain("In another Docker app, pull the image and recreate the container.");
+            Guides.All().Should().NotContain("Re-pull").And.NotContain("Download**");
 
             var development = Read("docs", "development.md");
             development.Should().Contain("### Published images").And.Contain("### Version posts").And.Contain("./release.sh promote-staging").And.Contain("linux/arm64");

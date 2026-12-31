@@ -1,4 +1,4 @@
-# Requestarr's beta, for Docker Compose and anything else that takes a compose file. The steps: docs/setup-guide.md, 3.7.
+# Requestarr's beta, for Docker Compose and anything else that takes a compose file. The steps: docs/beta.md.
 # Replacing the file of a beta you already run? Keep your own port, folder and time zone.
 name: requestarr-beta
 

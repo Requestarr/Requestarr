@@ -17,7 +17,7 @@ Requestarr uses TMDB and the TMDB APIs but is not endorsed, certified, or otherw
 
 ## requestarr-avatar.png and requestarr-banner-*.png
 
-The bot's own Discord picture (the plain R, the same in every environment) and banner (`teal` for production and anything that isn't a test environment, `dev`, `qa`, and `beta` for staging). Requestarr sets them on the bot when it starts, only when they differ, and never over a picture someone chose by hand (`BotProfileService`, setup guide 5.13). A new picture or banner reaches Discord with the release that contains it.
+The bot's own Discord picture (the plain R, the same in every environment) and banner (`teal` for production and anything that isn't a test environment, `dev`, `qa`, and `beta` for staging). Requestarr sets them on the bot when it starts, only when they differ, and never over a picture someone chose by hand (`BotProfileService`, the admin guide's "Change the bot's picture and banner"). A new picture or banner reaches Discord with the release that contains it.
 
 ## feed-card-width.png
 

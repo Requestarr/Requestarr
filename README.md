@@ -42,7 +42,14 @@ You need Docker, a Discord server you manage, and Sonarr, Radarr or Lidarr.
 
 The image is `requestarr/requestarr` on [Docker Hub](https://hub.docker.com/r/requestarr/requestarr), for x86-64 and ARM. The [setup guide](docs/setup-guide.md) covers the Discord bot, the install and the first run.
 
-Every Discord command is in the [command reference](docs/commands.md).
+After that:
+
+- [Optional setup](docs/optional-setup.md): Plex, Bazarr, anime, movie and show versions, and moving from Requestrr
+- [Admin guide](docs/admin-guide.md): requests, members, removals and updates
+- [Reference](docs/reference.md): every page, channel, setting and limit
+- [Command reference](docs/commands.md): every Discord command
+- [Troubleshooting](docs/troubleshooting.md)
+- [Beta](docs/beta.md)
 
 ## Architecture
 
