@@ -257,6 +257,26 @@ namespace Requestarr.Core.Test.BadEpisodes
             AdminFeed.Messages.Should().ContainSingle().Which.Content.Should().Contain("Result: a new copy is in");
         }
 
+        [Test]
+        public async Task whoever_follows_the_show_from_the_feed_hears_a_new_copy_is_in_and_not_who_asked_or_why()
+        {
+            var request = RequestStore.Insert(new Request { Title = "Severance", Year = 2022, TvdbId = Severance, ContentType = ContentType.Tv, Status = RequestStatus.Available, BackendId = SonarrInstance.Id, ExternalItemId = _series, Seasons = new() { 1 } });
+            var followers = Mocker.Resolve<IRequestSubscriberRepository>();
+            followers.Insert(new RequestSubscriber { RequestId = request.Id, UserId = UserFor(Alice).Id, FromFeed = true });
+            followers.Insert(new RequestSubscriber { RequestId = request.Id, UserId = UserFor(Bob).Id, FromFeed = true });
+            await Harness.SendAsync(Flag(Alice, note: "the sound drops out"));
+            var bobs = ChannelFor(Bob).Messages.Count;
+
+            Sonarr.NewFile(EpisodeTwo.Id);
+            await Flags.CheckAsync();
+            await Flags.CheckAsync();
+
+            ChannelFor(Bob).Messages.Count.Should().Be(bobs + 1);
+            Latest(Bob).Content.Should().StartWith($"<@{Bob}> {DiscordText.FlagHeader(FlagState.Replaced)}").And.Contain("Severance").And.EndWith("The new version is ready.")
+                .And.NotContain("alice").And.NotContain("sound");
+            ChannelFor(Alice).Messages.Count(m => m.Content?.Contains(DiscordText.FlagHeader(FlagState.Replaced)) == true).Should().Be(1, "they asked for it, so their own message says it");
+        }
+
         // Another indexer's post of the release that was just blocked, its name written with spaces.
         [Test]
         public async Task the_blocked_release_picked_again_from_another_post_is_taken_out_and_the_search_goes_on()

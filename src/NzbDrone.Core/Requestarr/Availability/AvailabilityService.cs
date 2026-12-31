@@ -33,8 +33,11 @@ namespace Requestarr.Core.Availability
         public int Have { get; init; }
         public int Total { get; init; }
 
-        // A complete show's: episodes it still waits for, in the seasons asked for or in new ones.
-        public bool MoreToCome { get; init; }
+        // A show's episodes with a file, in every season (specials when they were asked for), each by its Request.EpisodeKey.
+        public IReadOnlyList<int> Episodes { get; init; } = Array.Empty<int>();
+
+        // The seasons with more episodes on their way right now.
+        public IReadOnlyList<int> SeasonsArriving { get; init; } = Array.Empty<int>();
     }
 
     public enum WebhookOutcome
@@ -106,6 +109,7 @@ namespace Requestarr.Core.Availability
         private readonly ILidarrApi _lidarr;
         private readonly IMusicKeyService _musicKeys;
         private readonly IRequestService _requestService;
+        private readonly IRequestFeed _feed;
         private readonly IAvailabilitySettingsStore _settings;
         private readonly IConfigFileProvider _config;
         private readonly IDiscordGuildGateway _gateway;
@@ -135,6 +139,7 @@ namespace Requestarr.Core.Availability
                                    ILidarrApi lidarr,
                                    IMusicKeyService musicKeys,
                                    IRequestService requestService,
+                                   IRequestFeed feed,
                                    IAvailabilitySettingsStore settings,
                                    IConfigFileProvider config,
                                    IDiscordGuildGateway gateway,
@@ -156,6 +161,7 @@ namespace Requestarr.Core.Availability
             _lidarr = lidarr;
             _musicKeys = musicKeys;
             _requestService = requestService;
+            _feed = feed;
             _settings = settings;
             _config = config;
             _gateway = gateway;
@@ -309,6 +315,7 @@ namespace Requestarr.Core.Availability
 
                 await CheckLibrariesAsync();
                 await _matches.CheckAsync();
+                await _feed.CatchUpAsync();
             }
             finally
             {
@@ -511,7 +518,7 @@ namespace Requestarr.Core.Availability
                 .ToList();
             var available = aired.Where(s => s.Episodes.All(e => e.HasFile)).Select(s => s.Season).OrderBy(s => s).ToList();
 
-            var asked = episodes.Where(e => IsAskedFor(request, e)).ToList();
+            var asked = episodes.Where(e => request.Seasons.Contains(e.SeasonNumber)).ToList();
             var have = asked.Count(e => e.AirDateUtc <= now && e.HasFile);
             var total = asked.Count(e => e.AirDateUtc <= now);
 
@@ -527,18 +534,16 @@ namespace Requestarr.Core.Availability
             // Seasons that haven't aired yet don't hold a request back; it needs something aired.
             var isComplete = aired.Any() && available.Count == aired.Count;
             var snapshot = isComplete ? new ProgressSnapshot(true, available, DownloadProgress.Imported, null, null) : Summarize(request, queue, available);
-            var isMoreExpected = have < total || asked.Any(e => e.AirDateUtc > now);
+            var there = episodes.Where(e => e.HasFile).ToList();
 
-            return snapshot with { Have = have, Total = total, MoreToCome = isMoreExpected || (isComplete && await GetsNewSeasonsAsync(request, instance, itemId)) };
+            return snapshot with
+            {
+                Have = have,
+                Total = total,
+                Episodes = there.Where(e => e.SeasonNumber > 0 || request.Seasons.Contains(0)).Select(e => Request.EpisodeKey(e.SeasonNumber, e.EpisodeNumber)).ToList(),
+                SeasonsArriving = queue.Where(q => IsOnItsWay(q) && there.All(e => e.Id != q.EpisodeId)).Select(q => q.SeasonNumber).OfType<int>().Distinct().ToList()
+            };
         }
-
-        // In a season asked for, or in one that came after the request was ready, for a show asked for with its future ones.
-        private static bool IsAskedFor(Request request, EpisodeInfo episode) =>
-            request.Seasons.Contains(episode.SeasonNumber) ||
-            (request.MonitorFutureSeasons && episode.SeasonNumber > request.Seasons.DefaultIfEmpty().Max() && episode.AirDateUtc > request.Fulfilled);
-
-        private async Task<bool> GetsNewSeasonsAsync(Request request, BackendInstance instance, int itemId) =>
-            request.MonitorFutureSeasons && (await _backends.ApiFor(instance).GetItemAsync(instance.Config, itemId))?.Continuing == true;
 
         // An artist's request is there when every album it asked for (every monitored album, for all albums) has all its
         // tracks; the albums complete so far are its available part, by their numbers.
@@ -558,6 +563,13 @@ namespace Requestarr.Core.Availability
             return snapshot with { Have = available.Count, Total = wanted.Count };
         }
 
+        private static bool HasFailed(QueueEntry entry) => Is(entry.Status, "failed") || Is(entry.TrackedState, "failed") || Is(entry.TrackedState, "failedPending");
+
+        private static bool IsFlagged(QueueEntry entry) =>
+            Is(entry.TrackedStatus, "warning") || Is(entry.TrackedStatus, "error") || Is(entry.Status, "warning") || Is(entry.TrackedState, "importBlocked");
+
+        private static bool IsOnItsWay(QueueEntry entry) => !HasFailed(entry) && !IsFlagged(entry);
+
         // Failed: the instance marks the download failed. Stuck: the instance or the download
         // client flags it (a warning or an error, for example stalled or import blocked), or its
         // remaining size hasn't moved for StallAfter. Downloading: anything else in the queue.
@@ -568,14 +580,14 @@ namespace Requestarr.Core.Availability
                 return new ProgressSnapshot(false, available, DownloadProgress.None, null, null);
             }
 
-            var failed = queue.FirstOrDefault(q => Is(q.Status, "failed") || Is(q.TrackedState, "failed") || Is(q.TrackedState, "failedPending"));
+            var failed = queue.FirstOrDefault(HasFailed);
 
             if (failed != null)
             {
                 return new ProgressSnapshot(false, available, DownloadProgress.Failed, Clean(failed.Message), null);
             }
 
-            var flagged = queue.FirstOrDefault(q => Is(q.TrackedStatus, "warning") || Is(q.TrackedStatus, "error") || Is(q.Status, "warning") || Is(q.TrackedState, "importBlocked"));
+            var flagged = queue.FirstOrDefault(IsFlagged);
 
             if (flagged != null)
             {

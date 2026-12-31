@@ -62,7 +62,7 @@ namespace Requestarr.Core.Test.Welcome
                 "**Need help?**\n" +
                 "Type `/help`. It lists every command, and has step-by-step guides for everything you can do here.\n\n" +
                 "**See what's being added**\n" +
-                $"Open <#{Config.MemberFeedChannelId}>, and press **Follow** on a title to hear when it's ready.");
+                $"Open <#{Config.MemberFeedChannelId}>, and press **Follow** on a title to hear about it.");
             WelcomeOf(Alice).Buttons.Should().BeEmpty();
             ChannelFor(Alice).MessageIds.First().ToString().Should().Be(UserFor(Alice).WelcomeMessageId);
         }

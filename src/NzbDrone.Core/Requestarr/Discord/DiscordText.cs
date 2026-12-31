@@ -950,8 +950,6 @@ namespace Requestarr.Core.Discord
 
         public static string NewEpisodes(int count) => count == 1 ? "A new episode is ready to watch." : $"{count} new episodes are ready to watch.";
 
-        public static string FeedNothingToCome(string title) => $"{title} is already here, so there's nothing more to follow.";
-
         public static string CardState(Request request) => request.Status switch
         {
             RequestStatus.Pending => FinalPending,
@@ -1819,6 +1817,10 @@ namespace Requestarr.Core.Discord
 
         // part: what of the title (an episode, an album or track), or nothing for a movie.
         public static string FlagShowLine(string show, string part) => string.IsNullOrEmpty(part) ? $"**{show}**" : $"**{show}** {part}";
+
+        // A replacement that's in, for whoever follows the title: what whoever asked reads, without their reason.
+        public static string NewCopyIn(string show, string part) =>
+            $"{FlagHeader(BadEpisodes.FlagState.Replaced)}\n{FlagShowLine(show, part)}\n{FlagStatus(BadEpisodes.FlagState.Replaced, null, 0)}";
 
         public static string NowFollowing(string show) => $"You're now following **{show}**.";
 

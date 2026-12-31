@@ -731,7 +731,7 @@ namespace Requestarr.Core.Removals
             // The requests for it are closed (whole title) or lose those seasons; a later request is fresh.
             foreach (var request in _requests.ForTitle(proposal.ContentType, proposal.ExternalId ?? 0).Where(r => r.BackendId == proposal.BackendId && r.IsActive).ToList())
             {
-                await _requestService.ApplyRemovalAsync(request, proposal.Seasons, DiscordText.RemovalNote(proposal));
+                await _requestService.ApplyRemovalAsync(request, proposal.Seasons, DiscordText.RemovalNote(proposal), Voters(proposal));
             }
 
             await PostResults(proposal);
@@ -822,13 +822,16 @@ namespace Requestarr.Core.Removals
 
             foreach (var request in _requests.ForTitle(proposal.ContentType, proposal.ExternalId ?? 0).Where(r => r.BackendId == proposal.BackendId && r.IsActive).ToList())
             {
-                await _requestService.ApplyRemovalAsync(request, proposal.Seasons, DiscordText.RemovalNote(proposal));
+                await _requestService.ApplyRemovalAsync(request, proposal.Seasons, DiscordText.RemovalNote(proposal), Voters(proposal));
             }
 
             await PostResults(proposal);
             await Changed(proposal);
             return ServiceResult.Ok(DiscordText.RemovalDeletedByHand(proposal));
         }
+
+        // Whoever got the vote: PostResults tells them the outcome.
+        private List<int> Voters(RemovalProposal proposal) => _prompts.ForProposal(proposal.Id).Where(p => p.ChannelId != null).Select(p => p.UserId).ToList();
 
         // Everyone prompted, and the requester, get their message reposted with the outcome, no buttons.
         private async Task PostResults(RemovalProposal proposal)

@@ -27,7 +27,11 @@ namespace Requestarr.Core.Backends
     }
 
     // One entry in Sonarr's / Radarr's download queue for a title. SeasonNumber is TV only.
-    public record QueueEntry(int? SeasonNumber, string Title, string Status, string TrackedStatus, string TrackedState, long Size, long SizeLeft, string Message);
+    public record QueueEntry(int? SeasonNumber, string Title, string Status, string TrackedStatus, string TrackedState, long Size, long SizeLeft, string Message)
+    {
+        // Sonarr's: which episode it is.
+        public int? EpisodeId { get; init; }
+    }
 
     // A download in the app's queue, for whichever title the app took it for (none when it knows none). IsStuck: it finished,
     // and the app won't bring it in without a person.
@@ -447,7 +451,7 @@ namespace Requestarr.Core.Backends
                 Text(r["trackedDownloadState"]),
                 (long?)r["size"] ?? 0,
                 (long?)r["sizeleft"] ?? 0,
-                QueueMessage(r))).ToList();
+                QueueMessage(r)) { EpisodeId = (int?)r["episodeId"] }).ToList();
         }
 
         public async Task<WebhookChange> EnsureWebhookAsync(BackendSettings settings, string name, string url)

@@ -6,6 +6,7 @@ using FluentAssertions;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Requestarr.Core.Backends;
+using Requestarr.Core.Requests;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Upgrades;
 using Requestarr.Core.Users;
@@ -164,6 +165,25 @@ namespace Requestarr.Core.Test.Upgrades
 
             Latest(Alice).Content.Should().Be($"<@{Alice}> The upgrade is in: **Dune (2021)** is now 1080p Blu-ray.");
             ChannelFor(Alice).Messages.Count.Should().Be(before + 1);
+        }
+
+        [Test]
+        public async Task whoever_follows_the_title_from_the_feed_is_told_too_and_whoever_asked_only_once()
+        {
+            var request = RequestStore.Insert(new Request { Title = "Dune", Year = 2021, TmdbId = Dune, ContentType = ContentType.Movie, Status = RequestStatus.Available, BackendId = Instance("Radarr").Id, ExternalItemId = MovieId });
+            var followers = Mocker.Resolve<IRequestSubscriberRepository>();
+            followers.Insert(new RequestSubscriber { RequestId = request.Id, UserId = UserFor(Alice).Id, FromFeed = true });
+            followers.Insert(new RequestSubscriber { RequestId = request.Id, UserId = UserFor(Bob).Id, FromFeed = true });
+            await Upgrade();
+            Has(MovieId, 900, Bluray1080);
+            var (alices, bobs) = (ChannelFor(Alice).Messages.Count, ChannelFor(Bob).Messages.Count);
+
+            await Check();
+            await Check();
+
+            ChannelFor(Alice).Messages.Count.Should().Be(alices + 1);
+            ChannelFor(Bob).Messages.Count.Should().Be(bobs + 1);
+            Latest(Bob).Content.Should().Be($"<@{Bob}> The upgrade is in: **Dune (2021)** is now 1080p Blu-ray.");
         }
 
         [Test]

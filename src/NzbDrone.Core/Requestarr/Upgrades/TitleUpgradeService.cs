@@ -298,6 +298,7 @@ namespace Requestarr.Core.Upgrades
                 Record(FinishedAction, upgrade, instance);
                 _matches.Queue(upgrade.ContentType, instance.Id, upgrade.ItemId);
                 await _requests.NotifyAsync(upgrade.UserId, arrived);
+                await _requests.TellFollowersAsync(instance.Id, upgrade.ItemId, upgrade.UserId, arrived);
             }
             else if (expired)
             {

@@ -45,7 +45,7 @@ namespace Requestarr.Core.Discord
             parts.CanRequest.Any() ? FirstRequest(parts.CanRequest) : null,
             Fixes(parts).When(parts.CanRequest.Any()),
             $"**Need help?**\nType {CommandMentions.Of("help")}. It lists every command, and has step-by-step guides for everything you can do here.",
-            $"**See what's being added**\nOpen <#{parts.FeedChannelId}>, and press **{DiscordText.FeedFollowLabel}** on a title to hear when it's ready.".When(parts.FeedChannelId != null),
+            $"**See what's being added**\nOpen <#{parts.FeedChannelId}>, and press **{DiscordText.FeedFollowLabel}** on a title to hear about it.".When(parts.FeedChannelId != null),
             Link(parts.LinkOffer),
             OldRequests(parts.OldRequests).When(parts.OldRequests > 0)));
 
