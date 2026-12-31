@@ -255,6 +255,13 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Your channel gets one message for each.
     - No message says who asked.
   - Checked automatically: the live member feed check.
+- **Forgot your password**
+  - Steps:
+    1. Open the web app's sign-in page.
+    2. Press Forgot your password?
+  - Expect:
+    - The admin guide opens at Reset the web app's sign-in.
+  - Checked automatically: the web app sign-in page check.
 
 ## 0.7.0067 (2026-12-29)
 - **Press anywhere on a row**
