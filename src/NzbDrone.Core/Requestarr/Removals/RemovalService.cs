@@ -728,11 +728,7 @@ namespace Requestarr.Core.Removals
             CloseAsRemoved(proposal, admin, adminName, adminUserId);
             _audit.Record(admin ?? Actor.System, "removal.deleted", "removal", proposal.Id.ToString(), $"{Scope(proposal)} deleted from {instance.Name} with its files, not excluded{How(admin, adminName)}");
 
-            // The requests for it are closed (whole title) or lose those seasons; a later request is fresh.
-            foreach (var request in _requests.ForTitle(proposal.ContentType, proposal.ExternalId ?? 0).Where(r => r.BackendId == proposal.BackendId && r.IsActive).ToList())
-            {
-                await _requestService.ApplyRemovalAsync(request, proposal.Seasons, DiscordText.RemovalNote(proposal), Voters(proposal));
-            }
+            await ApplyToRequestsAsync(proposal);
 
             await PostResults(proposal);
             await Changed(proposal);
@@ -820,18 +816,25 @@ namespace Requestarr.Core.Removals
             var instance = _backends.Find(proposal.BackendId ?? 0);
             _audit.Record(admin, "removal.deleted-by-hand", "removal", proposal.Id.ToString(), $"{Scope(proposal)} deleted from {instance?.Name ?? "the app that had it"} by hand, said {adminName}");
 
-            foreach (var request in _requests.ForTitle(proposal.ContentType, proposal.ExternalId ?? 0).Where(r => r.BackendId == proposal.BackendId && r.IsActive).ToList())
-            {
-                await _requestService.ApplyRemovalAsync(request, proposal.Seasons, DiscordText.RemovalNote(proposal), Voters(proposal));
-            }
+            await ApplyToRequestsAsync(proposal);
 
             await PostResults(proposal);
             await Changed(proposal);
             return ServiceResult.Ok(DiscordText.RemovalDeletedByHand(proposal));
         }
 
-        // Whoever got the vote: PostResults tells them the outcome.
-        private List<int> Voters(RemovalProposal proposal) => _prompts.ForProposal(proposal.Id).Where(p => p.ChannelId != null).Select(p => p.UserId).ToList();
+        // The requests for it are closed (whole title) or lose those seasons; a later request is fresh. A follower hears of
+        // it once: not when they got the vote (PostResults tells them the outcome), nor again for another version's request.
+        private async Task ApplyToRequestsAsync(RemovalProposal proposal)
+        {
+            var requests = _requests.ForTitle(proposal.ContentType, proposal.ExternalId ?? 0).Where(r => r.BackendId == proposal.BackendId && r.IsActive).ToList();
+            var told = _prompts.ForProposal(proposal.Id).Where(p => p.ChannelId != null).Select(p => p.UserId).Concat(requests.Select(r => r.OwnerUserId)).ToHashSet();
+
+            foreach (var request in requests)
+            {
+                told.UnionWith(await _requestService.ApplyRemovalAsync(request, proposal.Seasons, DiscordText.RemovalNote(proposal), told));
+            }
+        }
 
         // Everyone prompted, and the requester, get their message reposted with the outcome, no buttons.
         private async Task PostResults(RemovalProposal proposal)

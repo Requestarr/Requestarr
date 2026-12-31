@@ -534,14 +534,14 @@ namespace Requestarr.Core.Availability
             // Seasons that haven't aired yet don't hold a request back; it needs something aired.
             var isComplete = aired.Any() && available.Count == aired.Count;
             var snapshot = isComplete ? new ProgressSnapshot(true, available, DownloadProgress.Imported, null, null) : Summarize(request, queue, available);
-            var there = episodes.Where(e => e.HasFile).ToList();
+            var withFiles = episodes.Where(e => e.HasFile).ToList();
 
             return snapshot with
             {
                 Have = have,
                 Total = total,
-                Episodes = there.Where(e => e.SeasonNumber > 0 || request.Seasons.Contains(0)).Select(e => Request.EpisodeKey(e.SeasonNumber, e.EpisodeNumber)).ToList(),
-                SeasonsArriving = queue.Where(q => IsOnItsWay(q) && there.All(e => e.Id != q.EpisodeId)).Select(q => q.SeasonNumber).OfType<int>().Distinct().ToList()
+                Episodes = withFiles.Where(e => e.SeasonNumber > 0 || request.Seasons.Contains(0)).Select(e => Request.EpisodeKey(e.SeasonNumber, e.EpisodeNumber)).ToList(),
+                SeasonsArriving = queue.Where(q => IsOnItsWay(q) && withFiles.All(e => e.Id != q.EpisodeId)).Select(q => q.SeasonNumber).OfType<int>().Distinct().ToList()
             };
         }
 

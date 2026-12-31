@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
+using Requestarr.Core.Audit;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Requests;
@@ -141,7 +142,7 @@ namespace Requestarr.Core.Test.Requests
             var (request, series) = await FollowedShow();
             var before = Reload(request.Id);
             before.EpisodesSeen = null;
-            RequestStore.Update(before);
+            RequestStore.SetFields(before, r => r.EpisodesSeen);
             var bobs = Told(Bob);
 
             Sonarr.Season(series, 2, aired: 2, withFiles: 1);
@@ -151,6 +152,74 @@ namespace Requestarr.Core.Test.Requests
             Sonarr.Season(series, 2, aired: 2, withFiles: 2);
             await Availability.CheckAllAsync();
             Told(Bob).Should().Be(bobs + 1);
+        }
+
+        [Test]
+        public async Task seasons_added_to_a_ready_show_lose_no_news()
+        {
+            var (request, series) = await FollowedShow();
+            await Mocker.Resolve<IRequestService>().AddSeasonsAsync(request.Id, UserFor(Alice), false, Actor.System, new SeasonChoice(false, new[] { 2 }, false));
+            Reload(request.Id).Status.Should().Be(RequestStatus.Approved);
+
+            await Mocker.Resolve<IRequestService>().TellFollowersAsync(request.BackendId.Value, series, UserFor(Alice).Id, "A better copy is in.");
+            Latest(Bob).Content.Should().Be($"<@{Bob}> A better copy is in.");
+
+            Sonarr.Season(series, 2, aired: 2, withFiles: 2);
+            Sonarr.Season(series, 3, aired: 1, withFiles: 1);
+            await Availability.CheckAllAsync();
+            Latest(Bob).Content.Should().Contain("ready to watch: seasons 1–2");
+
+            await Availability.CheckAllAsync();
+            Latest(Bob).Content.Should().Contain(OneNew, "season 3 wasn't asked for, so the first message didn't cover it");
+        }
+
+        [Test]
+        public async Task a_show_an_admin_marks_available_doesnt_tell_of_the_same_episodes_again()
+        {
+            var (request, series) = await FollowedShow();
+            await Mocker.Resolve<IRequestService>().AddSeasonsAsync(request.Id, UserFor(Alice), false, Actor.System, new SeasonChoice(false, new[] { 2 }, false));
+            Sonarr.Season(series, 2, aired: 4, withFiles: 2);
+            await Mocker.Resolve<IRequestService>().MarkAvailableAsync(request.Id, Actor.System, null);
+            var told = ChannelFor(Bob).MessageIds[^1];
+
+            await Availability.CheckAllAsync();
+
+            ChannelFor(Bob).MessageIds[^1].Should().Be(told);
+        }
+
+        [Test]
+        public async Task someone_who_follows_two_versions_of_a_show_hears_each_thing_once()
+        {
+            var (request, series) = await FollowedShow();
+            var other = Reload(request.Id);
+            other.Id = 0;
+            other.FeedMessageId = "999";
+            other = RequestStore.Insert(other);
+            await Follow(Bob, other.Id);
+            var bobs = Told(Bob);
+
+            Sonarr.Season(series, 2, aired: 1, withFiles: 1);
+            await Availability.CheckAllAsync();
+            Told(Bob).Should().Be(bobs + 1);
+
+            await AdminStart(request, force: true);
+            Reload(other.Id).Status.Should().Be(RequestStatus.Removed);
+            MessagesOf(Bob, DiscordText.FinalRemoved).Should().ContainSingle();
+        }
+
+        [Test]
+        public async Task a_slow_save_of_the_request_doesnt_bring_old_news_back()
+        {
+            var (request, series) = await FollowedShow();
+            var early = Reload(request.Id);
+            Sonarr.Season(series, 2, aired: 1, withFiles: 1);
+            await Availability.CheckAllAsync();
+            var told = ChannelFor(Bob).MessageIds[^1];
+
+            RequestStore.Update(early);
+            await Availability.CheckAllAsync();
+
+            ChannelFor(Bob).MessageIds[^1].Should().Be(told);
         }
 
         [Test]

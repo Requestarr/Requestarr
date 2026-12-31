@@ -202,7 +202,7 @@ namespace Requestarr.Core.Requests
         // The title's active request on this app.
         Request ActiveOn(int backendId, ContentType type, int externalId);
 
-        // The ready requests for a title, by its number in its app.
+        // The requests for a title, by its number in its app, that are ready or were before more of it was asked for.
         List<Request> ReadyOn(int backendId, int itemId);
 
         // Those with a card in the members' feed.
@@ -215,8 +215,8 @@ namespace Requestarr.Core.Requests
         // resources do.
         protected override bool PublishModelEvents => true;
 
-        // A check of the title can save the row it read before its card was posted.
-        protected override IReadOnlyCollection<string> SavedApart => new[] { nameof(Request.FeedMessageId), nameof(Request.FeedCardDue), nameof(Request.TroubleMessageId) };
+        // A save of the row can come from before its card was posted, or before its new episodes were told of.
+        protected override IReadOnlyCollection<string> SavedApart => new[] { nameof(Request.FeedMessageId), nameof(Request.FeedCardDue), nameof(Request.TroubleMessageId), nameof(Request.EpisodesSeen) };
 
         public RequestRepository(IMainDatabase database, IEventAggregator eventAggregator)
             : base(database, eventAggregator)
@@ -237,7 +237,7 @@ namespace Requestarr.Core.Requests
             ForTitle(type, externalId).Where(r => r.BackendId == backendId && r.IsActive).Newest().FirstOrDefault();
 
         public List<Request> ReadyOn(int backendId, int itemId) =>
-            Query(r => r.BackendId == backendId && r.ExternalItemId == itemId && r.Status == RequestStatus.Available);
+            Query(r => r.BackendId == backendId && r.ExternalItemId == itemId).Where(r => r.Status == RequestStatus.Available || (r.Status == RequestStatus.Approved && r.Fulfilled.HasValue)).ToList();
 
         public List<Request> InFeed() => Query(r => r.FeedMessageId != null);
 

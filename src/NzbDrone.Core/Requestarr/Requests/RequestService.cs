@@ -208,9 +208,9 @@ namespace Requestarr.Core.Requests
         Task<MediaLookupResult> LookupItemAsync(BackendInstance instance, ContentType type, int externalId);
 
         // After a removal: the whole title closes the request as removed; seasons leave the request
-        // (and close it once none are left). Its people get their messages reposted with the note; followers among the
-        // voters, who are told the vote's outcome, only edited.
-        Task ApplyRemovalAsync(Request request, IReadOnlyCollection<int> seasons, string note, IReadOnlyCollection<int> voters);
+        // (and close it once none are left). Its people get their messages reposted with the note; followers who hear of
+        // it anyway, only edited. Returns its followers.
+        Task<IReadOnlyCollection<int>> ApplyRemovalAsync(Request request, IReadOnlyCollection<int> seasons, string note, IReadOnlyCollection<int> toldAlready);
 
         // A title deleted from its instance outside Requestarr (or moved by hand to another): the request ends as removed,
         // as a removal through Requestarr ends one, so a later request for it is a new one. Its people are told once.
@@ -1074,6 +1074,7 @@ namespace Requestarr.Core.Requests
             request.Fulfilled = Clock();
             SetDecider(request, admin, adminName);
             _requests.Update(request);
+            SaveEpisodesSeen(request, null);
 
             _audit.Record(admin, "request.available", "request", request.Id.ToString(), item?.LibraryId != null ? "already in the library" : "marked by the admin");
             await RefreshOrNotify(request, item, DiscordText.RequestAlreadyAvailableNotice(request.Label, request.Id));
@@ -1170,20 +1171,44 @@ namespace Requestarr.Core.Requests
                 return;
             }
 
-            request.EpisodesSeen = (seen ?? new List<int>()).Concat(snapshot.Episodes).Distinct().OrderBy(e => e).ToList();
-            _requests.SetFields(request, r => r.EpisodesSeen);
+            SaveEpisodesSeen(request, snapshot.Episodes.Union(seen ?? new List<int>()));
             _seasonsSince.TryRemove(request.Id, out _);
 
             if (added.Count > 0)
             {
                 var item = await ItemForAsync(request);
-                await RefreshFollowers(request, item, DiscordText.NewEpisodes(added.Count), FeedFollowers(request), null);
+                await RefreshFollowers(request, item, DiscordText.NewEpisodes(added.Count), EpisodeFollowers(request), null);
             }
         }
 
+        // Null: whatever is there at the next look is where the news starts.
+        private void SaveEpisodesSeen(Request request, IEnumerable<int> episodes)
+        {
+            request.EpisodesSeen = episodes?.ToList();
+            _requests.SetFields(request, r => r.EpisodesSeen);
+        }
+
+        // Two requests can be for one show (two versions of it): someone who follows both hears from the older one.
+        private IEnumerable<RequestSubscriber> EpisodeFollowers(Request request)
+        {
+            var older = _requests.ReadyOn(request.BackendId.Value, request.ExternalItemId.Value).Where(r => r.Id < request.Id && r.IsWatchedForEpisodes);
+            var told = older.SelectMany(FeedFollowers).Select(f => f.UserId).ToHashSet();
+
+            return FeedFollowers(request).Where(f => !told.Contains(f.UserId));
+        }
+
         // The rest of a new episode's season is still coming in: told of together, once it's there or SeasonWait is over.
-        private bool WaitsForSeason(Request request, ProgressSnapshot snapshot, IReadOnlyList<int> added) =>
-            added.Select(Request.SeasonOf).Intersect(snapshot.SeasonsArriving).Any() && Clock() - _seasonsSince.GetOrAdd(request.Id, _ => Clock()) < SeasonWait;
+        private bool WaitsForSeason(Request request, ProgressSnapshot snapshot, IReadOnlyList<int> added)
+        {
+            if (!added.Select(Request.SeasonOf).Intersect(snapshot.SeasonsArriving).Any())
+            {
+                return false;
+            }
+
+            var since = _seasonsSince.GetOrAdd(request.Id, _ => Clock());
+
+            return Clock() - since < SeasonWait;
+        }
 
         private IEnumerable<RequestSubscriber> FeedFollowers(Request request) => _subscribers.ForRequest(request.Id).Where(f => f.FromFeed);
 
@@ -1225,8 +1250,11 @@ namespace Requestarr.Core.Requests
                 request.Progress = DownloadProgress.Imported;
                 request.Fulfilled = Clock();
                 request.ProgressSizeLeft = null;
-                request.EpisodesSeen = snapshot.Episodes.ToList();
                 _requests.Update(request);
+
+                // Ready again, after seasons were added: that news covers the seasons asked for, and others are still to tell.
+                var covered = request.EpisodesSeen == null ? snapshot.Episodes : snapshot.Episodes.Where(e => request.Seasons.Contains(Request.SeasonOf(e)));
+                SaveEpisodesSeen(request, covered.Union(request.EpisodesSeen ?? new List<int>()));
                 _audit.Record(Actor.System, "request.fulfilled", "request", request.Id.ToString(), request.ContentType == ContentType.Movie ? null : DiscordText.AvailableParts(request));
                 return true;
             }
@@ -1640,7 +1668,7 @@ namespace Requestarr.Core.Requests
             }
         }
 
-        public async Task ApplyRemovalAsync(Request request, IReadOnlyCollection<int> seasons, string note, IReadOnlyCollection<int> voters)
+        public async Task<IReadOnlyCollection<int>> ApplyRemovalAsync(Request request, IReadOnlyCollection<int> seasons, string note, IReadOnlyCollection<int> toldAlready)
         {
             if (seasons == null || seasons.Count == 0)
             {
@@ -1651,7 +1679,7 @@ namespace Requestarr.Core.Requests
                 request.Seasons = request.Seasons.Except(seasons).ToList();
                 request.AvailableSeasons = (request.AvailableSeasons ?? new List<int>()).Except(seasons).ToList();
                 request.Albums?.RemoveAll(a => seasons.Contains(a.Key));
-                request.EpisodesSeen?.RemoveAll(e => seasons.Contains(Request.SeasonOf(e)));
+                SaveEpisodesSeen(request, request.EpisodesSeen?.Where(e => !seasons.Contains(Request.SeasonOf(e))));
 
                 if (request.Seasons.Count == 0 && !request.MonitorFutureSeasons)
                 {
@@ -1661,7 +1689,9 @@ namespace Requestarr.Core.Requests
 
             _requests.Update(request);
             _audit.Record(Actor.System, RemovedAction, "request", request.Id.ToString(), RemovedParts(request, seasons));
-            await RefreshMessagesAsync(request, null, ownerRepost: true, note, toldAlready: voters);
+            await RefreshMessagesAsync(request, null, ownerRepost: true, note, toldAlready: toldAlready);
+
+            return _subscribers.ForRequest(request.Id).Select(f => f.UserId).ToList();
         }
 
         private static string RemovedParts(Request request, IReadOnlyCollection<int> seasons)
@@ -2082,9 +2112,10 @@ namespace Requestarr.Core.Requests
                 handled = true;
             }
 
-            var followers = _subscribers.ForRequest(request.Id).Where(f => f.UserId != skipUserId).ToLookup(f => toldAlready?.Contains(f.UserId) == true);
-            await RefreshFollowers(request, item, note, followers[false], notice);
-            await EditFollowersAsync(request, item, note, followers[true]);
+            var followers = _subscribers.ForRequest(request.Id).Where(f => f.UserId != skipUserId).ToList();
+            var told = followers.Where(f => toldAlready?.Contains(f.UserId) == true).ToList();
+            await RefreshFollowers(request, item, note, followers.Except(told), notice);
+            await EditFollowersAsync(request, item, note, told);
             await UpdateCardsAsync(request, item);
             _events.PublishEvent(new AdminQueueChangedEvent());
 
