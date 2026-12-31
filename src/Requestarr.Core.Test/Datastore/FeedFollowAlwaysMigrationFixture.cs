@@ -29,6 +29,16 @@ namespace Requestarr.Core.Test.Datastore
             db.Query<(int, int, bool)>("SELECT \"RequestId\", \"UserId\", \"FromFeed\" FROM \"RequestSubscribers\"").Should().Equal((1, 7, true));
         }
 
+        [Test]
+        public void a_requests_columns_keep_their_defaults()
+        {
+            var db = WithDapperMigrationTestDb();
+
+            db.Execute("INSERT INTO \"Requests\" (\"OwnerUserId\", \"ContentType\", \"Title\", \"Status\", \"Requested\") VALUES (1, 0, 'One', 3, '2026-12-01 00:00:00')");
+
+            db.Query<(bool, bool, int)>("SELECT \"Imported\", \"FeedCardDue\", \"PartsTotal\" FROM \"Requests\"").Should().Equal((false, false, 0));
+        }
+
         private static object Request(string title, string card) => new
         {
             OwnerUserId = 1, Title = title, Year = 2021, ContentType = 0, Status = 3, Requested = "2026-12-01 00:00:00", FeedMessageId = card, MoreToCome = true
