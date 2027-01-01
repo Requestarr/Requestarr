@@ -286,6 +286,11 @@ namespace Requestarr.Core.MediaServers
                 RememberDownloads(server, user, account, keys);
                 invited = Apply(server, account, keys);
             }
+            catch (AlreadySharedException ex) when (HasInviteWaiting(server, account))
+            {
+                WaitForInvite(user, account, ex);
+                return;
+            }
             catch (MediaServerException ex)
             {
                 await FailedAsync(user, account, ex, isTold: !isUpToDate);
@@ -437,9 +442,10 @@ namespace Requestarr.Core.MediaServers
             return invited;
         }
 
-        // Relinked by the name or email the same account also goes by: its share, and its settings, stay as they are.
+        // Relinked by the name or email the same account also goes by: its share, and its settings, stay as they are. A share
+        // the server can't list now is no reason to end it, so this fails instead.
         private static bool IsUnderItsOtherName(IMediaServer server, MediaServerAccount account) =>
-            server.Shares().Any(s => s.Id == account.RemoteShareId && s.IsFor(account.Username));
+            server.EveryShare().Any(s => s.Id == account.RemoteShareId && s.IsFor(account.Username));
 
         private static void SetStatus(MediaServerAccount account, bool invited, MediaServerShare takenOver, bool ended)
         {
@@ -457,7 +463,9 @@ namespace Requestarr.Core.MediaServers
             }
             else if (takenOver != null)
             {
-                account.ShareStatus = ShareStatus.Active;
+                // One that waited under another name (WaitForInvite) is only recognized now that it was accepted: the invite
+                // check posts its setup steps.
+                account.ShareStatus = account.ShareStatus == ShareStatus.Invited && account.SetupFrom != null ? ShareStatus.Invited : ShareStatus.Active;
             }
             else if (ended)
             {
@@ -484,8 +492,9 @@ namespace Requestarr.Core.MediaServers
             return existing;
         }
 
+        // Fails while the server can't list every share: one missed would be a second invite.
         private static MediaServerShare ShareOf(IMediaServer server, MediaServerAccount account) =>
-            server.Shares().LastOrDefault(s => s.IsFor(account.Username));
+            server.EveryShare().LastOrDefault(s => s.IsFor(account.Username));
 
         // A share just taken over that already holds every library the member gets is left exactly as the admin set it
         // (one shared with all libraries stays so, and gets libraries added to the server later); otherwise the share
@@ -534,13 +543,54 @@ namespace Requestarr.Core.MediaServers
             SaveShare(other);
         }
 
-        // The admins hear about the first failure in a row only, and not of one that kept nothing from the member; the
-        // scheduled check keeps trying.
+        // Whether the server lists an invite that waits for an account nobody else here is linked to. Refused a second one, this
+        // account is who it's for: an accepted share would have been found by its name.
+        private bool HasInviteWaiting(IMediaServer server, MediaServerAccount account)
+        {
+            var others = _accounts.Linked().Where(a => a.Id != account.Id).ToList();
+
+            try
+            {
+                return server.EveryShare().Any(s => s.Accepted == null && !others.Any(s.IsOf));
+            }
+            catch (MediaServerException)
+            {
+                return false;
+            }
+        }
+
+        // Nothing is wrong, so nobody is told: the scheduled check asks again, and their libraries are put right once they
+        // accept and the server lists them by name.
+        private void WaitForInvite(RequestarrUser user, MediaServerAccount account, AlreadySharedException ex)
+        {
+            _logger.Debug(ex, "{0}'s {1} invite still waits to be accepted; their libraries follow then", user.DisplayName, account.Provider);
+
+            // The share Requestarr knew, if any, is gone: the one waiting is taken over as the admin made it.
+            account.RemoteShareId = null;
+            account.KeptLibraries = new List<string>();
+            account.ShareError ??= MediaServerText.InviteNotAccepted;
+            account.ShareStatus = ShareStatus.Invited;
+            account.SetupFrom ??= DateTime.UtcNow;
+            SaveShare(account);
+        }
+
+        // Whether all there is of the account's share is an invite that waits under another name (WaitForInvite).
+        private static bool IsWaiting(MediaServerAccount account) => account.ShareStatus == ShareStatus.Invited && account.RemoteShareId == null;
+
+        // The admins hear about the first failure in a row only, and not of one that kept nothing from the member: nothing to
+        // change, or an invite that waits while the server is away for a moment. The scheduled check keeps trying.
         private async Task FailedAsync(RequestarrUser user, MediaServerAccount account, MediaServerException ex, bool isTold)
         {
             _logger.Warn(ex, "Could not update {0}'s {1} share; trying again later", user.DisplayName, account.Provider);
 
-            var first = account.ShareError == null;
+            if (IsWaiting(account) && !ex.IsRefusal)
+            {
+                account.ShareError ??= MediaServerText.InviteNotAccepted;
+                SaveShare(account);
+                return;
+            }
+
+            var first = account.ShareError is null or MediaServerText.InviteNotAccepted;
             account.ShareError = ex.Message;
             SaveShare(account);
 

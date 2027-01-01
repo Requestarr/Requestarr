@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
+using NzbDrone.Common.Http;
 using NzbDrone.Core.Datastore.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Discord;
@@ -55,6 +57,7 @@ namespace Requestarr.Core.Test.MediaServers
             _server = new Mock<IMediaServer>();
             _server.SetupGet(s => s.Provider).Returns(MediaServerProvider.Plex);
             _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare>());
+            _server.Setup(s => s.EveryShare()).Returns(() => _server.Object.Shares());
             _server.Setup(s => s.LibrariesFor(It.IsAny<IReadOnlyCollection<ContentType>>()))
                 .Returns<IReadOnlyCollection<ContentType>>(types => Mapped.Where(m => types.Contains(m.Type)).Select(m => m.Library).ToList());
             _server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()))
@@ -339,6 +342,133 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void nobody_is_invited_or_loses_their_share_while_the_server_cant_list_every_share()
+        {
+            _server.Setup(s => s.EveryShare()).Throws(new MediaServerException("away"));
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            Shared("1");
+            _account.Username = "ALICE";
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()), Times.Never());
+            _account.RemoteShareId.Should().Be(ShareId);
+            ExceptionVerification.ExpectedWarns(2);
+        }
+
+        [TestCase(null)]
+        [TestCase("Plex's account service refused the request (400).")]
+        public void an_invite_that_waits_under_another_name_is_no_failure_and_is_put_right_once_accepted(string earlierError)
+        {
+            _account.ShareError = earlierError;
+            _account.ShareStatus = ShareStatus.Invited;
+            var invite = new MediaServerShare("77", "", "alice@example.com", new[] { "1" });
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { invite });
+            RefusesASecondInvite();
+
+            Subject.Execute(new MediaServerShareCheckCommand());
+            Subject.HandleAsync(new ModelEvent<UserMediaAccess>(_access[0], ModelAction.Updated));
+            Subject.Execute(new MediaServerShareCheckCommand());
+
+            Posted(AdminChannel).Should().BeEmpty();
+            Posted(MemberChannel).Should().BeEmpty();
+            _account.ShareStatus.Should().Be(ShareStatus.Invited);
+
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { invite with { Username = "alice", Accepted = DateTime.UtcNow } });
+            _server.Setup(s => s.Adopt("77", It.IsAny<IReadOnlyCollection<string>>())).Returns("77");
+            Subject.Execute(new MediaServerShareCheckCommand());
+
+            _server.Verify(s => s.Adopt("77", Keys("1", "2", "3")), Times.Once());
+            _account.RemoteShareId.Should().Be("77");
+            _account.ShareError.Should().BeNull();
+            _account.ShareStatus.Should().Be(ShareStatus.Invited, "the setup steps are still to come");
+            Posted(AdminFeedChannel).Should().BeEmpty("nobody was invited again");
+        }
+
+        [Test]
+        public void a_refused_second_invite_is_a_failure_when_none_of_the_waiting_ones_can_be_theirs()
+        {
+            var bob = new MediaServerAccount { Id = 4, UserId = 9, Provider = MediaServerProvider.Plex, Username = "bob", RemoteShareId = "50", SharedWith = "bob" };
+            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.Linked()).Returns(() => new List<MediaServerAccount> { _account, bob });
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new("50", "", "bob@example.com") });
+            RefusesASecondInvite();
+
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            Posted(AdminChannel).Should().ContainSingle().Which.Should().Contain("already sharing this server");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void while_the_invite_waits_a_refusal_is_told_once_and_the_server_being_away_is_not()
+        {
+            var invite = new List<MediaServerShare> { new("77", "", "alice@example.com", new[] { "1" }) };
+            _server.Setup(s => s.Shares()).Returns(invite);
+            RefusesASecondInvite();
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            foreach (var failure in new[] { new MediaServerException("away"), Answered(HttpStatusCode.BadGateway), Answered(HttpStatusCode.TooManyRequests) })
+            {
+                CheckedWhile(failure);
+            }
+
+            Posted(AdminChannel).Should().BeEmpty();
+            CheckedWhile(Answered(HttpStatusCode.Unauthorized));
+            CheckedWhile(Answered(HttpStatusCode.Unauthorized));
+            Posted(AdminChannel).Should().ContainSingle();
+            ExceptionVerification.ExpectedWarns(5);
+
+            static MediaServerException Answered(HttpStatusCode status)
+            {
+                var request = new HttpRequest("http://plex.test");
+
+                return new MediaServerException("refused", new HttpException(request, new HttpResponse(request, new HttpHeader(), new CookieCollection(), string.Empty, 0, status)));
+            }
+
+            // A check that fails so, then one that finds the invite still waiting.
+            void CheckedWhile(MediaServerException failure)
+            {
+                _server.Setup(s => s.EveryShare()).Throws(failure);
+                Subject.Execute(new MediaServerShareCheckCommand());
+                _server.Setup(s => s.EveryShare()).Returns(invite);
+                Subject.Execute(new MediaServerShareCheckCommand());
+                _account.ShareStatus.Should().Be(ShareStatus.Invited);
+            }
+        }
+
+        [Test]
+        public void an_invite_accepted_while_they_were_suspended_still_gets_its_setup_steps()
+        {
+            var invite = new MediaServerShare("77", "", "alice@example.com", new[] { "1" });
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { invite });
+            RefusesASecondInvite();
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            _user.Status = UserStatus.Suspended;
+            Subject.HandleAsync(new ModelEvent<RequestarrUser>(_user, ModelAction.Updated));
+            _user.Status = UserStatus.Active;
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { invite with { Username = "alice", Accepted = DateTime.UtcNow.AddMinutes(1) } });
+            _server.Setup(s => s.Adopt("77", It.IsAny<IReadOnlyCollection<string>>())).Returns("77");
+            Subject.HandleAsync(new ModelEvent<RequestarrUser>(_user, ModelAction.Updated));
+
+            _account.RemoteShareId.Should().Be("77");
+            _account.ShareStatus.Should().Be(ShareStatus.Invited);
+            _account.SetupFrom.Should().BeBefore(DateTime.UtcNow.AddMinutes(1), "they accepted after it was noticed, so the steps are posted");
+        }
+
+        [Test]
+        public void what_the_server_said_pings_nobody_and_formats_nothing()
+        {
+            _server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()))
+                .Throws(new MediaServerException("Plex said: \"Ask <@123> about **this**.\""));
+
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            Posted(AdminChannel).Should().ContainSingle().Which.Should().Contain("Plex said: \"Ask \\<@\u200b123\\> about \\*\\*this\\*\\*.\" It tries again every 15 minutes.");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
         public void without_a_media_server_connected_nothing_is_shared()
         {
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.All()).Returns(new List<MediaServerDefinition>());
@@ -348,6 +478,10 @@ namespace Requestarr.Core.Test.MediaServers
             _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()), Times.Never());
             _account.ShareStatus.Should().Be(ShareStatus.None);
         }
+
+        private void RefusesASecondInvite() =>
+            _server.Setup(s => s.Share("alice", null, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()))
+                .Throws(new AlreadySharedException("Plex said: \"You're already sharing this server with alice. Please edit your existing share.\""));
 
         // Alice's account, already shared these libraries by the admin, linked and taken over.
         private void TakenOver(params string[] libraries)

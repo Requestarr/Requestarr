@@ -152,10 +152,12 @@ namespace Requestarr.Core.MediaServers
         }
 
         // plex.tv lists a share's libraries by its own numbers; the rest of Requestarr knows them by the server's keys.
-        public override IReadOnlyList<MediaServerShare> Shares()
-        {
-            var shares = _plexTv.Shares(Settings.AuthToken, Settings.ServerId);
+        public override IReadOnlyList<MediaServerShare> Shares() => ByKeys(_plexTv.Shares(Settings.AuthToken, Settings.ServerId));
 
+        public override IReadOnlyList<MediaServerShare> EveryShare() => ByKeys(_plexTv.EveryShare(Settings.AuthToken, Settings.ServerId));
+
+        private IReadOnlyList<MediaServerShare> ByKeys(IReadOnlyList<MediaServerShare> shares)
+        {
             if (shares.All(s => s.Libraries == null || s.Libraries.Count == 0))
             {
                 return shares;
@@ -168,8 +170,6 @@ namespace Requestarr.Core.MediaServers
                 .Select(s => s with { Libraries = (s.Libraries ?? Array.Empty<string>()).Where(keys.ContainsKey).Select(id => keys[id]).ToList() })
                 .ToList();
         }
-
-        public override IReadOnlyList<MediaServerShare> EveryShare() => _plexTv.EveryShare(Settings.AuthToken, Settings.ServerId);
 
         public override MediaServerOwnHelp OwnHelp => PlexHelp.Own;
 

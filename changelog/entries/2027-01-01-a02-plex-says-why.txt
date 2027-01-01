@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **Media server invites and refusals:** an invite someone hasn't accepted yet is no longer reported as a failure or sent twice, and their libraries are put right once they accept. When your media server refuses a change, the admin message now gives its reason.

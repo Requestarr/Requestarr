@@ -145,12 +145,40 @@ namespace Requestarr.Core.MediaServers
             };
             var invite = WithJson(XmlRequest($"api/servers/{serverId}/shared_servers", token), HttpMethod.Post, body);
 
+            // Refused, it says why to whoever asked; one refused for an invite that waits is no warning, every 15 minutes.
+            invite.LogHttpError = false;
+
             // plex.tv answers with the new share. An invite still waiting for the account may not be listed under its
             // name yet, so the answer's id is the one to keep; the list is only asked when the answer has none.
-            return ShareIdIn(Send(invite).Content)
+            return ShareIdIn(SendInvite(token, username, invite).Content)
                 ?? FindShare(token, serverId, username)
                 ?? throw new MediaServerException(PlexText.AccountsAnsweredOddly);
         }
+
+        // Refused because the account is already shared with, someone not connected to the owner yet has an invite waiting.
+        // Anyone connected accepted theirs, so for them it's a refusal like any other.
+        private HttpResponse SendInvite(string token, string username, HttpRequest invite)
+        {
+            try
+            {
+                return Send(invite);
+            }
+            catch (MediaServerException ex) when (ex.InnerException is HttpException refused && PlexRefusal.IsAlreadyShared(PlexRefusal.ReasonIn(refused.Response.Content)))
+            {
+                if (IsConnected(token, username))
+                {
+                    throw;
+                }
+
+                throw new AlreadySharedException(ex.Message, ex);
+            }
+        }
+
+        // Whether the account is among those connected to the owner: the friends and the Plex Home.
+        private bool IsConnected(string token, string username) =>
+            ReadXml(XmlRequest("api/users", token), xml => xml.Descendants("User")
+                .SelectMany(u => new[] { (string)u.Attribute("username"), (string)u.Attribute("email") })
+                .Contains(username, StringComparer.OrdinalIgnoreCase));
 
         // The share an invite's answer names, or null when it names none.
         private static string ShareIdIn(string answer)
@@ -221,7 +249,8 @@ namespace Requestarr.Core.MediaServers
                 Downloads = (string)share.Attribute("allowSync") switch { "1" => true, "0" => false, _ => null }
             };
 
-        // An invite sent to an email with no Plex account yet is only on plex.tv's list of waiting ones.
+        // An invite sent to an email with no Plex account yet is only on plex.tv's list of waiting ones, which names nobody by
+        // their username: one sent to a username isn't found by it until it's accepted (AlreadySharedException).
         private IReadOnlyList<MediaServerShare> InvitedEmails(string token, string serverId) =>
             Read(Builder("api/v2/shared_servers/owned/pending", token).Build(), invites => invites
                 .Where(i => (string)i["machineIdentifier"] == serverId)
@@ -286,9 +315,10 @@ namespace Requestarr.Core.MediaServers
                 .ToList();
         }
 
-        // The account's share of the server, found by the name or email it went to (plex.tv lists both); null when none.
+        // The account's share of the server, found by the name or email it went to (plex.tv lists both); null when none. Fails
+        // while plex.tv won't say which invites wait: read as none, it would send someone a second one.
         private string FindShare(string token, string serverId, string username) =>
-            Shares(token, serverId).LastOrDefault(s => s.IsFor(username))?.Id;
+            EveryShare(token, serverId).LastOrDefault(s => s.IsFor(username))?.Id;
 
         private HttpRequest XmlRequest(string resource, string token) =>
             Builder(resource, token).Accept(Xml).Build();
@@ -347,7 +377,7 @@ namespace Requestarr.Core.MediaServers
             }
             catch (HttpException ex)
             {
-                throw new MediaServerException(PlexText.AccountsRefused((int)ex.Response.StatusCode), ex);
+                throw new MediaServerException(PlexText.AccountsRefused((int)ex.Response.StatusCode, PlexRefusal.ReasonIn(ex.Response.Content)), ex);
             }
             catch (Exception ex) when (ex is not MediaServerException)
             {
