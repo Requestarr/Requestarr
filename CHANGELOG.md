@@ -16,6 +16,18 @@ written then; the versions after it, 0.4.0 to 0.6.0, never reached the testers a
 0.7.0004 on, every finished goal's build takes the next number, the beta and the release carry the number of the build
 promoted to them, and a beta heading names the goals' builds it includes.
 
+## Unreleased
+
+### For users
+
+#### New
+- **Your welcome message is pinned:** open your channel's pinned messages to get back to the first steps and commands, however much was posted since.
+
+### For admins
+
+#### New
+- **Pinned welcome messages:** each member's welcome is pinned in their own channel, for existing members too after this update, without a new message or a ping. The bot needs the Pin Messages permission; the status page warns when it's missing.
+
 ## 0.7.0082 (2027-01-01), with 0.7.0068 to 0.7.0082
 
 ### For users

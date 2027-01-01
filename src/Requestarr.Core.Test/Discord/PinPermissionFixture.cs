@@ -11,7 +11,7 @@ using Requestarr.Test.Common;
 namespace Requestarr.Core.Test.Discord
 {
     // Without Pin Messages a health warning names the permission and no flow fails. Panels are never pinned (they're
-    // always the newest message); Pin Messages is for outage notices while they last.
+    // always the newest message); Pin Messages is for members' welcomes, and for outage notices while they last.
     [TestFixture]
     public class PinPermissionFixture : RequestScenario
     {
@@ -46,7 +46,7 @@ namespace Requestarr.Core.Test.Discord
 
             check.Type.Should().Be(HealthCheckResult.Warning);
             check.Reason.Should().Be(HealthCheckReason.DiscordMissingPermission);
-            check.Message.Should().Be(DiscordText.MissingPinMessages).And.Contain("Pin Messages");
+            check.Message.Should().Be(DiscordText.MissingPinMessages).And.StartWith("The Discord bot is missing the Pin Messages permission, so welcome messages and outage notices are posted but not pinned.");
         }
 
         [Test]
@@ -75,6 +75,8 @@ namespace Requestarr.Core.Test.Discord
 
             (await Harness.SendAsync(AdminCommand("user add", Moderator))).LastReply.Content.Should().StartWith("Added");
             UserFor(Moderator).PanelMessageId.Should().NotBeNull();
+            UserFor(Moderator).WelcomeMessageId.Should().NotBeNull("the welcome is posted, only not pinned");
+            ChannelFor(Moderator).Pinned.Should().BeEmpty();
 
             (await Harness.SendAsync(PanelButton(Alice, PanelRoutes.MyLimits))).LastReply.Content.Should().Contain("Movies");
             (await RequestMovie(Alice, Dune)).LastReply.Content.Should().Contain("Dune (2021) is waiting for the admin's approval.");
@@ -90,7 +92,7 @@ namespace Requestarr.Core.Test.Discord
 
             await Mocker.Resolve<IPanelService>().EnsureAllAsync();
 
-            AliceRoom.Pinned.Should().BeEmpty();
+            AliceRoom.Pinned.Should().Equal(new[] { ulong.Parse(UserFor(Alice).WelcomeMessageId) }, "only the welcome stays pinned");
             AdminRoom.Pinned.Should().BeEmpty();
             PanelIn(AliceRoom).Should().NotBeNull();
             Health().Type.Should().Be(HealthCheckResult.Ok);

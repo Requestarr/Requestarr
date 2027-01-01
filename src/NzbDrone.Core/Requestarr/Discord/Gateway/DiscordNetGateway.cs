@@ -24,6 +24,11 @@ namespace Requestarr.Core.Discord.Gateway
         // and moves a few channels in a row, each of which the copy may not show yet.
         private const int NearLimit = 5;
 
+        // How Discord's notice of a pin is looked for: among this many newest messages, this many times.
+        private const int PinNoticeScan = 10;
+        private const int PinNoticeLooks = 3;
+        private static readonly TimeSpan PinNoticeWait = TimeSpan.FromSeconds(1);
+
         private readonly IDiscordClientHost _host;
         private readonly IDiscordSettingsStore _settings;
 
@@ -455,25 +460,53 @@ namespace Requestarr.Core.Discord.Gateway
         public async Task PinMessageAsync(ulong channelId, ulong messageId)
         {
             if (await ChannelAsync(channelId) is not IMessageChannel channel ||
-                await channel.GetMessageAsync(messageId) is not IUserMessage message || message.IsPinned)
+                await channel.GetMessageAsync(messageId) is not IUserMessage message)
             {
                 return;
             }
 
-            await message.PinAsync();
+            var isNew = !message.IsPinned;
 
-            // Discord posts "Requestarr pinned a message" right after; it's the bot's own message, so it can go.
+            if (isNew)
+            {
+                await message.PinAsync();
+            }
+
             try
             {
-                foreach (var notice in (await channel.GetMessagesAsync(10).FlattenAsync())
-                         .Where(m => m.Type == MessageType.ChannelPinnedMessage && m.Author.Id == BotUserId && m.Reference?.MessageId.GetValueOrDefault() == messageId))
-                {
-                    await notice.DeleteAsync();
-                }
+                // One pinned earlier is looked at once: its notice may have come after the last look then.
+                await RemovePinNoticeAsync(channel, messageId, isNew ? PinNoticeLooks : 1);
             }
             catch (global::Discord.Net.HttpException)
             {
                 // The notice stays; the pin itself worked.
+            }
+        }
+
+        // Discord posts "Requestarr pinned a message" right after a pin, sometimes a moment late; it's the bot's own
+        // message, so it can go.
+        private async Task RemovePinNoticeAsync(IMessageChannel channel, ulong pinned, int looks)
+        {
+            for (var look = 1; look <= looks; look++)
+            {
+                if (look > 1)
+                {
+                    await Task.Delay(PinNoticeWait);
+                }
+
+                var notices = (await channel.GetMessagesAsync(PinNoticeScan).FlattenAsync())
+                    .Where(m => m.Type == MessageType.ChannelPinnedMessage && m.Author.Id == BotUserId && m.Reference?.MessageId.GetValueOrDefault() == pinned)
+                    .ToList();
+
+                foreach (var notice in notices)
+                {
+                    await notice.DeleteAsync();
+                }
+
+                if (notices.Count > 0)
+                {
+                    return;
+                }
             }
         }
 

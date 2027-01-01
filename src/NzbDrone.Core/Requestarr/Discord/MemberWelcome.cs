@@ -27,8 +27,9 @@ namespace Requestarr.Core.Discord
 
     // The first message in a member's channel: what to do next, only what they can use. One per member, edited in place
     // (never posted twice) when what it says changes: an app, media server or subtitle app connected or removed, their link, their access, their
-    // old requests posted or brought over. The panel stays the channel's newest message below it. Only onboarding (which
-    // tells them) and the start (for channels made before) post one; every other change edits the one there.
+    // old requests posted or brought over. It's pinned, so they can get back to it however much is posted since. The panel
+    // stays the channel's newest message below it. Only onboarding (which tells them) and the start (for channels made
+    // before) post one; every other change edits the one there.
     public interface IMemberWelcome
     {
         // Posts the member's welcome, or brings the one they have up to date (a failure is logged, never thrown). ping: the
@@ -203,6 +204,26 @@ namespace Requestarr.Core.Discord
             }
 
             _shown[userId] = (channel, id, shows);
+            await PinAsync(channel, id);
+        }
+
+        // Each start comes here for every welcome, unchanged ones too: one someone unpinned is pinned again. Without the
+        // permission the status page says so (DiscordHealthCheck), and the welcome works unpinned.
+        private async Task PinAsync(ulong channel, ulong welcome)
+        {
+            if (!_gateway.CanPinMessages)
+            {
+                return;
+            }
+
+            try
+            {
+                await _gateway.PinMessageAsync(channel, welcome);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "Could not pin the welcome message in channel {0}", channel);
+            }
         }
 
         // The welcome already in the channel, brought up to date, or null when there's none: the one saved, or else the

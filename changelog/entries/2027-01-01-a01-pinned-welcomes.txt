@@ -1,0 +1,3 @@
+audience: admins
+kind: new
+line: **Pinned welcome messages:** each member's welcome is pinned in their own channel, for existing members too after this update, without a new message or a ping. The bot needs the Pin Messages permission; the status page warns when it's missing.

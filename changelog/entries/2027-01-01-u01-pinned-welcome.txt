@@ -1,0 +1,3 @@
+audience: users
+kind: new
+line: **Your welcome message is pinned:** open your channel's pinned messages to get back to the first steps and commands, however much was posted since.
