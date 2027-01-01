@@ -28,8 +28,13 @@ namespace Requestarr.Core.Test.Welcome
 
         private MemberWelcome Welcomes => (MemberWelcome)Mocker.Resolve<IMemberWelcome>();
 
+        // A new start of Requestarr, which remembers nothing of what the last one posted.
+        private void Restart() => Mocker.NewWelcome().HandleAsync(new DiscordReadyEvent());
+
+        private ulong WelcomeIdOf(ulong member) => ulong.Parse(UserFor(member).WelcomeMessageId);
+
         private InteractionReply WelcomeOf(ulong member) =>
-            ChannelFor(member).Messages[ChannelFor(member).MessageIds.IndexOf(ulong.Parse(UserFor(member).WelcomeMessageId))];
+            ChannelFor(member).Messages[ChannelFor(member).MessageIds.IndexOf(WelcomeIdOf(member))];
 
         [SetUp]
         public void OldRequests()
@@ -216,11 +221,45 @@ namespace Requestarr.Core.Test.Welcome
         [Test]
         public void a_start_with_nothing_changed_leaves_every_welcome_unedited()
         {
-            var fresh = Mocker.Resolve<MemberWelcome>();
-
-            fresh.HandleAsync(new DiscordReadyEvent());
+            Restart();
 
             ChannelFor(Alice).Edited.Should().BeEmpty("an edit would mark it edited for nothing");
+        }
+
+        [Test]
+        public void a_new_members_welcome_is_pinned()
+        {
+            ChannelFor(Alice).Pinned.Should().Equal(WelcomeIdOf(Alice));
+        }
+
+        [Test]
+        public async Task a_start_pins_an_unpinned_welcome_where_it_is_however_far_up()
+        {
+            var welcome = WelcomeIdOf(Alice);
+            ChannelFor(Alice).Pinned.Clear();
+
+            for (var i = 0; i < PanelService.PanelScan; i++)
+            {
+                await Discord.SendMessageAsync(ChannelOf(Alice), new InteractionReply { Content = $"Update {i}" });
+            }
+
+            var posts = ChannelFor(Alice).Messages.Count;
+
+            Restart();
+
+            ChannelFor(Alice).Pinned.Should().Equal(welcome);
+            ChannelFor(Alice).Messages.Should().HaveCount(posts, "it's pinned where it is, never posted again");
+        }
+
+        [Test]
+        public void a_welcome_posted_again_after_someone_deleted_it_is_pinned()
+        {
+            var first = WelcomeIdOf(Alice);
+            Discord.DeleteMessage(ChannelOf(Alice), first);
+
+            Restart();
+
+            ChannelFor(Alice).Pinned.Should().Equal(WelcomeIdOf(Alice)).And.NotContain(first);
         }
 
         [Test]

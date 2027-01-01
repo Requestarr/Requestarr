@@ -894,5 +894,5 @@ For each change, test in this order, all on the dev stack:
 4. Run the read-back.
 
 - **Discord:** checks the admin role, the registered commands, onboarding (no role of the member's own, their channel naming them), permission read-back, moving a member off an old role of their own, the next users group's name, and the pinned panels in the dev server. It then deletes what it created. It never onboards a member who already has a request channel.
-- **Read-back:** reads the running dev stack's registered commands and pinned panels over REST. It changes nothing.
+- **Read-back:** reads the running dev stack's registered commands, panels and each member's pinned welcome over REST. It changes nothing.
 - **Backends:** requests a movie and a show into the dev stack's test Radarr and Sonarr only, and reads back what they stored. The titles are left there. Automating Discord user accounts is not allowed. End-to-end checks use the bot's real effects in the dev server, plus a short manual pass in the Discord app.

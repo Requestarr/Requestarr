@@ -117,7 +117,7 @@ CHECKS = {
     "live member renames": Check("live", "LiveMemberRenamesFixture", "admin", ("[stored]", "[history]", "[search]", "[channel]", "[portal]")),
     "live member channels": Check("live", "LiveDiscordFixture", "admin", ("[add]", "[permissions]", "[move]", "[group]")),
     "live help": Check("live", "LiveHelpFixture", "admin", ("[everything]", "[another server]", "[no server]", "[tv only]", "[music only]", "[admins]", "[admins, no server]")),
-    "live member welcome": Check("live", "LiveMemberWelcomeFixture", "admin", ("[new]", "[access]", "[plex]", "[no server]", "[old]", "[already]", "[start]")),
+    "live member welcome": Check("live", "LiveMemberWelcomeFixture", "admin", ("[new]", "[access]", "[plex]", "[no server]", "[old]", "[already]", "[start]", "[unpinned]", "[deleted]")),
     "live shared library": Check("live", "LiveRemovalFixture", "admin", ("[shared]",)),
     "live deleting turned off": Check("live", "LiveRemovalFixture", "admin", ("[by-hand]",)),
     "live history removal": Check("live", "LiveRemovalFixture", "admin", ("[history]",)),
