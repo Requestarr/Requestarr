@@ -26,7 +26,7 @@ namespace Requestarr.Core.Test.Discord
         [Test]
         public void new_user_channel_gets_one_panel_and_no_link_plex_without_a_plex_server()
         {
-            Channel.Pinned.Should().BeEmpty("panels are always the newest message, so they aren't pinned");
+            Channel.Pinned.Should().NotContain(PanelIdIn(Channel).Value, "panels are always the newest message, so they aren't pinned");
             PanelsIn(Channel, PanelRoutes.MyRequests).Should().Be(1);
             PanelIn(Channel).Content.Should().Contain("Requestarr · alice").And.Contain("Movies (needs approval), TV (needs approval)").And.NotContain("Welcome");
             PanelButtons.Should().Equal(DiscordText.PanelMyRequests, DiscordText.PanelMyLimits, DiscordText.PanelHelp);
@@ -101,7 +101,7 @@ namespace Requestarr.Core.Test.Discord
             await Mocker.Resolve<IPanelService>().EnsureAllAsync();
             await Mocker.Resolve<IPanelService>().EnsureAllAsync();
 
-            Channel.Pinned.Should().BeEmpty();
+            Channel.Pinned.Should().NotContain(PanelIdIn(Channel).Value);
             PanelsIn(Channel, PanelRoutes.MyRequests).Should().Be(1);
             UserFor(Alice).PanelMessageId.Should().Be(Channel.MessageIds.Last().ToString());
         }

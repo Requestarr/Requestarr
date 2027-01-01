@@ -713,7 +713,7 @@ namespace Requestarr.Core.Discord
         public static string LinkAccountTitle(MediaServerProvider server) => $"Link your {server} account";
         public const string CancelLabel = "Cancel request";
         public const string NoUsers = "No Requestarr users yet. Add someone with Add or find a member.";
-        public const string MissingPinMessages = "The Discord bot is missing the Pin Messages permission, so outage notices are posted but not pinned while an outage lasts. Turn on Pin Messages for the bot's role in Server Settings, Roles.";
+        public const string MissingPinMessages = "The Discord bot is missing the Pin Messages permission, so welcome messages and outage notices are posted but not pinned. Turn on Pin Messages for the bot's role in Server Settings, Roles.";
         public static string NoUpdatesChannel =>
             $"The Discord bot couldn't make #{ChannelLayout.AdminUpdatesChannelName}, so what's new in each version is posted in #{ChannelLayout.AdminChannelName}. Turn on Manage Channels for the bot's role in Server Settings, Roles, then restart Requestarr.";
         public const string NothingToRequest = "You can't request anything yet. Ask the admin for access.";

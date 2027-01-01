@@ -11,8 +11,8 @@ using Requestarr.Test.Common.Categories;
 
 namespace Requestarr.Core.Test.Discord
 {
-    // Read-only check of the running dev stack in the dev Discord server: registered commands and pinned panels.
-    // REST only (no gateway session), and it never creates, edits or deletes anything.
+    // Read-only check of the running dev stack in the dev Discord server: registered commands, panels and the
+    // welcome pinned in each member's channel. REST only (no gateway session), and it never creates, edits or deletes anything.
     // Never runs in CI (ManualTest). Run with the DEV_DISCORD_* variables exported:
     //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LiveReadBackFixture" --logger "console;verbosity=detailed"
     [TestFixture]
@@ -76,7 +76,20 @@ namespace Requestarr.Core.Test.Discord
             foreach (var channel in userChannels)
             {
                 await CheckPanel(channel, PanelRoutes.MyRequests, client.CurrentUser.Id);
+                await CheckWelcome(channel);
             }
+        }
+
+        // The member's welcome is the one message pinned, and Discord's notices of pins are gone.
+        private static async Task CheckWelcome(RestTextChannel channel)
+        {
+            var pinned = await channel.GetPinnedMessagesAsync();
+            var welcome = pinned.Should().ContainSingle($"#{channel.Name} has its welcome pinned").Subject;
+            var notices = (await channel.GetMessagesAsync(50).FlattenAsync()).Count(m => m.Type == MessageType.ChannelPinnedMessage);
+
+            Log($"[welcome] #{channel.Name}: pinned message {welcome.Id} of {welcome.Timestamp:yyyy-MM-dd HH:mm:ss}Z, last edited {welcome.EditedTimestamp?.ToString("yyyy-MM-dd HH:mm:ss") ?? "never"}; pin notices left: {notices}; \"{welcome.Content.Split('\n')[0]}\"");
+            welcome.Content.Should().StartWith("Welcome, ");
+            notices.Should().Be(0);
         }
 
         // The panel is the channel's newest message and isn't pinned.

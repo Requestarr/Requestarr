@@ -31,8 +31,9 @@ namespace Requestarr.Core.Test.Welcome
     // Live: the test member's welcome in a channel of their own on the dev server (hidden, the bot's only), read back from
     // Discord after each change: onboarded with no media server, their access cut to movies, a Plex server connected and
     // their account linked, the server removed, three made-up old requests brought over with the button (pressed as
-    // them, through the test harness: a user account is never automated), and two starts. Each time: one welcome, the
-    // first message, edited in place, with the approved lines and the commands as mentions people can click. Nobody else
+    // them, through the test harness: a user account is never automated), two starts, a start after someone unpinned it, and one
+    // after someone deleted it. Each time: one welcome, the first message, edited in place and pinned with no notice of the
+    // pin left, with the approved lines and the commands as mentions people can click, and the panel last. Nobody else
     // is onboarded or messaged; the channel is removed afterwards, pass or fail, and the running dev stack isn't touched.
     //   set -a; . docker/secrets.env; set +a
     //   dotnet test Requestarr.Core.Test.dll --filter "FullyQualifiedName~LiveMemberWelcomeFixture" --logger "console;verbosity=detailed"
@@ -71,6 +72,7 @@ namespace Requestarr.Core.Test.Welcome
                 await PlexAsync();
                 await OldRequestsAsync();
                 await StartsAsync();
+                await PinnedAgainAsync();
             }
             finally
             {
@@ -180,7 +182,8 @@ namespace Requestarr.Core.Test.Welcome
                 .And.EndWith($"**See what's being added**\nOpen <#{_channel}>, and press **Follow** on a title to hear about it.");
             welcome.MentionedUserIds.Should().Contain(_discordId, "it greets the member by name");
             welcome.Components.Should().BeEmpty("no old requests, no button");
-            posts[^1].Content.Should().StartWith("**Requestarr · ", "the panel comes after it");
+            (await PinnedAsync()).Should().Equal(_welcomeId);
+            CheckPosts(posts);
         }
 
         // Music and TV turned off: /request asks only for a movie, and /replace and /upgrade stay for it; the same message, edited.
@@ -269,6 +272,34 @@ namespace Requestarr.Core.Test.Welcome
             welcomes.Should().ContainSingle().Which.Id.Should().Be(_welcomeId);
         }
 
+        // Unpinned or deleted by someone: the next start, which remembers nothing of the last, pins the one that's there, not
+        // edited, or posts and pins a new one.
+        private async Task PinnedAgainAsync()
+        {
+            var edited = (await OwnAsync())[0].EditedTimestamp;
+            await _gateway.UnpinMessageAsync(_channel, _welcomeId);
+            (await PinnedAsync()).Should().BeEmpty();
+            Mocker.NewWelcome().HandleAsync(new DiscordReadyEvent());
+            (await WelcomeAsync("[unpinned] and started again")).EditedTimestamp.Should().Be(edited, "it's pinned in place, not edited");
+
+            await _gateway.DeleteMessageAsync(_channel, _welcomeId);
+            Mocker.NewWelcome().HandleAsync(new DiscordReadyEvent());
+            await Mocker.Resolve<IPanelService>().KeepLastAsync(_channel);
+            var posts = await OwnAsync();
+            Log($"[deleted] and started again: pinned {string.Join(", ", await PinnedAsync())}; the welcome now: {Member().WelcomeMessageId}");
+            (await PinnedAsync()).Should().Equal(ulong.Parse(Member().WelcomeMessageId)).And.NotContain(_welcomeId);
+            CheckPosts(posts);
+        }
+
+        private async Task<IReadOnlyList<ulong>> PinnedAsync() =>
+            (await ((IMessageChannel)await _client.Rest.GetChannelAsync(_channel)).GetPinnedMessagesAsync()).Select(m => m.Id).ToList();
+
+        private static void CheckPosts(IReadOnlyList<IMessage> posts)
+        {
+            posts.Should().NotContain(p => p.Type == MessageType.ChannelPinnedMessage, "Discord's notice of the pin doesn't stay");
+            posts[^1].Content.Should().StartWith("**Requestarr · ", "the panel is last");
+        }
+
         // The welcome read back after a change: still the first message, the same one, edited in place.
         private async Task<IMessage> WelcomeAsync(string step)
         {
@@ -277,6 +308,8 @@ namespace Requestarr.Core.Test.Welcome
             Log($"{step}:\n{welcome.Content}{Buttons(welcome)}");
             welcome.Id.Should().Be(_welcomeId, "edited in place, never posted again");
             posts.Count(p => p.Content.StartsWith("Welcome, ")).Should().Be(1);
+            (await PinnedAsync()).Should().Equal(_welcomeId);
+            posts.Should().NotContain(p => p.Type == MessageType.ChannelPinnedMessage, "Discord's notice of the pin doesn't stay");
 
             return welcome;
         }
