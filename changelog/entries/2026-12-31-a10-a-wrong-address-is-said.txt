@@ -1,3 +1,4 @@
 audience: admins
 kind: fixed
+build: 0.7.0082
 line: **A wrong address for Requestarr:** when a media manager could not reach it, nothing said so. The status page now names the media manager and why.

@@ -1,3 +1,4 @@
 audience: admins
 kind: fixed
+build: 0.7.0082
 line: **Your own Movie Database key:** a wrong one was never mentioned, and the cast was just missing. The status page now says it was refused.

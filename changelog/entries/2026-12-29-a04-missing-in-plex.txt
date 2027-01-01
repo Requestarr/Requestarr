@@ -1,3 +1,4 @@
 audience: admins
 kind: fixed
+build: 0.7.0082
 line: **Missing titles are found again:** one empty library kept them all off the list. Titles in a folder your media server has in no library are now one row that says which folder to add.

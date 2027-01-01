@@ -4,7 +4,7 @@ What the owner tests on the QA server, in Discord, before a build goes to stagin
 
 Every pull request adds its items under Unreleased, the way it adds its changelog lines. Each item is a bold name, numbered Steps (at most 5, one short action each), Expect bullets (at most 4, one thing to see each) and a line saying who checks it: the automated checks, naming the check that verifies it (run before every promotion to QA), or the owner, with the reason a person has to (it needs human eyes, or the behavior wanted isn't settled). No sentence over 20 words and no item over 80; a longer item is two items. Unreleased is what to test since the last build the beta testers got: a change to something an Unreleased item already tests rewrites that item instead of adding another. The promotion to staging gives them the build's number. See docs/development.md#qa-checklist.
 
-## Unreleased
+## 0.7.0082 (2027-01-01)
 - **Read the setup guide**
   - Steps:
     1. Open [the setup guide](https://github.com/Requestarr/Requestarr/blob/qa/docs/setup-guide.md).
@@ -196,7 +196,6 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - The title is listed under Requests, with who asked.
     - The import says it's checking downloads, then its usual line.
   - Checked automatically: the web app requestrr import check.
-
 - **Repair a title**
   - Steps:
     1. In your request channel, type /repair and a title.
