@@ -112,6 +112,7 @@ CHECKS = {
     "live plex sharing": Check("live", "LivePlexSharingFixture", "admin", ("[invite]", "[steps]", "[downloads]", "[access]", "[suspend]", "[remove]")),
     "live plex users": Check("live", "LivePlexUsersFixture", "admin", ("[list]", "[link]", "[no invite]", "[linked]", "[changed]", "[unlinked]", "[downloads on]", "[downloads unlinked]", "[downloads off]", "[owner linked]", "[owner removed]", "[owner unlinked]")),
     "live plex kept libraries": Check("live", "LivePlexKeptLibrariesFixture", "admin", ("[shared]", "[linked]", "[music off]")),
+    "live plex waiting invite": Check("live", "LivePlexKeptLibrariesFixture", "admin", ("[waiting]", "[accepted]")),
     "live plex.tv sharing": Check("live", "LivePlexTvSharingFixture", "admin", ("[plex]", "[invite]", "[steps]", "[downloads]", "[access]", "[suspend]", "[remove]")),
     "live plex.tv stand-in": Check("live", "LivePlexTvStandInFixture", "admin", ("[compare]",)),
     "live member renames": Check("live", "LiveMemberRenamesFixture", "admin", ("[stored]", "[history]", "[search]", "[channel]", "[portal]")),

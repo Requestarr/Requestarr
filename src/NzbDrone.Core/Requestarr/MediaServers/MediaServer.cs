@@ -233,4 +233,14 @@ namespace Requestarr.Core.MediaServers
         {
         }
     }
+
+    // An invite refused because the account already has a share, or an invite waiting, that the server doesn't list by the
+    // name asked for.
+    public class AlreadySharedException : MediaServerException
+    {
+        public AlreadySharedException(string message, Exception inner = null)
+            : base(message, inner)
+        {
+        }
+    }
 }

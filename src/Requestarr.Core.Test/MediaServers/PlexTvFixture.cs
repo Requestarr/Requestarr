@@ -210,6 +210,21 @@ namespace Requestarr.Core.Test.MediaServers
             Subject.Invoking(p => p.UpdateShare("token", "abc", "41", new[] { 1001 })).Should().Throw<MediaServerException>().WithMessage(said);
         }
 
+        [TestCase("<MediaContainer />", true)]
+        [TestCase("<MediaContainer><User id=\"5\" username=\"Bob\" email=\"b@example.com\" /></MediaContainer>", false)]
+        [TestCase("<MediaContainer><User id=\"5\" username=\"\" email=\"bob\" /></MediaContainer>", false)]
+        public void a_second_invite_plex_refuses_waits_unless_the_account_is_already_connected(string users, bool waits)
+        {
+            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, "<MediaContainer />"),
+                (HttpMethod.Get, "/owned/pending", HttpStatusCode.OK, "[{\"id\":77,\"invitedId\":5,\"invitedEmail\":\"bob@example.com\",\"machineIdentifier\":\"abc\",\"libraries\":[{\"id\":1001}]}]"),
+                (HttpMethod.Get, "/api/users", HttpStatusCode.OK, users),
+                (HttpMethod.Post, "/shared_servers", HttpStatusCode.BadRequest, "<Response code=\"400\" status=\"You're already sharing this server with bob. Please edit your existing share.\"/>"));
+
+            var refused = Subject.Invoking(p => p.Invite("token", "abc", "bob", new[] { 1001 }, false)).Should().Throw<MediaServerException>()
+                .WithMessage("Plex said: \"You're already sharing this server with bob. Please edit your existing share.\"").Which;
+            (refused is AlreadySharedException).Should().Be(waits);
+        }
+
         [Test]
         public void a_refused_sign_in_still_says_to_sign_in_again()
         {

@@ -55,7 +55,8 @@ namespace Requestarr.Core.MediaServers
         // it back so. Null once it's back, or when they're new to the server.
         public bool? Downloads { get; set; }
 
-        // Why the last update of the share failed; set until one goes through (MediaServerSharing tries again).
+        // Why the last update of the share failed, or that it waits for an invite to be accepted (InviteNotAccepted); set until
+        // one goes through (MediaServerSharing tries again).
         public string ShareError { get; set; }
 
         // While an invite waits: one accepted before this isn't news, and gets no setup steps (MediaServerInvites). Null

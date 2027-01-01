@@ -12,7 +12,8 @@ answers only the calls Requestarr makes, in plex.tv's shapes:
     GET  /api/v2/resources         the signed-in account's servers: the test Plex, at its address on the stack
     GET  /api/servers/<id>         the test Plex's libraries, numbered for sharing (XML, as plex.tv answers)
     GET  /api/servers/<id>/shared_servers          who the test Plex is shared with, and which libraries (XML)
-    POST /api/servers/<id>/shared_servers          invites an account to libraries; answers with the new share (XML)
+    POST /api/servers/<id>/shared_servers          invites an account to libraries; answers with the new share (XML),
+                                                   or 400 when it's shared with already, by either of its names
     GET  /api/v2/shared_servers/owned/pending      the invites to an email with no account, waiting
     POST /api/v2/sharing_settings  changes one account's settings, such as downloads, and nothing else about its share
     PUT/DELETE /api/servers/<id>/shared_servers/<share>   changes or ends a share (its settings, such as downloads,
@@ -24,7 +25,8 @@ The dev stack's own setup shares the test Plex with the test member (test-member
 Shares are kept in SHARES_FILE (on the stand-in's own volume), so a restart doesn't lose the share Requestarr made.
 POST /stand-in/nameless shares the test Plex with an account plex.tv gives no name or email for: ?title=Kids as one in a
 Plex Home, without it as an invite nobody accepted. It answers with the share ({"id"}); end it with DELETE ?id=.
-POST /stand-in/accept?username=alice accepts that account's invites, as its owner would in Plex.
+POST /stand-in/accept?username=alice accepts that account's invites, as its owner would in Plex. alice@example.com is the
+email alice's account goes by: an invite sent to it waits under the email alone, and is listed by both names once accepted.
 POST /stand-in/refuse-downloads?username=alice refuses to change that account's downloads, until called without a name.
 POST /stand-in/plex-pass?active=true|false says whether the account has Plex Pass; it does after every start.
 /stand-in/ready answers once the test Plex is up and has its libraries. At start it gives the test Plex its libraries,
@@ -70,6 +72,9 @@ START_WAIT_SECONDS = 3
 SECTION_ID_BASE = 1000
 
 TOKEN_START = "stand-in-"
+
+# An email here is the one the account named before the @ goes by.
+EMAIL_DOMAIN = "@example.com"
 
 # The made-up account everyone here signs in as, which owns the test Plex.
 OWNER = {"id": 7000001, "username": "stand-in-owner", "email": "owner@stand-in.invalid"}
@@ -167,6 +172,15 @@ def ending(share, asked):
     return (share["username"] or share["email"]) in (usernames or []) or share["id"] in (ids or [])
 
 
+def account_of(name):
+    """The account a username or an email stands for."""
+    return name.lower().removesuffix(EMAIL_DOMAIN)
+
+
+def is_waiting_email(share):
+    return bool(share["email"]) and not share.get("accepted")
+
+
 def allows_downloads(share):
     # An invite sends "0" or "1", a change true or false.
     return share.get("settings", {}).get("allowSync") in (True, "1")
@@ -186,7 +200,7 @@ def shares_xml():
     container = ElementTree.Element("MediaContainer")
     for share in shares.values():
         # As on plex.tv, an invite to an email with no account is only among the waiting ones.
-        if not share["email"]:
+        if not is_waiting_email(share):
             share_xml(container, share)
     return xml_answer(container)
 
@@ -194,7 +208,7 @@ def shares_xml():
 def waiting_emails():
     return [{"id": int(share["id"]), "invitedId": None, "invitedEmail": share["email"], "accepted": False,
              "machineIdentifier": state["machine"], "sharingSettings": {"allowSync": allows_downloads(share)},
-             "libraries": [{"id": i} for i in share["sections"]]} for share in shares.values() if share["email"]]
+             "libraries": [{"id": i} for i in share["sections"]]} for share in shares.values() if is_waiting_email(share)]
 
 
 def users_xml():
@@ -311,11 +325,12 @@ class StandIn(BaseHTTPRequestHandler):
                 share = add_share(title=title, accepted=int(time.time()) if title else 0)
             return self.answer(201, {"id": share["id"]})
         if path.path == "/stand-in/accept":
-            accepting = urllib.parse.parse_qs(path.query).get("username", [])
+            accepting = {account_of(name) for name in urllib.parse.parse_qs(path.query).get("username", [])}
             with lock:
                 for share in shares.values():
-                    if share["username"] in accepting:
-                        share["accepted"] = int(time.time())
+                    account = account_of(share["username"] or share["email"])
+                    if account in accepting:
+                        share.update(username=share["username"] or account, accepted=int(time.time()))
                 save_shares()
             return self.answer(204, {})
         if path.path == "/stand-in/plex-pass":
@@ -354,6 +369,10 @@ class StandIn(BaseHTTPRequestHandler):
         settings = body.get("sharing_settings") or {}
         invited = shared.get("invited_email", "")
         with lock:
+            if any(account_of(invited) == account_of(s["username"] or s["email"]) for s in shares.values()):
+                refusal = ElementTree.Element("Response", code="400", status="You're already sharing this server with %s. "
+                                              "Please edit your existing share." % invited)
+                return self.answer(400, xml_answer(refusal), "application/xml")
             share = add_share(username="" if "@" in invited else invited, email=invited if "@" in invited else "",
                               sections=[int(i) for i in shared.get("library_section_ids", [])], settings=dict(settings))
         print("Shared the test Plex with %s" % invited, flush=True)

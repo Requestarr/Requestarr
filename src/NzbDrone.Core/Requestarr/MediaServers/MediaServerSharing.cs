@@ -286,6 +286,11 @@ namespace Requestarr.Core.MediaServers
                 RememberDownloads(server, user, account, keys);
                 invited = Apply(server, account, keys);
             }
+            catch (AlreadySharedException ex) when (HasInviteWaiting(server, account))
+            {
+                WaitForInvite(user, account, ex);
+                return;
+            }
             catch (MediaServerException ex)
             {
                 await FailedAsync(user, account, ex, isTold: !isUpToDate);
@@ -429,8 +434,8 @@ namespace Requestarr.Core.MediaServers
             account.SharedWith = shareId == null ? null : account.Username;
             account.OwnerId = null;
             account.SharedLibraries = Target(account, keys);
-            account.ShareError = null;
             SetStatus(account, invited, shareId == existing?.Id ? existing : null, ended);
+            account.ShareError = null;
 
             SaveShare(account);
 
@@ -442,6 +447,8 @@ namespace Requestarr.Core.MediaServers
         private static bool IsUnderItsOtherName(IMediaServer server, MediaServerAccount account) =>
             server.EveryShare().Any(s => s.Id == account.RemoteShareId && s.IsFor(account.Username));
 
+        // Before the error is cleared: an invite that waited under another name (WaitForInvite) is only recognized now that
+        // it was accepted, and its setup steps are still to come.
         private static void SetStatus(MediaServerAccount account, bool invited, MediaServerShare takenOver, bool ended)
         {
             // Back on the server, which keeps the setting from here on.
@@ -451,7 +458,7 @@ namespace Requestarr.Core.MediaServers
             }
 
             // The invite of a share taken over may still wait for the friend: they're in once they accept it.
-            if (invited || takenOver is { Accepted: null })
+            if (invited || takenOver is { Accepted: null } || account.ShareError == MediaServerText.InviteNotAccepted)
             {
                 account.ShareStatus = ShareStatus.Invited;
                 account.SetupFrom = null;
@@ -536,13 +543,43 @@ namespace Requestarr.Core.MediaServers
             SaveShare(other);
         }
 
+        // Whether the server lists an invite that waits for an account nobody else here is linked to. Refused a second one, this
+        // account is who it's for: an accepted share would have been found by its name.
+        private bool HasInviteWaiting(IMediaServer server, MediaServerAccount account)
+        {
+            var others = _accounts.Linked().Where(a => a.Id != account.Id).ToList();
+
+            try
+            {
+                return server.EveryShare().Any(s => s.Accepted == null && !others.Any(s.IsOf));
+            }
+            catch (MediaServerException)
+            {
+                return false;
+            }
+        }
+
+        // Nothing is wrong, so nobody is told: the scheduled check asks again, and their libraries are put right once they
+        // accept and the server lists them by name.
+        private void WaitForInvite(RequestarrUser user, MediaServerAccount account, AlreadySharedException ex)
+        {
+            _logger.Debug(ex, "{0}'s {1} invite still waits to be accepted; their libraries follow then", user.DisplayName, account.Provider);
+
+            // The share Requestarr knew, if any, is gone: the one waiting is taken over as the admin made it.
+            account.RemoteShareId = null;
+            account.KeptLibraries = new List<string>();
+            account.ShareError = MediaServerText.InviteNotAccepted;
+            account.ShareStatus = ShareStatus.Invited;
+            SaveShare(account);
+        }
+
         // The admins hear about the first failure in a row only, and not of one that kept nothing from the member; the
         // scheduled check keeps trying.
         private async Task FailedAsync(RequestarrUser user, MediaServerAccount account, MediaServerException ex, bool isTold)
         {
             _logger.Warn(ex, "Could not update {0}'s {1} share; trying again later", user.DisplayName, account.Provider);
 
-            var first = account.ShareError == null;
+            var first = account.ShareError is null or MediaServerText.InviteNotAccepted;
             account.ShareError = ex.Message;
             SaveShare(account);
 

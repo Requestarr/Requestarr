@@ -8,7 +8,7 @@ namespace Requestarr.Core.MediaServers
     {
         public static string AlreadyConnected(string server) => $"{server} is already connected. Change the connection that's there instead.";
 
-        // A share the server lists without a username or an email.
+        // A share the server lists without a username or an email, and a link whose invite can't be told from others yet.
         public const string InviteNotAccepted = "Invite not accepted yet";
 
         public static string NoName(string server) => $"No name from {server}";

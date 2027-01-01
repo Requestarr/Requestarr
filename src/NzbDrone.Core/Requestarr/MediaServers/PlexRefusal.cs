@@ -25,6 +25,11 @@ namespace Requestarr.Core.MediaServers
             return words.Any(char.IsLetter) ? DiscordLimits.Truncate(Email().Replace(words, HiddenEmail), LongestReason) : null;
         }
 
+        // Plex's words for a second invite to someone: "You're already sharing this server with ... Please edit your existing
+        // share."
+        public static bool IsAlreadyShared(string reason) =>
+            reason?.Contains("already sharing this server", StringComparison.OrdinalIgnoreCase) == true;
+
         private static string InJson(string answer)
         {
             try

@@ -9,6 +9,7 @@ using System.Xml;
 using System.Xml.Linq;
 using FluentAssertions;
 using NUnit.Framework;
+using Requestarr.Core.MediaServers;
 using Requestarr.Core.Test.Framework;
 using Requestarr.Test.Common.Categories;
 
@@ -19,7 +20,8 @@ namespace Requestarr.Core.Test.MediaServers
     // on real plex.tv (PlexTvTestAccounts) and signed in at the stand-in, both about the dev stack's test Plex: signing
     // in, the server list, the server's libraries, its shares, and inviting the test member, changing whether they may
     // download, updating and ending the share, then updating and ending it again once it's gone; and inviting an email
-    // with no account, which waits, changing its downloads and ending it. Every field the stand-in answers with must be in real
+    // with no account, which waits, changing its libraries and downloads and ending it. Inviting either again is refused,
+    // in the words Requestarr knows that by. Every field the stand-in answers with must be in real
     // plex.tv's answer, of the same kind, and both must answer each call alike (a success, or the same refusal). Only
     // the names of fields are logged, never values. At the end the share is ended on both. Never runs in CI
     // (ManualTest). Needs the dev stack up, its test Plex claimed by the test server owner.
@@ -29,6 +31,9 @@ namespace Requestarr.Core.Test.MediaServers
     {
         // An address nobody has (example.com is kept for that), so its invite only ever waits.
         private const string NoAccount = "requestarr-check@example.com";
+
+        // The dev stack's stand-in already shares with the test member by their own name, and invites nobody twice.
+        private const string StandInMember = "automated-check-member";
 
         private const string SettingsPath = "/api/v2/sharing_settings";
 
@@ -101,7 +106,9 @@ namespace Requestarr.Core.Test.MediaServers
 
             var movies = new Dictionary<Side, string> { [real] = MoviesId(servers.Real), [standIn] = MoviesId(servers.StandIn) };
             var invite = (Func<Side, string, string>)((side, who) => $"{{\"server_id\":\"{serverId}\",\"shared_server\":{{\"library_section_ids\":[{movies[side]}],\"invited_email\":\"{who}\"}},\"sharing_settings\":{{\"allowSync\":\"0\"}}}}");
-            var invited = Both(real, standIn, "invite the test member", HttpMethod.Post, _ => sharesPath, xml: true, body: side => invite(side, member));
+            var who = new Dictionary<Side, string> { [real] = member, [standIn] = StandInMember };
+            var invited = Both(real, standIn, "invite the test member", HttpMethod.Post, _ => sharesPath, xml: true, body: side => invite(side, who[side]));
+            InvitedAgain(real, standIn, "invite the test member again", sharesPath, side => invite(side, who[side]));
             var listed = Both(real, standIn, "its shares, the invite", HttpMethod.Get, _ => sharesPath, xml: true);
             Log($"the invite's answer names the share: plex.tv {Names(invited.Real)}, the stand-in {Names(invited.StandIn)}");
 
@@ -119,8 +126,21 @@ namespace Requestarr.Core.Test.MediaServers
             var waiting = Both(real, standIn, "invite an email with no account", HttpMethod.Post, _ => sharesPath, xml: true, body: side => invite(side, NoAccount));
             Both(real, standIn, "the invites waiting", HttpMethod.Get, _ => "/api/v2/shared_servers/owned/pending");
             Both(real, standIn, "allow the invited email's downloads", HttpMethod.Post, _ => SettingsPath, body: _ => $"{{\"invitedEmail\":\"{NoAccount}\",\"settings\":{{\"allowSync\":true}}}}");
+            var connected = XDocument.Parse(real.Send(HttpMethod.Get, "/api/users", true, true, null).Answer).Descendants("User").SelectMany(u => new[] { (string)u.Attribute("username"), (string)u.Attribute("email") }).ToList();
+            Log($"connected to the owner on plex.tv: the test member: {connected.Contains(member)}, the email whose invite waits: {connected.Contains(NoAccount)}");
+            connected.Should().Contain(member).And.NotContain(NoAccount, "that's how Requestarr tells an invite that waits from a refusal");
+            InvitedAgain(real, standIn, "invite the email again", sharesPath, side => invite(side, NoAccount));
             var invites = new Dictionary<Side, string> { [real] = ShareId(waiting.Real), [standIn] = ShareId(waiting.StandIn) };
+            Both(real, standIn, "update the waiting invite", HttpMethod.Put, side => $"{sharesPath}/{invites[side]}", xml: true, body: update);
             Both(real, standIn, "end the waiting invite", HttpMethod.Delete, side => $"{sharesPath}/{invites[side]}", xml: true);
+        }
+
+        private void InvitedAgain(Side real, Side standIn, string call, string sharesPath, Func<Side, string> invite)
+        {
+            var refused = Both(real, standIn, call, HttpMethod.Post, _ => sharesPath, xml: true, body: invite);
+            var known = new[] { refused.Real, refused.StandIn }.Select(r => PlexRefusal.IsAlreadyShared(PlexRefusal.ReasonIn(r))).ToList();
+            Log($"{call}: refused as already shared by plex.tv: {known[0]}, by the stand-in: {known[1]}");
+            known.Should().AllBeEquivalentTo(true);
         }
 
         // One call to both sides; its answers (and, unless fields is false, their fields) compared and logged. The
