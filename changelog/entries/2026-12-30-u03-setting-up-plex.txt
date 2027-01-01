@@ -1,3 +1,4 @@
 audience: users
 kind: new
+build: 0.7.0082
 line: **Setting up Plex:** after you accept a Plex invite, your channel gets short steps for hiding Plex's extras and pinning the libraries you were given. The same steps are in your help.

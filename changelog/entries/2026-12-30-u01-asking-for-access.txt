@@ -1,3 +1,4 @@
 audience: users
 kind: changed
+build: 0.7.0082
 line: **Asking for access is one button:** press Request access, then Send. Everything is picked already, a note is optional, and you can change what you asked for while you wait. Once you're in, you ask for your media server from your own channel.

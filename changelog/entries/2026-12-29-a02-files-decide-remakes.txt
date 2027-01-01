@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0082
 line: **Your files settle which remake it is:** when your app and your media server say different titles, file names, episodes and running times decide. It is only changed by itself when the files match your app. A row whose file is another title's says so, and to use /replace.

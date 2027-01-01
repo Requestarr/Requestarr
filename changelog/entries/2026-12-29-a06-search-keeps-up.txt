@@ -1,3 +1,4 @@
 audience: admins
 kind: fixed
+build: 0.7.0082
 line: **Search kept old answers:** after an import, a title you'd just searched for still showed as not requested until you typed it again. Search now asks again each time it opens, and when something changes while it's open.

@@ -1,3 +1,4 @@
 audience: users
 kind: changed
+build: 0.7.0082
 line: **Your channel's first message** takes you through a first request in three steps. It also has the commands that fix something, how to open help, and a link to the feed of what's being added.

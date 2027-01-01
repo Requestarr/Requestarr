@@ -1,3 +1,4 @@
 audience: admins
 kind: changed
+build: 0.7.0082
 line: **Admin help is now a guide:** it opens on what works in the admin channel, and Open takes you to the steps for that task. It uses your own channels, media server and numbers. What members see shows you their help, and brings you back.

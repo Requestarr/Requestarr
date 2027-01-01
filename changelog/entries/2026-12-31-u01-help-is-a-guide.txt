@@ -1,3 +1,4 @@
 audience: users
 kind: changed
+build: 0.7.0082
 line: **Help is now a guide:** it opens on the commands you can use, and Open takes you to the steps for that task. All guides is the full index, from asking for something to removing it. You only see what you can use.

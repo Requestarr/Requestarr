@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0082
 line: **A page for titles nobody requested:** press one in the header search to see its app, what's downloaded and whether it's right in your media server. Fix it there or remove it from there; the search list itself no longer has removal links.
