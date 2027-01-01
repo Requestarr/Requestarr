@@ -60,7 +60,7 @@ namespace Requestarr.Core.MediaServers
         public string ShareError { get; set; }
 
         // While an invite waits: one accepted before this isn't news, and gets no setup steps (MediaServerInvites). Null
-        // for one sent since they came.
+        // for one sent since they came; when it was first noticed, for one that waits under another name.
         public DateTime? SetupFrom { get; set; }
 
         // What letting its share go does: one Requestarr made ends, and the account loses every library with it; one it

@@ -106,9 +106,9 @@ namespace Requestarr.Core.Test.MediaServers
 
             var movies = new Dictionary<Side, string> { [real] = MoviesId(servers.Real), [standIn] = MoviesId(servers.StandIn) };
             var invite = (Func<Side, string, string>)((side, who) => $"{{\"server_id\":\"{serverId}\",\"shared_server\":{{\"library_section_ids\":[{movies[side]}],\"invited_email\":\"{who}\"}},\"sharing_settings\":{{\"allowSync\":\"0\"}}}}");
-            var who = new Dictionary<Side, string> { [real] = member, [standIn] = StandInMember };
-            var invited = Both(real, standIn, "invite the test member", HttpMethod.Post, _ => sharesPath, xml: true, body: side => invite(side, who[side]));
-            InvitedAgain(real, standIn, "invite the test member again", sharesPath, side => invite(side, who[side]));
+            var members = new Dictionary<Side, string> { [real] = member, [standIn] = StandInMember };
+            var invited = Both(real, standIn, "invite the test member", HttpMethod.Post, _ => sharesPath, xml: true, body: side => invite(side, members[side]));
+            InvitedAgain(real, standIn, "invite the test member again", sharesPath, side => invite(side, members[side]));
             var listed = Both(real, standIn, "its shares, the invite", HttpMethod.Get, _ => sharesPath, xml: true);
             Log($"the invite's answer names the share: plex.tv {Names(invited.Real)}, the stand-in {Names(invited.StandIn)}");
 
@@ -126,7 +126,9 @@ namespace Requestarr.Core.Test.MediaServers
             var waiting = Both(real, standIn, "invite an email with no account", HttpMethod.Post, _ => sharesPath, xml: true, body: side => invite(side, NoAccount));
             Both(real, standIn, "the invites waiting", HttpMethod.Get, _ => "/api/v2/shared_servers/owned/pending");
             Both(real, standIn, "allow the invited email's downloads", HttpMethod.Post, _ => SettingsPath, body: _ => $"{{\"invitedEmail\":\"{NoAccount}\",\"settings\":{{\"allowSync\":true}}}}");
-            var connected = XDocument.Parse(real.Send(HttpMethod.Get, "/api/users", true, true, null).Answer).Descendants("User").SelectMany(u => new[] { (string)u.Attribute("username"), (string)u.Attribute("email") }).ToList();
+            var connected = XDocument.Parse(real.Send(HttpMethod.Get, "/api/users", true, true, null).Answer).Descendants("User")
+                .SelectMany(u => new[] { (string)u.Attribute("username"), (string)u.Attribute("email") })
+                .ToList();
             Log($"connected to the owner on plex.tv: the test member: {connected.Contains(member)}, the email whose invite waits: {connected.Contains(NoAccount)}");
             connected.Should().Contain(member).And.NotContain(NoAccount, "that's how Requestarr tells an invite that waits from a refusal");
             InvitedAgain(real, standIn, "invite the email again", sharesPath, side => invite(side, NoAccount));

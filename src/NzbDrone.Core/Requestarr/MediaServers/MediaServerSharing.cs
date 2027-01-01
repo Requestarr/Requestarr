@@ -434,8 +434,8 @@ namespace Requestarr.Core.MediaServers
             account.SharedWith = shareId == null ? null : account.Username;
             account.OwnerId = null;
             account.SharedLibraries = Target(account, keys);
-            SetStatus(account, invited, shareId == existing?.Id ? existing : null, ended);
             account.ShareError = null;
+            SetStatus(account, invited, shareId == existing?.Id ? existing : null, ended);
 
             SaveShare(account);
 
@@ -447,8 +447,6 @@ namespace Requestarr.Core.MediaServers
         private static bool IsUnderItsOtherName(IMediaServer server, MediaServerAccount account) =>
             server.EveryShare().Any(s => s.Id == account.RemoteShareId && s.IsFor(account.Username));
 
-        // Before the error is cleared: an invite that waited under another name (WaitForInvite) is only recognized now that
-        // it was accepted, and its setup steps are still to come.
         private static void SetStatus(MediaServerAccount account, bool invited, MediaServerShare takenOver, bool ended)
         {
             // Back on the server, which keeps the setting from here on.
@@ -458,14 +456,16 @@ namespace Requestarr.Core.MediaServers
             }
 
             // The invite of a share taken over may still wait for the friend: they're in once they accept it.
-            if (invited || takenOver is { Accepted: null } || account.ShareError == MediaServerText.InviteNotAccepted)
+            if (invited || takenOver is { Accepted: null })
             {
                 account.ShareStatus = ShareStatus.Invited;
                 account.SetupFrom = null;
             }
             else if (takenOver != null)
             {
-                account.ShareStatus = ShareStatus.Active;
+                // One that waited under another name (WaitForInvite) is only recognized now that it was accepted: the invite
+                // check posts its setup steps.
+                account.ShareStatus = account.ShareStatus == ShareStatus.Invited && account.SetupFrom != null ? ShareStatus.Invited : ShareStatus.Active;
             }
             else if (ended)
             {
@@ -568,16 +568,27 @@ namespace Requestarr.Core.MediaServers
             // The share Requestarr knew, if any, is gone: the one waiting is taken over as the admin made it.
             account.RemoteShareId = null;
             account.KeptLibraries = new List<string>();
-            account.ShareError = MediaServerText.InviteNotAccepted;
+            account.ShareError ??= MediaServerText.InviteNotAccepted;
             account.ShareStatus = ShareStatus.Invited;
+            account.SetupFrom ??= DateTime.UtcNow;
             SaveShare(account);
         }
 
-        // The admins hear about the first failure in a row only, and not of one that kept nothing from the member; the
-        // scheduled check keeps trying.
+        // Whether all there is of the account's share is an invite that waits under another name (WaitForInvite).
+        private static bool IsWaiting(MediaServerAccount account) => account.ShareStatus == ShareStatus.Invited && account.RemoteShareId == null;
+
+        // The admins hear about the first failure in a row only, and not of one that kept nothing from the member: nothing to
+        // change, or an invite that waits while the server is away for a moment. The scheduled check keeps trying.
         private async Task FailedAsync(RequestarrUser user, MediaServerAccount account, MediaServerException ex, bool isTold)
         {
             _logger.Warn(ex, "Could not update {0}'s {1} share; trying again later", user.DisplayName, account.Provider);
+
+            if (IsWaiting(account) && !ex.IsRefusal)
+            {
+                account.ShareError ??= MediaServerText.InviteNotAccepted;
+                SaveShare(account);
+                return;
+            }
 
             var first = account.ShareError is null or MediaServerText.InviteNotAccepted;
             account.ShareError = ex.Message;

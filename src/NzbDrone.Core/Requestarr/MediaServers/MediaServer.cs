@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using FluentValidation.Results;
+using NzbDrone.Common.Http;
 using NzbDrone.Core.ThingiProvider;
 using Requestarr.Core.Users;
 
@@ -232,6 +234,9 @@ namespace Requestarr.Core.MediaServers
             : base(message, inner)
         {
         }
+
+        // The server said no to what was asked, which trying again won't change; not that it's away, in trouble or busy.
+        public bool IsRefusal => InnerException is HttpException { Response.StatusCode: >= HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError and not HttpStatusCode.TooManyRequests };
     }
 
     // An invite refused because the account already has a share, or an invite waiting, that the server doesn't list by the

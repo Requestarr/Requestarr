@@ -176,8 +176,9 @@ namespace Requestarr.Core.MediaServers
 
         // Whether the account is among those connected to the owner: the friends and the Plex Home.
         private bool IsConnected(string token, string username) =>
-            ReadXml(XmlRequest("api/users", token), xml => xml.Descendants("User").Any(u =>
-                username.Equals((string)u.Attribute("username"), StringComparison.OrdinalIgnoreCase) || username.Equals((string)u.Attribute("email"), StringComparison.OrdinalIgnoreCase)));
+            ReadXml(XmlRequest("api/users", token), xml => xml.Descendants("User")
+                .SelectMany(u => new[] { (string)u.Attribute("username"), (string)u.Attribute("email") })
+                .Contains(username, StringComparer.OrdinalIgnoreCase));
 
         // The share an invite's answer names, or null when it names none.
         private static string ShareIdIn(string answer)

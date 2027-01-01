@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
+using NzbDrone.Common.Http;
 using NzbDrone.Core.Datastore.Events;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Discord;
@@ -398,16 +400,60 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
-        public void a_real_failure_while_the_invite_waits_is_told()
+        public void while_the_invite_waits_a_refusal_is_told_once_and_the_server_being_away_is_not()
         {
-            _account.ShareError = MediaServerText.InviteNotAccepted;
-            _server.Setup(s => s.EveryShare()).Throws(new MediaServerException("away"));
+            var invite = new List<MediaServerShare> { new("77", "", "alice@example.com", new[] { "1" }) };
+            _server.Setup(s => s.Shares()).Returns(invite);
+            RefusesASecondInvite();
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
 
-            Subject.Execute(new MediaServerShareCheckCommand());
-            Subject.Execute(new MediaServerShareCheckCommand());
+            foreach (var failure in new[] { new MediaServerException("away"), Answered(HttpStatusCode.BadGateway), Answered(HttpStatusCode.TooManyRequests) })
+            {
+                CheckedWhile(failure);
+            }
 
+            Posted(AdminChannel).Should().BeEmpty();
+            CheckedWhile(Answered(HttpStatusCode.Unauthorized));
+            CheckedWhile(Answered(HttpStatusCode.Unauthorized));
             Posted(AdminChannel).Should().ContainSingle();
-            ExceptionVerification.ExpectedWarns(2);
+            ExceptionVerification.ExpectedWarns(5);
+
+            static MediaServerException Answered(HttpStatusCode status)
+            {
+                var request = new HttpRequest("http://plex.test");
+
+                return new MediaServerException("refused", new HttpException(request, new HttpResponse(request, new HttpHeader(), new CookieCollection(), string.Empty, 0, status)));
+            }
+
+            // A check that fails so, then one that finds the invite still waiting.
+            void CheckedWhile(MediaServerException failure)
+            {
+                _server.Setup(s => s.EveryShare()).Throws(failure);
+                Subject.Execute(new MediaServerShareCheckCommand());
+                _server.Setup(s => s.EveryShare()).Returns(invite);
+                Subject.Execute(new MediaServerShareCheckCommand());
+                _account.ShareStatus.Should().Be(ShareStatus.Invited);
+            }
+        }
+
+        [Test]
+        public void an_invite_accepted_while_they_were_suspended_still_gets_its_setup_steps()
+        {
+            var invite = new MediaServerShare("77", "", "alice@example.com", new[] { "1" });
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { invite });
+            RefusesASecondInvite();
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            _user.Status = UserStatus.Suspended;
+            Subject.HandleAsync(new ModelEvent<RequestarrUser>(_user, ModelAction.Updated));
+            _user.Status = UserStatus.Active;
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { invite with { Username = "alice", Accepted = DateTime.UtcNow.AddMinutes(1) } });
+            _server.Setup(s => s.Adopt("77", It.IsAny<IReadOnlyCollection<string>>())).Returns("77");
+            Subject.HandleAsync(new ModelEvent<RequestarrUser>(_user, ModelAction.Updated));
+
+            _account.RemoteShareId.Should().Be("77");
+            _account.ShareStatus.Should().Be(ShareStatus.Invited);
+            _account.SetupFrom.Should().BeBefore(DateTime.UtcNow.AddMinutes(1), "they accepted after it was noticed, so the steps are posted");
         }
 
         [Test]
