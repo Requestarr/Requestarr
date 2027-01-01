@@ -194,6 +194,7 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [TestCase("<Response code=\"400\" status=\"You're already sharing this server with bob@example.com.&#10;Please edit your existing share.\" />", "Plex said: \"You're already sharing this server with (email hidden). Please edit your existing share.\"")]
+        [TestCase("<Response status=\"Shared with o'brien@example.com already\" />", "Plex said: \"Shared with (email hidden) already\"")]
         [TestCase("<errors><error>Invalid library section</error></errors>", "Plex said: \"Invalid library section\"")]
         [TestCase("<errors><error code=\"1000\" message=\"Invalid server\" status=\"400\" /></errors>", "Plex said: \"Invalid server\"")]
         [TestCase("{\"errors\":[{\"code\":1000,\"message\":\"Invalid parameter\",\"status\":400}]}", "Plex said: \"Invalid parameter\"")]

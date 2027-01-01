@@ -16,6 +16,13 @@ written then; the versions after it, 0.4.0 to 0.6.0, never reached the testers a
 0.7.0004 on, every finished goal's build takes the next number, the beta and the release carry the number of the build
 promoted to them, and a beta heading names the goals' builds it includes.
 
+## Unreleased
+
+### For admins
+
+#### Fixed
+- **Media server invites and refusals:** an invite is no longer sent twice when your media server can't say which ones still wait. When it refuses a change, the admin message now gives its own reason in place of a number.
+
 ## 0.7.0082 (2027-01-01), with 0.7.0068 to 0.7.0082
 
 ### For users

@@ -738,6 +738,7 @@ namespace Requestarr.Core.Test.MediaServers
                 new[] { (Type: ContentType.Movie, Library: new MediaServerLibrary("1", "Movies")), (Type: ContentType.Tv, Library: new MediaServerLibrary("2", "TV Shows")) }
                     .Where(l => types.Contains(l.Type)).Select(l => l.Library).ToList());
             server.Setup(s => s.Shares()).Returns(() => Answer(() => _shares.Values.ToList()));
+            server.Setup(s => s.EveryShare()).Returns(() => Answer(() => _shares.Values.ToList()));
             server.Setup(s => s.Owner()).Returns(() => Answer(() => _owner));
             server.Setup(s => s.Adopt(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>())).Returns<string, IReadOnlyCollection<string>>((id, libraries) => Answer(() => Hold(id, libraries)));
             server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()))

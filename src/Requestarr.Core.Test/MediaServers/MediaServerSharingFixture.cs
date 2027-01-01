@@ -55,6 +55,7 @@ namespace Requestarr.Core.Test.MediaServers
             _server = new Mock<IMediaServer>();
             _server.SetupGet(s => s.Provider).Returns(MediaServerProvider.Plex);
             _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare>());
+            _server.Setup(s => s.EveryShare()).Returns(() => _server.Object.Shares());
             _server.Setup(s => s.LibrariesFor(It.IsAny<IReadOnlyCollection<ContentType>>()))
                 .Returns<IReadOnlyCollection<ContentType>>(types => Mapped.Where(m => types.Contains(m.Type)).Select(m => m.Library).ToList());
             _server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()))
@@ -336,6 +337,33 @@ namespace Requestarr.Core.Test.MediaServers
             _account.ShareError.Should().BeNull();
             _account.RemoteShareId.Should().Be(ShareId);
             ExceptionVerification.ExpectedWarns(2);
+        }
+
+        [Test]
+        public void nobody_is_invited_or_loses_their_share_while_the_server_cant_list_every_share()
+        {
+            _server.Setup(s => s.EveryShare()).Throws(new MediaServerException("away"));
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            Shared("1");
+            _account.Username = "ALICE";
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            _server.Verify(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()), Times.Never());
+            _account.RemoteShareId.Should().Be(ShareId);
+            ExceptionVerification.ExpectedWarns(2);
+        }
+
+        [Test]
+        public void what_the_server_said_pings_nobody_and_formats_nothing()
+        {
+            _server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()))
+                .Throws(new MediaServerException("Plex said: \"Ask <@123> about **this**.\""));
+
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+
+            Posted(AdminChannel).Should().ContainSingle().Which.Should().Contain("Plex said: \"Ask \\<@\u200b123\\> about \\*\\*this\\*\\*.\" It tries again every 15 minutes.");
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]

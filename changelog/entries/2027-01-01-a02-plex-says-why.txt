@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **Media server invites and refusals:** an invite is no longer sent twice when your media server can't say which ones still wait. When it refuses a change, the admin message now gives its own reason in place of a number.

@@ -20,7 +20,7 @@ namespace Requestarr.Core.Discord
 
             if (choices.Error != null)
             {
-                lines.Add(choices.Error);
+                lines.Add(DiscordText.Literal(choices.Error));
             }
 
             return new InteractionReply

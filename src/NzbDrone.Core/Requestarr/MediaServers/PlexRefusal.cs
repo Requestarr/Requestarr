@@ -54,7 +54,7 @@ namespace Requestarr.Core.MediaServers
         [GeneratedRegex(@"\s+")]
         private static partial Regex Spaces();
 
-        [GeneratedRegex(@"[^\s@<>""'(),;:]+@[^\s@<>""'(),;:]+\b")]
+        [GeneratedRegex(@"[^\s@<>""(),;:]+@[^\s@<>""'(),;:]+\b")]
         private static partial Regex Email();
     }
 }

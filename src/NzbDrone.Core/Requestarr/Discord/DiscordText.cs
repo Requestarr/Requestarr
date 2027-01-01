@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NzbDrone.Common.EnvironmentInfo;
 using Requestarr.Core.Editions;
 using Requestarr.Core.MediaServers;
+using Requestarr.Core.Qa;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
 
@@ -11,7 +13,7 @@ namespace Requestarr.Core.Discord
 {
     // Every user-facing Discord string lives here (English only for v1) so a translation
     // can later swap this one file.
-    public static class DiscordText
+    public static partial class DiscordText
     {
         // Scope and permission
         public const string WrongServer = "Requestarr is not set up for this server.";
@@ -146,7 +148,13 @@ namespace Requestarr.Core.Discord
             $"**{name}**: {provider} invite sent to `{username}`, for {string.Join(", ", libraries)}.";
 
         public static string MediaServerShareFailedAdminNotice(string name, MediaServerProvider provider, string reason) =>
-            $"**{name}**: Requestarr couldn't update their {provider} libraries. {reason} It tries again every 15 minutes.";
+            $"**{name}**: Requestarr couldn't update their {provider} libraries. {Literal(reason)} It tries again every 15 minutes.";
+
+        // Words from an outside service, shown as they are: nobody is pinged and nothing is formatted.
+        public static string Literal(string words) => Formatting().Replace(QaText.NoPings(words), @"\$0");
+
+        [GeneratedRegex(@"[\\*_~`|\[\]<>]")]
+        private static partial Regex Formatting();
 
         public static string AccessRequestDeniedUser(MediaServerProvider provider) => $"Your {provider} access request was declined by the admin.";
 

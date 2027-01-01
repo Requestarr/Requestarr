@@ -437,9 +437,10 @@ namespace Requestarr.Core.MediaServers
             return invited;
         }
 
-        // Relinked by the name or email the same account also goes by: its share, and its settings, stay as they are.
+        // Relinked by the name or email the same account also goes by: its share, and its settings, stay as they are. A share
+        // the server can't list now is no reason to end it, so this fails instead.
         private static bool IsUnderItsOtherName(IMediaServer server, MediaServerAccount account) =>
-            server.Shares().Any(s => s.Id == account.RemoteShareId && s.IsFor(account.Username));
+            server.EveryShare().Any(s => s.Id == account.RemoteShareId && s.IsFor(account.Username));
 
         private static void SetStatus(MediaServerAccount account, bool invited, MediaServerShare takenOver, bool ended)
         {
@@ -484,8 +485,9 @@ namespace Requestarr.Core.MediaServers
             return existing;
         }
 
+        // Fails while the server can't list every share: one missed would be a second invite.
         private static MediaServerShare ShareOf(IMediaServer server, MediaServerAccount account) =>
-            server.Shares().LastOrDefault(s => s.IsFor(account.Username));
+            server.EveryShare().LastOrDefault(s => s.IsFor(account.Username));
 
         // A share just taken over that already holds every library the member gets is left exactly as the admin set it
         // (one shared with all libraries stays so, and gets libraries added to the server later); otherwise the share
