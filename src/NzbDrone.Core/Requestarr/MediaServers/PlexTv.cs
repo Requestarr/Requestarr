@@ -286,9 +286,10 @@ namespace Requestarr.Core.MediaServers
                 .ToList();
         }
 
-        // The account's share of the server, found by the name or email it went to (plex.tv lists both); null when none.
+        // The account's share of the server, found by the name or email it went to (plex.tv lists both); null when none. Fails
+        // while plex.tv won't say which invites wait: read as none, it would send someone a second one.
         private string FindShare(string token, string serverId, string username) =>
-            Shares(token, serverId).LastOrDefault(s => s.IsFor(username))?.Id;
+            EveryShare(token, serverId).LastOrDefault(s => s.IsFor(username))?.Id;
 
         private HttpRequest XmlRequest(string resource, string token) =>
             Builder(resource, token).Accept(Xml).Build();
@@ -347,7 +348,7 @@ namespace Requestarr.Core.MediaServers
             }
             catch (HttpException ex)
             {
-                throw new MediaServerException(PlexText.AccountsRefused((int)ex.Response.StatusCode), ex);
+                throw new MediaServerException(PlexText.AccountsRefused((int)ex.Response.StatusCode, PlexRefusal.ReasonIn(ex.Response.Content)), ex);
             }
             catch (Exception ex) when (ex is not MediaServerException)
             {

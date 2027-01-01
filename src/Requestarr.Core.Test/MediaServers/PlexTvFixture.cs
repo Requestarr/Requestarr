@@ -23,6 +23,8 @@ namespace Requestarr.Core.Test.MediaServers
 
         private const string Shares = "<MediaContainer><SharedServer id=\"41\" username=\"Alice\" email=\"alice@example.com\" /></MediaContainer>";
 
+        private static readonly (HttpMethod Method, string Path, HttpStatusCode Status, string Content) NoneWaiting = (HttpMethod.Get, "/owned/pending", HttpStatusCode.OK, "[]");
+
         private readonly List<HttpRequest> _sent = new();
 
         // Each request answered by the first rule its method and address match: (method, address ends with, status, content).
@@ -32,7 +34,10 @@ namespace Requestarr.Core.Test.MediaServers
                 {
                     _sent.Add(r);
                     var rule = rules.First(a => a.Method == r.Method && r.Url.FullUri.EndsWith(a.Path));
-                    return new HttpResponse(r, new HttpHeader(), new CookieCollection(), rule.Content, 0, rule.Status);
+                    var response = new HttpResponse(r, new HttpHeader(), new CookieCollection(), rule.Content, 0, rule.Status);
+
+                    // As the real client: an error is thrown, unless the call expects that status.
+                    return response.HasHttpError && r.SuppressHttpErrorStatusCodes?.Contains(rule.Status) != true ? throw new HttpException(response) : response;
                 });
 
         private JObject Sent(HttpMethod method) => JObject.Parse(Encoding.UTF8.GetString(_sent.Single(r => r.Method == method).ContentData));
@@ -79,13 +84,13 @@ namespace Requestarr.Core.Test.MediaServers
         [Test]
         public void invites_an_account_not_shared_yet_and_finds_its_share()
         {
-            var listed = 0;
             Mocker.GetMock<IHttpClient>().Setup(h => h.Execute(It.IsAny<HttpRequest>()))
                 .Returns((HttpRequest r) =>
                 {
+                    var isInvited = _sent.Any(s => s.Method == HttpMethod.Post);
                     _sent.Add(r);
-                    var content = r.Method == HttpMethod.Get && listed++ > 0 ? Shares : "<MediaContainer />";
-                    return new HttpResponse(r, new HttpHeader(), new CookieCollection(), content, 0, HttpStatusCode.OK);
+                    var shares = isInvited ? Shares : "<MediaContainer />";
+                    return new HttpResponse(r, new HttpHeader(), new CookieCollection(), r.Url.FullUri.EndsWith(NoneWaiting.Path) ? NoneWaiting.Content : shares, 0, HttpStatusCode.OK);
                 });
 
             Subject.Invite("token", "abc", "alice", new[] { 1001 }, false).Should().Be("41");
@@ -102,7 +107,7 @@ namespace Requestarr.Core.Test.MediaServers
         [TestCase(false, "0")]
         public void an_invite_always_says_whether_they_may_download(bool downloads, string sent)
         {
-            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, "<MediaContainer />"), (HttpMethod.Post, "/shared_servers", HttpStatusCode.OK, Shares));
+            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, "<MediaContainer />"), NoneWaiting, (HttpMethod.Post, "/shared_servers", HttpStatusCode.OK, Shares));
 
             Subject.Invite("token", "abc", "alice", new[] { 1001 }, downloads);
 
@@ -160,6 +165,7 @@ namespace Requestarr.Core.Test.MediaServers
         {
             // As plex.tv answers: the new share in the answer, while the list doesn't show it under the account's name yet.
             Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, "<MediaContainer />"),
+                NoneWaiting,
                 (HttpMethod.Post, "/shared_servers", HttpStatusCode.OK, "<MediaContainer><SharedServer id=\"57\"><Section id=\"1001\" /></SharedServer></MediaContainer>"));
 
             Subject.Invite("token", "abc", "alice", new[] { 1001 }, false).Should().Be("57");
@@ -170,11 +176,45 @@ namespace Requestarr.Core.Test.MediaServers
         [Test]
         public void an_account_already_shared_keeps_its_share_brought_up_to_date()
         {
-            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, Shares), (HttpMethod.Put, "/shared_servers/41", HttpStatusCode.OK, ""));
+            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, Shares), NoneWaiting, (HttpMethod.Put, "/shared_servers/41", HttpStatusCode.OK, ""));
 
             Subject.Invite("token", "abc", "alice@example.com", new[] { 1001, 1002 }, false).Should().Be("41");
 
             _sent.Should().NotContain(r => r.Method == HttpMethod.Post);
+        }
+
+        [Test]
+        public void nobody_is_invited_while_plex_wont_say_which_invites_wait()
+        {
+            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, Shares), (HttpMethod.Get, "/owned/pending", HttpStatusCode.InternalServerError, ""));
+
+            Subject.Invoking(p => p.Invite("token", "abc", "bob", new[] { 1001 }, false)).Should().Throw<MediaServerException>();
+
+            _sent.Should().NotContain(r => r.Method == HttpMethod.Post);
+        }
+
+        [TestCase("<Response code=\"400\" status=\"You're already sharing this server with bob@example.com.&#10;Please edit your existing share.\" />", "Plex said: \"You're already sharing this server with (email hidden). Please edit your existing share.\"")]
+        [TestCase("<errors><error>Invalid library section</error></errors>", "Plex said: \"Invalid library section\"")]
+        [TestCase("<errors><error code=\"1000\" message=\"Invalid server\" status=\"400\" /></errors>", "Plex said: \"Invalid server\"")]
+        [TestCase("{\"errors\":[{\"code\":1000,\"message\":\"Invalid parameter\",\"status\":400}]}", "Plex said: \"Invalid parameter\"")]
+        [TestCase("<Response code=\"400\" status=\"400\" />", "Plex's account service refused the request (400).")]
+        [TestCase("<html><h1>Bad Request</h1></html>", "Plex's account service refused the request (400).")]
+        [TestCase("{\"errors\":[]}", "Plex's account service refused the request (400).")]
+        [TestCase("[]", "Plex's account service refused the request (400).")]
+        [TestCase("", "Plex's account service refused the request (400).")]
+        public void a_refusal_says_plexs_reason_when_it_gives_one(string answer, string said)
+        {
+            Answers((HttpMethod.Put, "/shared_servers/41", HttpStatusCode.BadRequest, answer));
+
+            Subject.Invoking(p => p.UpdateShare("token", "abc", "41", new[] { 1001 })).Should().Throw<MediaServerException>().WithMessage(said);
+        }
+
+        [Test]
+        public void a_refused_sign_in_still_says_to_sign_in_again()
+        {
+            Answers((HttpMethod.Get, "/api/v2/user", HttpStatusCode.Unauthorized, "{\"errors\":[{\"message\":\"Invalid token\"}]}"));
+
+            Subject.Invoking(p => p.Account("token")).Should().Throw<MediaServerException>().WithMessage("Plex said: \"Invalid token\" Sign in again.");
         }
 
         [Test]
