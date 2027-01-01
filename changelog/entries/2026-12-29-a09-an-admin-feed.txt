@@ -1,5 +1,6 @@
 audience: admins
 kind: new
+build: 0.7.0082
 replaces: 2026-12-20-a02-replaced-copies-in-the-admin-feed
 line: **Who asked for what, and why:** a new admin feed channel, seen only by admins, has a card for every repair, replacement and upgrade someone asks for. It says who, why and how it ended, and never pings.
 line_if_seen: **Who asked for what, and why:** a new admin feed channel, seen only by admins, has a card for every repair, replacement and upgrade: who, why and how it ended. The admin channel keeps only what needs you, so finished replacements and upgrades no longer land there.

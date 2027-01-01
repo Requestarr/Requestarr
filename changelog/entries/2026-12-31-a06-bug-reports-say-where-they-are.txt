@@ -1,5 +1,6 @@
 audience: admins
 kind: changed
+build: 0.7.0082
 replaces: 2026-11-22-a52-bug-reports-become-issues
 line: **Bug reports:** each one stays in your server's bug reports channel, with a link that opens it on GitHub, filled in for you to read and send. With your own access key, they can be filed there by themselves.
 line_if_seen: **Bug reports without an access key** now say they're only on your server, and give you a link that opens the report on GitHub, filled in. The reporter's name isn't in it. Reports filed with a key work as before.

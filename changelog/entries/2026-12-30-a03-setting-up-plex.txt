@@ -1,3 +1,4 @@
 audience: admins
 kind: new
+build: 0.7.0082
 line: **Setting up your media server:** someone who accepts its invite gets the setup steps in their own channel within a few minutes, so you don't have to talk them through it. People who already had access aren't messaged.
