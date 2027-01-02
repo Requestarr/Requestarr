@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using NLog;
+using NzbDrone.Core.Messaging.Events;
+using Requestarr.Core.Announcements;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
@@ -19,7 +21,7 @@ namespace Requestarr.Core.Admin
         // A request as the admins see it, with the buttons valid now.
         InteractionReply CardFor(Request request);
 
-        // A request that gets stuck or fails has a card for as long as it is.
+        // A request that gets stuck or fails has a card for as long as it is, and none after: the members' feed has it.
         Task UpdateTroubleAsync(Request request);
 
         // A removal's card, at every step.
@@ -32,12 +34,14 @@ namespace Requestarr.Core.Admin
         Task<string> PostAsync(string oldMessageId, InteractionReply card);
 
         // Cards for what is in trouble or being removed and has none: it happened while Discord was away, or before an
-        // update that brought the cards.
+        // update that brought the cards. And none for what isn't in trouble any more.
         Task CatchUpAsync();
     }
 
-    public class AdminCards : IAdminCards
+    public class AdminCards : IAdminCards, IHandleAsync<DiscordReadyEvent>
     {
+        private const int OldMessagesRead = 1000;
+
         private readonly IDiscordGuildGateway _gateway;
         private readonly IDiscordGuildConfigRepository _configs;
         private readonly IRequestRepository _requests;
@@ -99,8 +103,7 @@ namespace Requestarr.Core.Admin
             }
             else if (card != null)
             {
-                await EditOrPostAsync(card, WithoutButtons(CardFor(request)));
-                request.TroubleMessageId = null;
+                request.TroubleMessageId = await IsGoneAsync(request, card) ? null : card;
             }
 
             if (request.TroubleMessageId != card)
@@ -151,9 +154,70 @@ namespace Requestarr.Core.Admin
                 await UpdateTroubleAsync(request);
             }
 
+            foreach (var request in _requests.All().Where(r => !TroubleSource.InTrouble(r) && r.TroubleMessageId != null))
+            {
+                await UpdateTroubleAsync(request);
+            }
+
             foreach (var removal in _removals.All().Where(r => r.IsOpen && r.AdminMessageId == null))
             {
                 await UpdateRemovalAsync(removal);
+            }
+        }
+
+        public void HandleAsync(DiscordReadyEvent message) => ClearOldTroubleAsync().GetAwaiter().GetResult();
+
+        // Earlier versions left a card in the channel, without its buttons, once its request's trouble was over, and forgot
+        // it. Looked for once, in the channel's newest messages.
+        private async Task ClearOldTroubleAsync()
+        {
+            if (_configs.FindByGuild(_gateway.GuildId.ToString()) is not { OldTroubleCardsGone: false } config || Channel() is not { } channel || !_gateway.IsConnected)
+            {
+                return;
+            }
+
+            try
+            {
+                var areGone = await _gateway.ChannelExistsAsync(channel);
+                var cards = (await _gateway.GetOwnMessagesAsync(channel, OldMessagesRead)).Where(IsTroubleCard).ToList();
+                var current = _requests.All().Select(r => r.TroubleMessageId).Where(id => id != null).ToHashSet();
+
+                foreach (var card in cards.Where(c => !current.Contains(c.Id.ToString())))
+                {
+                    areGone &= await _gateway.DeleteMessageAsync(channel, card.Id);
+                }
+
+                config.OldTroubleCardsGone = areGone;
+                _configs.SetFields(config, c => c.OldTroubleCardsGone);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "The admin channel's old cards could not be read; the next start tries again");
+            }
+        }
+
+        // A request's own card: its number in the footer, and no text above it, which an approval always has.
+        private static bool IsTroubleCard(ChannelMessage message) =>
+            string.IsNullOrEmpty(message.Content) && !message.IsCards && DiscordText.IsRequestNumber(message.EmbedFooter);
+
+        // Deleted now, or by an admin before. One Discord won't delete shows its request as it is, and is tried again at the
+        // next start.
+        private async Task<bool> IsGoneAsync(Request request, string messageId)
+        {
+            if (!_gateway.IsConnected || Channel() is not { } channel)
+            {
+                return false;
+            }
+
+            try
+            {
+                var message = ulong.Parse(messageId);
+                return await _gateway.DeleteMessageAsync(channel, message) || !await _gateway.EditMessageAsync(channel, message, CardFor(request));
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "A card could not be deleted from the admin channel");
+                return false;
             }
         }
 
@@ -179,8 +243,6 @@ namespace Requestarr.Core.Admin
                 return null;
             }
         }
-
-        private static InteractionReply WithoutButtons(InteractionReply card) => new() { Content = card.Content, Embeds = card.Embeds };
 
         private string Requester(Request request) => request.HasRequester ? NameOf(request.OwnerUserId) : DiscordText.NotRequested;
 

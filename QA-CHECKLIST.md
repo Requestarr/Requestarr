@@ -36,6 +36,17 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - No "pinned a message" line stays, and nobody is pinged.
     - The panel is still the last message.
   - Checked automatically: the live member welcome check.
+- **Trouble cards that come and go**
+  - Steps:
+    1. Let one episode's download fail while another downloads.
+    2. Wait 30 minutes.
+    3. Let another copy of it start.
+  - Expect:
+    - At first, nobody is told.
+    - Then one card in the admin channel names the episode and why.
+    - Their message says the rest goes on.
+    - The card is gone once another copy is on its way.
+  - Checked automatically: the live member feed check.
 
 ## 0.7.0082 (2027-01-01)
 - **Read the setup guide**

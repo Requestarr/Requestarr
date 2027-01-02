@@ -823,10 +823,40 @@ namespace Requestarr.Core.Discord
 
         // A member never sees an app's own words for what went wrong: admins do, on its card and in the queue.
         public static string RequestStalledStatus(Request request) =>
-            $"{request.Label} stopped downloading. An admin has been told.";
+            $"{TroubledPart(request)}{request.Label} stopped downloading. An admin has been told.{RestGoesOn(request)}";
 
         public static string RequestDownloadFailedStatus(Request request) =>
-            $"The download for {request.Label} failed. Another release is usually tried by itself.";
+            $"The download for {TroubledPart(request, "some of ")}{request.Label} failed, and no other release has come. An admin has been told.{RestGoesOn(request)}";
+
+        private static string TroubledPart(Request request, string part = "Some of ") => request.IsPartlyInTrouble ? part : string.Empty;
+
+        private static string RestGoesOn(Request request) => request.Troubled.Count > 0 && request.Troubled.Count < request.Watched.Count ? " The rest goes on." : string.Empty;
+
+        // Named on a card by themselves; the rest are counted.
+        private const int MostTroubledParts = 6;
+        private const int MostTroubleReasons = 3;
+
+        // What is out of options and why, for the admins: "S1E3, S1E4 (Unpacking failed)". A movie is only its reason.
+        public static string TroubleDetail(ContentType type, IReadOnlyCollection<PartWatch> troubled)
+        {
+            if (type == ContentType.Movie)
+            {
+                return troubled.First().Reason;
+            }
+
+            var groups = troubled.GroupBy(w => w.Reason).ToList();
+            var more = groups.Skip(MostTroubleReasons).Sum(g => g.Count());
+            var lines = groups.Take(MostTroubleReasons)
+                .Select(g => $"{PartNames(g.Select(w => w.Label).ToList())}{(g.Key == null ? string.Empty : $" ({g.Key.TrimEnd(' ', '.')})")}");
+
+            return string.Join("; ", lines) + (more > 0 ? $"; and {more} more" : string.Empty);
+        }
+
+        private static string PartNames(IReadOnlyCollection<string> names)
+        {
+            var more = names.Count - MostTroubledParts;
+            return string.Join(", ", names.Take(MostTroubledParts)) + (more > 0 ? $" and {more} more" : string.Empty);
+        }
 
         public static string RequestReadyStatus(Request request) => request.ContentType == ContentType.Movie
             ? $"Good news: {request.Label} is ready to watch."
@@ -847,8 +877,8 @@ namespace Requestarr.Core.Discord
         {
             DownloadProgress.Downloading when request.AvailableSeasons?.Any() == true => $"{request.Label} (request #{request.Id}): {AvailableParts(request)} available now; the rest is downloading.",
             DownloadProgress.Downloading => $"{request.Label} (request #{request.Id}) is downloading.",
-            DownloadProgress.Stalled => $"{request.Label} (request #{request.Id}) stopped downloading. An admin has been told.",
-            DownloadProgress.Failed => $"The download for {request.Label} (request #{request.Id}) failed; another release is usually tried.",
+            DownloadProgress.Stalled => $"{TroubledPart(request)}{request.Label} (request #{request.Id}) stopped downloading. An admin has been told.{RestGoesOn(request)}",
+            DownloadProgress.Failed => $"The download for {TroubledPart(request, "some of ")}{request.Label} (request #{request.Id}) failed, and no other release has come. An admin has been told.{RestGoesOn(request)}",
             _ when request.AvailableSeasons?.Any() == true => $"{request.Label} (request #{request.Id}): {AvailableParts(request)} available now.",
             _ => $"{request.Label} (request #{request.Id}) is waiting for a release."
         };
@@ -1006,7 +1036,11 @@ namespace Requestarr.Core.Discord
 
         public static string CardFollowers(IReadOnlyCollection<string> names) => $"Following: {string.Join(", ", names)}";
 
-        public static string RequestNumber(Request request) => $"Request #{request.Id}";
+        private const string RequestNumberStart = "Request #";
+
+        public static string RequestNumber(Request request) => $"{RequestNumberStart}{request.Id}";
+
+        public static bool IsRequestNumber(string text) => text?.StartsWith(RequestNumberStart, StringComparison.Ordinal) == true;
 
         // Account events go to the admin channel.
         public static string MemberLeftAdminNotice(string name) =>
@@ -1698,7 +1732,7 @@ namespace Requestarr.Core.Discord
 
             if (request.Progress == DownloadProgress.Failed)
             {
-                return $"The download for request #{request.Id} ({request.Label}) failed{Because(request.ProgressDetail)}. {instance} usually blocklists that release and tries another by itself. **{SearchAgainLabel}** asks it to look now; **{CancelLabel}** stops the search (nothing is deleted); **{AlreadyAvailableLabel}** closes it if you have the title another way.";
+                return $"The download for request #{request.Id} ({request.Label}) failed{Because(request.ProgressDetail)}. {instance} has found no other release yet. **{SearchAgainLabel}** asks it to look now; **{CancelLabel}** stops the search (nothing is deleted); **{AlreadyAvailableLabel}** closes it if you have the title another way.";
             }
 
             return $"The download for request #{request.Id} ({request.Label}) is stuck{Because(request.ProgressDetail)}. **{SearchAgainLabel}** asks {instance} for another release (the stuck download stays in your download client until you remove it there); **{CancelLabel}** stops the search (nothing is deleted); **{AlreadyAvailableLabel}** closes it if you have the title another way.";

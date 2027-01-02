@@ -51,7 +51,7 @@ namespace Requestarr.Core.Test.Admin
             Now = Now.AddMinutes(1);
             var stuck = await SentMovie(Bob, DuneTwo);                         // a download that failed
             Radarr.QueueIssue(stuck.ExternalItemId.Value, "failed", "error", "failedPending", "Unpacking failed");
-            await Availability.CheckAllAsync();
+            await CheckUntilOutOfOptionsAsync();
             Now = Now.AddMinutes(1);
             Sonarr.Unreachable = true;                                         // an instance down
             await Monitor.CheckAllAsync();
@@ -185,7 +185,7 @@ namespace Requestarr.Core.Test.Admin
         {
             var stuck = await SentMovie(Alice, Dune);
             Radarr.QueueIssue(stuck.ExternalItemId.Value, "warning", "warning", "downloading", "The download is stalled with no connections");
-            await Availability.CheckAllAsync();
+            await CheckUntilOutOfOptionsAsync();
 
             var card = (await Walk()).LastReply;
             card.Content.Should().Contain("is stuck: The download is stalled with no connections").And.Contain("stays in your download client");
@@ -224,7 +224,7 @@ namespace Requestarr.Core.Test.Admin
             var two = await SentMovie(Bob, DuneTwo);
             Radarr.QueueIssue(one.ExternalItemId.Value, "failed", "error", "failedPending", "x");
             Radarr.QueueIssue(two.ExternalItemId.Value, "failed", "error", "failedPending", "y");
-            await Availability.CheckAllAsync();
+            await CheckUntilOutOfOptionsAsync();
 
             var card = (await Walk()).LastReply;
             var form = await Press(card, DiscordText.CancelLabel);

@@ -88,8 +88,8 @@ Each purpose belongs to one connection. If the connection for all other titles i
 | **Waiting for approval** | An admin has to answer |
 | **Request sent** | Added to the app, search started |
 | **Downloading** | In the download queue |
-| **Download stuck** | Flagged by the app or download client, or no progress for 6 hours. Only admins see the reason. |
-| **Download failed** | The app usually tries another release |
+| **Download stuck** | Something still missing had its last download refused, or not moving for 6 hours, and nothing else came for 30 minutes. Only admins see the reason. |
+| **Download failed** | The same, when the last download failed |
 | **Partly available** | Some seasons are ready |
 | **Available** | Everything that has aired or been released is ready |
 | **Removed** | Deleted from its app |

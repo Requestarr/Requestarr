@@ -41,6 +41,8 @@ namespace Requestarr.Core.Discord.Gateway
     // Labels: its buttons' labels, in order. IsCards: it uses the newer layout (cards).
     public record ChannelMessage(ulong Id, string Content, string EmbedTitle = null, string EmbedDescription = null, IReadOnlyList<string> CustomIds = null, IReadOnlyList<string> Labels = null, bool IsCards = false)
     {
+        public string EmbedFooter { get; init; }
+
         public bool Has(string route) => CustomIds != null && CustomIds.Any(id => id == route || id.StartsWith(route + ":"));
     }
 

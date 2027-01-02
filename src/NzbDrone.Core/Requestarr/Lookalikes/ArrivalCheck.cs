@@ -385,7 +385,7 @@ namespace Requestarr.Core.Lookalikes
             {
                 var settings = arrivals.Instance.Config;
                 history = arrivals.Watch.ContentType == ContentType.Movie
-                    ? await _radarr.GetMovieHistoryAsync(settings, arrivals.Watch.ItemId)
+                    ? await _radarr.GetHistoryAsync(settings, arrivals.Watch.ItemId)
                     : await _sonarr.GetSeasonHistoryAsync(settings, arrivals.Watch.ItemId, season);
                 arrivals.Histories[season ?? NoSeason] = history;
             }

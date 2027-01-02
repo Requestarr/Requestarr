@@ -1134,8 +1134,9 @@ namespace Requestarr.Core.Requests
             request.FirstCheckDue = false;
 
             var isCountNew = RecordParts(request, snapshot);
+            var change = RecordProgress(request, snapshot);
 
-            if (!RecordProgress(request, snapshot))
+            if (change == ProgressChange.None)
             {
                 if (isCountNew)
                 {
@@ -1145,15 +1146,19 @@ namespace Requestarr.Core.Requests
                 return false;
             }
 
-            if (!wasSoBeforeImport)
+            if (wasSoBeforeImport)
+            {
+                _events.PublishEvent(new AdminQueueChangedEvent());
+            }
+            else if (change == ProgressChange.Quiet)
+            {
+                await RefreshMessagesAsync(request, ownerRepost: false, toldAlready: _subscribers.ForRequest(request.Id).Select(s => s.UserId).ToList());
+            }
+            else
             {
                 await RefreshOrNotify(request, null, request.Status == RequestStatus.Available
                     ? DiscordText.RequestFulfilledNotice(request)
                     : DiscordText.RequestProgressNotice(request));
-            }
-            else
-            {
-                _events.PublishEvent(new AdminQueueChangedEvent());
             }
 
             return true;
@@ -1222,9 +1227,20 @@ namespace Requestarr.Core.Requests
             return before != (snapshot.Have, snapshot.Total);
         }
 
-        // The request saved as the snapshot says, with what changed in its history; false when nothing did.
-        private bool RecordProgress(Request request, ProgressSnapshot snapshot)
+        // What a look at a download brought. Quiet: its messages say so where they are, and nobody is pinged for it: the app is
+        // searching again, or the trouble they heard of is about more episodes, or has another reason.
+        private enum ProgressChange
         {
+            None,
+            Quiet,
+            News
+        }
+
+        // The request saved as the snapshot says, with what changed in its history.
+        private ProgressChange RecordProgress(Request request, ProgressSnapshot snapshot)
+        {
+            request.Watched = snapshot.Complete ? null : snapshot.Watched.ToList();
+
             if (snapshot.SizeLeft != request.ProgressSizeLeft)
             {
                 request.ProgressSizeLeft = snapshot.SizeLeft;
@@ -1232,13 +1248,15 @@ namespace Requestarr.Core.Requests
             }
 
             var seasons = snapshot.AvailableSeasons.Distinct().OrderBy(s => s).ToList();
-            var detail = snapshot.Progress is DownloadProgress.Stalled or DownloadProgress.Failed ? snapshot.Detail : null;
-            var changed = snapshot.Complete || snapshot.Progress != request.Progress || !seasons.SequenceEqual(request.AvailableSeasons ?? new List<int>()) || detail != request.ProgressDetail;
+            var detail = IsTrouble(snapshot.Progress) ? snapshot.Detail : null;
+            var isNewState = snapshot.Progress != request.Progress;
+            var isStillTrouble = IsTrouble(request.Progress) && IsTrouble(snapshot.Progress);
+            var isNews = snapshot.Complete || (isNewState && snapshot.Progress != DownloadProgress.None && !isStillTrouble) || !seasons.SequenceEqual(request.AvailableSeasons ?? new List<int>());
 
-            if (!changed)
+            if (!isNews && !isNewState && detail == request.ProgressDetail)
             {
                 _requests.Update(request);
-                return false;
+                return ProgressChange.None;
             }
 
             request.AvailableSeasons = seasons;
@@ -1246,24 +1264,31 @@ namespace Requestarr.Core.Requests
 
             if (snapshot.Complete)
             {
-                request.Status = RequestStatus.Available;
-                request.Progress = DownloadProgress.Imported;
-                request.Fulfilled = Clock();
-                request.ProgressSizeLeft = null;
-                _requests.Update(request);
-
-                // Ready again, after seasons were added: that news covers the seasons asked for, and others are still to tell.
-                var covered = request.EpisodesSeen == null ? snapshot.Episodes : snapshot.Episodes.Where(e => request.Seasons.Contains(Request.SeasonOf(e)));
-                SaveEpisodesSeen(request, covered.Union(request.EpisodesSeen ?? new List<int>()));
-                _audit.Record(Actor.System, "request.fulfilled", "request", request.Id.ToString(), request.ContentType == ContentType.Movie ? null : DiscordText.AvailableParts(request));
-                return true;
+                RecordReady(request, snapshot);
+                return ProgressChange.News;
             }
 
             request.Progress = snapshot.Progress;
             _requests.Update(request);
             _audit.Record(Actor.System, "request.progress", "request", request.Id.ToString(), $"{snapshot.Progress}{(seasons.Any() ? $", {DiscordText.AvailableParts(request)} available" : string.Empty)}{(detail != null ? ": " + detail : string.Empty)}");
 
-            return true;
+            return isNews ? ProgressChange.News : ProgressChange.Quiet;
+        }
+
+        private static bool IsTrouble(DownloadProgress progress) => progress is DownloadProgress.Stalled or DownloadProgress.Failed;
+
+        private void RecordReady(Request request, ProgressSnapshot snapshot)
+        {
+            request.Status = RequestStatus.Available;
+            request.Progress = DownloadProgress.Imported;
+            request.Fulfilled = Clock();
+            request.ProgressSizeLeft = null;
+            _requests.Update(request);
+
+            // Ready again, after seasons were added: that news covers the seasons asked for, and others are still to tell.
+            var covered = request.EpisodesSeen == null ? snapshot.Episodes : snapshot.Episodes.Where(e => request.Seasons.Contains(Request.SeasonOf(e)));
+            SaveEpisodesSeen(request, covered.Union(request.EpisodesSeen ?? new List<int>()));
+            _audit.Record(Actor.System, "request.fulfilled", "request", request.Id.ToString(), request.ContentType == ContentType.Movie ? null : DiscordText.AvailableParts(request));
         }
 
         public bool CanAddSeasons(Request request, RequestarrUser user, bool asAdmin) =>
@@ -1426,6 +1451,10 @@ namespace Requestarr.Core.Requests
 
             _audit.Record(admin, "request.retry", "request", request.Id.ToString());
             request.DecisionReason = null;
+
+            // It may go to another app, where the same numbers are other episodes.
+            request.Watched = new List<PartWatch>();
+            request.HistoryAsked = null;
             var (sent, item) = await SendAsync(request, instance, null, admin);
 
             await RefreshOrNotify(request, item, sent

@@ -154,12 +154,17 @@ namespace Requestarr.Core.Editions
         // came after it was searched for.
         public static bool HasArrived(Request request, int season, IReadOnlyList<LibraryFile> files)
         {
-            var edition = EditionList.Find(request.Edition);
             var there = files.Where(f => f.SeasonNumber == season).ToList();
 
-            var since = request.Replaced?.SearchedAt(season) ?? request.Requested;
-
-            return there.Any(f => f.Release != null && edition.IsIn(f.Release)) || (there.Any() && there.All(f => f.Added > since));
+            return there.Any(f => IsInVersion(request, f)) || (there.Any() && there.All(f => IsNew(request, season, f)));
         }
+
+        // Whether this episode's file came with the version, while others of its season are still to come.
+        public static bool HasArrived(Request request, EpisodeInfo episode, IReadOnlyList<LibraryFile> files) =>
+            files.Any(f => f.Id == episode.EpisodeFileId && (IsInVersion(request, f) || IsNew(request, episode.SeasonNumber, f)));
+
+        private static bool IsInVersion(Request request, LibraryFile file) => file.Release != null && EditionList.Find(request.Edition).IsIn(file.Release);
+
+        private static bool IsNew(Request request, int season, LibraryFile file) => file.Added > (request.Replaced?.SearchedAt(season) ?? request.Requested);
     }
 }

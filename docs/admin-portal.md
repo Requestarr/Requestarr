@@ -39,7 +39,7 @@ Every entry is covered. Discord stays the place members act; the portal never re
 
 | In Discord | What it is | In the portal | Task |
 |---|---|---|---|
-| A request's card (from `/admin requests` or a member's card; posted by itself when it gets stuck or fails): who asked, which instance, the state, the seasons | Every request's current state | Requests (a row per request) and the request's page | 5a |
+| A request's card (from `/admin requests` or a member's card; posted by itself while it's stuck or failed): who asked, which instance, the state, the seasons | Every request's current state | Requests (a row per request) and the request's page | 5a |
 | Its buttons (**Approve**, **Deny**, **Already available**, **Cancel**, **Add seasons**, **Switch to Dub** or **Switch to Sub**, **Delete**) | The actions valid for the request's state | The request's page, and its row in every Requests view (a menu and a trash button): the same actions, for the same states (Delete is Start removal). A show's Dub or Sub is in its page's **Edit** window, beside its series fix, like Sonarr's Edit Series | 5c |
 | Download progress (grabbed, downloading, stalled, imported, available, failed) | Where the download is | Requests (status) and the request's page, Timeline | 5a |
 | Removal cards in `#requestarr-admin` (asked, voting, kept, forced, deleted) | A removal's state | The request's page, Removal (with who pressed Keep it) and Timeline | 5a, 5c |

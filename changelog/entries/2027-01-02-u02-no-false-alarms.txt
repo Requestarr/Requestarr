@@ -1,0 +1,3 @@
+audience: users
+kind: changed
+line: **Fewer false alarms:** you're told a download is stuck or failed only when nothing else has come for 30 minutes. If it's only some episodes or albums, your message says the rest goes on.

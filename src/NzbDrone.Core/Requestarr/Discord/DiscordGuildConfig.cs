@@ -15,6 +15,9 @@ namespace Requestarr.Core.Discord
         public string AdminQueueChannelId { get; set; }
         public string AdminPanelMessageId { get; set; }
 
+        // The cards about requests whose trouble was over, which earlier versions left in the admin channel, are gone.
+        public bool OldTroubleCardsGone { get; set; }
+
         // Who asked for what with /repair, /replace and /upgrade: the admins read it, and only Requestarr posts there.
         public string AdminFeedChannelId { get; set; }
 

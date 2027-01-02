@@ -184,13 +184,13 @@ namespace Requestarr.Core.Test.Admin
         }
 
         [Test]
-        public async Task a_request_that_runs_into_trouble_gets_one_card_that_keeps_up_until_its_over()
+        public async Task a_request_that_runs_into_trouble_gets_one_card_until_its_over()
         {
             var request = await SentMovie();
             CardsFor(request.Id).Should().Be(0, "nothing about it needs an admin");
 
             Radarr.QueueIssue(request.ExternalItemId.Value, "downloading", "warning", "downloading", "stalled with no connections");
-            await Availability.CheckAllAsync();
+            await CheckUntilOutOfOptionsAsync();
             await Availability.CheckAllAsync();
 
             CardsFor(request.Id).Should().Be(1);
@@ -201,9 +201,7 @@ namespace Requestarr.Core.Test.Admin
             Radarr.Imported(request.ExternalItemId.Value);
             await Availability.CheckAllAsync();
 
-            CardsFor(request.Id).Should().Be(1, "the same card, changed where it is");
-            State(Posted(card)).Should().Be(DiscordText.FinalReady);
-            Posted(card).Buttons.Should().BeEmpty();
+            CardsFor(request.Id).Should().Be(0, "the members' feed has it");
             Reload(request.Id).TroubleMessageId.Should().BeNull("trouble later gets a card of its own");
         }
 

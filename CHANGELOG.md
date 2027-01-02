@@ -25,6 +25,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 #### Changed
 - **Libraries without an invite:** if you're already connected to the media server's owner, new libraries show up at once, and your channel no longer asks you to accept an invite that isn't there.
+- **Fewer false alarms:** you're told a download is stuck or failed only when nothing else has come for 30 minutes. If it's only some episodes or albums, your message says the rest goes on.
 
 ### For admins
 
@@ -34,6 +35,9 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### Fixed
 - **Media server invites and refusals:** an invite someone hasn't accepted yet is no longer reported as a failure or sent twice, and their libraries are put right once they accept. When your media server refuses a change, the admin message now gives its reason.
 - **Changing a member's media server account:** their libraries stay as they were until your media server accepts the new account. Before, if it refused, they were left with nothing. Anyone who lost their libraries that way gets them back on their own once the account is accepted.
+
+#### Changed
+- **Stuck and failed downloads:** the admin channel gets a card only when something is still missing and no other copy has come for 30 minutes. It names the episodes or albums and why, and goes away once the trouble is over. Old cards for finished trouble are cleared out after this update.
 
 ## 0.7.0082 (2027-01-01), with 0.7.0068 to 0.7.0082
 

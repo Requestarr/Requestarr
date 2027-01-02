@@ -1,0 +1,3 @@
+audience: admins
+kind: changed
+line: **Stuck and failed downloads:** the admin channel gets a card only when something is still missing and no other copy has come for 30 minutes. It names the episodes or albums and why, and goes away once the trouble is over. Old cards for finished trouble are cleared out after this update.

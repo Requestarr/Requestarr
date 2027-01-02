@@ -32,7 +32,7 @@ Members use only Discord.
 
 ### Fix a stuck or failed download
 
-1. Open its card from **Pending queue**. The card says what went wrong.
+1. Open its card from **Pending queue**. The card says what went wrong, and for which episodes or albums.
 2. Press **Search again** for another release, or **Try adding again** if the title never reached the app.
 
 ### Switch a show between Dub and Sub
