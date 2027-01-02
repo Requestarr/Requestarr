@@ -25,7 +25,7 @@ record: after the automation has looked at every screenshot against its item's E
      is --fail), records the results on the dev stack's checklist (the automation's server; it must run that commit) and
      marks the run reviewed. QA never takes them.
 verify: whether the run for SHA is ready for the promotion (release.sh promote-qa): a full run that passed the suite,
-     every live check and every item, reviewed. Exit 0 ready, 1 not (the reasons are printed), 3 no run for SHA.
+     every live check, every web check and every item, reviewed. Exit 0 ready, 1 not (the reasons are printed), 3 no run for SHA.
 summary: the run's results in Markdown, for the promotion pull request.
 
 The checks each item may name are CHECKS below ("Checked automatically: the <name> check."); .github/checklist_check.py
@@ -164,6 +164,9 @@ CHECKS = {
     "live music removals": Check("live", "LiveMusicFixture", "requests", ("[album removed]", "[artist gone]")),
     "live music quality": Check("live", "LiveMusicFixture", "requests", ("[higher]", "[lower]")),
 }
+
+# Every web check must pass in a run, whether or not an item names it: one failing unseen went to QA twice.
+WEB_CHECKS = {c.target for c in CHECKS.values() if c.kind == "web"} | {"imported_members"}
 
 # An item (QA-CHECKLIST.md): "- **Name**", "  - Steps:" over "    1. ...", "  - Expect:" over "    - ...", then who checks it.
 ITEM = re.compile(r"^- \*\*([^*]+)\*\*$")
@@ -824,6 +827,14 @@ SEED_OWNER = "Automated check"
 SEED_FOLLOWER = "Automated check follower"
 SEED_TITLE = "Automated check: "
 SEED_PEOPLE = (SEED_OWNER, SEED_FOLLOWER)
+# A Dev just reset has too few requests for the request views check: the letter bar shows from five first letters on, and
+# the list must be long enough to scroll. With fewer than this many, made-up titles under every letter are added, asked
+# for long ago so the other checks' requests stay at the top.
+ENOUGH_REQUESTS = 60
+SEED_LETTERS = "BCDEFGHIJKLMNOPQRSTUVWXYZ"
+TITLES_A_LETTER = 2
+LONG_AGO = "2001-01-01 00:00:00Z"
+SEED_LETTER_TITLE = "%s title %d (Automated check)"
 # The request views check's requests by name (after SEED_TITLE): what the follower follows, their own, and the one in the
 # test Sonarr. QaWebChecksFixture names them the same.
 FOLLOWED = "followed"
@@ -918,7 +929,18 @@ def seed_check_rows(con, series=None):
     known = known_servers(con)
     if known:
         set_known_servers(con, known + [dict(MADE_UP_SERVER, bot=known[0]["bot"])])
-    return len(rows) + seed_sonarr_request(con, owner, series, now) + seed_language_asks(con, owner, follower, now)
+    return (len(rows) + seed_sonarr_request(con, owner, series, now) + seed_language_asks(con, owner, follower, now)
+            + seed_letter_titles(con, owner))
+
+
+def seed_letter_titles(con, owner):
+    """Titles under every letter when there are too few requests for the letter bar. How many were added."""
+    if con.execute("SELECT COUNT(*) FROM Requests").fetchone()[0] >= ENOUGH_REQUESTS:
+        return 0
+    titles = [SEED_LETTER_TITLE % (letter, n + 1) for letter in SEED_LETTERS for n in range(TITLES_A_LETTER)]
+    con.executemany("INSERT INTO Requests (OwnerUserId, ContentType, Title, Year, Status, MonitorFutureSeasons, Requested, Progress) "
+                    "VALUES (?, 1, ?, 2001, 7, 0, ?, 0)", [(owner, title, LONG_AGO) for title in titles])
+    return len(titles)
 
 
 def seed_language_asks(con, owner, asker, now):
@@ -1038,7 +1060,8 @@ def remove_check_data(con):
     people, what was done to them (follows, removals with their keeps and prompts), removals the checks' sign-in started,
     and the audit entries the checks wrote. How many audit entries went."""
     people = [r[0] for r in con.execute("SELECT Id FROM RequestarrUsers WHERE DisplayName IN (%s) AND ImportedFrom IS NULL" % marks(SEED_PEOPLE), SEED_PEOPLE)]
-    requests = [r[0] for r in con.execute("SELECT Id FROM Requests WHERE Title LIKE ?", (SEED_TITLE + "%",))]
+    requests = [r[0] for r in con.execute("SELECT Id FROM Requests WHERE Title LIKE ? OR Title LIKE ?",
+                                          (SEED_TITLE + "%", "_ title % (Automated check)"))]
     removals = [r[0] for r in con.execute("SELECT Id FROM RemovalProposals WHERE RequestId IN (%s) OR InitiatedByName LIKE ?" % marks(requests),
                                           requests + [ACCOUNT + "%"])]
     for table in ("RemovalFlags", "RemovalPrompts"):
@@ -1126,11 +1149,13 @@ def run(args):
                                                 lambda: run_one_live(LIVE_ON_RUNNING_STACK, out, live_env_for(out, env, commit)))
             suite = timed("full suite (the rest of its run on GitHub)", timings, lambda: finish_suite(suite_run, out))
         results = results_for(items, web, live)
+        web_passed = web_passes(web) if only in (None, "web") else {}
         # The parts overlap, so the run's time is the clock's, not the sum of theirs.
         total = time.monotonic() - started
         save_run(out, {"commit": commit, "only": only, "suite": suite, "live": {f: passed for f, (passed, _) in live.items()},
+                       "web": web_passed,
                        "results": results, "reviewed": False, "timings": timings, "seconds": round(total)})
-        failed = failures(suite, live)
+        failed = failures(suite, live, web_passed)
         # Reported before the reset, which changes no result.
         report(results, failed, out, total)
     finally:
@@ -1156,7 +1181,7 @@ def not_rerunnable(run_data, commit):
         return "There's no full run of %s to finish: python3 docker/qa_checks.py run" % commit[:7]
     if not (run_data.get("suite") or {}).get("ok"):
         return "The full suite failed: fix it on dev and run everything again."
-    if any(r["kind"] != "live" and not r["passed"] for r in run_data["results"]):
+    if any(r["kind"] != "live" and not r["passed"] for r in run_data["results"]) or not all((run_data.get("web") or {}).values()):
         return "A web check failed: only live checks can be run again on their own."
     failed = failed_live(run_data)
     if not failed:
@@ -1193,7 +1218,7 @@ def rerun(args):
             live[LIVE_ON_RUNNING_STACK] = run_one_live(LIVE_ON_RUNNING_STACK, out, live_env_for(out, env, commit))
         finish_run(run_data, live, sorted(checks), because, time.monotonic() - started)
         save_run(out, run_data)
-        report(run_data["results"], failures(run_data["suite"], live), out, run_data["seconds"])
+        report(run_data["results"], failures(run_data["suite"], live, run_data["web"]), out, run_data["seconds"])
     finally:
         reset_dev_after(env)
     return 1 if failed_live(run_data) else 0
@@ -1210,10 +1235,16 @@ def finish_run(run_data, live, checks, because, seconds):
     run_data["seconds"] += round(seconds)
 
 
-def failures(suite, live):
-    """What failed beside the checklist's items: the full suite (None: this run left it out) and live checks."""
+def web_passes(web):
+    """Which web checks passed: one that left no result didn't."""
+    return {name: bool(web.get(name, {}).get("passed")) for name in WEB_CHECKS | set(web)}
+
+
+def failures(suite, live, web):
+    """What failed beside the checklist's items: the full suite (None: this run left it out), live checks and web checks."""
     failed = ["the full suite"] if suite and not suite.get("ok") else []
-    return failed + ["the live check " + fixture for fixture, (passed, _) in sorted(live.items()) if not passed]
+    failed += ["the live check " + fixture for fixture, (passed, _) in sorted(live.items()) if not passed]
+    return failed + ["the web check " + name for name, passed in sorted(web.items()) if not passed]
 
 
 def report(results, failed, out, total):
@@ -1336,6 +1367,8 @@ def not_ready(run_data, commit):
     missing = [f for f in LIVE + [LIVE_ON_RUNNING_STACK] if f not in (run_data.get("live") or {})]
     if missing and not run_data.get("only"):
         reasons.append("live checks that didn't run: " + ", ".join(missing))
+    web = run_data.get("web") or {}
+    reasons += ["the web check %s failed or didn't run" % name for name in sorted(WEB_CHECKS | set(web)) if not web.get(name)]
     reasons += ["the item \"%s\" failed (the %s check)" % (r["name"], r["check"]) for r in run_data["results"] if not r["passed"]]
     if not run_data.get("reviewed"):
         reasons.append("nobody looked at the screenshots yet (record, with --fail for any that don't match)")
@@ -1354,7 +1387,7 @@ def verify(args):
     if reasons:
         print("Refused: QA gets %s only once every check passed on dev. Fix it on dev and run the checks again." % commit[:7])
         return 1
-    print("The automated checks passed on dev @ %s: the full suite, %d live checks and %d checklist items." % (commit[:7], len(run_data["live"]), len(run_data["results"])))
+    print("The automated checks passed on dev @ %s: the full suite, %d live checks, %d web checks and %d checklist items." % (commit[:7], len(run_data["live"]), len(run_data["web"]), len(run_data["results"])))
     return 0
 
 
@@ -1363,6 +1396,7 @@ def summary_text(run_data):
     live = run_data["live"]
     lines = ["- **Full suite:** %(passed)d passed, %(failed)d failed, %(skipped)d skipped (%(url)s)." % suite,
              "- **Live checks on the dev server:** %d of %d passed (%s)." % (sum(live.values()), len(live), ", ".join(sorted(live))),
+             "- **Web app checks on the dev stack:** %d of %d passed." % (sum(run_data["web"].values()), len(run_data["web"])),
              "- **Checklist items:** %d of %d passed, screenshots looked at:" % (sum(1 for r in run_data["results"] if r["passed"]), len(run_data["results"]))]
     lines += ["  - %s: %s" % (r["name"], r["evidence"].strip().splitlines()[0]) for r in run_data["results"]]
     lines += ["- **Run again:** %s, which first failed for a reason outside Requestarr: %s" % (", ".join(r["checks"]), r["because"])
@@ -1448,7 +1482,7 @@ Tests	Test	2026-11-24T06:08:59Z Tests (full): 1 failed, 683 passed, 14 skipped""
 
 def a_ready_run():
     return {"commit": "abc", "only": None, "suite": {"passed": 683, "failed": 0, "skipped": 14, "ok": True, "url": "the run"},
-            "live": {f: True for f in LIVE + [LIVE_ON_RUNNING_STACK]}, "reviewed": True, "seconds": 1800,
+            "live": {f: True for f in LIVE + [LIVE_ON_RUNNING_STACK]}, "web": {name: True for name in WEB_CHECKS}, "reviewed": True, "seconds": 1800,
             "results": [{"name": "Build number", "check": "web app status page", "kind": "web", "passed": True, "evidence": "Version shown 0.7.0005-dev.abc\nmore"}]}
 
 
@@ -1542,11 +1576,14 @@ def self_test():
                                                                 {"databaseId": 1, "status": "completed", "conclusion": "success"}]) == 1),
         ("a run still going is waited for", usable_run([{"databaseId": 3, "status": "in_progress", "conclusion": ""}]) == 3),
         ("a failed run isn't used again", usable_run([{"databaseId": 2, "status": "completed", "conclusion": "failure"}]) is None),
-        ("a run names the live checks and suite that failed", failures({"ok": False}, {"B": (False, ""), "A": (True, "")}) == ["the full suite", "the live check B"]),
-        ("a partial run has no suite to fail", failures(None, {"A": (True, "")}) == []),
+        ("a run names the live checks and suite that failed", failures({"ok": False}, {"B": (False, ""), "A": (True, "")}, {}) == ["the full suite", "the live check B"]),
+        ("a partial run has no suite to fail", failures(None, {"A": (True, "")}, {}) == []),
+        ("a web check no item names still fails the run", failures(None, {}, {"paging": False, "add_members": True}) == ["the web check paging"]),
+        ("and one that left no result", web_passes({"paging": {"passed": True}})["paging"] and not web_passes({})["paging"]),
         ("a ready run", not_ready(ready, "abc") == []),
         ("a failed item refuses", any("\"Build number\" failed" in r for r in not_ready(dict(ready, results=[dict(ready["results"][0], passed=False)]), "abc"))),
         ("a failed live check refuses", any("LiveQaFixture failed" in r for r in not_ready(dict(ready, live=dict(ready["live"], LiveQaFixture=False)), "abc"))),
+        ("a failed web check refuses", any("web check paging" in r for r in not_ready(dict(ready, web=dict(ready["web"], paging=False)), "abc"))),
         ("a partial run refuses", any("partial" in r for r in not_ready(dict(ready, only="web"), "abc"))),
         ("a failed suite refuses", any("suite" in r for r in not_ready(dict(ready, suite=dict(ready["suite"], ok=False)), "abc"))),
         ("screenshots not looked at refuses", any("screenshots" in r for r in not_ready(dict(ready, reviewed=False), "abc"))),
@@ -1559,13 +1596,13 @@ def self_test():
          and lane_compose_env(lanes[0])["STACK_REQUESTARR_PORT"] == "0"),
         ("each lane its own names, project and ports", lanes[2]["QA_CHECKS_LANE"] == "lane3-" and lanes[2]["LIVE_COMPOSE_PROJECT"] == "requestarr-dev-lane3"
          and len(lane_ports | {"37878", "38989", "38686"}) == 3 * len(LIVE_LANES) + 3),
-        ("the checks' requests seeded", seeded_and_cleaned()[0] == 10),
+        ("the checks' requests seeded, with titles under every letter when there are few", seeded_and_cleaned()[0] == 10 + len(SEED_LETTERS) * TITLES_A_LETTER),
         ("two Dub requests with the follower's ask to switch to Sub waiting", seeded_and_cleaned()[4]["asks"] ==
          [(SEED_TITLE + name, DUB, SUB, 0, SEED_FOLLOWER) for name, _ in ANIME_ASKS]),
         ("the made-up follower follows the denied one", seeded_and_cleaned()[4]["follows"] == [(SEED_FOLLOWER, SEED_TITLE + FOLLOWED, 2)]),
         ("no request in the test Sonarr without its series", seeded_and_cleaned()[4]["in sonarr"] == []),
         ("with it, one in that Sonarr's library with its page known",
-         with_series[0] == 11 and with_series[4]["in sonarr"] == [(2, 17, CHECK_SERIES_TVDB, "severance")]),
+         with_series[0] == seeded_and_cleaned()[0] + 1 and with_series[4]["in sonarr"] == [(2, 17, CHECK_SERIES_TVDB, "severance")]),
         ("a made-up server remembered for the checks, then forgotten", seeded_and_cleaned()[3] == (["7", MADE_UP_SERVER["id"]], ["7"])),
         ("and everything the checks did removed, the owner's own kept",
          with_series[1:3] == (1, {"RequestarrUsers": 1, "Requests": 1, "RemovalProposals": 1, "RemovalFlags": 0, "RequestSubscribers": 0, "LanguageSwitches": 0,
@@ -1573,6 +1610,7 @@ def self_test():
         ("a failed live check can run again on its own", not_rerunnable(one_failed, "abc") is None),
         ("but not in another commit's run, or a partial one", all(not_rerunnable(r, "abc") for r in (None, dict(one_failed, commit="def"), dict(one_failed, only="live")))),
         ("nor when the full suite failed", "full suite" in not_rerunnable(dict(one_failed, suite={"ok": False}), "abc")),
+        ("nor when one no item names failed", "web check" in not_rerunnable(dict(one_failed, web={"paging": False}), "abc")),
         ("nor when a web check failed", "web check" in not_rerunnable(dict(one_failed, results=[{"kind": "web", "passed": False}]), "abc")),
         ("nor when nothing failed", "Nothing" in not_rerunnable(ready, "abc")),
         ("nor twice", "again" in not_rerunnable(dict(one_failed, reruns=finished["reruns"]), "abc")),
