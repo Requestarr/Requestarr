@@ -316,7 +316,10 @@ namespace Requestarr.Core.MediaServers
         {
             try
             {
-                return Connected(token).Where(p => !string.IsNullOrEmpty(p.Title)).GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().Title);
+                return Connected(token)
+                    .Where(p => !string.IsNullOrEmpty(p.Title))
+                    .GroupBy(p => p.Id)
+                    .ToDictionary(g => g.Key, g => g.First().Title);
             }
             catch (MediaServerException)
             {

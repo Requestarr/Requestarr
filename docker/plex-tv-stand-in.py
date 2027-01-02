@@ -312,8 +312,9 @@ class StandIn(BaseHTTPRequestHandler):
             asked = urllib.parse.parse_qs(path.query)
             with lock:
                 for share_id in [i for i, share in shares.items() if ending(share, asked)]:
-                    ended = shares.pop(share_id)
-                    connected.discard(account_of(ended["username"] or ended["email"]))
+                    shares.pop(share_id)
+                # As if the two never were connected: the next check's invite waits again.
+                connected.difference_update(account_of(name) for name in asked.get("username", []))
                 save_shares()
             return self.answer(204, {})
         return self.share_call(lambda share: shares.pop(share["id"]))
@@ -382,19 +383,20 @@ class StandIn(BaseHTTPRequestHandler):
         shared = body.get("shared_server", {})
         settings = body.get("sharing_settings") or {}
         invited = shared.get("invited_email", "")
+        account = account_of(invited)
         libraries = shared_sections(shared.get("library_section_ids", []))
         if libraries is None:
             return self.answer(404, {})
         with lock:
-            if any(account_of(invited) == account_of(s["username"] or s["email"]) for s in shares.values()):
+            if any(account == account_of(s["username"] or s["email"]) for s in shares.values()):
                 refusal = ElementTree.Element("Response", code="400", status="You're already sharing this server with %s. "
                                               "Please edit your existing share." % invited)
                 return self.answer(400, xml_answer(refusal), "application/xml")
             share = add_share(username="" if "@" in invited else invited, email=invited if "@" in invited else "",
                               sections=libraries, settings=dict(settings))
-            if account_of(invited) in connected:
+            if account in connected:
                 # Someone connected already has nothing to accept.
-                share.update(username=account_of(invited), accepted=int(time.time()))
+                share.update(username=account, accepted=int(time.time()))
                 save_shares()
         print("Shared the test Plex with %s" % invited, flush=True)
         # plex.tv answers an invite with the new share.

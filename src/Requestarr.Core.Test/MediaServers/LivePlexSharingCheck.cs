@@ -126,13 +126,14 @@ namespace Requestarr.Core.Test.MediaServers
                 var request = Mocker.Resolve<IMediaServerAccessRequestRepository>().GetPendingForUser(user.Id).Single();
                 var approved = await people.DecideMediaLinkAsync(request.Id, true, Admin);
                 var shared = await LibrariesAsync("[invite]", MovieAndTv);
-                var told = await Latest(live, channel, "invite sent");
-                var noted = await Latest(live, live.AdminFeedChannel, "invite sent");
+                var (news, next) = InviteWaits ? ("invite sent", "Accept it in Plex") : ("libraries shared", "in your Plex now");
+                var told = await Latest(live, channel, news);
+                var noted = await Latest(live, live.AdminFeedChannel, news);
                 Log($"[invite] asked: {Hidden(asked.Message)} | approved: {Hidden(approved.Message)} | {AccountInLog} has: {Describe(shared)}");
                 Log($"[invite] their channel, read back: \"{Hidden(told)}\" | the admin channel: \"{Hidden(noted)}\"");
                 Stored("[invite]", user.Id);
                 shared.Should().BeEquivalentTo(MovieAndTv);
-                told.Should().Contain(Account).And.Contain("Accept it in Plex");
+                told.Should().Contain(Account).And.Contain(next);
                 noted.Should().Contain(Account);
 
                 await SetupStepsAsync(live, user.Id, channel);

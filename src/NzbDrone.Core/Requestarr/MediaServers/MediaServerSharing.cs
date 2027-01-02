@@ -301,7 +301,7 @@ namespace Requestarr.Core.MediaServers
 
             if (invited)
             {
-                await ToldSharedAsync(user, account, wanted, IsIn(server, account));
+                await ToldSharedAsync(server, user, account, wanted);
             }
         }
 
@@ -399,39 +399,45 @@ namespace Requestarr.Core.MediaServers
         private static List<string> Target(MediaServerAccount account, IEnumerable<string> keys) =>
             keys.Union(account.KeptLibraries ?? new List<string>()).OrderBy(k => k, StringComparer.Ordinal).ToList();
 
-        // Brings the share on the server to these libraries; true when that took a new one. Relinked to another account, the
-        // old account's share ends only once the new one's is made: refused, they keep what they had.
+        // Brings the share on the server to these libraries; true when that took a new one.
         private bool Apply(IMediaServer server, MediaServerAccount account, List<string> keys)
         {
-            var isMoved = account.RemoteShareId != null && account.SharedWith != account.Username && !IsUnderItsOtherName(server, account);
-
-            if (!isMoved)
+            if (account.RemoteShareId != null && account.SharedWith != account.Username && !IsUnderItsOtherName(server, account))
             {
-                var invited = BringTo(server, account, keys);
-                SaveShare(account);
-
-                return invited;
+                return Move(server, account, keys);
             }
 
-            var left = new MediaServerAccount { Provider = account.Provider, Username = account.SharedWith, Added = account.Added };
-            HandShare(account, left);
+            var invited = BringTo(server, account, keys);
+            SaveShare(account);
+
+            return invited;
+        }
+
+        // Relinked to another account: the old account's share ends only once the new one's is made. Refused, they keep what
+        // they had.
+        private bool Move(IMediaServer server, MediaServerAccount account, List<string> keys)
+        {
+            var previous = new MediaServerAccount { Provider = account.Provider, Username = account.SharedWith, Added = account.Added };
+            bool invited;
+
+            HandShare(account, previous);
 
             try
             {
-                var invited = BringTo(server, account, keys);
-
-                // Nobody's now, as an unlinked account's: the scheduled check ends it if the server can't be reached for it.
-                _accounts.Insert(left);
-                SaveShare(account);
-                LetGoWhenReachable(left);
-
-                return invited;
+                invited = BringTo(server, account, keys);
             }
             catch (MediaServerException)
             {
-                HandShare(left, account);
+                HandShare(previous, account);
                 throw;
             }
+
+            // Nobody's now, as an unlinked account's: the scheduled check ends it if the server can't be reached for it.
+            _accounts.Insert(previous);
+            SaveShare(account);
+            LetGoWhenReachable(previous);
+
+            return invited;
         }
 
         // The share one record knows is the other's from now on.
@@ -644,7 +650,7 @@ namespace Requestarr.Core.MediaServers
         }
 
         // Whether a new share needs no accepting: a server lets someone already connected to its owner in at once.
-        private bool IsIn(IMediaServer server, MediaServerAccount account)
+        private bool IsAccepted(IMediaServer server, MediaServerAccount account)
         {
             try
             {
@@ -659,12 +665,16 @@ namespace Requestarr.Core.MediaServers
 
         // The member in their channel (what to do next, if anything), the admins in their feed: nothing needs them. A share that
         // failed does, and is in the admin channel.
-        private async Task ToldSharedAsync(RequestarrUser user, MediaServerAccount account, IReadOnlyList<MediaServerLibrary> libraries, bool isIn)
+        private async Task ToldSharedAsync(IMediaServer server, RequestarrUser user, MediaServerAccount account, IReadOnlyList<MediaServerLibrary> libraries)
         {
             var titles = libraries.Select(l => l.Title).ToList();
-            var (forMember, forAdmins) = isIn
-                ? (DiscordText.MediaServerShared(account.Provider, account.Username, titles), DiscordText.MediaServerSharedAdminNotice(user.DisplayName, account.Provider, account.Username, titles))
-                : (DiscordText.MediaServerInviteSent(account.Provider, account.Username, titles), DiscordText.MediaServerInviteAdminNotice(user.DisplayName, account.Provider, account.Username, titles));
+            var isAccepted = IsAccepted(server, account);
+            var forMember = isAccepted
+                ? DiscordText.MediaServerShared(account.Provider, account.Username, titles)
+                : DiscordText.MediaServerInviteSent(account.Provider, account.Username, titles);
+            var forAdmins = isAccepted
+                ? DiscordText.MediaServerSharedAdminNotice(user.DisplayName, account.Provider, account.Username, titles)
+                : DiscordText.MediaServerInviteAdminNotice(user.DisplayName, account.Provider, account.Username, titles);
 
             await PostAsync(user.PrivateChannelId, forMember);
             await PostAsync(_guildSetup.GetConfig()?.AdminFeedChannelId, forAdmins, isQuiet: true);

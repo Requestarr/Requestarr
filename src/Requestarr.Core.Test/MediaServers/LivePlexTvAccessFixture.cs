@@ -17,11 +17,12 @@ namespace Requestarr.Core.Test.MediaServers
 {
     // Live: nobody loses their libraries, against real plex.tv with the two throwaway Plex accounts (PlexTvTestAccounts). The
     // test member is connected to the test server owner already, and is linked with every type off; then access is given,
-    // an update's checks run, the link goes by their email and back, a move to another account is refused and then goes through, all access is
-    // turned off and on, they're suspended and back, unlinked and linked again, and a share Plex no longer has comes back,
-    // also for one an earlier version left failed. After each step what plex.tv shares with them is read back. At the end
-    // every share and invite the check made is ended; the accounts stay connected, for the QA stack's share. Discord isn't
-    // used. Never runs in CI (ManualTest). Needs the dev stack's test Plex claimed by the test server owner.
+    // an update's checks run, the link goes by their email and back, a move to another account is refused and then goes
+    // through, all access is turned off and on, they're suspended and back, unlinked and linked again, and a share Plex no
+    // longer has comes back, also for one an earlier version left failed. After each step what plex.tv shares with them is
+    // read back. At the end every share and invite the check made is ended; the accounts stay connected, for the QA stack's
+    // share. Discord isn't used. Never runs in CI (ManualTest). Needs the dev stack's test Plex claimed by the test server
+    // owner.
     [TestFixture]
     [ManualTest]
     public class LivePlexTvAccessFixture : DbTest
@@ -39,7 +40,6 @@ namespace Requestarr.Core.Test.MediaServers
         private string _member;
         private MediaServerSharing _sharing;
         private int _user;
-        private int _told;
 
         [Test]
         public async Task nobody_loses_their_libraries_on_plex_tv()
@@ -186,18 +186,15 @@ namespace Requestarr.Core.Test.MediaServers
             Account().ShareError.Should().BeNull();
         }
 
-        private void Shared(string tag, string step, params string[] libraries) => Shared(tag, step, _told, libraries);
-
-        // What plex.tv shares with the test member now, and how often an admin was told of a failure so far.
-        private void Shared(string tag, string step, int told, params string[] libraries)
+        // What plex.tv shares with the test member now, and that no admin was told of a failure.
+        private void Shared(string tag, string step, params string[] libraries)
         {
-            _told = told;
             var share = _plex.EveryShare().SingleOrDefault(s => s.IsFor(_member));
             var titles = (share?.Libraries ?? Array.Empty<string>()).Select(k => _settings.Libraries.Single(l => l.Key == k).Title).ToList();
             Log($"{tag} {step}: {(titles.Count == 0 ? "no libraries" : string.Join(", ", titles))}; Requestarr has it as {Account()?.ShareStatus.ToString() ?? "unlinked"}{(Account()?.ShareError is { } error ? $", {error}" : string.Empty)}");
 
             titles.Should().BeEquivalentTo(libraries);
-            Posted(AdminChannel).Should().HaveCount(told);
+            Posted(AdminChannel).Should().BeEmpty();
         }
 
         private List<string> Posted(ulong channel) =>
