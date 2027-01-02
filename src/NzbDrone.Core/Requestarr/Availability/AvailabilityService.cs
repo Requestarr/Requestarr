@@ -526,10 +526,13 @@ namespace Requestarr.Core.Availability
             // more of the season is on its way. Which of its episodes are the new version isn't known, so there's no count.
             var isReplacing = EditionReplacement.IsAsked(instance, request.ContentType, request.Edition);
 
+            var missing = asked.Where(e => !e.HasFile);
+
             if (isReplacing)
             {
                 var files = await _backends.ApiFor(instance).GetFilesAsync(instance.Config, itemId);
                 available = available.Where(s => !queue.Any(q => q.SeasonNumber == null || q.SeasonNumber == s) && EditionReplacement.HasArrived(request, s, files)).ToList();
+                missing = asked.Where(e => !available.Contains(e.SeasonNumber) && !EditionReplacement.HasArrived(request, e, files));
                 (have, total) = (0, 0);
             }
 
@@ -537,7 +540,7 @@ namespace Requestarr.Core.Availability
             var isComplete = aired.Any() && available.Count == aired.Count;
             var snapshot = isComplete
                 ? new ProgressSnapshot(true, available, DownloadProgress.Imported, null, null)
-                : await JudgeAsync(request, instance, MissingEpisodes(asked.Where(e => !available.Contains(e.SeasonNumber) && (isReplacing || !e.HasFile)), queue, now), queue, available);
+                : await JudgeAsync(request, instance, MissingEpisodes(missing, queue, now), queue, available);
             var withFiles = episodes.Where(e => e.HasFile).ToList();
 
             return snapshot with
@@ -587,13 +590,27 @@ namespace Requestarr.Core.Availability
             var now = Clock();
             var history = new List<EpisodeHistoryEvent>();
 
-            if (DownloadJudge.AsksHistory(request, missing, queue, now))
+            if (request.IsTracked && DownloadJudge.AsksHistory(request, missing, queue, now))
             {
-                history = await _backends.ApiFor(instance).GetHistoryAsync(instance.Config, request.ExternalItemId.Value);
+                history = await HistoryAsync(request, instance);
                 request.HistoryAsked = now;
             }
 
             return DownloadJudge.Judge(request, missing, queue, history, available, now);
+        }
+
+        // Only says more about a failure: without it, the rest of the check still counts.
+        private async Task<List<EpisodeHistoryEvent>> HistoryAsync(Request request, BackendInstance instance)
+        {
+            try
+            {
+                return await _backends.ApiFor(instance).GetHistoryAsync(instance.Config, request.ExternalItemId.Value);
+            }
+            catch (BackendException ex)
+            {
+                _logger.Debug(ex, "Request {0}: its history on {1} could not be read", request.Id, instance.Name);
+                return new List<EpisodeHistoryEvent>();
+            }
         }
 
         public async Task SetUpWebhooksAsync()

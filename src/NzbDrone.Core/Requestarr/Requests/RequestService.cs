@@ -1228,7 +1228,7 @@ namespace Requestarr.Core.Requests
         }
 
         // What a look at a download brought. Quiet: its messages say so where they are, and nobody is pinged for it: the app is
-        // searching again, or another episode joined the trouble they heard of.
+        // searching again, or the trouble they heard of is about more episodes, or has another reason.
         private enum ProgressChange
         {
             None,
@@ -1250,7 +1250,8 @@ namespace Requestarr.Core.Requests
             var seasons = snapshot.AvailableSeasons.Distinct().OrderBy(s => s).ToList();
             var detail = snapshot.Progress is DownloadProgress.Stalled or DownloadProgress.Failed ? snapshot.Detail : null;
             var isNewState = snapshot.Progress != request.Progress;
-            var isNews = snapshot.Complete || (isNewState && snapshot.Progress != DownloadProgress.None) || !seasons.SequenceEqual(request.AvailableSeasons ?? new List<int>());
+            var isStillTrouble = IsTrouble(request.Progress) && IsTrouble(snapshot.Progress);
+            var isNews = snapshot.Complete || (isNewState && snapshot.Progress != DownloadProgress.None && !isStillTrouble) || !seasons.SequenceEqual(request.AvailableSeasons ?? new List<int>());
 
             if (!isNews && !isNewState && detail == request.ProgressDetail)
             {
@@ -1273,6 +1274,8 @@ namespace Requestarr.Core.Requests
 
             return isNews ? ProgressChange.News : ProgressChange.Quiet;
         }
+
+        private static bool IsTrouble(DownloadProgress progress) => progress is DownloadProgress.Stalled or DownloadProgress.Failed;
 
         private void RecordReady(Request request, ProgressSnapshot snapshot)
         {
@@ -1448,6 +1451,10 @@ namespace Requestarr.Core.Requests
 
             _audit.Record(admin, "request.retry", "request", request.Id.ToString());
             request.DecisionReason = null;
+
+            // It may go to another app, where the same numbers are other episodes.
+            request.Watched = new List<PartWatch>();
+            request.HistoryAsked = null;
             var (sent, item) = await SendAsync(request, instance, null, admin);
 
             await RefreshOrNotify(request, item, sent

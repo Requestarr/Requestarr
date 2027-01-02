@@ -172,10 +172,11 @@ namespace Requestarr.Core.Requests
         // A ready show in the feed: whoever follows it there hears about each new episode, in any season.
         public bool IsWatchedForEpisodes => Status == RequestStatus.Available && ContentType == ContentType.Tv && FeedMessageId != null && ExternalItemId.HasValue;
 
-        // The parts that are out of options, and whether anything else it misses can still come.
+        // The parts that are out of options.
         public IReadOnlyList<PartWatch> Troubled => Watched?.Where(w => w.IsInTrouble).ToList() ?? new List<PartWatch>();
 
-        public bool IsPartlyInTrouble => Troubled.Count > 0 && Troubled.Count < Watched.Count;
+        // Anything else it asked for is there, or can still come.
+        public bool IsPartlyInTrouble => Troubled.Count > 0 && Troubled.Count < Math.Max(Watched.Count, PartsTotal);
 
         public bool HasRequester => OwnerUserId != NoRequester;
 

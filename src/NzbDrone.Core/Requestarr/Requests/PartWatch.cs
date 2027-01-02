@@ -40,7 +40,15 @@ namespace Requestarr.Core.Requests
         // It has waited long enough for another download: out of options.
         public bool IsInTrouble { get; set; }
 
-        // The downloads its app refused or called failed, each with what it still had to get then.
-        public Dictionary<string, long> Refused { get; set; } = new();
+        // The downloads its app refused or called failed.
+        public List<RefusedDownload> Refused { get; set; } = new();
+    }
+
+    // Download: its ID in the app, or its release's name. SizeLeft: what it still had to get when it was refused. (A list, as
+    // a stored dictionary's keys change their case.)
+    public class RefusedDownload
+    {
+        public string Download { get; set; }
+        public long SizeLeft { get; set; }
     }
 }

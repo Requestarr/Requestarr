@@ -76,7 +76,8 @@ namespace Requestarr.Core.Availability
 
             foreach (var entry in refused)
             {
-                watch.Refused[KeyOf(entry)] = entry.SizeLeft;
+                watch.Refused.RemoveAll(r => r.Download == KeyOf(entry));
+                watch.Refused.Add(new RefusedDownload { Download = KeyOf(entry), SizeLeft = entry.SizeLeft });
             }
 
             if (coming.Count > 0)
@@ -144,7 +145,7 @@ namespace Requestarr.Core.Availability
         // An app that looks at a refused download again forgets for a moment that it refused it. It's the same download, so
         // it counts as new only once it gets more of its files.
         private static bool IsRefusedStill(QueueEntry entry, PartWatch watch) =>
-            watch.Refused.TryGetValue(KeyOf(entry), out var left) && left == entry.SizeLeft;
+            watch.Refused.Exists(r => r.Download == KeyOf(entry) && r.SizeLeft == entry.SizeLeft);
 
         // An entry that names no episode or album is for its season, or for everything.
         private static bool IsFor(QueueEntry entry, MissingPart part) => entry.PartId is { } id ? id == part.Id : entry.SeasonNumber == null || part.Season == null || entry.SeasonNumber == part.Season;
@@ -159,7 +160,7 @@ namespace Requestarr.Core.Availability
             TroubleSince = watch.TroubleSince,
             HasFailed = watch.HasFailed,
             Reason = watch.Reason,
-            Refused = new Dictionary<string, long>(watch.Refused)
+            Refused = watch.Refused.ToList()
         };
 
         private static string KeyOf(QueueEntry entry) => entry.DownloadId ?? entry.Title ?? string.Empty;

@@ -830,7 +830,7 @@ namespace Requestarr.Core.Discord
 
         private static string TroubledPart(Request request, string part = "Some of ") => request.IsPartlyInTrouble ? part : string.Empty;
 
-        private static string RestGoesOn(Request request) => request.IsPartlyInTrouble ? " The rest goes on." : string.Empty;
+        private static string RestGoesOn(Request request) => request.Troubled.Count > 0 && request.Troubled.Count < request.Watched.Count ? " The rest goes on." : string.Empty;
 
         // Named on a card by themselves; the rest are counted.
         private const int MostTroubledParts = 6;

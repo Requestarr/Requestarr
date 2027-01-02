@@ -8,6 +8,7 @@ using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using Requestarr.Core.Admin;
+using Requestarr.Core.Announcements;
 using Requestarr.Core.Audit;
 using Requestarr.Core.Availability;
 using Requestarr.Core.Backends;
@@ -281,7 +282,7 @@ namespace Requestarr.Core.Test.Requests
 
             var leftOver = new InteractionReply { Embeds = Mocker.Resolve<IAdminCards>().CardFor(Mocker.Resolve<IRequestRepository>().Get(requestId)).Embeds };
             await _gateway.SendMessageAsync(ulong.Parse(Config.AdminChannelId), leftOver);
-            await Mocker.Resolve<IAdminCards>().CatchUpAsync();
+            Mocker.Resolve<AdminCards>().HandleAsync(new DiscordReadyEvent());
             (await AdminCardsAsync("an old card was left behind, then a start")).Should().ContainSingle().Which.Id.Should().Be(card.Id);
 
             queue.Add(Downloading(missing[0], "another"));

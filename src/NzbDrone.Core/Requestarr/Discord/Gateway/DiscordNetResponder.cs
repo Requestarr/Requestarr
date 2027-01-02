@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Discord;
+using Discord.Net;
 using Discord.WebSocket;
 using Requestarr.Core.Discord.Interactions;
 using ButtonStyle = Requestarr.Core.Discord.Interactions.ButtonStyle;
@@ -161,6 +162,10 @@ namespace Requestarr.Core.Discord.Gateway
                     m.Components = Components(reply) ?? new ComponentBuilder().Build();
                     m.AllowedMentions = AllowedMentions.None;
                 });
+            }
+            catch (HttpException ex) when (ex.DiscordCode == DiscordErrorCode.UnknownMessage)
+            {
+                // What was pressed took its own message away (a card whose trouble is over): nothing is left to edit.
             }
             finally
             {

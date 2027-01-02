@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using NUnit.Framework;
 using Requestarr.Core.Admin;
+using Requestarr.Core.Announcements;
 using Requestarr.Core.Availability;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
@@ -18,6 +19,9 @@ namespace Requestarr.Core.Test.Availability
     {
         private const string MoreEpisodes = "Episode file on disk contains more episodes than this file contains";
 
+        // As SABnzbd names its downloads: capitals and all.
+        private const string BadCopy = "SABnzbd_nzo_Bad1";
+
         private Request _request;
         private int _series;
         private int[] _episodes;
@@ -29,7 +33,7 @@ namespace Requestarr.Core.Test.Availability
             await SeasonAsync(episodes: 4, withFiles: 1);
             Refuse(_episodes[0], "second-copy");
             Sonarr.Queue(_series, _episodes[1], "failed-copy", "error", "failedPending", "failed", message: "Unpacking failed");
-            Refuse(_episodes[2], "bad-copy");
+            Refuse(_episodes[2], BadCopy);
 
             foreach (var episode in _episodes.Skip(1))
             {
@@ -59,7 +63,7 @@ namespace Requestarr.Core.Test.Availability
         public async Task an_episode_out_of_options_gives_one_card_that_names_it_while_the_rest_goes_on()
         {
             await SeasonAsync(episodes: 3, withFiles: 0);
-            Refuse(_episodes[1], "bad-copy");
+            Refuse(_episodes[1], BadCopy);
             Sonarr.Queue(_series, _episodes[0], "good-1", left: 900);
             Sonarr.Queue(_series, _episodes[2], "good-3", left: 900);
 
@@ -101,18 +105,48 @@ namespace Requestarr.Core.Test.Availability
         public async Task a_refused_import_looked_at_again_stays_the_same_trouble()
         {
             await SeasonAsync(episodes: 1, withFiles: 0);
-            Refuse(_episodes[0], "bad-copy");
+            Refuse(_episodes[0], BadCopy);
             await CheckUntilOutOfOptionsAsync();
             var (card, messages) = (Reload(_request.Id).TroubleMessageId, ChannelFor(Alice).MessageIds.ToList());
 
-            Sonarr.Queue(_series, _episodes[0], "bad-copy", "ok", "importPending", "completed", left: 0);
+            Sonarr.Queue(_series, _episodes[0], BadCopy, "ok", "importPending", "completed", left: 0);
             await Availability.CheckAllAsync();
-            Refuse(_episodes[0], "bad-copy");
+            Refuse(_episodes[0], BadCopy);
             await Availability.CheckAllAsync();
 
             Reload(_request.Id).TroubleMessageId.Should().Be(card);
             CardsFor(_request.Id).Should().Be(1);
             ChannelFor(Alice).MessageIds.Should().Equal(messages);
+        }
+
+        // A failed download next to a refused one: the trouble they heard of, with another name.
+        [Test]
+        public async Task trouble_that_changes_its_kind_isnt_told_again()
+        {
+            await SeasonAsync(episodes: 2, withFiles: 0);
+            Sonarr.Queue(_series, _episodes[0], "one", "error", "failedPending", "failed", message: "Unpacking failed");
+            Refuse(_episodes[1], BadCopy);
+            await CheckUntilOutOfOptionsAsync();
+            Reload(_request.Id).Progress.Should().Be(DownloadProgress.Stalled);
+            var messages = ChannelFor(Alice).MessageIds.ToList();
+
+            Sonarr.Queue(_series, _episodes[1], BadCopy, "error", "failedPending", "failed", left: 0, message: "Unpacking failed");
+            await Availability.CheckAllAsync();
+
+            Reload(_request.Id).Progress.Should().Be(DownloadProgress.Failed);
+            ChannelFor(Alice).MessageIds.Should().Equal(messages);
+            State(TroubleCard()).Should().Be($"{DiscordText.FinalDownloadFailed}: S1E1, S1E2 (Unpacking failed)");
+        }
+
+        [Test]
+        public async Task when_only_the_last_episode_is_the_trouble_the_member_hears_its_some_of_it()
+        {
+            await SeasonAsync(episodes: 10, withFiles: 9);
+            Refuse(_episodes[9], BadCopy);
+
+            await CheckUntilOutOfOptionsAsync();
+
+            Latest(Alice).Content.Should().Contain("Some of Severance").And.NotContain("The rest goes on.", "the rest is there");
         }
 
         // Failed between two checks: the queue never showed it, only Sonarr's history does.
@@ -198,7 +232,7 @@ namespace Requestarr.Core.Test.Availability
         public async Task trouble_from_before_the_update_isnt_told_again()
         {
             await SeasonAsync(episodes: 1, withFiles: 0);
-            Refuse(_episodes[0], "bad-copy");
+            Refuse(_episodes[0], BadCopy);
             await CheckUntilOutOfOptionsAsync();
             var before = Reload(_request.Id);
             before.Watched = null;
@@ -258,16 +292,18 @@ namespace Requestarr.Core.Test.Availability
             var kept = Admins.MessageIds.ToList();
             await LeaveBehindAsync(over);
 
-            await Mocker.Resolve<IAdminCards>().CatchUpAsync();
+            Start();
             Admins.MessageIds.Should().Equal(kept, "approvals, decided or not, and the card of a request in trouble stay");
 
             await LeaveBehindAsync(over);
-            await Mocker.Resolve<IAdminCards>().CatchUpAsync();
+            Start();
             Admins.MessageIds.Should().HaveCount(kept.Count + 1, "only the first start after the update looks for them");
         }
 
+        private void Start() => Mocker.Resolve<AdminCards>().HandleAsync(new DiscordReadyEvent());
+
         private Task<ulong> LeaveBehindAsync(Request request) =>
-            Discord.SendMessageAsync(AdminChannel, new InteractionReply { Embeds = CardOf(request.Id).Embeds });
+            Discord.SendMessageAsync(AdminChannel, Mocker.Resolve<IAdminCards>().CardFor(request));
 
         private async Task SeasonAsync(int episodes, int withFiles)
         {
