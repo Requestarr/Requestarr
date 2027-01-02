@@ -189,7 +189,7 @@ namespace Requestarr.Core.Discord
             // moves below it.
             if (kept == null && post)
             {
-                kept = await _gateway.SendMessageAsync(channel, welcome);
+                kept = await _gateway.SendMessageAsync(channel, welcome with { NeverWaits = true });
             }
 
             if (kept is not { } id)

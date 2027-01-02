@@ -3,6 +3,7 @@ using System.Linq;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Handlers;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Discord.Waiting;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Users;
 
@@ -60,9 +61,10 @@ namespace Requestarr.Core.BadEpisodes
             var reasonOptions = ReplaceHandler.Reasons.Select(r => new InteractionSelectOption(r.Label, r.Value, Default: r.Value == state.Reason)).ToList();
             menus.Add(Menu(ReplaceRoutes.Reason, state, reasonOptions, DiscordText.ReplaceReasonPlaceholder));
 
-            return new InteractionReply
+            var heading = DiscordText.ReplaceCardText(view.Title);
+
+            return OpenCardLook.Box(server == null ? heading : $"{heading}\n{RepairText.InsteadOfReplace(server)}", new InteractionReply
             {
-                Content = server == null ? DiscordText.ReplaceCardText(view.Title) : $"{DiscordText.ReplaceCardText(view.Title)}\n{RepairText.InsteadOfReplace(server)}",
                 Ephemeral = true,
                 SelectMenu = menus[0],
                 MoreMenus = menus.Skip(1).ToList(),
@@ -71,7 +73,7 @@ namespace Requestarr.Core.BadEpisodes
                     new() { CustomId = $"{ReplaceRoutes.Go}:{state.Id}", Label = DiscordText.ReplaceLabel, Style = ButtonStyle.Danger },
                     new() { CustomId = ReplaceRoutes.Cancel, Label = DiscordText.CancelLabel, Style = ButtonStyle.Secondary }
                 }
-            };
+            });
         }
 
         // Whether the card has everything Replace needs.

@@ -18,6 +18,12 @@ namespace Requestarr.Core.Discord.Gateway
         // pressed message itself, so only a private response or private follow-up is ever listed here.
         private readonly List<Func<Task>> _privateReplies = new();
 
+        // The message that took the place of the one this was pressed on, or of the command's answer.
+        private IUserMessage _replacement;
+
+        // Whether a press was answered with a message of its own, which is then what's edited.
+        private bool _hasOwnAnswer;
+
         public DiscordNetResponder(SocketInteraction interaction)
         {
             _interaction = interaction;
@@ -41,6 +47,8 @@ namespace Requestarr.Core.Discord.Gateway
                 {
                     await _interaction.RespondWithFilesAsync(files, Text(reply), embeds: Embeds(reply), ephemeral: reply.Ephemeral, components: Components(reply), allowedMentions: AllowedMentions.None, flags: Flags(reply));
                 }
+
+                _hasOwnAnswer = true;
 
                 if (reply.Ephemeral)
                 {
@@ -86,7 +94,27 @@ namespace Requestarr.Core.Discord.Gateway
             _privateReplies.Clear();
         }
 
-        public Task DeleteOriginalAsync() => _interaction.DeleteOriginalResponseAsync();
+        public Task DeleteOriginalAsync() => _replacement?.DeleteAsync() ?? _interaction.DeleteOriginalResponseAsync();
+
+        public async Task ReplaceMessageAsync(InteractionReply reply)
+        {
+            var channel = await _interaction.GetChannelAsync();
+            var files = Files(reply);
+
+            try
+            {
+                var sent = files.Count == 0
+                    ? await channel.SendMessageAsync(Text(reply), embeds: Embeds(reply), components: Components(reply), allowedMentions: AllowedMentions.None, flags: Flags(reply))
+                    : await channel.SendFilesAsync(files, Text(reply), embeds: Embeds(reply), components: Components(reply), allowedMentions: AllowedMentions.None, flags: Flags(reply));
+
+                await DeleteOriginalAsync();
+                _replacement = sent;
+            }
+            finally
+            {
+                files.ForEach(f => f.Dispose());
+            }
+        }
 
         // The images the reply's embeds point to (attachment://...), sent with it (DiscordAssets).
         public static List<FileAttachment> Files(InteractionReply reply) =>
@@ -106,35 +134,11 @@ namespace Requestarr.Core.Discord.Gateway
             {
                 if (_interaction is SocketMessageComponent component)
                 {
-                    await component.UpdateAsync(m =>
-                    {
-                        m.Components = Components(reply) ?? new ComponentBuilder().Build();
-
-                        if (reply.IsCards)
-                        {
-                            m.Flags = Flags(reply);
-                            m.Attachments = files;
-                            return;
-                        }
-
-                        m.Content = reply.Content;
-
-                        if (!reply.KeepEmbeds)
-                        {
-                            m.Embeds = Embeds(reply) ?? Array.Empty<Embed>();
-                            m.Attachments = files;
-                        }
-                    });
+                    await component.UpdateAsync(m => Change(m, reply, files));
                 }
                 else
                 {
-                    await ((SocketModal)_interaction).UpdateAsync(m =>
-                    {
-                        m.Content = reply.Content;
-                        m.Components = Components(reply) ?? new ComponentBuilder().Build();
-                        m.Embeds = Embeds(reply);
-                        m.Attachments = files;
-                    });
+                    await ((SocketModal)_interaction).UpdateAsync(m => Change(m, reply, files));
                 }
             }
             finally
@@ -149,19 +153,14 @@ namespace Requestarr.Core.Discord.Gateway
 
             try
             {
-                await _interaction.ModifyOriginalResponseAsync(m =>
+                if (_replacement == null)
                 {
-                    m.Content = DiscordLimits.Truncate(reply.Content ?? string.Empty, DiscordLimits.MessageLength);
-
-                    if (!reply.KeepEmbeds)
-                    {
-                        m.Embeds = Embeds(reply) ?? Array.Empty<Embed>();
-                        m.Attachments = files;
-                    }
-
-                    m.Components = Components(reply) ?? new ComponentBuilder().Build();
-                    m.AllowedMentions = AllowedMentions.None;
-                });
+                    await _interaction.ModifyOriginalResponseAsync(m => Change(m, reply, files));
+                }
+                else
+                {
+                    await _replacement.ModifyAsync(m => Change(m, reply, files));
+                }
             }
             catch (HttpException ex) when (ex.DiscordCode == DiscordErrorCode.UnknownMessage)
             {
@@ -173,9 +172,34 @@ namespace Requestarr.Core.Discord.Gateway
             }
         }
 
+        private static void Change(MessageProperties m, InteractionReply reply, List<FileAttachment> files)
+        {
+            // A box takes the place of a message's text and pictures: Discord refuses it while they're still there.
+            m.Content = reply.IsCards ? string.Empty : DiscordLimits.Truncate(reply.Content ?? string.Empty, DiscordLimits.MessageLength);
+
+            if (reply.IsCards)
+            {
+                m.Flags = Flags(reply);
+            }
+
+            if (!reply.KeepEmbeds)
+            {
+                m.Embeds = Embeds(reply) ?? Array.Empty<Embed>();
+                m.Attachments = files;
+            }
+
+            m.Components = Components(reply) ?? new ComponentBuilder().Build();
+            m.AllowedMentions = AllowedMentions.None;
+        }
+
         public async Task<ulong?> MessageIdAsync()
         {
-            if (_interaction is SocketMessageComponent component)
+            if (_replacement != null)
+            {
+                return _replacement.Id;
+            }
+
+            if (_interaction is SocketMessageComponent component && !_hasOwnAnswer)
             {
                 return component.Message?.Id;
             }
@@ -288,6 +312,12 @@ namespace Requestarr.Core.Discord.Gateway
 
             foreach (var card in reply.Cards)
             {
+                if (!card.HasBox)
+                {
+                    AddUnboxed(builder, card);
+                    continue;
+                }
+
                 var container = new ContainerBuilder().WithAccentColor(card.Color.HasValue ? new Color(card.Color.Value) : null);
                 container.WithTextDisplay(DiscordLimits.Truncate(card.Text, DiscordLimits.CardTextLength));
 
@@ -301,9 +331,9 @@ namespace Requestarr.Core.Discord.Gateway
                     container.WithSection(new[] { new TextDisplayBuilder(row.Text) }, CardButton(row.Button));
                 }
 
-                if (card.Menu != null)
+                foreach (var menu in MenusOf(card))
                 {
-                    container.WithActionRow(new IMessageComponentBuilder[] { Menu(card.Menu) });
+                    container.WithActionRow(new IMessageComponentBuilder[] { Menu(menu) });
                 }
 
                 if (card.Buttons.Any())
@@ -320,6 +350,24 @@ namespace Requestarr.Core.Discord.Gateway
             }
 
             return builder.Build();
+        }
+
+        private static IEnumerable<InteractionSelectMenu> MenusOf(InteractionCard card) =>
+            new[] { card.Menu }.Concat(card.MoreMenus).Where(m => m != null);
+
+        private static void AddUnboxed(ComponentBuilderV2 builder, InteractionCard card)
+        {
+            builder.WithTextDisplay(DiscordLimits.Truncate(card.Text, DiscordLimits.CardTextLength));
+
+            foreach (var menu in MenusOf(card))
+            {
+                builder.WithActionRow(new IMessageComponentBuilder[] { Menu(menu) });
+            }
+
+            if (card.Buttons.Any())
+            {
+                builder.WithActionRow(card.Buttons.Take(5).Select(b => (IMessageComponentBuilder)CardButton(b)).ToList());
+            }
         }
 
         private static ButtonBuilder CardButton(InteractionButton button) =>

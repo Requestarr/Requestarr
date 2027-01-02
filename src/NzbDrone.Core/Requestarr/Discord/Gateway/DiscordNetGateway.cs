@@ -7,13 +7,14 @@ using Discord.Net;
 using Discord.Rest;
 using Discord.WebSocket;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Discord.Waiting;
 
 namespace Requestarr.Core.Discord.Gateway
 {
     // IDiscordGuildGateway over Discord.Net. Reads that matter for correctness (members,
     // overwrites, a group's channels near the limit or before it's deleted) go through REST so they reflect Discord's
     // current state, not the cache.
-    public class DiscordNetGateway : IDiscordGuildGateway
+    public class DiscordNetGateway : IDiscordGuildGateway, IDirectMessages
     {
         private const ulong ThreadPermissions = (ulong)(ChannelPermission.CreatePublicThreads | ChannelPermission.CreatePrivateThreads | ChannelPermission.SendMessagesInThreads);
 
@@ -31,11 +32,14 @@ namespace Requestarr.Core.Discord.Gateway
 
         private readonly IDiscordClientHost _host;
         private readonly IDiscordSettingsStore _settings;
+        private readonly IHeldUpdates _held;
 
-        public DiscordNetGateway(IDiscordClientHost host, IDiscordSettingsStore settings)
+        // Held: none in tests that don't look at what waits.
+        public DiscordNetGateway(IDiscordClientHost host, IDiscordSettingsStore settings, IHeldUpdates held = null)
         {
             _host = host;
             _settings = settings;
+            _held = held;
         }
 
         public bool IsConnected => _host.State == DiscordBotState.Connected && Guild != null;
@@ -276,7 +280,21 @@ namespace Requestarr.Core.Discord.Gateway
             await Client.Rest.RemoveRoleAsync(GuildId, userId, roleId);
         }
 
-        public async Task<ulong> SendMessageAsync(ulong channelId, InteractionReply message)
+        public Task<ulong> SendMessageAsync(ulong channelId, InteractionReply message) =>
+            _held?.SendAsync(channelId, message) ?? SendNowAsync(channelId, message);
+
+        public Task<bool> EditMessageAsync(ulong channelId, ulong messageId, InteractionReply message) =>
+            _held?.EditAsync(channelId, messageId, message) ?? EditNowAsync(channelId, messageId, message);
+
+        public Task<bool> DeleteMessageAsync(ulong channelId, ulong messageId) =>
+            _held?.DeleteAsync(channelId, messageId) ?? DeleteNowAsync(channelId, messageId);
+
+        public Task<ulong?> HoldRepostAsync(ulong channelId, ulong messageId, InteractionReply message) =>
+            _held?.HoldRepostAsync(channelId, messageId, message) ?? Task.FromResult<ulong?>(null);
+
+        public bool IsWaiting(string messageId) => _held?.IsWaiting(messageId) == true;
+
+        public async Task<ulong> SendNowAsync(ulong channelId, InteractionReply message)
         {
             try
             {
@@ -289,7 +307,7 @@ namespace Requestarr.Core.Discord.Gateway
             }
         }
 
-        public async Task<bool> EditMessageAsync(ulong channelId, ulong messageId, InteractionReply message)
+        public async Task<bool> EditNowAsync(ulong channelId, ulong messageId, InteractionReply message)
         {
             try
             {
@@ -382,7 +400,7 @@ namespace Requestarr.Core.Discord.Gateway
             return true;
         }
 
-        public async Task<bool> DeleteMessageAsync(ulong channelId, ulong messageId)
+        public async Task<bool> DeleteNowAsync(ulong channelId, ulong messageId)
         {
             try
             {

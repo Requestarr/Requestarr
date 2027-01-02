@@ -23,8 +23,12 @@ namespace Requestarr.Core.Discord.Interactions
         // belongs to (components), so one request stays one message that changes in place.
         Task EditAsync(InteractionReply reply);
 
-        // The message this interaction answers in: the component's message, or the command's
-        // own response once it exists. Null when Discord can't say.
+        // After DeferAsync, for what the message can't be edited into: a new message in the channel instead, the old one gone.
+        // EditAsync, MessageIdAsync and DeleteOriginalAsync mean the new one from then on.
+        Task ReplaceMessageAsync(InteractionReply reply);
+
+        // The message this interaction answers in: the component's message (or the private or new one it answered with), or
+        // the command's own response once it exists. Null when Discord can't say.
         Task<ulong?> MessageIdAsync();
 
         // Must be the first response: opens a form (for example a deny reason).

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Discord.Waiting;
 
 namespace Requestarr.Core.Upgrades
 {
@@ -33,9 +34,8 @@ namespace Requestarr.Core.Upgrades
                 menus.Add(QualityMenu(options, picked, keep: music || shownTier != menu.From.TierIndex ? null : menu.From, $"{UpgradeRoutes.Quality}:{state}:{shownTier}"));
             }
 
-            return new InteractionReply
+            return OpenCardLook.Box(UpgradeText.CardText(DiscordText.TitleAndKind(view.Title, DiscordText.TypeOf(view.Instance)), menu.From), new InteractionReply
             {
-                Content = UpgradeText.CardText(DiscordText.TitleAndKind(view.Title, DiscordText.TypeOf(view.Instance)), menu.From),
                 Ephemeral = true,
                 SelectMenu = menus.FirstOrDefault(),
                 MoreMenus = menus.Skip(1).ToList(),
@@ -44,7 +44,7 @@ namespace Requestarr.Core.Upgrades
                     new() { CustomId = $"{UpgradeRoutes.Go}:{state}:{picked?.ToString() ?? KeepValue}", Label = UpgradeText.UpgradeLabel, Style = ButtonStyle.Primary },
                     new() { CustomId = UpgradeRoutes.Cancel, Label = DiscordText.CancelLabel, Style = ButtonStyle.Secondary }
                 }
-            };
+            });
         }
 
         // The member's own resolution when there's a better copy in it, else the next one up: the card opens on a pick.

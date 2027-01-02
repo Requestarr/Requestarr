@@ -1,0 +1,3 @@
+audience: users
+kind: new
+line: **An open search stays in view:** a search or card you still have to answer has a pink edge. Updates to your channel wait until you finish or cancel it, or for 5 minutes after you last pressed something on it. Then the edge turns gray, and it still works.

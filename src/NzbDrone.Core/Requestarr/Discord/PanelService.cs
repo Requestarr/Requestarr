@@ -357,7 +357,7 @@ namespace Requestarr.Core.Discord
                     // The new one first, so the channel is never without its panel; it doesn't ping or notify anyone.
                     // The old one is removed without an edit first, which would only mark it "edited" on the way out.
                     copies.Add(keep.Value);
-                    keep = await _gateway.SendMessageAsync(channelId, new InteractionReply { Content = reply.Content, Embeds = reply.Embeds, Buttons = reply.Buttons, SelectMenu = reply.SelectMenu, Cards = reply.Cards, Quiet = true });
+                    keep = await _gateway.SendMessageAsync(channelId, new InteractionReply { Content = reply.Content, Embeds = reply.Embeds, Buttons = reply.Buttons, SelectMenu = reply.SelectMenu, Cards = reply.Cards, Quiet = true, NeverWaits = true });
                 }
                 else if (keep.HasValue && !moveOnly && !Shows(own.FirstOrDefault(m => m.Id == keep.Value), reply) && !await _gateway.EditMessageAsync(channelId, keep.Value, reply))
                 {
@@ -368,7 +368,7 @@ namespace Requestarr.Core.Discord
 
                 if (!keep.HasValue)
                 {
-                    keep = await _gateway.SendMessageAsync(channelId, reply);
+                    keep = await _gateway.SendMessageAsync(channelId, reply with { NeverWaits = true });
                 }
 
                 if (panel.Id != keep.ToString())

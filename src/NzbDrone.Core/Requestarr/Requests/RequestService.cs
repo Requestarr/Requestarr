@@ -2189,7 +2189,7 @@ namespace Requestarr.Core.Requests
 
                 if (notice != null)
                 {
-                    await NotifyAsync(follower.UserId, notice);
+                    await SendToMemberAsync(follower.UserId, $"{Mention(follower.UserId)} {notice}".Trim(), request);
                 }
             }
         }
@@ -2261,7 +2261,7 @@ namespace Requestarr.Core.Requests
         {
             if (!await RefreshMessagesAsync(request, item, ownerRepost: true, note, skipUserId, notice))
             {
-                await SendToMemberAsync(request.OwnerUserId, notice);
+                await SendToMemberAsync(request.OwnerUserId, notice, request);
             }
         }
 
@@ -2276,7 +2276,8 @@ namespace Requestarr.Core.Requests
         public Task NotifyAsync(int userId, string message) => SendToMemberAsync(userId, $"{Mention(userId)} {message}".Trim());
 
         // Only ever in their own channel: a notice for someone without one goes nowhere else.
-        private async Task SendToMemberAsync(int userId, string message)
+        // About: the request it's the news of, when it is.
+        private async Task SendToMemberAsync(int userId, string message, Request about = null)
         {
             var user = _users.Find(userId);
 
@@ -2287,7 +2288,7 @@ namespace Requestarr.Core.Requests
 
             try
             {
-                await _gateway.SendMessageAsync(channel, new InteractionReply { Content = message });
+                await _gateway.SendMessageAsync(channel, new InteractionReply { Content = message, About = about == null ? null : $"request:{about.Id}" });
             }
             catch (Exception ex)
             {

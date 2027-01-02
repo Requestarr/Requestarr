@@ -10,7 +10,7 @@ namespace Requestarr.Core.Discord.Interactions
         Danger
     }
 
-    public class InteractionReply
+    public record InteractionReply
     {
         public string Content { get; init; }
         public bool Ephemeral { get; init; }
@@ -23,6 +23,19 @@ namespace Requestarr.Core.Discord.Interactions
 
         // Edits only: leave the message's embeds as they are.
         public bool KeepEmbeds { get; init; }
+
+        // With KeepEmbeds: the color their edge gets when they were on an open card (OpenCardLook.Finished).
+        public uint? EdgeColor { get; init; }
+
+        // Waits for the member to pick or press something on it. What Requestarr would post below it waits too (OpenCards).
+        public bool IsOpen { get; init; }
+
+        // Posts only: part of the channel itself, such as its panel, rather than news. Posted whatever is open.
+        public bool NeverWaits { get; init; }
+
+        // Posts only: what this is about, for a message that's news about one thing and has no message of its own to take
+        // the place of. While several wait, only the latest is kept.
+        public string About { get; init; }
 
         // Posts only: no mention pings anyone and no notification is sent (a panel moved to the bottom again).
         public bool Quiet { get; init; }
@@ -43,9 +56,12 @@ namespace Requestarr.Core.Discord.Interactions
 
     public record InteractionFile(string Name, byte[] Bytes);
 
-    public class InteractionCard
+    public record InteractionCard
     {
         public uint? Color { get; init; }
+
+        // False: the text and its buttons as in a message of their own, with no box around them.
+        public bool HasBox { get; init; } = true;
         public string Text { get; init; }
         public List<InteractionButton> Buttons { get; init; } = new();
 
@@ -55,6 +71,9 @@ namespace Requestarr.Core.Discord.Interactions
         // Between the text and the buttons: lines with a button at the end of each, then a menu.
         public List<InteractionCardRow> Rows { get; init; } = new();
         public InteractionSelectMenu Menu { get; init; }
+
+        // Further menus, each on its own row under Menu.
+        public List<InteractionSelectMenu> MoreMenus { get; init; } = new();
 
         // At the very bottom, small: whose data this is, with their logo.
         public InteractionCredit Credit { get; init; }
@@ -95,7 +114,7 @@ namespace Requestarr.Core.Discord.Interactions
     // Value: what's in the field when it opens.
     public record InteractionTextField(string CustomId, string Label, bool Required = true, int MaxLength = 400, bool Paragraph = true, string Value = null);
 
-    public class InteractionEmbed
+    public record InteractionEmbed
     {
         public string Title { get; init; }
         public string Description { get; init; }

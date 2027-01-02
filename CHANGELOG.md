@@ -22,6 +22,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 #### New
 - **Your welcome message is pinned:** open your channel's pinned messages to get back to the first steps and commands, however much was posted since.
+- **An open search stays in view:** a search or card you still have to answer has a pink edge. Updates to your channel wait until you finish or cancel it, or for 5 minutes after you last pressed something on it. Then the edge turns gray, and it still works.
 
 #### Changed
 - **Libraries without an invite:** if you're already connected to the media server's owner, new libraries show up at once, and your channel no longer asks you to accept an invite that isn't there.

@@ -3,6 +3,7 @@ using System.Linq;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Discord.Waiting;
 using Requestarr.Core.Library;
 using Requestarr.Core.Users;
 
@@ -74,9 +75,8 @@ namespace Requestarr.Core.MediaServers
             var reasons = RepairText.Reasons.Select(r => new InteractionSelectOption(r.Label, ((int)r.Reason).ToString(), Default: r.Reason == state.Reason)).ToList();
             menus.Add(Menu(RepairRoutes.Reason, state, reasons, DiscordLimits.Truncate(RepairText.ReasonPlaceholder(server), DiscordLimits.PlaceholderLength)));
 
-            return new InteractionReply
+            return OpenCardLook.Box(RepairText.CardText(title), new InteractionReply
             {
-                Content = RepairText.CardText(title),
                 Ephemeral = true,
                 SelectMenu = menus[0],
                 MoreMenus = menus.Skip(1).ToList(),
@@ -85,7 +85,7 @@ namespace Requestarr.Core.MediaServers
                     new() { CustomId = $"{RepairRoutes.Go}:{state.Id}", Label = RepairText.CardLabel, Style = ButtonStyle.Primary },
                     new() { CustomId = RepairRoutes.Cancel, Label = RepairText.CancelLabel, Style = ButtonStyle.Secondary }
                 }
-            };
+            });
         }
 
         private static List<InteractionSelectOption> WithAll(IEnumerable<InteractionSelectOption> options, int page, int? picked) =>

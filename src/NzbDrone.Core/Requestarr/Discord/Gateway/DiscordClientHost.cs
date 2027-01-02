@@ -743,7 +743,7 @@ namespace Requestarr.Core.Discord.Gateway
                                     IReadOnlyList<string> values = null,
                                     IReadOnlyDictionary<string, string> fields = null,
                                     string focusedOption = null,
-                                    ulong? messageId = null) => new()
+                                    IUserMessage message = null) => new()
             {
                 Kind = kind,
                 CommandName = command,
@@ -758,7 +758,8 @@ namespace Requestarr.Core.Discord.Gateway
                 RoleIds = roles,
                 GuildId = interaction.GuildId ?? 0,
                 ChannelId = interaction.ChannelId ?? 0,
-                MessageId = messageId
+                MessageId = message?.Id,
+                IsOnCards = message?.Flags?.HasFlag(MessageFlags.ComponentsV2) == true
             };
 
             switch (interaction)
@@ -774,7 +775,7 @@ namespace Requestarr.Core.Discord.Gateway
                 case SocketMessageComponent component:
                 {
                     var kind = component.Data.Type == ComponentType.Button ? InteractionKind.Button : InteractionKind.SelectMenu;
-                    return Base(kind, customId: component.Data.CustomId, values: component.Data.Values?.ToList(), messageId: component.Message?.Id);
+                    return Base(kind, customId: component.Data.CustomId, values: component.Data.Values?.ToList(), message: component.Message);
                 }
 
                 case SocketAutocompleteInteraction autocomplete:
@@ -786,7 +787,7 @@ namespace Requestarr.Core.Discord.Gateway
                 case SocketModal modal:
                 {
                     var fields = modal.Data.Components.ToDictionary(c => c.CustomId, c => c.Value);
-                    return Base(InteractionKind.ModalSubmit, customId: modal.Data.CustomId, fields: fields, messageId: modal.Message?.Id);
+                    return Base(InteractionKind.ModalSubmit, customId: modal.Data.CustomId, fields: fields, message: modal.Message);
                 }
 
                 default:

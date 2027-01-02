@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Moq;
 using NUnit.Framework;
@@ -12,6 +13,8 @@ using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Handlers;
+using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Discord.Waiting;
 using Requestarr.Core.Lookalikes;
 using Requestarr.Core.MediaServers;
 using Requestarr.Core.Metadata;
@@ -45,7 +48,12 @@ namespace Requestarr.Core.Test.Discord.Harness
         protected virtual ITitleSource TitleSource => KnownTitles;
         protected FakeTmdb Tmdb { get; set; }
         protected TmdbSettingsStore TmdbKey { get; set; }
-        protected InteractionHarness Harness { get; private set; }
+        protected InteractionHarness Harness { get; set; }
+
+        // What members have open, and what waits for it, as in the real bot. Nothing happens on its own after a while here:
+        // a test moves the clock (Now) and calls CheckAsync.
+        protected OpenCards OpenCards { get; private set; }
+        protected HeldUpdates HeldUpdates { get; private set; }
 
         // Media servers the admin has connected (none by default, as on a real server today).
         protected FakeMediaServers ConnectedMediaServers { get; private set; }
@@ -81,6 +89,9 @@ namespace Requestarr.Core.Test.Discord.Harness
             Mocker.SetConstant(ConnectServer(settings));
             Mocker.SetConstant<IRequestarrUserRepository>(Mocker.Resolve<RequestarrUserRepository>());
             Mocker.SetConstant<IUserIdentityRepository>(Mocker.Resolve<UserIdentityRepository>());
+            Mocker.SetConstant<IOpenCardRepository>(Mocker.Resolve<OpenCardRepository>());
+            Mocker.SetConstant<IHeldUpdateRepository>(Mocker.Resolve<HeldUpdateRepository>());
+            StartWaiting();
             Mocker.SetConstant<IUserMediaAccessRepository>(Mocker.Resolve<UserMediaAccessRepository>());
             Mocker.SetConstant<IMediaServerAccountRepository>(Mocker.Resolve<MediaServerAccountRepository>());
             Mocker.SetConstant<IMediaServerAccessRequestRepository>(Mocker.Resolve<MediaServerAccessRequestRepository>());
@@ -208,7 +219,27 @@ namespace Requestarr.Core.Test.Discord.Harness
 
             Mocker.Resolve<IGuildSetupService>().EnsureAsync().GetAwaiter().GetResult();
 
-            Harness = new InteractionHarness(
+            Harness = new InteractionHarness(Handlers(), OpenCards);
+        }
+
+        // Whether a card a member was left with holds their updates back. Only tests about that want it: the others leave one
+        // open to get on with what they're about.
+        protected virtual bool UpdatesWait => false;
+
+        // As when Requestarr starts: what was open and what waited is read back from the database.
+        protected void StartWaiting()
+        {
+            OpenCards = new OpenCards(Mocker.Resolve<IOpenCardRepository>(), Mocker.Resolve<IRequestarrUserRepository>(), new Lazy<IHeldUpdates>(() => HeldUpdates), new Lazy<IDirectMessages>(() => DirectMessages), TestLogger)
+            {
+                Wait = _ => Task.Delay(Timeout.Infinite)
+            };
+            HeldUpdates = new HeldUpdates(Mocker.Resolve<IHeldUpdateRepository>(), UpdatesWait ? OpenCards : Mock.Of<IOpenCards>(), new Lazy<IDirectMessages>(() => DirectMessages), Mocker.GetMock<IEventAggregator>().Object, TestLogger);
+            Discord.Held = HeldUpdates;
+        }
+
+        // Every handler, on the services as they are now.
+        protected IInteractionHandler[] Handlers() => new IInteractionHandler[]
+            {
                 Mocker.Resolve<AdminConsoleHandler>(),
                 Mocker.Resolve<MediaServerHandler>(),
                 Mocker.Resolve<RequestHandler>(),
@@ -233,13 +264,15 @@ namespace Requestarr.Core.Test.Discord.Harness
                 Mocker.Resolve<NewVersionHandler>(),
                 Mocker.Resolve<LanguageSwitchHandler>(),
                 Mocker.Resolve<QualitySwitchHandler>(),
-                Mocker.Resolve<FeedHandler>());
-        }
+                Mocker.Resolve<FeedHandler>()
+            };
 
         // The server Requestarr runs in: the one in memory, or the dev server for a live check of the real one.
         protected virtual DiscordSettings ServerSettings() => new() { BotToken = "test", ApplicationId = 1, GuildId = FakeDiscordGuild.Guild, AdminRoleId = AdminRole };
 
         protected virtual IDiscordGuildGateway ConnectServer(IDiscordSettingsStore settings) => Discord;
+
+        protected virtual IDirectMessages DirectMessages => Discord;
 
         // Fake The Movie Database (no key) by default; live fixtures may use the real client.
         protected virtual void UseMetadata()

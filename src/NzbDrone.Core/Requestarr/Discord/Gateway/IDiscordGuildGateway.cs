@@ -46,6 +46,16 @@ namespace Requestarr.Core.Discord.Gateway
         public bool Has(string route) => CustomIds != null && CustomIds.Any(id => id == route || id.StartsWith(route + ":"));
     }
 
+    // Messages sent, edited and deleted in Discord right now, whatever a member has open (IHeldUpdates decides when).
+    public interface IDirectMessages
+    {
+        bool IsConnected { get; }
+
+        Task<ulong> SendNowAsync(ulong channelId, InteractionReply message);
+        Task<bool> EditNowAsync(ulong channelId, ulong messageId, InteractionReply message);
+        Task<bool> DeleteNowAsync(ulong channelId, ulong messageId);
+    }
+
     // Operations Requestarr performs in its one Discord server. Implemented over Discord.Net
     // for the live bot and in memory for tests, so all rules are testable without Discord.
     public interface IDiscordGuildGateway
@@ -114,7 +124,15 @@ namespace Requestarr.Core.Discord.Gateway
         Task AddRoleToMemberAsync(ulong userId, ulong roleId);
         Task RemoveRoleFromMemberAsync(ulong userId, ulong roleId);
 
+        // In a member's channel where something is open, the message waits until it isn't (IHeldUpdates). The ID it returns
+        // works for the message either way.
         Task<ulong> SendMessageAsync(ulong channelId, InteractionReply message);
+
+        // A message's news, in place of it (RepostAsync), while something is open: the ID of what waits. Null when nothing is.
+        Task<ulong?> HoldRepostAsync(ulong channelId, ulong messageId, InteractionReply message);
+
+        // Whether the message with this ID still waits to be posted.
+        bool IsWaiting(string messageId);
 
         // False when the message no longer exists (deleted by someone).
         Task<bool> EditMessageAsync(ulong channelId, ulong messageId, InteractionReply message);
