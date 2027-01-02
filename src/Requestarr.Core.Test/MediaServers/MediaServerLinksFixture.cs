@@ -34,6 +34,9 @@ namespace Requestarr.Core.Test.MediaServers
 
         // Ending a share is done, but its answer never comes.
         private bool _losesAnswer;
+
+        // An account the server won't share with.
+        private string _refused;
         private MediaServerSharing _sharing;
 
         [SetUp]
@@ -46,6 +49,7 @@ namespace Requestarr.Core.Test.MediaServers
             _invites = 0;
             _allowsDownloads = false;
             _losesAnswer = false;
+            _refused = null;
 
             Mocker.SetConstant<IRequestarrUserRepository>(Mocker.Resolve<RequestarrUserRepository>());
             Mocker.SetConstant<IUserIdentityRepository>(Mocker.Resolve<UserIdentityRepository>());
@@ -771,9 +775,6 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.GetMock<IMediaServerFactory>().Setup(f => f.GetInstance(plex)).Returns(server.Object);
             Mocker.GetMock<IMediaServerConnections>().Setup(c => c.Connected()).Returns(new[] { MediaServerProvider.Plex });
         }
-
-        // An account the server won't share with.
-        private string _refused;
 
         private T Answer<T>(Func<T> answer) => _isDown ? throw new MediaServerException("down") : answer();
 
