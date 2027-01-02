@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Discord.Waiting;
 using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
@@ -468,16 +469,15 @@ namespace Requestarr.Core.Discord.Handlers
         // Said on every card that starts a removal while deleting files is off on this server.
         private string DeletingOff() => _settings.DeleteFiles ? string.Empty : "\n" + DiscordText.DeletingOffNote;
 
-        private InteractionReply UserCard(Request request, RemovalTarget target, List<int> seasons) => new()
+        private InteractionReply UserCard(Request request, RemovalTarget target, List<int> seasons) => OpenCardLook.Box(DiscordText.RemovalUserCard(target, seasons) + DeletingOff(), new InteractionReply
         {
-            Content = DiscordText.RemovalUserCard(target, seasons) + DeletingOff(),
             Ephemeral = true,
             SelectMenu = ScopeMenu($"{RemovalRoutes.UserScope}:{request.Id}", $"{RemovalRoutes.UserGo}:{request.Id}:", target, seasons),
             Buttons = new List<InteractionButton>
             {
                 new() { CustomId = $"{RemovalRoutes.UserGo}:{request.Id}:{RemovalRoutes.Encode(seasons)}", Label = DiscordText.StartVoteLabel, Style = ButtonStyle.Danger }
             }
-        };
+        });
 
         // TV: the whole show, or any of the seasons that have files; music: the whole artist, or any of its albums with
         // files, by name. Movies have no menu. As many can be chosen at once as fit behind the longest button the choice goes

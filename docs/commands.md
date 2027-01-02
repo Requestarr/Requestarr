@@ -91,7 +91,7 @@ For TV, the status repeats which seasons were requested.
 **After the admin decides**, your old request message is replaced by a fresh one at the bottom of your channel that mentions you, so you get a ping: ✅ **Approved**, 🎉 **Already available**, ⛔ **Denied** (with the reason), or 🚫 **Cancelled**. It only has the buttons that still apply. The same happens if an anime series is switched to another language, and to the messages of anyone following the request. Nothing else is posted, so the outcome isn't repeated.
 
 - Your own **Cancel request** changes the message in place, without a new message.
-- A message you're still working through (results, seasons, confirmation) is never moved.
+- A search or card you still have to answer has a pink edge and is never moved. What Requestarr would post below it waits until you finish or cancel it, or until 5 minutes after you last pressed something on it. Its edge then turns gray, and it still works.
 - If the old message can't be deleted, it just loses its buttons.
 - If there's no message to replace (it was deleted, or the request is from before this version), you get a separate message instead.
 

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using NLog;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Discord.Waiting;
 
 namespace Requestarr.Core.Test.Discord.Harness
 {
@@ -25,9 +26,10 @@ namespace Requestarr.Core.Test.Discord.Harness
         {
         }
 
-        public InteractionHarness(IEnumerable<IInteractionHandler> handlers)
+        // OpenCards: set to keep track of what members have open, as in the real bot.
+        public InteractionHarness(IEnumerable<IInteractionHandler> handlers, IOpenCards openCards = null)
         {
-            _dispatcher = new InteractionDispatcher(handlers, LogManager.GetLogger(nameof(InteractionHarness)));
+            _dispatcher = new InteractionDispatcher(handlers, LogManager.GetLogger(nameof(InteractionHarness)), openCards);
         }
 
         public InteractionDispatcher Dispatcher => _dispatcher;
@@ -35,7 +37,7 @@ namespace Requestarr.Core.Test.Discord.Harness
         public async Task<InteractionRun> SendAsync(DiscordInteraction interaction)
         {
             var responder = Guild == null ? new RecordingResponder() : new RecordingResponder(Guild, interaction.ChannelId, interaction.MessageId, interaction.Kind == InteractionKind.SlashCommand);
-            var outcome = await _dispatcher.DispatchAsync(interaction, responder);
+            var outcome = await _dispatcher.DispatchAsync(interaction with { IsOnCards = Guild?.IsOnCards(interaction.ChannelId, interaction.MessageId) == true }, responder);
 
             return new InteractionRun(outcome, responder);
         }

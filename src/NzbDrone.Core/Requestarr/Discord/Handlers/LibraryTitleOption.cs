@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Discord.Waiting;
 using Requestarr.Core.Library;
 using Requestarr.Core.Users;
 
@@ -84,9 +85,8 @@ namespace Requestarr.Core.Discord.Handlers
             await responder.EditAsync(await card(key));
         }
 
-        private InteractionReply Which(IReadOnlyList<InteractionChoice> found) => new()
+        private InteractionReply Which(IReadOnlyList<InteractionChoice> found) => OpenCardLook.Box(DiscordText.WhichOne, new InteractionReply
         {
-            Content = DiscordText.WhichOne,
             Ephemeral = true,
             SelectMenu = new InteractionSelectMenu
             {
@@ -95,6 +95,6 @@ namespace Requestarr.Core.Discord.Handlers
                 Options = found.Select(f => new InteractionSelectOption(f.Name, f.Value)).ToList()
             },
             Buttons = new List<InteractionButton> { new() { CustomId = CancelRoute, Label = DiscordText.CancelLabel, Style = ButtonStyle.Secondary } }
-        };
+        });
     }
 }

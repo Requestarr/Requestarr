@@ -10,6 +10,7 @@ using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Discord.Waiting;
 using Requestarr.Core.Music;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Users;
@@ -80,7 +81,7 @@ namespace Requestarr.Core.Removals
         bool DeletesFiles { get; }
     }
 
-    public class RemovalService : IRemovalService, IExecute<RemovalCheckCommand>
+    public class RemovalService : IRemovalService, IExecute<RemovalCheckCommand>, IHandle<HeldUpdatePostedEvent>, IHandleAsync<HeldUpdatePostedEvent>
     {
         private readonly IRemovalProposalRepository _proposals;
         private readonly IRemovalFlagRepository _flags;
@@ -466,7 +467,9 @@ namespace Requestarr.Core.Removals
             await NoticeFastVotes();
             var now = Clock();
 
-            foreach (var proposal in _proposals.WithStatus(RemovalStatus.AwaitingRequester))
+            // One whose message waits for the member to finish something else hasn't been asked yet: its time starts when
+            // it's posted (Handle).
+            foreach (var proposal in _proposals.WithStatus(RemovalStatus.AwaitingRequester).Where(p => !_gateway.IsWaiting(p.RequesterMessageId)))
             {
                 if (proposal.AnswerBy <= now)
                 {
@@ -491,12 +494,72 @@ namespace Requestarr.Core.Removals
             {
                 if (proposal.WindowClosesAt <= now)
                 {
-                    await CloseVote(proposal);
+                    if (!_prompts.ForProposal(proposal.Id).Any(p => _gateway.IsWaiting(p.MessageId)))
+                    {
+                        await CloseVote(proposal);
+                    }
                 }
                 else
                 {
                     await SyncPrompts(proposal);
                 }
+            }
+        }
+
+        // A question or a vote that waited to be posted keeps its full time from now.
+        public void Handle(HeldUpdatePostedEvent message)
+        {
+            if (_proposals.WithStatus(RemovalStatus.AwaitingRequester).FirstOrDefault(p => p.RequesterMessageId == message.Message) is { } asked)
+            {
+                asked.AnswerBy += message.Posted - message.Held;
+                Save(asked);
+            }
+
+            if (VoteOf(message) is { VotingStarted: { } started } voting && message.Posted + (started + _settings.VoteWindow - message.Held) is var closes && closes > voting.WindowClosesAt)
+            {
+                voting.WindowClosesAt = closes;
+                Save(voting);
+            }
+        }
+
+        // The messages already there say the new time.
+        public void HandleAsync(HeldUpdatePostedEvent message) => ShowNewTimeAsync(message).GetAwaiter().GetResult();
+
+        private async Task ShowNewTimeAsync(HeldUpdatePostedEvent message)
+        {
+            if (_proposals.WithStatus(RemovalStatus.AwaitingRequester).FirstOrDefault(p => p.RequesterMessageId == message.Message) is { } asked)
+            {
+                var text = asked.ReminderSent ? DiscordText.RemovalReminder(asked, asked.AnswerBy.Value) : DiscordText.RemovalAskRequester(asked, asked.AnswerBy.Value, ReminderAt(asked));
+                await EditAsync(asked, asked.RequesterChannelId, asked.RequesterMessageId, asked.RequesterUserId.Value, text, AnswerButtons(asked));
+            }
+
+            if (VoteOf(message) is { } voting)
+            {
+                var keeps = _flags.ForProposal(voting.Id).Select(f => f.UserId).ToHashSet();
+
+                foreach (var prompt in _prompts.ForProposal(voting.Id).Where(p => p.MessageId != null))
+                {
+                    var keep = keeps.Contains(prompt.UserId);
+                    await EditAsync(voting, prompt.ChannelId, prompt.MessageId, prompt.UserId, DiscordText.RemovalPrompt(voting, voting.WindowClosesAt.Value, keep), KeepButtons(voting, keep));
+                }
+
+                await Changed(voting);
+            }
+        }
+
+        // The open vote one of these messages asks about; null for anything else.
+        private RemovalProposal VoteOf(HeldUpdatePostedEvent message) =>
+            _proposals.WithStatus(RemovalStatus.Voting).FirstOrDefault(p => _prompts.ForProposal(p.Id).Any(prompt => prompt.MessageId == message.Message));
+
+        private async Task EditAsync(RemovalProposal proposal, string channelId, string messageId, int userId, string content, List<InteractionButton> buttons)
+        {
+            try
+            {
+                await _gateway.EditMessageAsync(ulong.Parse(channelId), ulong.Parse(messageId), Message(userId, content, buttons, null) with { KeepEmbeds = true });
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug(ex, "Removal {0}: a message could not show its new time", proposal.Id);
             }
         }
 
@@ -935,12 +998,11 @@ namespace Requestarr.Core.Removals
 
             try
             {
-                if (ulong.TryParse(messageId, out var old) && !await _gateway.DeleteMessageAsync(channel, old))
-                {
-                    await _gateway.EditMessageAsync(channel, old, new InteractionReply { Content = content, KeepEmbeds = true });
-                }
+                var message = Message(userId, content, buttons, card);
 
-                return (await _gateway.SendMessageAsync(channel, Message(userId, content, buttons, card))).ToString();
+                return (ulong.TryParse(messageId, out var old)
+                    ? await _gateway.RepostAsync(channel, old, message, _logger)
+                    : await _gateway.SendMessageAsync(channel, message)).ToString();
             }
             catch (Exception ex)
             {

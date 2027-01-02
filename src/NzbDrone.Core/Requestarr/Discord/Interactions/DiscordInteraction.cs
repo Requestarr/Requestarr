@@ -15,7 +15,7 @@ namespace Requestarr.Core.Discord.Interactions
     // Library-neutral view of one Discord interaction. The gateway adapter (Phase 1) maps
     // Discord.Net interactions onto this; tests build it directly. It carries no authority:
     // handlers must re-check permissions for UserId against the service layer.
-    public class DiscordInteraction
+    public record DiscordInteraction
     {
         public InteractionKind Kind { get; init; }
 
@@ -43,6 +43,9 @@ namespace Requestarr.Core.Discord.Interactions
 
         // Components and modals: the message the component sits on.
         public ulong? MessageId { get; init; }
+
+        // Components and modals: whether that message uses the newer layout (InteractionReply.Cards).
+        public bool IsOnCards { get; init; }
 
         // Route used for dispatch: the command path, or the custom ID up to the first ':'.
         public string Route => Kind == InteractionKind.SlashCommand || Kind == InteractionKind.Autocomplete

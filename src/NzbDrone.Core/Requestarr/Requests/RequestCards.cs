@@ -6,6 +6,7 @@ using Requestarr.Core.Anime;
 using Requestarr.Core.Backends;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Discord.Waiting;
 using Requestarr.Core.Editions;
 using Requestarr.Core.Users;
 
@@ -104,9 +105,8 @@ namespace Requestarr.Core.Requests
             var hasCast = castFromTmdb && results.Any(r => r.Cast.Any());
             var content = DiscordText.SearchResults(type, query, results.Count) + (hasCast ? "\n" + DiscordText.TmdbSubtext : string.Empty);
 
-            return new InteractionReply
+            return OpenCardLook.Box(content, new InteractionReply
             {
-                Content = content,
                 SelectMenu = new InteractionSelectMenu
                 {
                     CustomId = PickId(type, query),
@@ -116,7 +116,7 @@ namespace Requestarr.Core.Requests
                         r.ExternalId(type).ToString(),
                         ResultLine(r))).ToList()
                 }
-            };
+            });
         }
 
         // The query rides along (when it fits) so the details step can offer "Back to results".
@@ -249,11 +249,17 @@ namespace Requestarr.Core.Requests
                 buttons.Add(back);
             }
 
+            menu ??= VersionMenu(type, state, externalId, query);
+
+            // Cancel on a request they already made isn't something the card waits for.
+            var isOpen = menu != null || buttons.Any(b => !b.CustomId.StartsWith($"{RequestRoutes.Cancel}:", StringComparison.Ordinal));
+
             return new InteractionReply
             {
+                IsOpen = isOpen,
                 Content = string.Join("\n", lines),
-                Embeds = new List<InteractionEmbed> { Card(type, item, DetailColor) },
-                SelectMenu = menu ?? VersionMenu(type, state, externalId, query),
+                Embeds = new List<InteractionEmbed> { Card(type, item, isOpen ? OpenCardLook.Color : DetailColor) },
+                SelectMenu = menu,
                 Buttons = buttons
             };
         }
@@ -405,8 +411,9 @@ namespace Requestarr.Core.Requests
 
             return new InteractionReply
             {
+                IsOpen = true,
                 Content = string.Join("\n", lines),
-                Embeds = new List<InteractionEmbed> { Card(ContentType.Tv, item, DetailColor) },
+                Embeds = new List<InteractionEmbed> { Card(ContentType.Tv, item, OpenCardLook.Color) },
                 SelectMenu = onPage.Any() ? menu : null,
                 Buttons = buttons
             };
@@ -442,8 +449,9 @@ namespace Requestarr.Core.Requests
 
             return new InteractionReply
             {
+                IsOpen = true,
                 Content = DiscordText.BlockHeader(ContentType.Tv, DiscordText.StepConfirm) + languageLine + versionLine + "\n" + DiscordText.YouChose(DiscordText.SeasonChoiceText(choice, state.Item.Seasons)),
-                Embeds = new List<InteractionEmbed> { Card(ContentType.Tv, state.Item, DetailColor) },
+                Embeds = new List<InteractionEmbed> { Card(ContentType.Tv, state.Item, OpenCardLook.Color) },
                 Buttons = new List<InteractionButton>
                 {
                     new() { CustomId = $"{RequestRoutes.TvConfirm}:{tvdbId}:{spec}", Label = DiscordText.RequestLabel, Style = ButtonStyle.Success },
@@ -824,7 +832,8 @@ namespace Requestarr.Core.Requests
                 .Concat(request.AllSeasons ? Array.Empty<int>() : item.Seasons)
                 .Except(request.Seasons).Distinct().OrderBy(s => s).ToList();
 
-        public static InteractionReply AddSeasonsPicker(Request request, MediaLookupResult item, int page, SeasonChoice picks)
+        // OnAdminCard: on a request's card in the admins' feed, which keeps its own look.
+        public static InteractionReply AddSeasonsPicker(Request request, MediaLookupResult item, int page, SeasonChoice picks, bool onAdminCard = false)
         {
             var addable = AddableSeasons(request, item);
             var canFuture = !request.MonitorFutureSeasons;
@@ -868,8 +877,10 @@ namespace Requestarr.Core.Requests
 
             return new InteractionReply
             {
+                IsOpen = !onAdminCard,
                 Content = string.Join("\n", lines),
-                KeepEmbeds = true,
+                KeepEmbeds = onAdminCard,
+                Embeds = onAdminCard ? new List<InteractionEmbed>() : new List<InteractionEmbed> { Card(ContentType.Tv, item, OpenCardLook.Color) },
                 SelectMenu = onPage.Any()
                     ? new InteractionSelectMenu
                     {

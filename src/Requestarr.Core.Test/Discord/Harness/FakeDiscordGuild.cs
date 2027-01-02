@@ -5,12 +5,13 @@ using System.Threading.Tasks;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Discord.Waiting;
 
 namespace Requestarr.Core.Test.Discord.Harness
 {
     // In-memory Discord server: roles, channels, categories, members, overwrites, and posted
     // messages, so services and handlers can be tested end to end without Discord.
-    public class FakeDiscordGuild : IDiscordGuildGateway
+    public class FakeDiscordGuild : IDiscordGuildGateway, IDirectMessages
     {
         public const ulong Guild = 900000000000000001;
         public const ulong Owner = 900000000000000010;
@@ -266,7 +267,47 @@ namespace Requestarr.Core.Test.Discord.Harness
             return Task.CompletedTask;
         }
 
-        public Task<ulong> SendMessageAsync(ulong channelId, InteractionReply message)
+        // Messages only the member who pressed or typed something sees.
+        public Dictionary<ulong, InteractionReply> PrivateMessages { get; } = new();
+
+        public ulong ShowPrivate(InteractionReply message)
+        {
+            var id = NextId();
+            PrivateMessages[id] = message;
+            return id;
+        }
+
+        public bool EditPrivate(ulong id, InteractionReply message)
+        {
+            if (!PrivateMessages.ContainsKey(id))
+            {
+                return false;
+            }
+
+            PrivateMessages[id] = message;
+            return true;
+        }
+
+        public bool IsOnCards(ulong channelId, ulong? messageId) =>
+            messageId is { } id && PrivateMessages.TryGetValue(id, out var shown) ? shown.IsCards : messageId is { } posted && IsPostedOnCards(channelId, posted);
+
+        private bool IsPostedOnCards(ulong channelId, ulong id) =>
+            Channels.TryGetValue(channelId, out var channel) && channel.MessageIds.IndexOf(id) is var index and >= 0 && channel.Messages[index].IsCards;
+
+        // Set to have updates wait while a member has something open, as in the real bot.
+        public IHeldUpdates Held { get; set; }
+
+        public Task<ulong> SendMessageAsync(ulong channelId, InteractionReply message) => Held?.SendAsync(channelId, message) ?? SendNowAsync(channelId, message);
+
+        public Task<bool> EditMessageAsync(ulong channelId, ulong messageId, InteractionReply message) => Held?.EditAsync(channelId, messageId, message) ?? EditNowAsync(channelId, messageId, message);
+
+        public Task<bool> DeleteMessageAsync(ulong channelId, ulong messageId) => Held?.DeleteAsync(channelId, messageId) ?? DeleteNowAsync(channelId, messageId);
+
+        public Task<ulong?> HoldRepostAsync(ulong channelId, ulong messageId, InteractionReply message) => Held?.HoldRepostAsync(channelId, messageId, message) ?? Task.FromResult<ulong?>(null);
+
+        public bool IsWaiting(string messageId) => Held?.IsWaiting(messageId) == true;
+
+        public Task<ulong> SendNowAsync(ulong channelId, InteractionReply message)
         {
             if (FailSends)
             {
@@ -279,7 +320,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             return Task.FromResult(id);
         }
 
-        public Task<bool> EditMessageAsync(ulong channelId, ulong messageId, InteractionReply message)
+        public Task<bool> EditNowAsync(ulong channelId, ulong messageId, InteractionReply message)
         {
             var index = Channels.TryGetValue(channelId, out var channel) ? channel.MessageIds.IndexOf(messageId) : -1;
 
@@ -338,7 +379,7 @@ namespace Requestarr.Core.Test.Discord.Harness
         // Simulates a message the bot can't delete (missing permission).
         public bool CannotDelete { get; set; }
 
-        public Task<bool> DeleteMessageAsync(ulong channelId, ulong messageId)
+        public Task<bool> DeleteNowAsync(ulong channelId, ulong messageId)
         {
             if (CannotDelete || !Channels.TryGetValue(channelId, out var channel) || !channel.MessageIds.Contains(messageId))
             {

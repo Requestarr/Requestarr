@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using NLog;
+using Requestarr.Core.Discord.Waiting;
 
 namespace Requestarr.Core.Discord.Interactions
 {
@@ -29,15 +30,18 @@ namespace Requestarr.Core.Discord.Interactions
 
         private readonly Dictionary<(InteractionKind, string), IInteractionHandler> _routes;
         private readonly Logger _logger;
+        private readonly IOpenCards _openCards;
 
         // The last press of each button, per person, that answered privately: pressing it again replaces that copy.
         private readonly Dictionary<(ulong User, string CustomId), (IInteractionResponder Responder, DateTime At)> _privateCopies = new();
 
         public Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
 
-        public InteractionDispatcher(IEnumerable<IInteractionHandler> handlers, Logger logger)
+        // OpenCards: none in tests that don't look at what's open.
+        public InteractionDispatcher(IEnumerable<IInteractionHandler> handlers, Logger logger, IOpenCards openCards = null)
         {
             _logger = logger;
+            _openCards = openCards;
             _routes = new Dictionary<(InteractionKind, string), IInteractionHandler>();
 
             foreach (var handler in handlers)
@@ -56,7 +60,12 @@ namespace Requestarr.Core.Discord.Interactions
             }
         }
 
-        public async Task<DispatchOutcome> DispatchAsync(DiscordInteraction interaction, IInteractionResponder responder)
+        public Task<DispatchOutcome> DispatchAsync(DiscordInteraction interaction, IInteractionResponder responder) =>
+            _openCards == null || interaction.Kind == InteractionKind.Autocomplete
+                ? HandleAsync(interaction, responder)
+                : _openCards.FollowAsync(interaction, responder, follower => HandleAsync(interaction, follower));
+
+        private async Task<DispatchOutcome> HandleAsync(DiscordInteraction interaction, IInteractionResponder responder)
         {
             if (interaction.Route == null || !_routes.TryGetValue((interaction.Kind, Normalize(interaction.Route)), out var handler))
             {

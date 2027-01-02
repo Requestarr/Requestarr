@@ -47,21 +47,32 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         public Task<ulong?> MessageIdAsync() => Task.FromResult(MessageId);
 
+        // What a reply says and offers, in a box or not: most tests are about that. The message in the fake server, and the
+        // reply's Cards, have the layout.
+        private static InteractionReply Said(InteractionReply reply) =>
+            reply.Cards.Count == 1 && (reply.IsOpen || !reply.Cards[0].HasBox)
+                ? reply with { Content = reply.Cards[0].Text, SelectMenu = reply.Cards[0].Menu, MoreMenus = reply.Cards[0].MoreMenus, Buttons = reply.Cards[0].Buttons }
+                : reply;
+
         private void Materialise(InteractionReply reply)
         {
-            if (_guild == null || reply == null || reply.Ephemeral || !_guild.Channels.ContainsKey(_channelId))
+            if (_guild == null || reply == null || !_guild.Channels.ContainsKey(_channelId))
             {
                 return;
             }
 
-            if (MessageId.HasValue && _guild.EditMessageAsync(_channelId, MessageId.Value, reply).Result)
+            if (MessageId.HasValue && (_guild.EditPrivate(MessageId.Value, reply) || (!reply.Ephemeral && _guild.EditNowAsync(_channelId, MessageId.Value, reply).Result)))
             {
                 return;
             }
 
-            if (_createsMessage && !MessageId.HasValue)
+            if (_createsMessage && !MessageId.HasValue && reply.Ephemeral)
             {
-                MessageId = _guild.SendMessageAsync(_channelId, reply).Result;
+                MessageId = _guild.ShowPrivate(reply);
+            }
+            else if (_createsMessage && !MessageId.HasValue)
+            {
+                MessageId = _guild.SendNowAsync(_channelId, reply).Result;
             }
         }
 
@@ -83,7 +94,15 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Task RespondAsync(InteractionReply reply)
         {
             EnsureFirstResponse("respond");
-            _responses.Add(new RecordedResponse(ResponseKind.Response, reply, reply.Ephemeral));
+            _responses.Add(new RecordedResponse(ResponseKind.Response, Said(reply), reply.Ephemeral));
+
+            // A press answered with a message of its own: that's the one meant from here on.
+            if (!_createsMessage && _guild != null && reply.Ephemeral)
+            {
+                MessageId = _guild.ShowPrivate(reply);
+                return Task.CompletedTask;
+            }
+
             Materialise(reply);
             return Task.CompletedTask;
         }
@@ -95,7 +114,7 @@ namespace Requestarr.Core.Test.Discord.Harness
                 throw new InvalidOperationException("Discord rejects a followup before the interaction has been responded to or deferred");
             }
 
-            _responses.Add(new RecordedResponse(ResponseKind.Followup, reply, reply.Ephemeral));
+            _responses.Add(new RecordedResponse(ResponseKind.Followup, Said(reply), reply.Ephemeral));
             return Task.CompletedTask;
         }
 
@@ -103,7 +122,7 @@ namespace Requestarr.Core.Test.Discord.Harness
         {
             EnsureFirstResponse("update the message");
             EnsureLayoutKept(reply);
-            _responses.Add(new RecordedResponse(ResponseKind.MessageUpdate, reply, false));
+            _responses.Add(new RecordedResponse(ResponseKind.MessageUpdate, Said(reply), false));
             Materialise(reply);
             return Task.CompletedTask;
         }
@@ -117,8 +136,22 @@ namespace Requestarr.Core.Test.Discord.Harness
 
             EnsureLayoutKept(reply);
 
-            _responses.Add(new RecordedResponse(ResponseKind.Edit, reply, false));
+            _responses.Add(new RecordedResponse(ResponseKind.Edit, Said(reply), false));
             Materialise(reply);
+            return Task.CompletedTask;
+        }
+
+        // Discord takes the old message away and posts the new one at the bottom.
+        public Task ReplaceMessageAsync(InteractionReply reply)
+        {
+            _responses.Add(new RecordedResponse(ResponseKind.Edit, Said(reply), false));
+
+            if (_guild != null)
+            {
+                _guild.DeleteNowAsync(_channelId, MessageId.Value).GetAwaiter().GetResult();
+                MessageId = _guild.SendNowAsync(_channelId, reply).GetAwaiter().GetResult();
+            }
+
             return Task.CompletedTask;
         }
 
@@ -164,14 +197,19 @@ namespace Requestarr.Core.Test.Discord.Harness
             }
 
             OriginalDeleted = true;
+
+            if (_guild != null && MessageId is { } message && !_guild.PrivateMessages.Remove(message) && _guild.Channels.ContainsKey(_channelId))
+            {
+                _guild.DeleteNowAsync(_channelId, message).GetAwaiter().GetResult();
+            }
+
             return Task.CompletedTask;
         }
 
         // Discord refuses to turn a message with cards (the newer layout) back into a plain one.
         private void EnsureLayoutKept(InteractionReply reply)
         {
-            if (_guild != null && MessageId.HasValue && _guild.Channels.TryGetValue(_channelId, out var channel) &&
-                channel.MessageIds.IndexOf(MessageId.Value) is var index and >= 0 && channel.Messages[index].IsCards && !reply.IsCards)
+            if (_guild?.IsOnCards(_channelId, MessageId) == true && !reply.IsCards)
             {
                 throw new InvalidOperationException("MESSAGE_CANNOT_REMOVE_COMPONENTS_V2_FLAG: a message with cards can't become a plain message");
             }

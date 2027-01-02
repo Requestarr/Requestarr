@@ -75,7 +75,7 @@ namespace Requestarr.Core.Discord.Handlers
                     return;
 
                 default:
-                    await ShowPicker(interaction, responder, request);
+                    await ShowPicker(interaction, responder, request, asAdmin && user.PrivateChannelId != interaction.ChannelId.ToString());
                     return;
             }
         }
@@ -104,7 +104,7 @@ namespace Requestarr.Core.Discord.Handlers
 
         // The picker: opened at its first page, paged through, or with a page's menu picked; the
         // picks ride along in the custom ID ({id}:{page}:{picks}).
-        private async Task ShowPicker(DiscordInteraction interaction, IInteractionResponder responder, Request request)
+        private async Task ShowPicker(DiscordInteraction interaction, IInteractionResponder responder, Request request, bool onAdminCard)
         {
             var item = await _requests.ItemForAsync(request);
 
@@ -125,7 +125,7 @@ namespace Requestarr.Core.Discord.Handlers
                 picks = RequestCards.WithPagePicks(picks, onPage, interaction.Values);
             }
 
-            await responder.UpdateMessageAsync(RequestCards.AddSeasonsPicker(request, item, interaction.Route == RequestRoutes.AddSeasons ? 0 : page, picks));
+            await responder.UpdateMessageAsync(RequestCards.AddSeasonsPicker(request, item, interaction.Route == RequestRoutes.AddSeasons ? 0 : page, picks, onAdminCard));
         }
 
         // Back to the message's normal view: the request's status, or its card for admins.

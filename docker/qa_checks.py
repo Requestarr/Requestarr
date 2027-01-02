@@ -128,6 +128,7 @@ CHECKS = {
     "live Read changes": Check("live", "LiveWelcomeFixture", "admin", ("[cards]",)),
     "live member feed": Check("live", "LiveMemberFeedFixture", "admin", ("[new install]", "[updated]", "[visibility]", "[feed]", "[follow]", "[admin card]")),
     "live admin feed": Check("live", "LiveAdminFeedFixture", "requests", ("[channel]", "[repaired]", "[nothing wrong]", "[to the admins]", "[settled]", "[replaced]", "[upgrade, no approval]", "[upgrade approved]", "[upgrade denied]")),
+    "live open cards": Check("live", "LiveOpenCardsFixture", "requests", ("[search]", "[finished]", "[left]", "[two updates]", "[restart]", "[nothing open]", "[replace]", "[upgrade]", "[repair]", "[subtitles]", "[remove]")),
     "live access requests": Check("live", "LiveWelcomeFixture", "access", ("[kinds]", "[change]", "[own welcome]", "[spam]", "[block]", "[unblock]")),
     "live checklist channel": Check("live", "LiveQaFixture", "other", ("[channels]", "[checklist]")),
     "live passing": Check("live", "LiveQaFixture", "other", ("[pass]", "[complete]")),
@@ -212,7 +213,7 @@ LIVE_LANES = [
     ["LiveDevHelpersFixture", "LiveRemovalFixture", "LiveAvailabilityFeedFixture", "LiveImportRoleFixture",
      "LiveMemberFeedFixture"],  # 165, 143, 121, 29, 83
     ["LiveRequestMessageFixture", "LiveAdminRequestsFixture", "LiveAdminConsoleFixture", "LivePortalActionsFixture",
-     "LiveDeletedTitleFixture"],  # 105, 118, 104, 97, 73
+     "LiveDeletedTitleFixture", "LiveOpenCardsFixture"],  # 105, 118, 104, 97, 73, 125
     ["LiveReplaceEpisodeFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture", "LiveLibraryTitleFixture",
      "LiveAdminFeedFixture"],  # 196, 77, 60, 101, 73
 ]
@@ -221,7 +222,7 @@ LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # they start with them empty (some checks leave their titles there on purpose).
 NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFixture", "LiveImportRoleFixture", "LivePlexSharingFixture",
                "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture", "LivePlexTvAccessFixture", "LiveMemberWelcomeFixture", "LiveNewVersionFixture",
-               "LiveMemberFeedFixture", "LiveAdminFeedFixture", "LiveHelpFixture"}
+               "LiveMemberFeedFixture", "LiveAdminFeedFixture", "LiveHelpFixture", "LiveOpenCardsFixture"}
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
                "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveImportAlertsFixture", "LiveImportHistoryFixture",

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Discord.Waiting;
 using Requestarr.Core.Music;
 using Requestarr.Core.Users;
 
@@ -183,8 +184,9 @@ namespace Requestarr.Core.Requests
 
             return new InteractionReply
             {
+                IsOpen = true,
                 Content = string.Join("\n", lines),
-                Embeds = new List<InteractionEmbed> { RequestCards.Card(ContentType.Music, state.Item, RequestCards.DetailColor) },
+                Embeds = new List<InteractionEmbed> { RequestCards.Card(ContentType.Music, state.Item, OpenCardLook.Color) },
                 SelectMenu = kinds.Any() ? KindsMenu(state, kinds, at) : null,
                 MoreMenus = onPage.Any() ? new List<InteractionSelectMenu> { AlbumsMenu(state, at, onPage) } : new List<InteractionSelectMenu>(),
                 Buttons = PickerButtons(at, pages)
@@ -286,8 +288,9 @@ namespace Requestarr.Core.Requests
 
             return new InteractionReply
             {
+                IsOpen = true,
                 Content = string.Join("\n", lines),
-                Embeds = new List<InteractionEmbed> { RequestCards.Card(ContentType.Music, state.Item, RequestCards.DetailColor) },
+                Embeds = new List<InteractionEmbed> { RequestCards.Card(ContentType.Music, state.Item, OpenCardLook.Color) },
                 Buttons = new List<InteractionButton>
                 {
                     new() { CustomId = $"{MusicRoutes.Confirm}:{picks.Artist}:{picks.Quality}:{picks.Stamp}:{picks.Spec}", Label = DiscordText.RequestLabel, Style = ButtonStyle.Success },

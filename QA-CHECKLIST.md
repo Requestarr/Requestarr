@@ -47,6 +47,27 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Their message says the rest goes on.
     - The card is gone once another copy is on its way.
   - Checked automatically: the live member feed check.
+- **Updates wait for an open search**
+  - Steps:
+    1. Use /request and leave the results open.
+    2. Let another request of yours become available.
+    3. Finish the search, or leave it for 5 minutes.
+  - Expect:
+    - Nothing is posted below the open search.
+    - Then the message comes once, with its ping.
+    - Left alone, the edge turns gray and the menu still works.
+  - Checked automatically: the live open cards check.
+- **The look of an open search**
+  - Steps:
+    1. On a computer, use /request and search for a title.
+    2. Pick it from the menu.
+    3. Use /replace and pick a title.
+    4. Look at the same on your phone.
+  - Expect:
+    - Each is in a box with a pink edge.
+    - It's clear which message still needs you.
+    - The menus and buttons fit inside the box.
+  - Checked by the owner, needs human eyes: how the boxes look in Discord's own apps.
 
 ## 0.7.0082 (2027-01-01)
 - **Read the setup guide**

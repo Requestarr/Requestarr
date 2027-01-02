@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Discord.Waiting;
 using Requestarr.Core.Library;
 using Requestarr.Core.Requests;
 
@@ -76,9 +77,8 @@ namespace Requestarr.Core.Subtitles
 
             var heading = SubtitleText.CardText(DiscordText.TitleAndKind(Titles.WithYear(view.Item.Title, view.Item.Year), view.Key.Type));
 
-            return new InteractionReply
+            return OpenCardLook.Box(note == null ? heading : $"{heading}\n{note}", new InteractionReply
             {
-                Content = note == null ? heading : $"{heading}\n{note}",
                 Ephemeral = true,
                 SelectMenu = menus[0],
                 MoreMenus = menus.Skip(1).ToList(),
@@ -88,7 +88,7 @@ namespace Requestarr.Core.Subtitles
                     new() { CustomId = SubtitleRoutes.Cancel, Label = SubtitleText.CancelLabel, Style = ButtonStyle.Secondary },
                     new() { CustomId = SubtitleRoutes.Info, Label = SubtitleText.InfoLabel, Style = ButtonStyle.Secondary }
                 }
-            };
+            });
         }
 
         // The server's default, the common ones, the one picked by typing it, and Another language.

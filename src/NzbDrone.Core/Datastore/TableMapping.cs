@@ -104,6 +104,8 @@ namespace NzbDrone.Core.Datastore
             Mapper.Entity<Requestarr.Core.Upgrades.UpgradeProfile>("UpgradeProfiles").RegisterModel();
             Mapper.Entity<Requestarr.Core.Admin.AdminFeedCard>("AdminFeedCards").RegisterModel();
             Mapper.Entity<RepairAnswer>("RepairAnswers").RegisterModel();
+            Mapper.Entity<Requestarr.Core.Discord.Waiting.OpenCard>("OpenCards").RegisterModel();
+            Mapper.Entity<Requestarr.Core.Discord.Waiting.HeldUpdate>("HeldUpdates").RegisterModel();
             Mapper.Entity<Requestarr.Core.TitleSettings.TitleSetting>("TitleSettings").RegisterModel()
                 .Ignore(s => s.IsEmpty);
         }
