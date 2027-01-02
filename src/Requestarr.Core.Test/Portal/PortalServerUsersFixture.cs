@@ -125,7 +125,7 @@ namespace Requestarr.Core.Test.Portal
         [Test]
         public void an_account_renamed_on_the_server_since_it_was_linked_isnt_offered_again()
         {
-            _accounts.Add(new MediaServerAccount { UserId = 50, Provider = MediaServerProvider.Plex, Username = "old-name", RemoteShareId = "3" });
+            _accounts.Add(new MediaServerAccount { UserId = 50, Provider = MediaServerProvider.Plex, Username = "old-name", SharedWith = "old-name", RemoteShareId = "3" });
 
             Subject.List().Users.Select(u => u.Username).Should().Equal("oneradchad");
         }
