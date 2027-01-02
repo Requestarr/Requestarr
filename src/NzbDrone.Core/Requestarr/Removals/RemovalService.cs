@@ -469,7 +469,7 @@ namespace Requestarr.Core.Removals
 
             // One whose message waits for the member to finish something else hasn't been asked yet: its time starts when
             // it's posted (Handle).
-            foreach (var proposal in _proposals.WithStatus(RemovalStatus.AwaitingRequester).Where(p => !_gateway.IsWaiting(p.RequesterMessageId)))
+            foreach (var proposal in Current(RemovalStatus.AwaitingRequester).Where(p => !_gateway.IsWaiting(p.RequesterMessageId)))
             {
                 if (proposal.AnswerBy <= now)
                 {
@@ -490,7 +490,7 @@ namespace Requestarr.Core.Removals
                 }
             }
 
-            foreach (var proposal in _proposals.WithStatus(RemovalStatus.Voting))
+            foreach (var proposal in Current(RemovalStatus.Voting))
             {
                 if (proposal.WindowClosesAt <= now)
                 {
@@ -505,6 +505,10 @@ namespace Requestarr.Core.Removals
                 }
             }
         }
+
+        // Each as it is when its turn comes: it may have been answered, or got more time, while the ones before it were seen to.
+        private IEnumerable<RemovalProposal> Current(RemovalStatus status) =>
+            _proposals.WithStatus(status).Select(p => _proposals.Find(p.Id)).Where(p => p?.Status == status);
 
         // A question or a vote that waited to be posted keeps its full time from now.
         public void Handle(HeldUpdatePostedEvent message)
@@ -548,9 +552,22 @@ namespace Requestarr.Core.Removals
                     await EditAsync(voting, prompt.ChannelId, prompt.MessageId, prompt.UserId, DiscordText.RemovalPrompt(voting, voting.WindowClosesAt.Value, keep), KeepButtons(voting, keep));
                 }
 
+                if (voting.RequesterMessageId != null)
+                {
+                    await EditRequesterMessage(voting, RequesterText(voting));
+                }
+
                 await Changed(voting);
             }
         }
+
+        // What the requester's own message says while the vote runs.
+        private static string RequesterText(RemovalProposal voting) => voting.RequesterResponse switch
+        {
+            RequesterResponse.Yes => DiscordText.RemovalYouSaidYes(voting, voting.WindowClosesAt.Value),
+            RequesterResponse.Silent => DiscordText.RemovalNoAnswer(voting, voting.WindowClosesAt.Value),
+            _ => DiscordText.RemovalStartedByYou(voting, voting.WindowClosesAt.Value)
+        };
 
         // The removal this message asks its requester about; null for anything else.
         private RemovalProposal QuestionOf(HeldUpdatePostedEvent message) =>

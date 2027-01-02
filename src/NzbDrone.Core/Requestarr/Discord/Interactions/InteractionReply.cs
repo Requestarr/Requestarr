@@ -24,6 +24,9 @@ namespace Requestarr.Core.Discord.Interactions
         // Edits only: leave the message's embeds as they are.
         public bool KeepEmbeds { get; init; }
 
+        // With KeepEmbeds: the color their edge gets when they were on an open card (OpenCardLook.Finished).
+        public uint? EdgeColor { get; init; }
+
         // Waits for the member to pick or press something on it. What Requestarr would post below it waits too (OpenCards).
         public bool IsOpen { get; init; }
 

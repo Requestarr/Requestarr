@@ -17,6 +17,8 @@ namespace Requestarr.Core.Discord.Waiting
         private readonly DateTime _at;
 
         private ulong? _message;
+        private ulong? _privateReply;
+        private InteractionReply _shown;
         private bool _isBox;
         private bool _hasShown;
 
@@ -30,6 +32,7 @@ namespace Requestarr.Core.Discord.Waiting
             _message = interaction.MessageId;
             _isBox = interaction.IsOnCards;
             Pressed = pressed;
+            _shown = pressed?.Shown;
         }
 
         public PressedCard Pressed { get; }
@@ -45,7 +48,16 @@ namespace Requestarr.Core.Discord.Waiting
         public Task<ulong?> MessageIdAsync() => _inner.MessageIdAsync();
         public Task ShowModalAsync(InteractionModal modal) => _inner.ShowModalAsync(modal);
         public Task SuggestAsync(IReadOnlyList<InteractionChoice> choices) => _inner.SuggestAsync(choices);
-        public Task DeletePrivateRepliesAsync() => _inner.DeletePrivateRepliesAsync();
+
+        public async Task DeletePrivateRepliesAsync()
+        {
+            if (_privateReply is { } card)
+            {
+                _cards.Close(card);
+            }
+
+            await _inner.DeletePrivateRepliesAsync();
+        }
 
         public async Task RespondAsync(InteractionReply reply)
         {
@@ -102,32 +114,36 @@ namespace Requestarr.Core.Discord.Waiting
             }
 
             _message = await _inner.MessageIdAsync();
+            _shown = null;
             await NoteAsync(reply);
         }
 
         public async Task DeleteOriginalAsync()
         {
-            await _inner.DeleteOriginalAsync();
-
+            // Finished with, even if Discord won't delete it.
             if (_message is { } message)
             {
                 _cards.Close(message);
             }
+
+            await _inner.DeleteOriginalAsync();
         }
 
         // A title's picture and details are the older kind of message.
         private bool NeedsNewMessage(InteractionReply reply) => _isBox && !reply.IsCards && reply.Embeds.Any();
 
-        private InteractionReply Fit(InteractionReply reply) => _isBox && !reply.IsCards ? OpenCardLook.Unboxed(reply) : reply;
+        private InteractionReply Fit(InteractionReply reply) => _isBox && !reply.IsCards ? OpenCardLook.Unboxed(reply) : OpenCardLook.Finished(reply, _shown);
 
         private async Task NoteAsync(InteractionReply reply)
         {
             _isBox = reply.IsCards;
             _hasShown = true;
+            _shown = reply.IsOpen ? reply : null;
 
             if (reply.IsOpen && await _inner.MessageIdAsync() is { } shown)
             {
                 _message = shown;
+                _privateReply = reply.Ephemeral && shown != _interaction.MessageId ? shown : null;
 
                 var card = new OpenCard
                 {
@@ -142,7 +158,7 @@ namespace Requestarr.Core.Discord.Waiting
             else if (_message is { } message)
             {
                 _cards.Close(message);
-                await _held.SettleAsync(message);
+                await _held.SettleAsync(_interaction.ChannelId, message);
             }
         }
     }

@@ -251,8 +251,9 @@ namespace Requestarr.Core.Requests
 
             menu ??= VersionMenu(type, state, externalId, query);
 
-            // Cancel on a request they already made isn't something the card waits for.
-            var isOpen = menu != null || buttons.Any(b => !b.CustomId.StartsWith($"{RequestRoutes.Cancel}:", StringComparison.Ordinal));
+            // Cancel on a request they already made, or the way back to the results, isn't something the card waits for. Nor
+            // is a menu alone: one that has to be picked from comes with the button that follows it.
+            var isOpen = buttons.Any(b => !b.CustomId.StartsWith($"{RequestRoutes.Cancel}:", StringComparison.Ordinal) && !b.CustomId.StartsWith($"{RequestRoutes.Results}:", StringComparison.Ordinal));
 
             return new InteractionReply
             {
@@ -572,7 +573,8 @@ namespace Requestarr.Core.Requests
             {
                 Content = DiscordLimits.Truncate(string.Join("\n", lines), DiscordLimits.MessageLength),
                 Embeds = item == null ? new List<InteractionEmbed>() : new List<InteractionEmbed> { Card(request.ContentType, item, color) },
-                KeepEmbeds = item == null
+                KeepEmbeds = item == null,
+                EdgeColor = color
             };
 
             // Only the buttons valid now: Cancel for the owner of a pending request; Add seasons on

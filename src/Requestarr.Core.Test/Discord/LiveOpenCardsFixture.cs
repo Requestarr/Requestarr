@@ -163,8 +163,8 @@ namespace Requestarr.Core.Test.Discord
             (await EdgeAsync("left", "5 minutes after the last press", search)).Should().Be(OpenCardLook.LeftColor);
             await PostedOnceAsync("left", search, request);
 
-            var details = await PressAsync(Pick(Dune).OnMessage(search));
-            (await EdgeAsync("left", "a title picked from the gray search", details)).Should().Be(OpenCardLook.Color);
+            var details = await PressAsync(Pick(DuneTwo).OnMessage(search));
+            (await EdgeAsync("left", "a title that can be requested, picked from the gray search", details)).Should().Be(OpenCardLook.Color);
             await LeftFor(OpenCards.OpenFor);
         }
 

@@ -92,7 +92,7 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Task<bool> DeleteAsync(ulong channel, ulong message) => _now().DeleteAsync(channel, message);
         public Task<ulong?> HoldRepostAsync(ulong channel, ulong old, InteractionReply message) => _now().HoldRepostAsync(channel, old, message);
         public bool IsWaiting(string message) => _now().IsWaiting(message);
-        public Task SettleAsync(ulong message) => _now().SettleAsync(message);
+        public Task SettleAsync(ulong channel, ulong message) => _now().SettleAsync(channel, message);
         public Task PostDueAsync(ulong channel) => _now().PostDueAsync(channel);
         public Task PostAllDueAsync() => _now().PostAllDueAsync();
     }

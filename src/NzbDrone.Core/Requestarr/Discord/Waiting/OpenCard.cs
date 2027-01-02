@@ -4,6 +4,7 @@ using NzbDrone.Common.Serializer;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Discord.Interactions;
+using Requestarr.Core.Requests;
 
 namespace Requestarr.Core.Discord.Waiting
 {
@@ -64,6 +65,12 @@ namespace Requestarr.Core.Discord.Waiting
             Embeds = card.Embeds.Select(e => e with { Color = color }).ToList(),
             Cards = card.Cards.Select(c => c with { Color = color }).ToList()
         };
+
+        // What follows an open card and keeps its picture and details: they stay, without the edge only an open card has.
+        public static InteractionReply Finished(InteractionReply reply, InteractionReply shown) =>
+            reply.KeepEmbeds && !reply.IsOpen && shown?.Embeds.Any() == true
+                ? With(reply with { KeepEmbeds = false, Embeds = shown.Embeds }, reply.EdgeColor ?? RequestCards.DetailColor)
+                : reply;
 
         public static string Store(InteractionReply reply) => STJson.ToJson(reply);
 

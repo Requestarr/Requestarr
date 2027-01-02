@@ -15,6 +15,7 @@ using Requestarr.Core.Subtitles;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Upgrades;
 using Requestarr.Core.Users;
+using Requestarr.Test.Common;
 
 namespace Requestarr.Core.Test.Discord
 {
@@ -172,6 +173,80 @@ namespace Requestarr.Core.Test.Discord
         }
 
         [Test]
+        public async Task one_discord_fails_to_post_is_tried_again_and_nothing_overtakes_it()
+        {
+            var first = await SentMovie(Alice, DuneTwo);
+            Radarr.Catalog.Add(new MediaLookupResult { Title = "Another", TmdbId = ThirtySix, Year = 2020 });
+            var second = await SentMovie(Alice, ThirtySix);
+            var search = await Ask(Alice, "movie", "dune");
+            await Arrived(first);
+
+            Discord.FailSends = true;
+            await LeftFor(TimeSpan.FromMinutes(5));
+            PostedAfter(search).Should().BeEmpty();
+
+            Discord.FailSends = false;
+            Now += TimeSpan.FromSeconds(1);
+            await Arrived(second);
+            PostedAfter(search).Should().BeEmpty("the first one is still to come");
+
+            await LeftFor(TimeSpan.FromMinutes(1));
+            var posted = PostedAfter(search);
+            posted.Should().HaveCount(2);
+            posted[0].Should().Contain($"#{first.Id}");
+            posted[1].Should().Contain($"#{second.Id}");
+        }
+
+        [Test]
+        public async Task one_discord_never_takes_is_given_up_after_a_day()
+        {
+            var request = await SentMovie(Alice, DuneTwo);
+            await Ask(Alice, "movie", "dune");
+            await Arrived(request);
+
+            Discord.FailSends = true;
+            await LeftFor(TimeSpan.FromDays(1));
+            Discord.FailSends = false;
+
+            var sent = await Discord.SendMessageAsync(Channel.Id, new InteractionReply { Content = "next" });
+            Channel.MessageIds[^1].Should().Be(sent, "nothing is held behind it any more");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public async Task an_open_season_picker_whose_message_changes_loses_its_pink_edge_and_lets_updates_through()
+        {
+            await SentMovie(Alice, DuneTwo);
+            var request = RequestStore.All().Single();
+            var message = ulong.Parse(request.MessageId);
+            var picture = new InteractionEmbed { Title = "A show", Color = OpenCardLook.Color };
+            await Discord.EditNowAsync(Channel.Id, message, new InteractionReply { Embeds = { picture } });
+            OpenCards.Show(new OpenCard { ChannelId = Channel.Id.ToString(), MessageId = message.ToString(), LastPress = Now, Shown = OpenCardLook.Store(new InteractionReply { IsOpen = true, Embeds = { picture } }) }, null);
+            await Discord.SendMessageAsync(Channel.Id, new InteractionReply { Content = "news" });
+            PostedAfter(message).Should().BeEmpty();
+
+            await Mocker.Resolve<IRequestService>().RefreshOwnerMessageAsync(request);
+
+            EdgeOf(message).Should().NotBe(OpenCardLook.Color).And.NotBe(OpenCardLook.LeftColor);
+            Message(Alice, message).Embeds.Single().Title.Should().Be("A show");
+            PostedAfter(message).Should().Equal("news");
+        }
+
+        [Test]
+        public async Task an_available_title_from_the_results_needs_nothing()
+        {
+            var request = await SentMovie(Alice, Dune);
+            await Arrived(request);
+            var search = await Ask(Alice, "movie", "dune");
+
+            var details = (await ChooseOn(Alice, search, "req-pick:movie:dune", Dune.ToString())).Responder.MessageId.Value;
+
+            Message(Alice, details).Buttons.Should().ContainSingle(b => b.Label == DiscordText.BackToResults);
+            EdgeOf(details).Should().Be(RequestCards.DetailColor);
+            OpenCards.MustWait(Channel.Id).Should().BeFalse();
+        }
+
+        [Test]
         public async Task a_finished_request_has_its_states_color_and_back_to_the_results_is_pink()
         {
             var search = await Ask(Alice, "movie", "dune");
@@ -258,6 +333,20 @@ namespace Requestarr.Core.Test.Discord
 
             await ClickOn(Alice, card, Discord.PrivateMessages[card].Cards.Single().Buttons[0].CustomId);
             OpenCards.MustWait(Channel.Id).Should().BeFalse();
+        }
+
+        [Test]
+        public async Task pressing_remove_twice_leaves_one_card_open()
+        {
+            var request = await DownloadedMovie();
+            var ownMessage = ulong.Parse(Reload(request.Id).MessageId);
+            var remove = $"{RemovalRoutes.User}:{request.Id}";
+
+            var first = (await ClickOn(Alice, ownMessage, remove)).Responder.MessageId.Value;
+            var second = (await ClickOn(Alice, ownMessage, remove)).Responder.MessageId.Value;
+
+            OpenCards.IsCard(first).Should().BeFalse("it's gone from Discord");
+            OpenCards.IsCard(second).Should().BeTrue();
         }
 
         [Test]

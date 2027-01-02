@@ -114,6 +114,13 @@ namespace NzbDrone.Core.Jobs
                         TypeName = typeof(Requestarr.Core.Removals.RemovalCheckCommand).FullName
                     },
 
+                    // Requestarr: cards members left open, and the updates that waited for them.
+                    new ScheduledTask
+                    {
+                        Interval = 1,
+                        TypeName = typeof(Requestarr.Core.Discord.Waiting.OpenCardCheckCommand).FullName
+                    },
+
                     // Requestarr: how each /replace's replacement is getting on.
                     new ScheduledTask
                     {

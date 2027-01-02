@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Concurrent;
 using System.Linq;
+using System.Net;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Discord.Net;
 using NLog;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Discord.Gateway;
@@ -25,7 +28,7 @@ namespace Requestarr.Core.Discord.Waiting
         bool IsWaiting(string message);
 
         // What was waiting to take this message's place isn't needed: the member just had it change in front of them.
-        Task SettleAsync(ulong message);
+        Task SettleAsync(ulong channel, ulong message);
 
         // Posts what waited, in the order it happened, unless something is open.
         Task PostDueAsync(ulong channel);
@@ -37,6 +40,9 @@ namespace Requestarr.Core.Discord.Waiting
         // Discord's own IDs stay below this for the next sixty years.
         private const ulong FirstId = 1UL << 63;
 
+        // One Discord keeps failing to post is given up after this long, so it can't hold back the rest for good.
+        private static readonly TimeSpan TriedFor = TimeSpan.FromDays(1);
+
         private static readonly Regex Ping = new(@"^<@!?\d+>", RegexOptions.Compiled);
 
         private readonly IHeldUpdateRepository _updates;
@@ -45,8 +51,8 @@ namespace Requestarr.Core.Discord.Waiting
         private readonly IEventAggregator _events;
         private readonly Logger _logger;
 
-        // One change to what waits at a time, so an update can't be posted while it's being changed.
-        private readonly SemaphoreSlim _gate = new(1, 1);
+        // One change at a time to what waits in a channel, so an update can't be posted while it's being changed.
+        private readonly ConcurrentDictionary<ulong, SemaphoreSlim> _turns = new();
 
         public HeldUpdates(IHeldUpdateRepository updates, IOpenCards open, Lazy<IDirectMessages> direct, IEventAggregator events, Logger logger)
         {
@@ -65,60 +71,66 @@ namespace Requestarr.Core.Discord.Waiting
 
         public bool IsWaiting(string message) => ulong.TryParse(message, out var id) && Find(id) is { PostedAs: null };
 
+        private async Task<IDisposable> TurnAsync(ulong channel)
+        {
+            var turn = _turns.GetOrAdd(channel, _ => new SemaphoreSlim(1, 1));
+            await turn.WaitAsync();
+
+            return new Turn(turn);
+        }
+
+        // Behind something that's open, and behind what already waits, so nothing overtakes it.
+        private bool MustWait(ulong channel) => _open.MustWait(channel) || (!_open.IsAnswering(channel) && _updates.Waiting(channel).Any());
+
         public async Task<ulong> SendAsync(ulong channel, InteractionReply message)
         {
-            if (message.NeverWaits || !_open.MustWait(channel))
+            if (!message.NeverWaits && MustWait(channel))
             {
-                return await _direct.Value.SendNowAsync(channel, message);
+                using var turn = await TurnAsync(channel);
+
+                // It may all have been posted while this had to wait for its turn.
+                if (MustWait(channel))
+                {
+                    var same = message.About == null ? null : _updates.Waiting(channel).FirstOrDefault(u => u.About == message.About);
+                    return Hold(same ?? new HeldUpdate { ChannelId = channel.ToString(), About = message.About }, message);
+                }
             }
 
-            await _gate.WaitAsync();
-
-            try
-            {
-                var same = message.About == null ? null : _updates.Waiting(channel).FirstOrDefault(u => u.About == message.About);
-                return Hold(same ?? new HeldUpdate { ChannelId = channel.ToString(), About = message.About }, message);
-            }
-            finally
-            {
-                _gate.Release();
-            }
+            return await _direct.Value.SendNowAsync(channel, message);
         }
 
         public async Task<ulong?> HoldRepostAsync(ulong channel, ulong old, InteractionReply message)
         {
-            if (!_open.MustWait(channel))
+            if (!MustWait(channel))
             {
                 return null;
             }
 
-            await _gate.WaitAsync();
+            using var turn = await TurnAsync(channel);
 
-            try
+            if (!MustWait(channel))
             {
-                var earlier = Find(old);
-
-                if (earlier is { PostedAs: null })
-                {
-                    await ShowWhereItIsAsync(channel, earlier.Replaces, message);
-                    return Hold(earlier, message);
-                }
-
-                // Its place in the channel is now this one's; the earlier one's number means nothing any more.
-                var replaces = earlier == null ? old.ToString() : earlier.PostedAs;
-
-                if (earlier != null)
-                {
-                    _updates.Delete(earlier);
-                }
-
-                await ShowWhereItIsAsync(channel, replaces, message);
-                return Hold(new HeldUpdate { ChannelId = channel.ToString(), Replaces = replaces }, message);
+                return null;
             }
-            finally
+
+            var earlier = Find(old);
+
+            if (earlier is { PostedAs: null })
             {
-                _gate.Release();
+                await ShowWhereItIsAsync(channel, earlier.Replaces, message);
+                return Hold(earlier, message);
             }
+
+            // Its place in the channel is now this one's; the earlier one's number means nothing any more.
+            var replaces = earlier == null ? old.ToString() : earlier.PostedAs;
+
+            if (earlier != null)
+            {
+                _updates.Delete(earlier);
+            }
+
+            await ShowWhereItIsAsync(channel, replaces, message);
+            return Hold(new HeldUpdate { ChannelId = channel.ToString(), Replaces = replaces }, message);
         }
 
         private ulong Hold(HeldUpdate update, InteractionReply message)
@@ -170,77 +182,75 @@ namespace Requestarr.Core.Discord.Waiting
         {
             if (message < FirstId)
             {
-                _open.Close(message);
-                return await _direct.Value.EditNowAsync(channel, message, edited);
+                return await ClosingAsync(channel, message, shown => _direct.Value.EditNowAsync(channel, message, OpenCardLook.Finished(edited, shown)));
             }
 
-            await _gate.WaitAsync();
+            using var turn = await TurnAsync(channel);
 
-            try
+            if (Find(message) is not { } update)
             {
-                if (Find(message) is not { } update)
-                {
-                    return false;
-                }
-
-                if (update.PostedAs != null)
-                {
-                    return await _direct.Value.EditNowAsync(channel, ulong.Parse(update.PostedAs), edited);
-                }
-
-                // Not news of its own: it keeps its place in the order.
-                update.Message = OpenCardLook.Store(Newer(update, edited));
-                _updates.Update(update);
-                await ShowWhereItIsAsync(channel, update.Replaces, edited);
-                return true;
+                return false;
             }
-            finally
+
+            if (update.PostedAs != null)
             {
-                _gate.Release();
+                return await _direct.Value.EditNowAsync(channel, ulong.Parse(update.PostedAs), edited);
             }
+
+            if (ulong.TryParse(update.Replaces, out var shownAs) && _open.IsPressed(shownAs))
+            {
+                // The answer to what they just pressed on the message it would replace: that one changes, and nothing follows.
+                MarkPosted(update, shownAs);
+                return await _direct.Value.EditNowAsync(channel, shownAs, edited);
+            }
+
+            // Not news of its own: it keeps its place in the order.
+            update.Message = OpenCardLook.Store(Newer(update, edited));
+            _updates.Update(update);
+            await ShowWhereItIsAsync(channel, update.Replaces, edited);
+            return true;
+        }
+
+        // Changes or deletes a message, which closes the card it may have been: what waited for it is posted.
+        private async Task<bool> ClosingAsync(ulong channel, ulong message, Func<InteractionReply, Task<bool>> change)
+        {
+            var shown = _open.Close(message);
+            var done = await change(shown);
+
+            if (shown != null && !_open.IsAnswering(channel))
+            {
+                await PostDueAsync(channel);
+            }
+
+            return done;
         }
 
         public async Task<bool> DeleteAsync(ulong channel, ulong message)
         {
             if (message < FirstId)
             {
-                _open.Close(message);
-                return await _direct.Value.DeleteNowAsync(channel, message);
+                return await ClosingAsync(channel, message, _ => _direct.Value.DeleteNowAsync(channel, message));
             }
 
-            await _gate.WaitAsync();
+            using var turn = await TurnAsync(channel);
 
-            try
+            if (Find(message) is not { } update)
             {
-                if (Find(message) is not { } update)
-                {
-                    return false;
-                }
+                return false;
+            }
 
-                _updates.Delete(update);
-                return !ulong.TryParse(update.PostedAs ?? update.Replaces, out var real) || await _direct.Value.DeleteNowAsync(channel, real);
-            }
-            finally
-            {
-                _gate.Release();
-            }
+            _updates.Delete(update);
+            return !ulong.TryParse(update.PostedAs ?? update.Replaces, out var real) || await _direct.Value.DeleteNowAsync(channel, real);
         }
 
-        public async Task SettleAsync(ulong message)
+        public async Task SettleAsync(ulong channel, ulong message)
         {
             var id = message.ToString();
-            await _gate.WaitAsync();
+            using var turn = await TurnAsync(channel);
 
-            try
+            foreach (var update in _updates.Waiting(channel).Where(u => u.Replaces == id))
             {
-                foreach (var update in _updates.Waiting().Where(u => u.Replaces == id))
-                {
-                    MarkPosted(update, message);
-                }
-            }
-            finally
-            {
-                _gate.Release();
+                MarkPosted(update, message);
             }
         }
 
@@ -254,22 +264,15 @@ namespace Requestarr.Core.Discord.Waiting
 
         public async Task PostDueAsync(ulong channel)
         {
-            await _gate.WaitAsync();
+            using var turn = await TurnAsync(channel);
 
-            try
+            while (!_open.MustWait(channel) && _updates.Waiting(channel).FirstOrDefault() is { } update && await PostAsync(channel, update))
             {
-                while (!_open.MustWait(channel) && _updates.Waiting(channel).FirstOrDefault() is { } update && await PostAsync(channel, update))
-                {
-                    _logger.Debug("Posted an update that waited since {0:u}", update.Held);
-                }
-            }
-            finally
-            {
-                _gate.Release();
+                _logger.Debug("Posted an update that waited since {0:u}", update.Held);
             }
         }
 
-        // False when Discord is away: it's posted when it's back.
+        // False when Discord is away or has trouble: it's tried again within a minute (OpenCards).
         private async Task<bool> PostAsync(ulong channel, HeldUpdate update)
         {
             if (!_direct.Value.IsConnected)
@@ -286,8 +289,9 @@ namespace Requestarr.Core.Discord.Waiting
             }
             catch (Exception ex)
             {
-                if (!_direct.Value.IsConnected)
+                if (!IsRefusal(ex) && update.Held + TriedFor > Now())
                 {
+                    _logger.Debug(ex, "An update that waited could not be posted in channel {0} yet", channel);
                     return false;
                 }
 
@@ -307,6 +311,10 @@ namespace Requestarr.Core.Discord.Waiting
             return true;
         }
 
+        // Discord won't take it however often it's tried: the channel is gone, say.
+        private static bool IsRefusal(Exception ex) =>
+            ex is HttpException { HttpCode: >= HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError and not (HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout) };
+
         private void MarkPosted(HeldUpdate update, ulong message)
         {
             // Told before it counts as posted, so a time limit has moved by the time anyone looks at it.
@@ -316,6 +324,18 @@ namespace Requestarr.Core.Discord.Waiting
             update.Message = null;
             update.Replaces = null;
             _updates.Update(update);
+        }
+
+        private sealed class Turn : IDisposable
+        {
+            private readonly SemaphoreSlim _taken;
+
+            public Turn(SemaphoreSlim taken)
+            {
+                _taken = taken;
+            }
+
+            public void Dispose() => _taken.Release();
         }
     }
 }

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NLog;
+using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Messaging.Events;
 using Requestarr.Core.Announcements;
 using Requestarr.Core.Discord.Gateway;
@@ -12,6 +13,12 @@ using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Discord.Waiting
 {
+    // Every minute: cards that were left, and updates that couldn't be posted when their time came.
+    public class OpenCardCheckCommand : Command
+    {
+        public override bool SendUpdatesToClient => false;
+    }
+
     // The searches and cards members have open. One is open until it's finished or cancelled, or until nothing was pressed
     // on it for five minutes: then its edge turns gray, and what waited for it is posted.
     public interface IOpenCards
@@ -20,11 +27,17 @@ namespace Requestarr.Core.Discord.Waiting
         // right now, which never waits.
         bool MustWait(ulong channel);
 
+        // Whether this runs for something a member is pressing or typing in this channel, or on this message.
+        bool IsAnswering(ulong channel);
+        bool IsPressed(ulong message);
+
         // Whether this message is a card that's open or was left.
         bool IsCard(ulong message);
 
         void Show(OpenCard card, IInteractionResponder through);
-        void Close(ulong message);
+
+        // The card as it was shown; null when the message wasn't one.
+        InteractionReply Close(ulong message);
 
         // Runs what was pressed or typed, keeping track of the card it's on or opens.
         Task<DispatchOutcome> FollowAsync(DiscordInteraction interaction, IInteractionResponder responder, Func<IInteractionResponder, Task<DispatchOutcome>> handle);
@@ -33,7 +46,7 @@ namespace Requestarr.Core.Discord.Waiting
         Task CheckAsync();
     }
 
-    public class OpenCards : IOpenCards, IHandleAsync<DiscordReadyEvent>
+    public class OpenCards : IOpenCards, IExecute<OpenCardCheckCommand>, IHandleAsync<DiscordReadyEvent>
     {
         // A card left this long ago is forgotten: pressing it still works, as it carries its own state.
         private static readonly TimeSpan Remembered = TimeSpan.FromDays(1);
@@ -66,9 +79,14 @@ namespace Requestarr.Core.Discord.Waiting
         public TimeSpan OpenFor { get; set; } = TimeSpan.FromMinutes(5);
         public Func<TimeSpan, Task> Wait { get; set; } = Task.Delay;
 
+        public bool IsAnswering(ulong channel) => Answering.Value is { IsOver: false } answer && answer.Channel == channel;
+        public bool IsPressed(ulong message) => Answering.Value is { IsOver: false } answer && answer.Message == message;
+
+        public void Execute(OpenCardCheckCommand message) => CheckAsync().GetAwaiter().GetResult();
+
         public bool MustWait(ulong channel)
         {
-            if (Answering.Value is { IsOver: false } answer && answer.Channel == channel)
+            if (IsAnswering(channel))
             {
                 return false;
             }
@@ -112,22 +130,26 @@ namespace Requestarr.Core.Discord.Waiting
             _ = CheckLaterAsync(card.LastPress + OpenFor - Now());
         }
 
-        public void Close(ulong message)
+        public InteractionReply Close(ulong message)
         {
             lock (_lock)
             {
-                if (_cards.Value.Remove(message, out var card))
+                if (!_cards.Value.Remove(message, out var card))
                 {
-                    _repository.Delete(card);
-                    _through.Remove(message);
+                    return null;
                 }
+
+                _repository.Delete(card);
+                _through.Remove(message);
+
+                return OpenCardLook.Read(card.Shown);
             }
         }
 
         public async Task<DispatchOutcome> FollowAsync(DiscordInteraction interaction, IInteractionResponder responder, Func<IInteractionResponder, Task<DispatchOutcome>> handle)
         {
             var follower = new OpenCardResponder(responder, interaction, this, _held.Value, Pressed(interaction.MessageId), Now());
-            var answer = new Answer(interaction.ChannelId);
+            var answer = new Answer(interaction.ChannelId, interaction.MessageId);
             Answering.Value = answer;
 
             try
@@ -194,12 +216,30 @@ namespace Requestarr.Core.Discord.Waiting
 
         public async Task CheckAsync()
         {
+            // While Discord is away nothing can change color or be posted, and nobody can press anything.
+            if (!_direct.Value.IsConnected)
+            {
+                return;
+            }
+
             foreach (var card in TakeLeft())
             {
-                await ShowEdgeAsync(new PressedCard(card, true), OpenCardLook.LeftColor);
+                // Not one that was pressed while the others changed.
+                if (IsLeft(card))
+                {
+                    await ShowEdgeAsync(new PressedCard(card, true), OpenCardLook.LeftColor);
+                }
             }
 
             await _held.Value.PostAllDueAsync();
+        }
+
+        private bool IsLeft(OpenCard card)
+        {
+            lock (_lock)
+            {
+                return card.IsLeft && _cards.Value.GetValueOrDefault(ulong.Parse(card.MessageId)) == card;
+            }
         }
 
         // The cards nothing was pressed on for long enough, now marked as left.
@@ -251,7 +291,7 @@ namespace Requestarr.Core.Discord.Waiting
             }
         }
 
-        private sealed record Answer(ulong Channel)
+        private sealed record Answer(ulong Channel, ulong? Message)
         {
             public bool IsOver { get; set; }
         }
