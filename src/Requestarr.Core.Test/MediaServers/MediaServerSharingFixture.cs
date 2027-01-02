@@ -72,8 +72,6 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.GetForUser(UserId)).Returns(() => new List<MediaServerAccount> { _account });
             Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.Linked()).Returns(() => new List<MediaServerAccount> { _account });
             Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.Unlinked()).Returns(new List<MediaServerAccount>());
-            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.WithShareErrors())
-                .Returns(() => _account.ShareError == null ? new List<MediaServerAccount>() : new List<MediaServerAccount> { _account });
             Mocker.GetMock<IGuildSetupService>().Setup(g => g.GetConfig()).Returns(new DiscordGuildConfig { AdminChannelId = AdminChannel.ToString(), AdminFeedChannelId = AdminFeedChannel.ToString() });
             Subject.QuietPeriod = TimeSpan.Zero;
         }
@@ -330,6 +328,40 @@ namespace Requestarr.Core.Test.MediaServers
 
             _account.RemoteShareId.Should().Be("77");
             _server.Verify(s => s.Share("alice", ShareId, Keys(), It.IsAny<bool?>()), Times.Once());
+        }
+
+        [Test]
+        public void while_the_new_account_is_refused_the_old_share_still_loses_what_their_access_does()
+        {
+            Shared("1", "2", "3");
+            _server.Setup(s => s.Share("bob", null, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>())).Throws(new MediaServerException("Plex said: \"No such account\""));
+            LinkedTo("bob");
+
+            _access.Single(a => a.ContentType == ContentType.Movie).State = AccessState.Off;
+            Subject.SyncAsync(UserId).GetAwaiter().GetResult();
+            Subject.SyncAsync(UserId).GetAwaiter().GetResult();
+
+            _server.Verify(s => s.Adopt(ShareId, Keys("2", "3")), Times.Once());
+            _account.SharedLibraries.Should().Equal("2", "3");
+            _account.RemoteShareId.Should().Be(ShareId);
+            ExceptionVerification.ExpectedWarns(3);
+        }
+
+        // The old share is on both records, as when Requestarr stopped halfway: the move ends it, never hands it to bob.
+        [Test]
+        public void a_move_that_was_cut_short_is_finished_by_the_scheduled_check()
+        {
+            Shared("1", "2", "3");
+            _account.Username = "bob";
+            var left = new MediaServerAccount { Id = 9, Provider = MediaServerProvider.Plex, Username = "alice", RemoteShareId = ShareId, SharedWith = "alice", SharedLibraries = _account.SharedLibraries };
+            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.Unlinked()).Returns(new List<MediaServerAccount> { left });
+            _server.Setup(s => s.Share("bob", null, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>())).Returns("share-2");
+
+            Subject.Execute(new MediaServerShareCheckCommand());
+
+            _server.Verify(s => s.Share("bob", ShareId, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()), Times.Never());
+            _server.Verify(s => s.Share("alice", ShareId, Keys(), It.IsAny<bool?>()), Times.Once());
+            (_account.RemoteShareId, _account.SharedWith).Should().Be(("share-2", "bob"));
         }
 
         [Test]

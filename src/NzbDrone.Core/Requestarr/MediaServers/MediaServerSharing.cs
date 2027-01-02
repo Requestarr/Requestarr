@@ -156,7 +156,9 @@ namespace Requestarr.Core.MediaServers
         public void Execute(MediaServerShareCheckCommand message)
         {
             LetGoOfUnlinked();
-            SyncAll(_accounts.WithShareErrors());
+
+            // A move to another account that was cut short left no error.
+            SyncAll(_accounts.Linked().Where(a => a.ShareError != null || a.IsMoving()));
         }
 
         // With the lock held: a share changing meanwhile would put the account back to waiting, and they'd be told twice.
@@ -402,7 +404,7 @@ namespace Requestarr.Core.MediaServers
         // Brings the share on the server to these libraries; true when that took a new one.
         private bool Apply(IMediaServer server, MediaServerAccount account, List<string> keys)
         {
-            if (account.RemoteShareId != null && account.SharedWith != account.Username && !IsUnderItsOtherName(server, account))
+            if (account.IsMoving() && !IsUnderItsOtherName(server, account))
             {
                 return Move(server, account, keys);
             }
@@ -428,6 +430,7 @@ namespace Requestarr.Core.MediaServers
             }
             catch (MediaServerException)
             {
+                FollowAccess(server, previous, keys);
                 HandShare(previous, account);
                 throw;
             }
@@ -438,6 +441,27 @@ namespace Requestarr.Core.MediaServers
             LetGoWhenReachable(previous);
 
             return invited;
+        }
+
+        // While the new account is refused, the old one's share still gains and loses what their access does.
+        private void FollowAccess(IMediaServer server, MediaServerAccount previous, List<string> keys)
+        {
+            var target = Target(previous, keys);
+
+            if ((previous.SharedLibraries ?? new List<string>()).SequenceEqual(target))
+            {
+                return;
+            }
+
+            try
+            {
+                server.Adopt(previous.RemoteShareId, target);
+                previous.SharedLibraries = target;
+            }
+            catch (MediaServerException ex)
+            {
+                _logger.Debug(ex, "{0}'s {1} share couldn't follow their access yet; trying again later", previous.Username, previous.Provider);
+            }
         }
 
         // The share one record knows is the other's from now on.
@@ -557,12 +581,18 @@ namespace Requestarr.Core.MediaServers
         }
 
         // A taken-over share goes back to the friend's own libraries, one Requestarr made ends. One Requestarr never added to
-        // is as the admin set it already. One another member is linked to as well stays theirs.
+        // is as the admin set it already. One another member is linked to as well stays theirs, and one a member is moving
+        // away from ends with that move.
         private void EndShare(IMediaServer server, MediaServerAccount account)
         {
-            if (_accounts.Linked().FirstOrDefault(a => a.Id != account.Id && a.RemoteShareId == account.RemoteShareId) is { } other)
+            var others = _accounts.Linked().Where(a => a.Id != account.Id && a.RemoteShareId == account.RemoteShareId).ToList();
+
+            if (others.Count > 0)
             {
-                LeaveTo(server, other, account.KeptLibraries);
+                if (others.Find(a => a.HasOwnShare()) is { } other)
+                {
+                    LeaveTo(server, other, account.KeptLibraries);
+                }
             }
             else if (account.LosesLibraries())
             {

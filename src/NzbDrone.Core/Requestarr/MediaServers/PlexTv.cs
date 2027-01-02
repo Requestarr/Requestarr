@@ -287,7 +287,7 @@ namespace Requestarr.Core.MediaServers
         {
             try
             {
-                return InvitedEmails(token, serverId);
+                return WaitingInvites(token, serverId);
             }
             catch (MediaServerException)
             {

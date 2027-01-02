@@ -114,12 +114,14 @@ namespace Requestarr.Core.Test.MediaServers
                 // Plex lists the invite by the email, so its libraries are put right while it waits.
                 await RelinkAsync(member, FriendsEmail);
                 await StillWaitsAsync("linked by the email", member, sent, "Photos", "Movies", "TV Shows", "Anime");
+
+                // The username can't be told to be the same account until they accept: what the invite has stays.
                 await RelinkAsync(member, Friend);
-                await StillWaitsAsync("linked by the username again", member, sent, "Photos");
+                await StillWaitsAsync("linked by the username again", member, sent, "Photos", "Movies", "TV Shows", "Anime");
 
                 // All a restart asks, and every 15 minutes after.
                 sharing.Execute(new MediaServerShareCheckCommand());
-                await StillWaitsAsync("restarted", member, sent, "Photos");
+                await StillWaitsAsync("restarted", member, sent, "Photos", "Movies", "TV Shows", "Anime");
 
                 using (var accepted = await LivePlexSharingFixture.StandIn.PostAsync($"/stand-in/accept?username={Friend}", null))
                 {

@@ -658,11 +658,13 @@ namespace Requestarr.Core.Users
             }
 
             // Only the name: a share already made stays on the account (sharing moves it if this is another account),
-            // and sharing may be saving it right now. Another account doesn't get the old one's download setting either.
+            // and sharing may be saving it right now. Another account doesn't get the old one's download setting either, and
+            // the admins hear of it if this one is refused too.
             if (!string.Equals(account.Username, username, StringComparison.OrdinalIgnoreCase))
             {
                 account.Downloads = null;
-                _accounts.SetFields(account, a => a.Downloads);
+                account.ShareError = null;
+                _accounts.SetFields(account, a => a.Downloads, a => a.ShareError);
             }
 
             account.Username = username;

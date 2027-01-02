@@ -303,6 +303,28 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
+        public void the_account_a_member_is_moving_away_from_can_be_linked_to_whoever_it_is()
+        {
+            AdminShared("41", "bob", "9");
+            var (wrong, right) = (Member("Alice", ContentType.Movie), Member("Bob", ContentType.Movie));
+            Subject.Link(wrong, "bob", Admin);
+
+            _refused = "typo";
+            Subject.Link(wrong, "typo", Admin);
+            Mocker.Resolve<IMediaServerAccountRepository>().Find(wrong, MediaServerProvider.Plex).ShareError.Should().NotBeNull();
+
+            Subject.Link(right, "bob", Admin).Message.Should().Be("`bob` is now linked to Bob.");
+            _shares["41"].Libraries.Should().Equal("1", "9");
+
+            // The next name they try can be refused too, and that's news again.
+            Subject.Link(wrong, "alice", Admin);
+
+            _shares["41"].Libraries.Should().Equal(new[] { "1", "9" }, "it's Bob's now");
+            _shares["invite-1"].Libraries.Should().Equal("1");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
         public void an_account_is_one_members_only_by_whichever_name_its_given()
         {
             AdminShared("41", "bob", "9");
@@ -750,6 +772,9 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.GetMock<IMediaServerConnections>().Setup(c => c.Connected()).Returns(new[] { MediaServerProvider.Plex });
         }
 
+        // An account the server won't share with.
+        private string _refused;
+
         private T Answer<T>(Func<T> answer) => _isDown ? throw new MediaServerException("down") : answer();
 
         private string Hold(string id, IReadOnlyCollection<string> libraries)
@@ -778,6 +803,11 @@ namespace Requestarr.Core.Test.MediaServers
 
             if (id == null)
             {
+                if (account == _refused)
+                {
+                    throw new MediaServerException("Plex said: \"No such account\"");
+                }
+
                 id = $"invite-{++_invites}";
                 _shares[id] = new MediaServerShare(id, account, null) { Downloads = downloads ?? _allowsDownloads };
             }
