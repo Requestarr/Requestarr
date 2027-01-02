@@ -103,7 +103,7 @@ namespace Requestarr.Core.Admin
             }
             else if (card != null)
             {
-                request.TroubleMessageId = await IsGoneAsync(card) ? null : card;
+                request.TroubleMessageId = await IsGoneAsync(request, card) ? null : card;
             }
 
             if (request.TroubleMessageId != card)
@@ -200,8 +200,9 @@ namespace Requestarr.Core.Admin
         private static bool IsTroubleCard(ChannelMessage message) =>
             string.IsNullOrEmpty(message.Content) && !message.IsCards && DiscordText.IsRequestNumber(message.EmbedFooter);
 
-        // One that couldn't be deleted is tried again at the next start.
-        private async Task<bool> IsGoneAsync(string messageId)
+        // Deleted now, or by an admin before. One Discord won't delete shows its request as it is, and is tried again at the
+        // next start.
+        private async Task<bool> IsGoneAsync(Request request, string messageId)
         {
             if (!_gateway.IsConnected || Channel() is not { } channel)
             {
@@ -210,7 +211,8 @@ namespace Requestarr.Core.Admin
 
             try
             {
-                return await _gateway.DeleteMessageAsync(channel, ulong.Parse(messageId));
+                var message = ulong.Parse(messageId);
+                return await _gateway.DeleteMessageAsync(channel, message) || !await _gateway.EditMessageAsync(channel, message, CardFor(request));
             }
             catch (Exception ex)
             {

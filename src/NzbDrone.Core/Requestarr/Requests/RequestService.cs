@@ -1248,7 +1248,7 @@ namespace Requestarr.Core.Requests
             }
 
             var seasons = snapshot.AvailableSeasons.Distinct().OrderBy(s => s).ToList();
-            var detail = snapshot.Progress is DownloadProgress.Stalled or DownloadProgress.Failed ? snapshot.Detail : null;
+            var detail = IsTrouble(snapshot.Progress) ? snapshot.Detail : null;
             var isNewState = snapshot.Progress != request.Progress;
             var isStillTrouble = IsTrouble(request.Progress) && IsTrouble(snapshot.Progress);
             var isNews = snapshot.Complete || (isNewState && snapshot.Progress != DownloadProgress.None && !isStillTrouble) || !seasons.SequenceEqual(request.AvailableSeasons ?? new List<int>());

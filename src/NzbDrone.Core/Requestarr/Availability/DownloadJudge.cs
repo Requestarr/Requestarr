@@ -26,11 +26,13 @@ namespace Requestarr.Core.Availability
         public static ProgressSnapshot Judge(Request request, IReadOnlyList<MissingPart> missing, IReadOnlyList<QueueEntry> queue, IReadOnlyList<EpisodeHistoryEvent> history, IReadOnlyList<int> available, DateTime now)
         {
             var sizeLeft = queue.Any() ? queue.Sum(q => q.SizeLeft) : (long?)null;
-            var look = new Look(request, queue, history, now, request.ProgressSizeLeft == sizeLeft ? request.ProgressSince ?? now : now);
+            var unchangedSince = request.ProgressSizeLeft == sizeLeft ? request.ProgressSince : null;
+            var look = new Look(request, queue, history, now, QueueMovedAt: unchangedSince ?? now);
             var watched = missing.Select(part => Watch(part, look)).ToList();
             var troubled = watched.Where(w => w.IsInTrouble).ToList();
+            var detail = troubled.Count == 0 ? null : DiscordText.TroubleDetail(request.ContentType, troubled);
 
-            return new ProgressSnapshot(false, available, StateOf(watched, troubled, queue), troubled.Count == 0 ? null : DiscordText.TroubleDetail(request.ContentType, troubled), sizeLeft)
+            return new ProgressSnapshot(false, available, StateOf(watched, troubled, queue), detail, sizeLeft)
             {
                 Watched = watched
             };

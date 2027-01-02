@@ -521,14 +521,11 @@ namespace Requestarr.Core.Availability
             var asked = episodes.Where(e => request.Seasons.Contains(e.SeasonNumber)).ToList();
             var have = asked.Count(e => e.AirDateUtc <= now && e.HasFile);
             var total = asked.Count(e => e.AirDateUtc <= now);
+            var missing = asked.Where(e => !e.HasFile);
 
             // A version that takes the place of what the show has: a season's files from before it don't count, nor while
             // more of the season is on its way. Which of its episodes are the new version isn't known, so there's no count.
-            var isReplacing = EditionReplacement.IsAsked(instance, request.ContentType, request.Edition);
-
-            var missing = asked.Where(e => !e.HasFile);
-
-            if (isReplacing)
+            if (EditionReplacement.IsAsked(instance, request.ContentType, request.Edition))
             {
                 var files = await _backends.ApiFor(instance).GetFilesAsync(instance.Config, itemId);
                 available = available.Where(s => !queue.Any(q => q.SeasonNumber == null || q.SeasonNumber == s) && EditionReplacement.HasArrived(request, s, files)).ToList();
