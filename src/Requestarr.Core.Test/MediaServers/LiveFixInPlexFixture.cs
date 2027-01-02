@@ -302,11 +302,14 @@ namespace Requestarr.Core.Test.MediaServers
                 {
                     var id = await gateway.SendMessageAsync(channel, reply);
                     var message = await ((IMessageChannel)await client.Rest.GetChannelAsync(channel)).GetMessageAsync(id);
-                    var parts = message.Components.OfType<ActionRowComponent>().SelectMany(r => r.Components).ToList();
+                    var parts = All(message.Components).ToList();
+
+                    // A card still waiting for the member says it inside its box.
+                    var text = reply.IsCards ? string.Join("\n", parts.OfType<TextDisplayComponent>().Select(t => t.Content)) : message.Content;
                     var menus = parts.OfType<SelectMenuComponent>().Select(m => $"{m.Placeholder}: {string.Join(" / ", m.Options.Select(o => o.Label))}").ToList();
                     var buttons = parts.OfType<ButtonComponent>().Select(b => b.Label).ToList();
-                    Log($"[discord] {name}, read back: \"{message.Content.Replace("\n", " | ")}\"; menus {string.Join("; ", menus)}; buttons {string.Join(", ", buttons)}");
-                    message.Content.Should().Be(reply.Content);
+                    Log($"[discord] {name}, read back: \"{text.Replace("\n", " | ")}\"; menus {string.Join("; ", menus)}; buttons {string.Join(", ", buttons)}");
+                    text.Should().Be(reply.Content);
                     buttons.Should().Equal(reply.Buttons.Select(b => b.Label));
                 }
             }
@@ -316,5 +319,13 @@ namespace Requestarr.Core.Test.MediaServers
                 await client.StopAsync();
             }
         }
+
+        private static IEnumerable<IMessageComponent> All(IEnumerable<IMessageComponent> components) =>
+            components.SelectMany(c => c switch
+            {
+                ContainerComponent container => All(container.Components),
+                ActionRowComponent row => row.Components,
+                _ => new[] { c }
+            });
     }
 }
