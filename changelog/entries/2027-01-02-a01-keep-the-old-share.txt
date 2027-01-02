@@ -1,0 +1,3 @@
+audience: admins
+kind: fixed
+line: **Changing a member's media server account:** their libraries stay as they were until your media server accepts the new account. Before, if it refused, they were left with nothing. Anyone who lost their libraries that way gets them back on their own once the account is accepted.

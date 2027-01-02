@@ -105,7 +105,7 @@ The server's owner is always an admin. To use another role, set **Admin role ID*
 | They pressed **Link Plex** | Press **Approve Plex link** on the card |
 | You're linking them yourself | Open their card, press **Link Plex…**, then pick an account or **Invite someone new…** |
 
-**Result:** Plex sends them an invite. When they accept, Requestarr posts the Plex setup steps in their channel.
+**Result:** Plex sends them an invite. When they accept, Requestarr posts the Plex setup steps in their channel. Someone you're already connected to in Plex has the libraries at once.
 
 Shared libraries follow the member's access. Turning music off, for example, unshares the music library.
 

@@ -15,6 +15,16 @@ Every pull request adds its items under Unreleased, the way it adds its changelo
     - Within 15 minutes of accepting, they have the libraries their access allows.
     - The library you shared stays.
   - Checked automatically: the live plex waiting invite check.
+- **A Plex account that's refused**
+  - Steps:
+    1. Link a member who has Plex libraries to another Plex account, one Plex refuses.
+    2. Link them to one Plex takes.
+    3. Turn all their access off, then on.
+  - Expect:
+    - Refused, they keep their libraries, and the admin channel says why once.
+    - Taken, the old account's share ends.
+    - Someone already connected to you in Plex isn't told to accept an invite.
+  - Checked automatically: the live plex.tv access check.
 - **A pinned welcome**
   - Steps:
     1. Open a member's channel and its pinned messages.

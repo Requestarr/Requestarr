@@ -119,10 +119,7 @@ namespace Requestarr.Core.MediaServers
         // Plex shares through the admin's account on plex.tv, which numbers the libraries its own way.
         public override string Share(string username, string shareId, IReadOnlyCollection<string> libraries, bool? downloads)
         {
-            var sections = SectionsFor(libraries);
-
-            // Nothing to share, or none of it on the server any more (plex.tv may read an empty list as every library).
-            if (sections.Count == 0)
+            if (libraries.Count == 0)
             {
                 if (shareId != null)
                 {
@@ -130,6 +127,14 @@ namespace Requestarr.Core.MediaServers
                 }
 
                 return null;
+            }
+
+            var sections = SectionsFor(libraries);
+
+            // None of them known to plex.tv now is no reason to end a share, and an empty list shares every library.
+            if (sections.Count == 0)
+            {
+                throw new MediaServerException(PlexText.NoneOfTheLibraries);
             }
 
             return shareId != null && _plexTv.UpdateShare(Settings.AuthToken, Settings.ServerId, shareId, sections)

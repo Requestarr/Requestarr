@@ -72,8 +72,6 @@ namespace Requestarr.Core.Test.MediaServers
             Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.GetForUser(UserId)).Returns(() => new List<MediaServerAccount> { _account });
             Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.Linked()).Returns(() => new List<MediaServerAccount> { _account });
             Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.Unlinked()).Returns(new List<MediaServerAccount>());
-            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.WithShareErrors())
-                .Returns(() => _account.ShareError == null ? new List<MediaServerAccount>() : new List<MediaServerAccount> { _account });
             Mocker.GetMock<IGuildSetupService>().Setup(g => g.GetConfig()).Returns(new DiscordGuildConfig { AdminChannelId = AdminChannel.ToString(), AdminFeedChannelId = AdminFeedChannel.ToString() });
             Subject.QuietPeriod = TimeSpan.Zero;
         }
@@ -188,9 +186,7 @@ namespace Requestarr.Core.Test.MediaServers
         public void relinking_away_from_a_taken_over_share_gives_it_back_as_it_was()
         {
             TakenOver("9");
-            _account.Username = "bob";
-
-            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+            LinkedTo("bob");
 
             _server.Verify(s => s.Adopt("41", Keys("9")), Times.Once());
             _server.Verify(s => s.Share("bob", null, Keys("1", "2", "3"), It.IsAny<bool?>()), Times.Once());
@@ -273,14 +269,142 @@ namespace Requestarr.Core.Test.MediaServers
         public void relinking_to_another_account_ends_the_old_share_and_invites_the_new_one()
         {
             Shared("1", "2", "3");
+            var asked = new List<string>();
+            _server.Setup(s => s.Share(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()))
+                .Callback<string, string, IReadOnlyCollection<string>, bool?>((name, _, libraries, _) => asked.Add($"{name}: {string.Join(",", libraries)}"))
+                .Returns<string, string, IReadOnlyCollection<string>, bool?>((name, _, libraries, _) => libraries.Count == 0 ? null : name);
+
+            LinkedTo("bob");
+
+            asked.Should().Equal("bob: 1,2,3", "alice: ");
+            _account.SharedWith.Should().Be("bob");
+            _account.RemoteShareId.Should().Be("bob");
+            Posted(MemberChannel).Should().ContainSingle().Which.Should().Contain("`bob`");
+        }
+
+        [Test]
+        public void a_relink_the_server_refuses_leaves_the_old_share_and_is_told_once()
+        {
+            Shared("1", "2", "3");
+            _account.KeptLibraries = new List<string> { "3" };
+            _server.Setup(s => s.Share("bob", null, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>())).Throws(new MediaServerException("Plex said: \"No such account\""));
+
+            LinkedTo("bob");
+            Subject.Execute(new MediaServerShareCheckCommand());
+
+            OldShareIsUntouched();
+            _account.KeptLibraries.Should().Equal("3");
+            _account.SharedLibraries.Should().Equal("1", "2", "3");
+            Posted(AdminChannel).Should().ContainSingle();
+            ExceptionVerification.ExpectedWarns(2);
+
+            _server.Setup(s => s.Share("bob", null, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>())).Returns("share-2");
+            _server.Setup(s => s.Adopt(ShareId, It.IsAny<IReadOnlyCollection<string>>())).Returns(ShareId);
+            Subject.Execute(new MediaServerShareCheckCommand());
+
+            _server.Verify(s => s.Adopt(ShareId, Keys("3")), Times.Once(), "the old account keeps what was its own");
+            _account.RemoteShareId.Should().Be("share-2");
+            _account.ShareError.Should().BeNull();
+        }
+
+        [Test]
+        public void the_old_share_stays_while_the_new_accounts_invite_waits()
+        {
+            Shared("1", "2", "3");
+            var invite = new MediaServerShare("77", "", "bob@example.com", new[] { "1" });
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new(ShareId, "alice", "") { Accepted = DateTime.UtcNow }, invite });
+            RefusesASecondInvite("bob");
+
+            LinkedTo("bob");
+            Subject.Execute(new MediaServerShareCheckCommand());
+
+            OldShareIsUntouched();
+            _account.ShareStatus.Should().Be(ShareStatus.Invited);
+            Posted(AdminChannel).Should().BeEmpty();
+
+            _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new(ShareId, "alice", "") { Accepted = DateTime.UtcNow }, invite with { Username = "bob", Accepted = DateTime.UtcNow } });
+            _server.Setup(s => s.Adopt("77", It.IsAny<IReadOnlyCollection<string>>())).Returns("77");
+            Subject.Execute(new MediaServerShareCheckCommand());
+
+            _account.RemoteShareId.Should().Be("77");
+            _server.Verify(s => s.Share("alice", ShareId, Keys(), It.IsAny<bool?>()), Times.Once());
+        }
+
+        [Test]
+        public void while_the_new_account_is_refused_the_old_share_still_loses_what_their_access_does()
+        {
+            Shared("1", "2", "3");
+            _server.Setup(s => s.Share("bob", null, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>())).Throws(new MediaServerException("Plex said: \"No such account\""));
+            LinkedTo("bob");
+
+            _access.Single(a => a.ContentType == ContentType.Movie).State = AccessState.Off;
+            Subject.SyncAsync(UserId).GetAwaiter().GetResult();
+            Subject.SyncAsync(UserId).GetAwaiter().GetResult();
+
+            _server.Verify(s => s.Adopt(ShareId, Keys("2", "3")), Times.Once());
+            _account.SharedLibraries.Should().Equal("2", "3");
+            _account.RemoteShareId.Should().Be(ShareId);
+            ExceptionVerification.ExpectedWarns(3);
+        }
+
+        // The old share is on both records, as when Requestarr stopped halfway: the move ends it, never hands it to bob.
+        [Test]
+        public void a_move_that_was_cut_short_is_finished_by_the_scheduled_check()
+        {
+            Shared("1", "2", "3");
             _account.Username = "bob";
+            var left = new MediaServerAccount { Id = 9, Provider = MediaServerProvider.Plex, Username = "alice", RemoteShareId = ShareId, SharedWith = "alice", SharedLibraries = _account.SharedLibraries };
+            Mocker.GetMock<IMediaServerAccountRepository>().Setup(r => r.Unlinked()).Returns(new List<MediaServerAccount> { left });
+            _server.Setup(s => s.Share("bob", null, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>())).Returns("share-2");
+
+            Subject.Execute(new MediaServerShareCheckCommand());
+
+            _server.Verify(s => s.Share("bob", ShareId, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()), Times.Never());
+            _server.Verify(s => s.Share("alice", ShareId, Keys(), It.IsAny<bool?>()), Times.Once());
+            (_account.RemoteShareId, _account.SharedWith).Should().Be(("share-2", "bob"));
+        }
+
+        [Test]
+        public void an_old_share_the_server_cant_end_now_is_left_for_the_scheduled_check()
+        {
+            Shared("1", "2", "3");
+            _server.Setup(s => s.Share("bob", null, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>())).Returns("share-2");
+            _server.Setup(s => s.Share("alice", ShareId, Keys(), It.IsAny<bool?>())).Throws(new MediaServerException("away"));
+
+            LinkedTo("bob");
+
+            _account.RemoteShareId.Should().Be("share-2");
+            _account.ShareError.Should().BeNull();
+            Mocker.GetMock<IMediaServerAccountRepository>().Verify(r => r.Insert(It.Is<MediaServerAccount>(a => a.UserId == null && a.Username == "alice" && a.RemoteShareId == ShareId)), Times.Once());
+            Mocker.GetMock<IMediaServerAccountRepository>().Verify(r => r.Delete(It.IsAny<int>()), Times.Never());
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void someone_suspended_and_relinked_has_no_share_left()
+        {
+            Shared("1", "2", "3");
+            _user.Status = UserStatus.Suspended;
+
+            LinkedTo("bob");
+
+            _server.Verify(s => s.Share("alice", ShareId, Keys(), It.IsAny<bool?>()), Times.Once());
+            _account.RemoteShareId.Should().BeNull();
+            _account.ShareStatus.Should().Be(ShareStatus.Revoked);
+        }
+
+        [Test]
+        public void someone_already_connected_has_the_libraries_at_once_and_isnt_told_to_accept_anything()
+        {
+            _server.Setup(s => s.Share("alice", null, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()))
+                .Callback(() => _server.Setup(s => s.Shares()).Returns(new List<MediaServerShare> { new(ShareId, "alice", "") { Accepted = DateTime.UtcNow } }))
+                .Returns(ShareId);
 
             Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
 
-            _server.Verify(s => s.Share("alice", ShareId, Keys(), It.IsAny<bool?>()), Times.Once());
-            _server.Verify(s => s.Share("bob", null, Keys("1", "2", "3"), It.IsAny<bool?>()), Times.Once());
-            _account.SharedWith.Should().Be("bob");
-            Posted(MemberChannel).Should().ContainSingle().Which.Should().Contain("`bob`");
+            Posted(MemberChannel).Should().Equal("**Plex libraries shared** with `alice`: Movies, TV Shows, Anime. They're in your Plex now.");
+            Posted(AdminFeedChannel).Should().Equal("**Alice**: Plex libraries shared with `alice`: Movies, TV Shows, Anime.");
+            _account.ShareStatus.Should().Be(ShareStatus.Invited, "the setup steps are still to come");
         }
 
         [Test]
@@ -479,8 +603,22 @@ namespace Requestarr.Core.Test.MediaServers
             _account.ShareStatus.Should().Be(ShareStatus.None);
         }
 
-        private void RefusesASecondInvite() =>
-            _server.Setup(s => s.Share("alice", null, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()))
+        private void LinkedTo(string username)
+        {
+            _account.Username = username;
+            Subject.HandleAsync(new MediaServerLinkedEvent(UserId));
+        }
+
+        private void OldShareIsUntouched()
+        {
+            _account.RemoteShareId.Should().Be(ShareId);
+            _account.SharedWith.Should().Be("alice");
+            _server.Verify(s => s.Share("alice", It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()), Times.Never());
+            _server.Verify(s => s.Adopt(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Never());
+        }
+
+        private void RefusesASecondInvite(string username = "alice") =>
+            _server.Setup(s => s.Share(username, null, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<bool?>()))
                 .Throws(new AlreadySharedException("Plex said: \"You're already sharing this server with alice. Please edit your existing share.\""));
 
         // Alice's account, already shared these libraries by the admin, linked and taken over.

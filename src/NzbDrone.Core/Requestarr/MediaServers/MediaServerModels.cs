@@ -73,6 +73,9 @@ namespace Requestarr.Core.MediaServers
         // Whether its share went to the account it names: not while a change to another account is still to reach the
         // server, when the share is the old account's.
         public bool HasOwnShare() => RemoteShareId != null && SharedWith == Username;
+
+        // Relinked, and the share is still the account's they were linked to before.
+        public bool IsMoving() => RemoteShareId != null && SharedWith != Username;
     }
 
     public class MediaServerAccessRequest : ModelBase
@@ -97,7 +100,6 @@ namespace Requestarr.Core.MediaServers
 
         // Unlinked by an admin, their share not let go on the server yet.
         List<MediaServerAccount> Unlinked();
-        List<MediaServerAccount> WithShareErrors();
     }
 
     public class MediaServerAccountRepository : BasicRepository<MediaServerAccount>, IMediaServerAccountRepository
@@ -125,11 +127,6 @@ namespace Requestarr.Core.MediaServers
         public List<MediaServerAccount> Unlinked()
         {
             return Query(a => a.UserId == null);
-        }
-
-        public List<MediaServerAccount> WithShareErrors()
-        {
-            return Query(a => a.ShareError != null && a.UserId != null);
         }
     }
 

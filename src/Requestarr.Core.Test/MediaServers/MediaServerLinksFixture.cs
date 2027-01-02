@@ -34,6 +34,9 @@ namespace Requestarr.Core.Test.MediaServers
 
         // Ending a share is done, but its answer never comes.
         private bool _losesAnswer;
+
+        // An account the server won't share with.
+        private string _refused;
         private MediaServerSharing _sharing;
 
         [SetUp]
@@ -46,6 +49,7 @@ namespace Requestarr.Core.Test.MediaServers
             _invites = 0;
             _allowsDownloads = false;
             _losesAnswer = false;
+            _refused = null;
 
             Mocker.SetConstant<IRequestarrUserRepository>(Mocker.Resolve<RequestarrUserRepository>());
             Mocker.SetConstant<IUserIdentityRepository>(Mocker.Resolve<UserIdentityRepository>());
@@ -300,6 +304,32 @@ namespace Requestarr.Core.Test.MediaServers
             _shares["42"].Libraries.Should().Equal("1", "8");
             _invites.Should().Be(0);
             Audited(member).Should().Contain((MediaServerLinks.RelinkAction, "Plex bobby, was bob"));
+        }
+
+        [Test]
+        public void the_account_a_member_is_moving_away_from_can_be_linked_to_whoever_it_is()
+        {
+            AdminShared("41", "bob", "9");
+            var (wrong, right) = (Member("Alice", ContentType.Movie), Member("Bob", ContentType.Movie));
+            Subject.Link(wrong, "bob", Admin);
+
+            _refused = "typo";
+            Subject.Link(wrong, "typo", Admin);
+            Mocker.Resolve<IMediaServerAccountRepository>().Find(wrong, MediaServerProvider.Plex).ShareError.Should().NotBeNull();
+
+            Subject.Link(right, "bob", Admin).Message.Should().Be("`bob` is now linked to Bob.");
+            _shares["41"].Libraries.Should().Equal("1", "9");
+
+            // Another name that's refused is news again: the admins hear why each time.
+            _refused = "another typo";
+            Subject.Link(wrong, "another typo", Admin);
+            Audited(wrong).Count(a => a.Action == MediaServerSharing.FailedAction).Should().Be(2);
+
+            Subject.Link(wrong, "alice", Admin);
+
+            _shares["41"].Libraries.Should().Equal(new[] { "1", "9" }, "it's Bob's now");
+            _shares["invite-1"].Libraries.Should().Equal("1");
+            ExceptionVerification.ExpectedWarns(2);
         }
 
         [Test]
@@ -778,6 +808,11 @@ namespace Requestarr.Core.Test.MediaServers
 
             if (id == null)
             {
+                if (account == _refused)
+                {
+                    throw new MediaServerException("Plex said: \"No such account\"");
+                }
+
                 id = $"invite-{++_invites}";
                 _shares[id] = new MediaServerShare(id, account, null) { Downloads = downloads ?? _allowsDownloads };
             }

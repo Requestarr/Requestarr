@@ -282,13 +282,13 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [Test]
-        public void libraries_no_longer_on_the_server_end_the_share_rather_than_share_an_empty_list()
+        public void libraries_plex_tv_doesnt_list_now_fail_and_never_end_the_share_or_share_an_empty_list()
         {
             Mocker.GetMock<IPlexTv>().Setup(t => t.SectionIds("token", ServerId)).Returns(new Dictionary<string, int> { ["9"] = 109 });
 
-            Subject.Share("alice", "share-1", new[] { "1" }, null).Should().BeNull();
+            Subject.Invoking(p => p.Share("alice", "share-1", new[] { "1" }, null)).Should().Throw<MediaServerException>().WithMessage(PlexText.NoneOfTheLibraries);
 
-            Mocker.GetMock<IPlexTv>().Verify(t => t.Unshare("token", ServerId, "share-1"), Times.Once());
+            Mocker.GetMock<IPlexTv>().Verify(t => t.Unshare(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never());
             Mocker.GetMock<IPlexTv>().Verify(t => t.Invite(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<bool>()), Times.Never());
             Mocker.GetMock<IPlexTv>().Verify(t => t.UpdateShare(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<int>>()), Times.Never());
         }

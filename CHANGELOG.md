@@ -23,6 +23,9 @@ promoted to them, and a beta heading names the goals' builds it includes.
 #### New
 - **Your welcome message is pinned:** open your channel's pinned messages to get back to the first steps and commands, however much was posted since.
 
+#### Changed
+- **Libraries without an invite:** if you're already connected to the media server's owner, new libraries show up at once, and your channel no longer asks you to accept an invite that isn't there.
+
 ### For admins
 
 #### New
@@ -30,6 +33,7 @@ promoted to them, and a beta heading names the goals' builds it includes.
 
 #### Fixed
 - **Media server invites and refusals:** an invite someone hasn't accepted yet is no longer reported as a failure or sent twice, and their libraries are put right once they accept. When your media server refuses a change, the admin message now gives its reason.
+- **Changing a member's media server account:** their libraries stay as they were until your media server accepts the new account. Before, if it refused, they were left with nothing. Anyone who lost their libraries that way gets them back on their own once the account is accepted.
 
 ## 0.7.0082 (2027-01-01), with 0.7.0068 to 0.7.0082
 

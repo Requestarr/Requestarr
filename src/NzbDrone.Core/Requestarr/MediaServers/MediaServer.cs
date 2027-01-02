@@ -59,10 +59,11 @@ namespace Requestarr.Core.MediaServers
             (string.Equals(Username, account, StringComparison.OrdinalIgnoreCase) || string.Equals(Email, account, StringComparison.OrdinalIgnoreCase));
 
         // Whether it's this link's: by name or email, or by the share itself (its account renamed on the server since). The
-        // owner has no share, so theirs is known by the account they had when it was linked.
+        // owner has no share, so theirs is known by the account they had when it was linked. A share the member is moving away
+        // from isn't theirs: its account can be linked to someone else.
         public bool IsOf(MediaServerAccount account) =>
             IsFor(account.Username) ||
-            (OwnsServer ? Id != NamelessOwnerId && Id == account.OwnerId && account.WasOwner() : Id == account.RemoteShareId);
+            (OwnsServer ? Id != NamelessOwnerId && Id == account.OwnerId && account.WasOwner() : Id == account.RemoteShareId && !account.IsMoving());
 
         // For an owner this account isn't by name: whether it may still be them renamed, because one of the two was only
         // ever known by name. With both IDs known, it's someone else.
@@ -89,9 +90,9 @@ namespace Requestarr.Core.MediaServers
         IReadOnlyList<MediaServerLibrary> LibrariesFor(IReadOnlyCollection<ContentType> types);
 
         // Shares exactly these libraries with the member's account on the server, inviting it when it has no share yet
-        // (shareId null), or stops sharing when there are none. Downloads: whether someone invited may download; null for
-        // the connection's own default. A share they have keeps its setting. The share's id on the server, null once
-        // nothing is shared.
+        // (shareId null), or stops sharing when none are given. Given some that the server doesn't know now, it fails and the
+        // share stays. Downloads: whether someone invited may download; null for the connection's own default. A share they
+        // have keeps its setting. The share's id on the server, null once nothing is shared.
         string Share(string username, string shareId, IReadOnlyCollection<string> libraries, bool? downloads);
 
         // Takes over a share the server already has (one the admin made outside Requestarr): its libraries become these.
