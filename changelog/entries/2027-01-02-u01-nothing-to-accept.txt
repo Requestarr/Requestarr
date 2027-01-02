@@ -1,0 +1,3 @@
+audience: users
+kind: changed
+line: **Libraries without an invite:** if you're already connected to the media server's owner, new libraries show up at once, and your channel no longer asks you to accept an invite that isn't there.

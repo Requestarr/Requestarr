@@ -114,6 +114,7 @@ CHECKS = {
     "live plex kept libraries": Check("live", "LivePlexKeptLibrariesFixture", "admin", ("[shared]", "[linked]", "[music off]")),
     "live plex waiting invite": Check("live", "LivePlexKeptLibrariesFixture", "admin", ("[waiting]", "[accepted]")),
     "live plex.tv sharing": Check("live", "LivePlexTvSharingFixture", "admin", ("[plex]", "[invite]", "[steps]", "[downloads]", "[access]", "[suspend]", "[remove]")),
+    "live plex.tv access": Check("live", "LivePlexTvAccessFixture", "admin", ("[access]", "[updated]", "[other name]", "[refused]", "[moved]", "[off and back]", "[gone]")),
     "live plex.tv stand-in": Check("live", "LivePlexTvStandInFixture", "admin", ("[compare]",)),
     "live member renames": Check("live", "LiveMemberRenamesFixture", "admin", ("[stored]", "[history]", "[search]", "[channel]", "[portal]")),
     "live member channels": Check("live", "LiveDiscordFixture", "admin", ("[add]", "[permissions]", "[move]", "[group]")),
@@ -197,7 +198,7 @@ LIVE_LANES = [
     # with the throwaway Plex test accounts, one after another (they share the test member's Plex account). Those that
     # don't sign the bot in go first: at the start every other lane waits its turn with the bot, and this is the longest.
     ["LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexSharingFixture",
-     "LivePlexTvSharingFixture"],  # 178, 22, 49, 142, 152 (after the dev stack is up: 65)
+     "LivePlexTvSharingFixture", "LivePlexTvAccessFixture"],  # 178, 22, 49, 142, 152 (after the dev stack is up: 65)
     # No bot in these four lanes, but for Fix in Plex's own. Several start a Plex or a second app beside their lane's own.
     ["LiveSimilarTitlesFixture", "LivePlexRowsFixture"],  # 490, 88
     ["LiveFixInPlexFixture", "LivePlexCheckFixture"],  # 350, 223
@@ -219,7 +220,7 @@ LIVE = [fixture for lane in LIVE_LANES for fixture in lane]
 # The checks that use no test Sonarr or Radarr (a lane of only these gets none), and those that add titles to them, so
 # they start with them empty (some checks leave their titles there on purpose).
 NO_BACKENDS = {"LiveQaFixture", "LiveMemberRenamesFixture", "LiveVersionWordsFixture", "LiveImportRoleFixture", "LivePlexSharingFixture",
-               "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture", "LiveMemberWelcomeFixture", "LiveNewVersionFixture",
+               "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture", "LivePlexTvSharingFixture", "LivePlexTvAccessFixture", "LiveMemberWelcomeFixture", "LiveNewVersionFixture",
                "LiveMemberFeedFixture", "LiveAdminFeedFixture", "LiveHelpFixture"}
 EMPTY_FIRST = {"LiveBackendFixture", "LiveAdminConsoleFixture", "LiveAdminRequestsFixture", "LiveAvailabilityFeedFixture",
                "LiveDevHelpersFixture", "LiveRequestMessageFixture", "LiveRemovalFixture", "LivePortalActionsFixture",
@@ -239,7 +240,7 @@ COMPOSE = os.path.join(HERE, "compose.yaml")
 # bot in start this far apart, across every lane. These use a stand-in for Discord, or no bot at all.
 SIGN_IN_APART_SECONDS = 8
 NO_SIGN_IN = {"LiveBackendFixture", "LiveRoutingFixture", "LiveSeriesFixFixture", "LiveMusicFixture", "LivePlexTvStandInFixture",
-              "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LiveReplaceAndUpgradeFixture", "LiveSubtitlesFixture",
+              "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvAccessFixture", "LiveReplaceAndUpgradeFixture", "LiveSubtitlesFixture",
               "LiveEditionsFixture", "LiveSimilarTitlesFixture", "LivePlexCheckFixture", "LivePlexRowsFixture", "LiveLibraryTitleFixture",
               "LiveOtherTitlesFilesFixture"}
 # And at most this many hold the bot at once: each sets the server up when it starts, and with more Discord's limits on
@@ -254,7 +255,7 @@ NO_LAYOUT = NO_SIGN_IN | {"LiveImportAlertsFixture", "LiveImportHistoryFixture",
 # Checks that wait for the dev stack to be up at the commit: they use its test Plex. The one web check that looks at Plex
 # only switches its stand-in's Plex Pass, which none of these reads.
 AFTER_STACK = {"LivePlexSharingFixture", "LivePlexUsersFixture", "LivePlexKeptLibrariesFixture", "LivePlexTvStandInFixture",
-               "LivePlexTvSharingFixture"}
+               "LivePlexTvSharingFixture", "LivePlexTvAccessFixture"}
 # And one that waits for the web checks to end: renaming the test member makes the dev stack's Requestarr, there for the
 # web checks, rename them in its own data, which the web checks show.
 AFTER_WEB = {"LiveMemberRenamesFixture"}

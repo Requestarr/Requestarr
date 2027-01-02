@@ -89,9 +89,9 @@ namespace Requestarr.Core.MediaServers
         IReadOnlyList<MediaServerLibrary> LibrariesFor(IReadOnlyCollection<ContentType> types);
 
         // Shares exactly these libraries with the member's account on the server, inviting it when it has no share yet
-        // (shareId null), or stops sharing when there are none. Downloads: whether someone invited may download; null for
-        // the connection's own default. A share they have keeps its setting. The share's id on the server, null once
-        // nothing is shared.
+        // (shareId null), or stops sharing when none are given. Given some that the server doesn't know now, it fails and the
+        // share stays. Downloads: whether someone invited may download; null for the connection's own default. A share they
+        // have keeps its setting. The share's id on the server, null once nothing is shared.
         string Share(string username, string shareId, IReadOnlyCollection<string> libraries, bool? downloads);
 
         // Takes over a share the server already has (one the admin made outside Requestarr): its libraries become these.

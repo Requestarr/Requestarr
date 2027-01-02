@@ -147,6 +147,13 @@ namespace Requestarr.Core.Discord
         public static string MediaServerInviteAdminNotice(string name, MediaServerProvider provider, string username, IReadOnlyCollection<string> libraries) =>
             $"**{name}**: {provider} invite sent to `{username}`, for {string.Join(", ", libraries)}.";
 
+        // Someone already connected to the server's owner has the libraries at once.
+        public static string MediaServerShared(MediaServerProvider provider, string username, IReadOnlyCollection<string> libraries) =>
+            $"**{provider} libraries shared** with `{username}`: {string.Join(", ", libraries)}. They're in your {provider} now.";
+
+        public static string MediaServerSharedAdminNotice(string name, MediaServerProvider provider, string username, IReadOnlyCollection<string> libraries) =>
+            $"**{name}**: {provider} libraries shared with `{username}`: {string.Join(", ", libraries)}.";
+
         public static string MediaServerShareFailedAdminNotice(string name, MediaServerProvider provider, string reason) =>
             $"**{name}**: Requestarr couldn't update their {provider} libraries. {Literal(reason)} It tries again every 15 minutes.";
 

@@ -84,6 +84,8 @@ SHARES_FILE = os.environ.get("PLEX_TV_STAND_IN_SHARES", "/data/shares.json")
 
 pins = {}
 shares = {}
+# The accounts connected to the owner, as plex.tv keeps them once an invite was accepted, its share ended or not.
+connected = set()
 state = {"ready": False, "machine": None, "name": SERVER_NAME, "shares_made": 0, "plex_pass": True, "refuses_downloads": []}
 lock = threading.Lock()
 
@@ -95,6 +97,7 @@ def load_shares():
     except (OSError, ValueError):
         return
     shares.update(saved.get("shares", {}))
+    connected.update(saved.get("connected", []))
     state["shares_made"] = saved.get("shares_made", 0)
 
 
@@ -102,7 +105,7 @@ def save_shares():
     """Called with the lock held, after every change to a share."""
     try:
         with open(SHARES_FILE, "w") as kept:
-            json.dump({"shares": shares, "shares_made": state["shares_made"]}, kept)
+            json.dump({"shares": shares, "shares_made": state["shares_made"], "connected": sorted(connected)}, kept)
     except OSError as e:
         print("Couldn't keep the shares: %s" % e, flush=True)
 
@@ -150,6 +153,13 @@ def sections():
 def section_titles(ids):
     titles = {section_id: title for section_id, _, title, _ in sections()}
     return [titles[i] for i in ids if i in titles]
+
+
+def shared_sections(ids):
+    """The libraries a call shares, as plex.tv reads it: none named is every one. None when the server lacks any of them."""
+    known = [section_id for section_id, _, _, _ in sections()]
+    asked = [int(i) for i in ids] or known
+    return asked if set(asked) <= set(known) else None
 
 
 def xml_answer(element):
@@ -286,10 +296,12 @@ class StandIn(BaseHTTPRequestHandler):
     def do_PUT(self):
         # Libraries change; the share's settings (downloads) change only when the call sends them, as on plex.tv.
         body = self.body()
-        ids = body.get("shared_server", {}).get("library_section_ids", [])
+        shared = shared_sections(body.get("shared_server", {}).get("library_section_ids", []))
+        if shared is None:
+            return self.answer(404, {})
 
         def update(share):
-            share.update(sections=[int(i) for i in ids])
+            share.update(sections=shared)
             share.setdefault("settings", {}).update(body.get("sharing_settings") or {})
 
         return self.share_call(update)
@@ -300,7 +312,8 @@ class StandIn(BaseHTTPRequestHandler):
             asked = urllib.parse.parse_qs(path.query)
             with lock:
                 for share_id in [i for i, share in shares.items() if ending(share, asked)]:
-                    shares.pop(share_id)
+                    ended = shares.pop(share_id)
+                    connected.discard(account_of(ended["username"] or ended["email"]))
                 save_shares()
             return self.answer(204, {})
         return self.share_call(lambda share: shares.pop(share["id"]))
@@ -331,6 +344,7 @@ class StandIn(BaseHTTPRequestHandler):
                     account = account_of(share["username"] or share["email"])
                     if account in accepting:
                         share.update(username=share["username"] or account, accepted=int(time.time()))
+                        connected.add(account)
                 save_shares()
             return self.answer(204, {})
         if path.path == "/stand-in/plex-pass":
@@ -368,13 +382,20 @@ class StandIn(BaseHTTPRequestHandler):
         shared = body.get("shared_server", {})
         settings = body.get("sharing_settings") or {}
         invited = shared.get("invited_email", "")
+        libraries = shared_sections(shared.get("library_section_ids", []))
+        if libraries is None:
+            return self.answer(404, {})
         with lock:
             if any(account_of(invited) == account_of(s["username"] or s["email"]) for s in shares.values()):
                 refusal = ElementTree.Element("Response", code="400", status="You're already sharing this server with %s. "
                                               "Please edit your existing share." % invited)
                 return self.answer(400, xml_answer(refusal), "application/xml")
             share = add_share(username="" if "@" in invited else invited, email=invited if "@" in invited else "",
-                              sections=[int(i) for i in shared.get("library_section_ids", [])], settings=dict(settings))
+                              sections=libraries, settings=dict(settings))
+            if account_of(invited) in connected:
+                # Someone connected already has nothing to accept.
+                share.update(username=account_of(invited), accepted=int(time.time()))
+                save_shares()
         print("Shared the test Plex with %s" % invited, flush=True)
         # plex.tv answers an invite with the new share.
         container = ElementTree.Element("MediaContainer")

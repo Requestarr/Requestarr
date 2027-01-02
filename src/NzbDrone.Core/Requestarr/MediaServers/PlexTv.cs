@@ -8,6 +8,7 @@ using System.Xml.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NzbDrone.Common.EnvironmentInfo;
+using NzbDrone.Common.Extensions;
 using NzbDrone.Common.Http;
 using NzbDrone.Common.Serializer;
 using NzbDrone.Core.Configuration;
@@ -176,9 +177,15 @@ namespace Requestarr.Core.MediaServers
 
         // Whether the account is among those connected to the owner: the friends and the Plex Home.
         private bool IsConnected(string token, string username) =>
+            Connected(token).Any(p => username.EqualsIgnoreCase(p.Username) || username.EqualsIgnoreCase(p.Email));
+
+        private List<ConnectedPerson> Connected(string token) =>
             ReadXml(XmlRequest("api/users", token), xml => xml.Descendants("User")
-                .SelectMany(u => new[] { (string)u.Attribute("username"), (string)u.Attribute("email") })
-                .Contains(username, StringComparer.OrdinalIgnoreCase));
+                .Select(u => new ConnectedPerson((string)u.Attribute("id") ?? string.Empty, (string)u.Attribute("title"), (string)u.Attribute("username"), (string)u.Attribute("email")))
+                .ToList());
+
+        // Title: what the admin called them, for a member of their Plex Home with no account of their own.
+        private sealed record ConnectedPerson(string Id, string Title, string Username, string Email);
 
         // The share an invite's answer names, or null when it names none.
         private static string ShareIdIn(string answer)
@@ -249,9 +256,24 @@ namespace Requestarr.Core.MediaServers
                 Downloads = (string)share.Attribute("allowSync") switch { "1" => true, "0" => false, _ => null }
             };
 
-        // An invite sent to an email with no Plex account yet is only on plex.tv's list of waiting ones, which names nobody by
-        // their username: one sent to a username isn't found by it until it's accepted (AlreadySharedException).
-        private IReadOnlyList<MediaServerShare> InvitedEmails(string token, string serverId) =>
+        // An invite that waits is only on plex.tv's list of waiting ones, which has the email and the account's number but no
+        // username. Someone connected to the owner already is named by that number; anyone else's invite isn't found by their
+        // username until it's accepted (AlreadySharedException).
+        private IReadOnlyList<MediaServerShare> InvitedEmails(string token, string serverId)
+        {
+            var invites = WaitingInvites(token, serverId);
+
+            if (invites.All(i => i.AccountId == null))
+            {
+                return invites;
+            }
+
+            var names = Connected(token).Where(p => !string.IsNullOrEmpty(p.Username)).ToLookup(p => p.Id, p => p.Username);
+
+            return invites.Select(i => i with { Username = names[i.AccountId ?? string.Empty].FirstOrDefault() ?? string.Empty }).ToList();
+        }
+
+        private List<MediaServerShare> WaitingInvites(string token, string serverId) =>
             Read(Builder("api/v2/shared_servers/owned/pending", token).Build(), invites => invites
                 .Where(i => (string)i["machineIdentifier"] == serverId)
                 .Select(i => new MediaServerShare((string)i["id"], string.Empty, (string)i["invitedEmail"] ?? string.Empty, i.SelectTokens("libraries[*].id").Select(l => (string)l).ToList())
@@ -294,10 +316,7 @@ namespace Requestarr.Core.MediaServers
         {
             try
             {
-                return ReadXml(XmlRequest("api/users", token), xml => xml.Descendants("User")
-                    .Where(u => !string.IsNullOrEmpty((string)u.Attribute("title")))
-                    .GroupBy(u => (string)u.Attribute("id") ?? string.Empty)
-                    .ToDictionary(g => g.Key, g => (string)g.First().Attribute("title")));
+                return Connected(token).Where(p => !string.IsNullOrEmpty(p.Title)).GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().Title);
             }
             catch (MediaServerException)
             {

@@ -17,6 +17,8 @@ namespace Requestarr.Core.MediaServers
 
         public const string AccountsAnsweredOddly = "Plex's account service answered with something Requestarr couldn't read. Try again in a minute.";
 
+        public const string NoneOfTheLibraries = "Plex's account service doesn't list any of the libraries to share.";
+
         public static string NoPlexPass(string server) =>
             $"{server}: Editions is on, but the account has no Plex Pass, so request cards offer no versions.";
 

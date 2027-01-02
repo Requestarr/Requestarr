@@ -43,8 +43,12 @@ namespace Requestarr.Core.Test.MediaServers
                 : null;
 
         // The member's Plex account's username.
-        public static string MemberUsername() =>
-            JsonDocument.Parse(Send(HttpMethod.Get, PlexTvAddress + "/api/v2/user", MemberToken)).RootElement.GetProperty("username").GetString();
+        public static string MemberUsername() => Member().GetProperty("username").GetString();
+
+        // The same account's email: never logged.
+        public static string MemberEmail() => Member().GetProperty("email").GetString();
+
+        private static JsonElement Member() => JsonDocument.Parse(Send(HttpMethod.Get, PlexTvAddress + "/api/v2/user", MemberToken)).RootElement;
 
         // Whether the owner lets the member download, for every server they share; null while they aren't Plex friends.
         public static bool? MemberDownloads()
@@ -57,8 +61,7 @@ namespace Requestarr.Core.Test.MediaServers
         public static void SetMemberDownloads(bool allowed) =>
             Send(HttpMethod.Post, PlexTvAddress + "/api/v2/sharing_settings", OwnerToken, body: $"{{\"invitedId\":{MemberId()},\"settings\":{{\"allowSync\":{(allowed ? "true" : "false")}}}}}");
 
-        private static long MemberId() =>
-            JsonDocument.Parse(Send(HttpMethod.Get, PlexTvAddress + "/api/v2/user", MemberToken)).RootElement.GetProperty("id").GetInt64();
+        private static long MemberId() => Member().GetProperty("id").GetInt64();
 
         // The dev stack's test Plex, as the owner's account lists it: the one online when an older copy is listed too.
         public static string DevServerId() =>

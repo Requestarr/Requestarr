@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -211,7 +212,7 @@ namespace Requestarr.Core.Test.MediaServers
         }
 
         [TestCase("<MediaContainer />", true)]
-        [TestCase("<MediaContainer><User id=\"5\" username=\"Bob\" email=\"b@example.com\" /></MediaContainer>", false)]
+        [TestCase("<MediaContainer><User id=\"6\" username=\"Bob\" email=\"b@example.com\" /></MediaContainer>", false)]
         [TestCase("<MediaContainer><User id=\"5\" username=\"\" email=\"bob\" /></MediaContainer>", false)]
         public void a_second_invite_plex_refuses_waits_unless_the_account_is_already_connected(string users, bool waits)
         {
@@ -223,6 +224,18 @@ namespace Requestarr.Core.Test.MediaServers
             var refused = Subject.Invoking(p => p.Invite("token", "abc", "bob", new[] { 1001 }, false)).Should().Throw<MediaServerException>()
                 .WithMessage("Plex said: \"You're already sharing this server with bob. Please edit your existing share.\"").Which;
             (refused is AlreadySharedException).Should().Be(waits);
+        }
+
+        [Test]
+        public void an_invite_waiting_for_someone_connected_is_found_by_their_number_and_brought_up_to_date()
+        {
+            Answers((HttpMethod.Get, "/shared_servers", HttpStatusCode.OK, "<MediaContainer />"),
+                (HttpMethod.Get, "/owned/pending", HttpStatusCode.OK, "[{\"id\":77,\"invitedId\":5,\"invitedEmail\":\"old@example.com\",\"machineIdentifier\":\"abc\",\"libraries\":[{\"id\":1001}]}]"),
+                (HttpMethod.Get, "/api/users", HttpStatusCode.OK, "<MediaContainer><User id=\"5\" username=\"Bob\" email=\"bob@example.com\" /></MediaContainer>"),
+                (HttpMethod.Put, "/shared_servers/77", HttpStatusCode.OK, ""));
+
+            Subject.EveryShare("token", "abc").Single().Should().BeEquivalentTo(new { Username = "Bob", Email = "old@example.com", Accepted = (DateTime?)null });
+            Subject.Invite("token", "abc", "bob", new[] { 1001 }, false).Should().Be("77", "a second invite would be refused");
         }
 
         [Test]
