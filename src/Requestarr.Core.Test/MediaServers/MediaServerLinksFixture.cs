@@ -320,12 +320,16 @@ namespace Requestarr.Core.Test.MediaServers
             Subject.Link(right, "bob", Admin).Message.Should().Be("`bob` is now linked to Bob.");
             _shares["41"].Libraries.Should().Equal("1", "9");
 
-            // The next name they try can be refused too, and that's news again.
+            // Another name that's refused is news again: the admins hear why each time.
+            _refused = "another typo";
+            Subject.Link(wrong, "another typo", Admin);
+            Audited(wrong).Count(a => a.Action == MediaServerSharing.FailedAction).Should().Be(2);
+
             Subject.Link(wrong, "alice", Admin);
 
             _shares["41"].Libraries.Should().Equal(new[] { "1", "9" }, "it's Bob's now");
             _shares["invite-1"].Libraries.Should().Equal("1");
-            ExceptionVerification.ExpectedWarns(1);
+            ExceptionVerification.ExpectedWarns(2);
         }
 
         [Test]
