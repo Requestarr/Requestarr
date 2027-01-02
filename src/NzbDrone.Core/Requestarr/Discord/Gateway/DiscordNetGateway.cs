@@ -427,7 +427,10 @@ namespace Requestarr.Core.Discord.Gateway
             m.Embeds.FirstOrDefault()?.Description,
             CustomIds(m),
             All(m.Components).OfType<ButtonComponent>().Select(b => b.Label).ToList(),
-            m.Flags.GetValueOrDefault().HasFlag(MessageFlags.ComponentsV2));
+            m.Flags.GetValueOrDefault().HasFlag(MessageFlags.ComponentsV2))
+        {
+            EmbedFooter = m.Embeds.FirstOrDefault()?.Footer?.Text
+        };
 
         // The custom IDs of a message's buttons and menus, inside cards too.
         private static List<string> CustomIds(IMessage message) =>

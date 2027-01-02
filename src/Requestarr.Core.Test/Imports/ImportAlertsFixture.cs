@@ -181,6 +181,7 @@ namespace Requestarr.Core.Test.Imports
 
             Radarr.QueueIssue(OtherMovie, "completed", "warning", "importBlocked", ManualImport);
             await Webhook("ManualInteractionRequired", request);
+            await CheckUntilOutOfOptionsAsync();
 
             before[AdminChannel]++;
             MessagesByChannel().Should().Equal(before, "only the admins are told");
@@ -193,7 +194,7 @@ namespace Requestarr.Core.Test.Imports
             var request = await SentMovie();
             Radarr.QueueIssue(request.ExternalItemId.Value, "completed", "warning", "importBlocked", ManualImport);
 
-            await Availability.CheckAllAsync();
+            await CheckUntilOutOfOptionsAsync();
 
             Latest(Alice).Content.Should().Contain("Dune (2021) stopped downloading. An admin has been told.").And.NotContain("Manual Import");
             State(CardOf(request.Id)).Should().Be($"{DiscordText.FinalStalled}: {ManualImport.TrimEnd('.')}", "admins see the app's words");

@@ -195,7 +195,7 @@ namespace Requestarr.Core.BadEpisodes
                 return ReplaceReading.Missing(DiscordText.FlagMovieNoFile);
             }
 
-            var history = await _radarr.GetMovieHistoryAsync(instance.Config, pick.ItemId);
+            var history = await _radarr.GetHistoryAsync(instance.Config, pick.ItemId);
 
             return new ReplaceReading
             {
@@ -225,7 +225,7 @@ namespace Requestarr.Core.BadEpisodes
             await _radarr.MovieFileIdAsync(instance.Config, flag.SeriesId) is { } file && file != flag.OldFileId ? new[] { file } : Array.Empty<int>();
 
         public async Task<EpisodeHistoryEvent> NewestGrabAsync(BackendInstance instance, EpisodeFlag flag) =>
-            ReplaceHistory.NewestGrabAfter(await _radarr.GetMovieHistoryAsync(instance.Config, flag.SeriesId), flag.HistoryMark);
+            ReplaceHistory.NewestGrabAfter(await _radarr.GetHistoryAsync(instance.Config, flag.SeriesId), flag.HistoryMark);
 
         // Radarr can unmonitor a movie whose file is deleted; a monitored one stays monitored, so it's still downloaded later.
         public async Task KeepMonitoredAsync(BackendInstance instance, EpisodeFlag flag)

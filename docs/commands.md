@@ -84,7 +84,7 @@ The card also says if the title is:
 
 For TV, the status repeats which seasons were requested.
 
-**After it's sent**, the message follows the download: ⬇️ **Downloading**, ⚠️ **Download stuck** (an admin has been told; the app's reason goes only to the admins), ⚠️ **Download failed** (the app usually tries another release by itself), 🎉 **Partly available** (TV: which seasons are there), and 🎉 **Available** when it's ready to watch. A TV season counts as available when every episode that has aired is there.
+**After it's sent**, the message follows the download: ⬇️ **Downloading**, ⚠️ **Download stuck** (an admin has been told; the app's reason goes only to the admins), ⚠️ **Download failed** (an admin has been told). Both say so only once nothing else has come for 30 minutes; when it's only some episodes or albums, the rest goes on, 🎉 **Partly available** (TV: which seasons are there), and 🎉 **Available** when it's ready to watch. A TV season counts as available when every episode that has aired is there.
 
 **Add seasons** (TV): on the request's message, at any time, also on requests you follow. Pick from the seasons not requested yet (pages for long shows), and optionally **Also new seasons**, then press **Add these seasons**. No approval and no limit. Sonarr starts searching for them straight away; on a request still waiting for approval they go to Sonarr with it. Seasons are never removed here.
 
@@ -258,7 +258,7 @@ It follows your server: your media server goes by its own name, and is left out 
 Some detail that isn't in the guides:
 
 - **Before an app connects:** you can already give access to its kind. You're told that the member sees it once the app has connected.
-- **The admin channel** also shows one card for each request that gets stuck or fails, and one for each removal. It changes where it is until that's over.
+- **The admin channel** also shows one card for each request that gets stuck or fails, and one for each removal. It names the episodes or albums that are the trouble, and goes away once that's over.
 - **Pressing Request access too often:** the numbers are under [The welcome channel](#the-welcome-channel).
 - **Outages** are also kept in Requestarr's own record: when each started and ended, and who announced it.
 - **When the members' group is full,** new channels go to another group, named for a place from fantasy or science fiction.
@@ -284,7 +284,7 @@ Requests that need approval post a card in `#requestarr-admin` with **Approve**,
 
 Also posted there by themselves:
 
-- a request that gets stuck or fails: one card, changed where it is until that's over
+- a request that gets stuck or fails: one card, naming the episodes or albums and why, removed once that's over
 - every removal, at each step
 - what an import found stuck or failed, as one silent card
 - account events: new members, access changes, suspensions, Plex links, and an invite that couldn't be sent

@@ -52,6 +52,14 @@ namespace Requestarr.Core.Test.Discord.Harness
             }
         }
 
+        // A check, and another once its app has had its time to find a download that replaces a bad one.
+        protected async Task CheckUntilOutOfOptionsAsync()
+        {
+            await Availability.CheckAllAsync();
+            Now = Now.Add(DownloadJudge.ReplaceWithin);
+            await Availability.CheckAllAsync();
+        }
+
         protected static bool IsCardOf(InteractionReply message, int requestId) =>
             message.Embeds.Any() && message.Embeds[0].Footer == DiscordText.RequestNumber(new Request { Id = requestId });
 

@@ -364,7 +364,10 @@ namespace Requestarr.Core.Test.Discord.Harness
             m.Embeds.FirstOrDefault()?.Description,
             CustomIds(m),
             m.Buttons.Concat(m.Cards.SelectMany(c => c.Buttons)).Select(b => b.Label).ToList(),
-            m.IsCards);
+            m.IsCards)
+        {
+            EmbedFooter = m.Embeds.FirstOrDefault()?.Footer
+        };
 
         private static List<string> CustomIds(InteractionReply message) =>
             message.Buttons.Concat(message.Cards.SelectMany(c => c.Buttons)).Select(b => b.CustomId).Concat(new[] { message.SelectMenu }.Concat(message.MoreMenus).Where(x => x != null).Select(x => x.CustomId)).ToList();

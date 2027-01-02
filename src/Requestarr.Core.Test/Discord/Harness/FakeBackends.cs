@@ -221,6 +221,33 @@ namespace Requestarr.Core.Test.Discord.Harness
             return true;
         });
 
+        // What happened to a title's downloads, newest first; each event is for a movie, an episode or an album.
+        public Dictionary<int, List<EpisodeHistoryEvent>> TitleHistory { get; } = new();
+        public int HistoryReads { get; private set; }
+
+        public Task<List<EpisodeHistoryEvent>> GetHistoryAsync(BackendSettings settings, int itemId) => Run(() =>
+        {
+            HistoryReads++;
+            return HistoryOf(itemId).ToList();
+        });
+
+        protected virtual IEnumerable<EpisodeHistoryEvent> HistoryOf(int itemId) => TitleHistory.GetValueOrDefault(itemId) ?? new List<EpisodeHistoryEvent>();
+
+        // A download that failed and left the queue, as the app's history has it.
+        public void FailedBefore(int itemId, int partId, DateTime at, string message)
+        {
+            var events = TitleHistory.TryGetValue(itemId, out var existing) ? existing : TitleHistory[itemId] = new List<EpisodeHistoryEvent>();
+            events.Insert(0, new EpisodeHistoryEvent(events.Count + 1, partId, EpisodeHistoryEvents.Failed, $"failed-{events.Count}", "Release", null) { Date = at, Message = message });
+        }
+
+        // One download of one part, added to whatever the queue has.
+        public void Queue(int itemId, int partId, string downloadId, string trackedStatus = "ok", string trackedState = "downloading", string status = "downloading", long left = 600, string message = null)
+        {
+            var queue = Queues.TryGetValue(itemId, out var existing) ? existing : Queues[itemId] = new List<QueueEntry>();
+            queue.RemoveAll(q => q.PartId == partId && q.DownloadId == downloadId);
+            queue.Add(new QueueEntry(null, "Release", status, trackedStatus, trackedState, 1000, left, message) { PartId = partId, DownloadId = downloadId });
+        }
+
         public void Downloading(int itemId, long size = 1000, long left = 600, int? season = null) =>
             Queues[itemId] = new List<QueueEntry> { new(season, "Release", "downloading", "ok", "downloading", size, left, null) };
 
@@ -545,14 +572,11 @@ namespace Requestarr.Core.Test.Discord.Harness
 
         // Replacing a movie: each movie's file, its history (newest first), files deleted and movie searches.
         public Dictionary<int, int> MovieFiles { get; } = new();
-        public Dictionary<int, List<EpisodeHistoryEvent>> MovieHistory { get; } = new();
+        public Dictionary<int, List<EpisodeHistoryEvent>> MovieHistory => TitleHistory;
         public List<int> DeletedMovieFiles { get; } = new();
         public List<int> MovieSearches { get; } = new();
 
         public Task<int?> MovieFileIdAsync(BackendSettings settings, int movieId) => Run(() => MovieFiles.TryGetValue(movieId, out var file) ? file : (int?)null);
-
-        public Task<List<EpisodeHistoryEvent>> GetMovieHistoryAsync(BackendSettings settings, int movieId) =>
-            Run(() => MovieHistory.GetValueOrDefault(movieId)?.ToList() ?? new List<EpisodeHistoryEvent>());
 
         public Task DeleteMovieFileAsync(BackendSettings settings, int movieFileId) => Run(() =>
         {
@@ -761,7 +785,7 @@ namespace Requestarr.Core.Test.Discord.Harness
             }
 
             Albums[id] = albums.Where(a => ReleaseKinds.Allows(profile, a))
-                .Select((a, i) => new LibraryAlbum((id * 100) + i, a.ForeignId, options.AllAlbums || options.Albums.Contains(a.ForeignId), 0, 10))
+                .Select((a, i) => new LibraryAlbum((id * 100) + i, a.ForeignId, options.AllAlbums || options.Albums.Contains(a.ForeignId), 0, 10) { Title = a.Title, Year = a.Year })
                 .ToList();
 
             return id;
@@ -1073,6 +1097,9 @@ namespace Requestarr.Core.Test.Discord.Harness
         public Dictionary<(int SeriesId, int Season), List<EpisodeHistoryEvent>> History { get; } = new();
         public List<int> DeletedFiles { get; } = new();
         public List<List<int>> EpisodeSearches { get; } = new();
+
+        protected override IEnumerable<EpisodeHistoryEvent> HistoryOf(int itemId) =>
+            base.HistoryOf(itemId).Concat(History.Where(h => h.Key.SeriesId == itemId).SelectMany(h => h.Value));
 
         public Task<List<EpisodeHistoryEvent>> GetSeasonHistoryAsync(BackendSettings settings, int seriesId, int? seasonNumber) =>
             Run(() => History.Where(h => h.Key.SeriesId == seriesId && (seasonNumber == null || h.Key.Season == seasonNumber)).SelectMany(h => h.Value).ToList());

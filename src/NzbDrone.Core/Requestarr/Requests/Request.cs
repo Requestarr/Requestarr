@@ -131,6 +131,11 @@ namespace Requestarr.Core.Requests
         public DateTime? ProgressSince { get; set; }
         public List<int> AvailableSeasons { get; set; } = new();
 
+        // What it still misses of what's out, and how each part's downloads go; null until it has been looked at. And when
+        // its app was last asked for the title's history.
+        public List<PartWatch> Watched { get; set; }
+        public DateTime? HistoryAsked { get; set; }
+
         // The title's card in the members' feed, and its card in the admin channel while it's in trouble.
         public string FeedMessageId { get; set; }
         public string TroubleMessageId { get; set; }
@@ -166,6 +171,11 @@ namespace Requestarr.Core.Requests
 
         // A ready show in the feed: whoever follows it there hears about each new episode, in any season.
         public bool IsWatchedForEpisodes => Status == RequestStatus.Available && ContentType == ContentType.Tv && FeedMessageId != null && ExternalItemId.HasValue;
+
+        // The parts that are out of options, and whether anything else it misses can still come.
+        public IReadOnlyList<PartWatch> Troubled => Watched?.Where(w => w.IsInTrouble).ToList() ?? new List<PartWatch>();
+
+        public bool IsPartlyInTrouble => Troubled.Count > 0 && Troubled.Count < Watched.Count;
 
         public bool HasRequester => OwnerUserId != NoRequester;
 

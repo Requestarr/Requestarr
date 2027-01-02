@@ -75,7 +75,7 @@ namespace Requestarr.Core.Remakes
             var files = (await _backends.ApiFor(instance).GetFilesAsync(instance.Config, itemId)).Where(f => IsAsked(item, f, paths)).ToList();
             var isShow = type == ContentType.Tv;
             var episodes = isShow ? await _sonarr.GetEpisodesAsync(instance.Config, itemId) ?? new List<EpisodeInfo>() : new List<EpisodeInfo>();
-            var history = isShow ? await _sonarr.GetSeasonHistoryAsync(instance.Config, itemId, null) : await _radarr.GetMovieHistoryAsync(instance.Config, itemId);
+            var history = isShow ? await _sonarr.GetSeasonHistoryAsync(instance.Config, itemId, null) : await _radarr.GetHistoryAsync(instance.Config, itemId);
             var app = isShow ? ShowOf(item, episodes) : TitleSource.MovieOf(item);
             var seen = files.Select(f => FileOf(f, episodes, history)).ToList();
 

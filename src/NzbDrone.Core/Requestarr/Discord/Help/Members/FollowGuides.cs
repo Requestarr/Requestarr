@@ -58,7 +58,7 @@ namespace Requestarr.Core.Discord.Help.Members
                 Meaning(DiscordText.FinalPending, "An admin has to say yes first."),
                 Meaning(DiscordText.FinalDownloading, "It's on its way."),
                 Meaning(DiscordText.FinalStalled, "The admins have been told. You don't need to do anything."),
-                Meaning(DiscordText.FinalDownloadFailed, "Another copy is usually tried by itself."),
+                Meaning(DiscordText.FinalDownloadFailed, "No other copy has come yet. The admins have been told."),
                 Parts(viewer) is { } parts ? Meaning(DiscordText.FinalPartlyAvailable, $"Some {parts} are ready. It says which.") : null,
                 Meaning(DiscordText.FinalReady, "It's ready." + (viewer.Shows ? " For a season, every episode that has aired is there." : string.Empty)))
         };

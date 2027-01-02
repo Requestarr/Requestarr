@@ -36,6 +36,9 @@ namespace Requestarr.Core.Availability
         // A show's episodes with a file, in every season (specials when they were asked for), each by its Request.EpisodeKey.
         public IReadOnlyList<int> Episodes { get; init; } = Array.Empty<int>();
 
+        // The parts still missing, and how each one's downloads go.
+        public IReadOnlyList<PartWatch> Watched { get; init; } = Array.Empty<PartWatch>();
+
         // The seasons with more episodes on their way right now.
         public IReadOnlyList<int> SeasonsArriving { get; init; } = Array.Empty<int>();
     }
@@ -99,9 +102,6 @@ namespace Requestarr.Core.Availability
 
     public class AvailabilityService : IAvailabilityService, IExecute<AvailabilityCheckCommand>, IHandleAsync<BackendsCheckedEvent>
     {
-        // A download whose remaining size hasn't changed for this long counts as stuck.
-        public static readonly TimeSpan StallAfter = TimeSpan.FromHours(6);
-
         private readonly IRequestRepository _requests;
         private readonly IBackendService _backends;
         private readonly IRadarrApi _radarr;
@@ -491,7 +491,7 @@ namespace Requestarr.Core.Availability
 
                 return hasFile.Value
                     ? new ProgressSnapshot(true, Array.Empty<int>(), DownloadProgress.Imported, null, null)
-                    : Summarize(request, queue, Array.Empty<int>());
+                    : await JudgeAsync(request, instance, new[] { new MissingPart(itemId, request.Label) }, queue, Array.Empty<int>());
             }
 
             if (request.ContentType == ContentType.Music)
@@ -524,7 +524,9 @@ namespace Requestarr.Core.Availability
 
             // A version that takes the place of what the show has: a season's files from before it don't count, nor while
             // more of the season is on its way. Which of its episodes are the new version isn't known, so there's no count.
-            if (EditionReplacement.IsAsked(instance, request.ContentType, request.Edition))
+            var isReplacing = EditionReplacement.IsAsked(instance, request.ContentType, request.Edition);
+
+            if (isReplacing)
             {
                 var files = await _backends.ApiFor(instance).GetFilesAsync(instance.Config, itemId);
                 available = available.Where(s => !queue.Any(q => q.SeasonNumber == null || q.SeasonNumber == s) && EditionReplacement.HasArrived(request, s, files)).ToList();
@@ -533,7 +535,9 @@ namespace Requestarr.Core.Availability
 
             // Seasons that haven't aired yet don't hold a request back; it needs something aired.
             var isComplete = aired.Any() && available.Count == aired.Count;
-            var snapshot = isComplete ? new ProgressSnapshot(true, available, DownloadProgress.Imported, null, null) : Summarize(request, queue, available);
+            var snapshot = isComplete
+                ? new ProgressSnapshot(true, available, DownloadProgress.Imported, null, null)
+                : await JudgeAsync(request, instance, MissingEpisodes(asked.Where(e => !available.Contains(e.SeasonNumber) && (isReplacing || !e.HasFile)), queue, now), queue, available);
             var withFiles = episodes.Where(e => e.HasFile).ToList();
 
             return snapshot with
@@ -541,7 +545,7 @@ namespace Requestarr.Core.Availability
                 Have = have,
                 Total = total,
                 Episodes = withFiles.Where(e => e.SeasonNumber > 0 || request.Seasons.Contains(0)).Select(e => Request.EpisodeKey(e.SeasonNumber, e.EpisodeNumber)).ToList(),
-                SeasonsArriving = queue.Where(q => IsOnItsWay(q) && withFiles.All(e => e.Id != q.EpisodeId)).Select(q => q.SeasonNumber).OfType<int>().Distinct().ToList()
+                SeasonsArriving = queue.Where(q => DownloadJudge.IsOnItsWay(q) && withFiles.All(e => e.Id != q.PartId)).Select(q => q.SeasonNumber).OfType<int>().Distinct().ToList()
             };
         }
 
@@ -558,50 +562,38 @@ namespace Requestarr.Core.Availability
 
             var snapshot = wanted.Any() && available.Count == wanted.Count
                 ? new ProgressSnapshot(true, available, DownloadProgress.Imported, null, null)
-                : Summarize(request, queue, available);
+                : await JudgeAsync(request, instance, MissingAlbums(albums, wanted), queue, available);
 
             return snapshot with { Have = available.Count, Total = wanted.Count };
         }
 
-        private static bool HasFailed(QueueEntry entry) => Is(entry.Status, "failed") || Is(entry.TrackedState, "failed") || Is(entry.TrackedState, "failedPending");
-
-        private static bool IsFlagged(QueueEntry entry) =>
-            Is(entry.TrackedStatus, "warning") || Is(entry.TrackedStatus, "error") || Is(entry.Status, "warning") || Is(entry.TrackedState, "importBlocked");
-
-        private static bool IsOnItsWay(QueueEntry entry) => !HasFailed(entry) && !IsFlagged(entry);
-
-        // Failed: the instance marks the download failed. Stuck: the instance or the download
-        // client flags it (a warning or an error, for example stalled or import blocked), or its
-        // remaining size hasn't moved for StallAfter. Downloading: anything else in the queue.
-        private ProgressSnapshot Summarize(Request request, List<QueueEntry> queue, IReadOnlyList<int> available)
+        // Of the episodes that aren't there yet, those Sonarr looks for, as they're out, or is downloading already.
+        private static List<MissingPart> MissingEpisodes(IEnumerable<EpisodeInfo> notThere, IReadOnlyCollection<QueueEntry> queue, DateTime now)
         {
-            if (!queue.Any())
+            var downloading = queue.Select(q => q.PartId).ToHashSet();
+
+            return notThere
+                .Where(e => (e.Monitored && e.AirDateUtc <= now) || downloading.Contains(e.Id))
+                .Select(e => new MissingPart(e.Id, $"S{e.SeasonNumber}E{e.EpisodeNumber}", e.SeasonNumber))
+                .ToList();
+        }
+
+        // One Lidarr doesn't hold yet has no number there, and no downloads either.
+        private static List<MissingPart> MissingAlbums(IEnumerable<LibraryAlbum> albums, IReadOnlyCollection<string> wanted) =>
+            albums.Where(a => !a.Complete && wanted.Contains(a.ForeignId, StringComparer.OrdinalIgnoreCase)).Select(a => new MissingPart(a.Id, a.Label)).ToList();
+
+        private async Task<ProgressSnapshot> JudgeAsync(Request request, BackendInstance instance, IReadOnlyList<MissingPart> missing, IReadOnlyList<QueueEntry> queue, IReadOnlyList<int> available)
+        {
+            var now = Clock();
+            var history = new List<EpisodeHistoryEvent>();
+
+            if (DownloadJudge.AsksHistory(request, missing, queue, now))
             {
-                return new ProgressSnapshot(false, available, DownloadProgress.None, null, null);
+                history = await _backends.ApiFor(instance).GetHistoryAsync(instance.Config, request.ExternalItemId.Value);
+                request.HistoryAsked = now;
             }
 
-            var failed = queue.FirstOrDefault(HasFailed);
-
-            if (failed != null)
-            {
-                return new ProgressSnapshot(false, available, DownloadProgress.Failed, Clean(failed.Message), null);
-            }
-
-            var flagged = queue.FirstOrDefault(IsFlagged);
-
-            if (flagged != null)
-            {
-                return new ProgressSnapshot(false, available, DownloadProgress.Stalled, Clean(flagged.Message), null);
-            }
-
-            var left = queue.Sum(q => q.SizeLeft);
-
-            if (left > 0 && request.Progress is DownloadProgress.Downloading or DownloadProgress.Stalled && request.ProgressSizeLeft == left && request.ProgressSince <= Clock() - StallAfter)
-            {
-                return new ProgressSnapshot(false, available, DownloadProgress.Stalled, Requestarr.Core.Discord.DiscordText.NoProgressFor((int)StallAfter.TotalHours), left);
-            }
-
-            return new ProgressSnapshot(false, available, DownloadProgress.Downloading, null, left);
+            return DownloadJudge.Judge(request, missing, queue, history, available, now);
         }
 
         public async Task SetUpWebhooksAsync()
@@ -723,10 +715,6 @@ namespace Requestarr.Core.Availability
         }
 
         public void HandleAsync(BackendsCheckedEvent message) => SetUpWebhooksAsync().GetAwaiter().GetResult();
-
-        private static bool Is(string value, string expected) => string.Equals(value, expected, StringComparison.OrdinalIgnoreCase);
-
-        private static string Clean(string message) => string.IsNullOrWhiteSpace(message) ? null : Requestarr.Core.Discord.DiscordLimits.Truncate(message.Trim(), 200);
     }
 
     [CheckOn(typeof(AvailabilityWebhooksCheckedEvent))]

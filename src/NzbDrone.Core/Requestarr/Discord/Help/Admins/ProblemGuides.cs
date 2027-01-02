@@ -48,7 +48,7 @@ namespace Requestarr.Core.Discord.Help.Admins
                 $"If the title couldn't be added to the app, press **{DiscordText.RetrySendLabel}**.",
                 $"If you don't want it anymore, press **{DiscordText.CancelLabel}**."),
             Next = HelpLines.Of("Its card in this channel changes as things move, until it's over."),
-            GoodToKnow = HelpLines.Of($"It counts as stuck when the app says so, or when it hasn't moved for {DiscordText.Duration(AvailabilityService.StallAfter)}.")
+            GoodToKnow = HelpLines.Of($"It counts as stuck when the app refused the download, or it hasn't moved for {DiscordText.Duration(DownloadJudge.StallAfter)}, and nothing else came for {DiscordText.Duration(DownloadJudge.ReplaceWithin)}.")
         };
 
         private static HelpGuide Down(AdminHelpViewer viewer) => new("down", "An app is down", AppsHint(viewer))

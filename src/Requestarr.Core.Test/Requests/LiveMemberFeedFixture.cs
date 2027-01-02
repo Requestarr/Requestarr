@@ -34,7 +34,7 @@ namespace Requestarr.Core.Test.Requests
     // member's account can see and post in is Discord's own answer for it, with no role, as a member and as someone
     // blocked. Then a made-up person's show goes through the feed: its card, Follow pressed as the test member (through
     // the test harness: a user account is never automated), the update in the test member's channel, and the
-    // admins' card while its download has failed. Then a ready season, movie and album: followed and left again, each kind
+    // admins' card about one of its episodes: none while another copy may still come, and gone once one does. Then a ready season, movie and album: followed and left again, each kind
     // of news a follower gets, and a card from before the update drawn again. Everything made here is removed
     // afterwards, pass or fail, and the running dev stack isn't touched.
     //   set -a; . docker/secrets.env; set +a; export QA_CHECKS_LANE=lane1-
@@ -249,21 +249,54 @@ namespace Requestarr.Core.Test.Requests
             await FollowAndStopAsync(posted, "Severance (2022)");
             await PressAsync(posted);
 
-            // Its download fails: the admins get one card about it, which says so when that's over.
-            request = requests.Find(request.Id);
-            await requests.ApplyProgressAsync(request, new ProgressSnapshot(false, Array.Empty<int>(), DownloadProgress.Failed, "No files found are eligible for import", null) { Have = 4, Total = 10 });
-            var trouble = await AdminCardAsync("failed");
+            await TroubleAsync(request.Id);
 
             request = requests.Find(request.Id);
             await requests.ApplyProgressAsync(request, new ProgressSnapshot(true, new[] { 1 }, DownloadProgress.Imported, null, null) { Have = 10, Total = 10, Episodes = new[] { Request.EpisodeKey(1, 1) } });
             (await CardAsync(request, "ready")).Id.Should().Be(posted.Id, "one card, edited where it is");
-            (await AdminCardAsync("over")).Id.Should().Be(trouble.Id, "the same card, changed where it is");
 
             var update = (await MessagesAsync(_memberChannel)).Should().ContainSingle().Subject;
             Log($"[follow] in the test member's channel: \"{update.Content.Replace("\n", " | ")}\"");
             update.Content.Should().Contain($"<@{_discordId}>").And.Contain("Severance");
 
             return requests.Find(request.Id);
+        }
+
+        // One episode's download fails while the others go on. Nobody hears of it while another copy may still come; then the
+        // admins get one card that names it, gone once another copy is on its way, as is one an earlier version left.
+        private async Task TroubleAsync(int requestId)
+        {
+            var missing = Enumerable.Range(5, 6).Select(e => new MissingPart(e, $"S1E{e}", 1)).ToList();
+            var queue = missing.Select(m => Downloading(m, "first")).ToList();
+            queue[0] = queue[0] with { Status = "failed", TrackedState = "failedPending", Message = "Unpacking failed" };
+            var failed = DateTime.UtcNow;
+
+            await LookAsync(requestId, missing, queue, failed);
+            (await AdminCardsAsync("just failed")).Should().BeEmpty();
+
+            await LookAsync(requestId, missing, queue, failed + DownloadJudge.ReplaceWithin);
+            var card = (await AdminCardsAsync("nothing else came")).Should().ContainSingle().Subject;
+            card.Embeds.Single().Description.Should().StartWith($"{DiscordText.FinalDownloadFailed}: S1E5 (Unpacking failed)");
+            Buttons(card).Should().NotBeEmpty();
+
+            var leftOver = new InteractionReply { Embeds = Mocker.Resolve<IAdminCards>().CardFor(Mocker.Resolve<IRequestRepository>().Get(requestId)).Embeds };
+            await _gateway.SendMessageAsync(ulong.Parse(Config.AdminChannelId), leftOver);
+            await Mocker.Resolve<IAdminCards>().CatchUpAsync();
+            (await AdminCardsAsync("an old card was left behind, then a start")).Should().ContainSingle().Which.Id.Should().Be(card.Id);
+
+            queue.Add(Downloading(missing[0], "another"));
+            await LookAsync(requestId, missing, queue, failed + DownloadJudge.ReplaceWithin);
+            (await AdminCardsAsync("another copy is on its way")).Should().BeEmpty();
+        }
+
+        private static QueueEntry Downloading(MissingPart part, string download) =>
+            new(1, "Release", "downloading", "ok", "downloading", 1000, 600, null) { PartId = part.Id, DownloadId = $"{download}-{part.Id}" };
+
+        private async Task LookAsync(int requestId, IReadOnlyList<MissingPart> missing, IReadOnlyList<QueueEntry> queue, DateTime now)
+        {
+            var requests = Mocker.Resolve<IRequestService>();
+            var request = requests.Find(requestId);
+            await requests.ApplyProgressAsync(request, DownloadJudge.Judge(request, missing, queue, Array.Empty<EpisodeHistoryEvent>(), Array.Empty<int>(), now) with { Have = 4, Total = 10 });
         }
 
         // A ready season, movie and album: each followed and left again, then the news of each kind, one message each.
@@ -363,11 +396,12 @@ namespace Requestarr.Core.Test.Requests
             return card;
         }
 
-        private async Task<IMessage> AdminCardAsync(string when)
+        private async Task<IReadOnlyList<IMessage>> AdminCardsAsync(string when)
         {
-            var card = (await MessagesAsync(ulong.Parse(Config.AdminChannelId))).Should().ContainSingle(m => m.Embeds.Any()).Subject;
-            Log($"[admin card] {when}: \"{card.Content}\" \"{card.Embeds.Single().Title}\" \"{card.Embeds.Single().Description?.Replace("\n", " | ")}\" buttons [{string.Join(", ", Buttons(card).Select(b => b.Label))}]");
-            return card;
+            var cards = (await MessagesAsync(ulong.Parse(Config.AdminChannelId))).Where(m => m.Embeds.Any()).ToList();
+            var described = cards.Select(c => $"\"{c.Embeds.Single().Title}\" \"{c.Embeds.Single().Description?.Replace("\n", " | ")}\" buttons [{string.Join(", ", Buttons(c).Select(b => b.Label))}]");
+            Log($"[admin card] {when}: {(cards.Count == 0 ? "none" : string.Join("; ", described))}");
+            return cards;
         }
 
         private async Task<string> PressAsync(IMessage card)

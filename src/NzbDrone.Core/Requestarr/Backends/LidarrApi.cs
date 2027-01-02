@@ -122,6 +122,8 @@ namespace Requestarr.Core.Backends
 
         protected override (string Key, object Value) QueueDetail => ("includeAlbum", true);
 
+        protected override string PartKey => "albumId";
+
         protected override IReadOnlyCollection<string> WebhookEvents => Events;
 
         protected override string ExclusionParameter => "addImportListExclusion";

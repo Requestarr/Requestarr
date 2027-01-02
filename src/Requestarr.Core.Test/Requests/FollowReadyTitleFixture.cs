@@ -35,7 +35,7 @@ namespace Requestarr.Core.Test.Requests
         {
             Sonarr.Season(series, 2, aired, here);
             Sonarr.Queues[series] = Sonarr.Episodes[series].Where(e => e.SeasonNumber == 2 && !e.HasFile)
-                .Select(e => new QueueEntry(2, "Release", "downloading", trackedStatus, "importing", 1000, 0, null) { EpisodeId = e.Id }).ToList();
+                .Select(e => new QueueEntry(2, "Release", "downloading", trackedStatus, "importing", 1000, 0, null) { PartId = e.Id }).ToList();
         }
 
         [Test]

@@ -158,7 +158,7 @@ namespace Requestarr.Core.Test.Availability
             var request = await SentMovie();
             Radarr.QueueIssue(MovieId, status, "warning", state, reason);
 
-            await Availability.CheckAllAsync();
+            await CheckUntilOutOfOptionsAsync();
 
             var stuck = Reload(request.Id);
             stuck.Progress.Should().Be(DownloadProgress.Stalled);
@@ -195,10 +195,10 @@ namespace Requestarr.Core.Test.Availability
             var request = await SentMovie();
             Radarr.QueueIssue(MovieId, "failed", "error", "failedPending", "Unpacking failed");
 
-            await Availability.CheckAllAsync();
+            await CheckUntilOutOfOptionsAsync();
 
             Reload(request.Id).Progress.Should().Be(DownloadProgress.Failed);
-            Latest(Alice).Content.Should().StartWith($"<@{Alice}>\n{DiscordText.FinalDownloadFailed}").And.NotContain("Unpacking failed").And.Contain("Another release is usually tried");
+            Latest(Alice).Content.Should().StartWith($"<@{Alice}>\n{DiscordText.FinalDownloadFailed}").And.NotContain("Unpacking failed").And.Contain("no other release has come");
             State(CardOf(request.Id)).Should().Be($"{DiscordText.FinalDownloadFailed}: Unpacking failed", "the admins' card keeps the app's reason");
             Reload(request.Id).Status.Should().Be(RequestStatus.Approved, "Radarr keeps trying; the request stays open");
         }

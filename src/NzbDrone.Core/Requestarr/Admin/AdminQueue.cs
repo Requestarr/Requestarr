@@ -98,7 +98,7 @@ namespace Requestarr.Core.Admin
 
         public IEnumerable<QueueItem> Items() =>
             _requests.WithStatus(RequestStatus.Approved).Concat(_requests.WithStatus(RequestStatus.Failed)).Where(InTrouble)
-                .Select(r => new QueueItem($"t{r.Id}", r.ProgressSince ?? r.Decided ?? r.Requested));
+                .Select(r => new QueueItem($"t{r.Id}", r.Troubled.Min(w => w.TroubleSince) ?? r.ProgressSince ?? r.Decided ?? r.Requested));
     }
 
     // Media server link requests from members.

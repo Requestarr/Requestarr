@@ -29,8 +29,9 @@ namespace Requestarr.Core.Backends
     // One entry in Sonarr's / Radarr's download queue for a title. SeasonNumber is TV only.
     public record QueueEntry(int? SeasonNumber, string Title, string Status, string TrackedStatus, string TrackedState, long Size, long SizeLeft, string Message)
     {
-        // Sonarr's: which episode it is.
-        public int? EpisodeId { get; init; }
+        // The episode or album it's for, by its number in the app.
+        public int? PartId { get; init; }
+        public string DownloadId { get; init; }
     }
 
     // A download in the app's queue, for whichever title the app took it for (none when it knows none). IsStuck: it finished,
@@ -50,12 +51,19 @@ namespace Requestarr.Core.Backends
 
     // One event in Sonarr's history of an episode: a grab, an import (FileId: the episode file it brought in), a failure.
     // EventType is Sonarr's own name for it (EpisodeHistoryEvents).
-    public record EpisodeHistoryEvent(int Id, int EpisodeId, string EventType, string DownloadId, string SourceTitle, int? FileId);
+    public record EpisodeHistoryEvent(int Id, int EpisodeId, string EventType, string DownloadId, string SourceTitle, int? FileId)
+    {
+        public DateTime? Date { get; init; }
+
+        // Why it failed, in the app's words.
+        public string Message { get; init; }
+    }
 
     public static class EpisodeHistoryEvents
     {
         public const string Grabbed = "grabbed";
         public const string Imported = "downloadFolderImported";
+        public const string Failed = "downloadFailed";
 
         // Lidarr's import of one track file (its grab is of the whole album).
         public const string TrackImported = "trackFileImported";
@@ -239,6 +247,9 @@ namespace Requestarr.Core.Backends
         // The download queue for one library item (movie or series).
         Task<List<QueueEntry>> GetQueueAsync(BackendSettings settings, int itemId);
 
+        // The title's history, newest first; each event's EpisodeId is the movie's, episode's or album's.
+        Task<List<EpisodeHistoryEvent>> GetHistoryAsync(BackendSettings settings, int itemId);
+
         // Requestarr's own webhook connection, found by this Requestarr's own address or token, never by its name alone:
         // beta and production share a Sonarr and Radarr, and neither may touch the other's (nor the owner's connections).
         // Ensure creates or updates it; Test asks the instance to call it and returns the instance's error, or null when
@@ -330,9 +341,6 @@ namespace Requestarr.Core.Backends
 
         // The library movie's file; null when it has none or is no longer in the library.
         Task<int?> MovieFileIdAsync(BackendSettings settings, int movieId);
-
-        // The movie's history, newest first (each event's EpisodeId is the movie's ID).
-        Task<List<EpisodeHistoryEvent>> GetMovieHistoryAsync(BackendSettings settings, int movieId);
 
         // Deletes the movie's file; the movie stays.
         Task DeleteMovieFileAsync(BackendSettings settings, int movieFileId);
@@ -439,6 +447,9 @@ namespace Requestarr.Core.Backends
         // What each queue entry includes about the part of the title it's for: Sonarr's episode, Lidarr's album.
         protected virtual (string Key, object Value) QueueDetail => ("includeEpisode", true);
 
+        // Which part of the title a queue entry or a history event is for.
+        protected virtual string PartKey => "episodeId";
+
         public async Task<List<QueueEntry>> GetQueueAsync(BackendSettings settings, int itemId)
         {
             var records = await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "queue/details", (QueueItemParameter, itemId), QueueDetail);
@@ -451,7 +462,7 @@ namespace Requestarr.Core.Backends
                 Text(r["trackedDownloadState"]),
                 (long?)r["size"] ?? 0,
                 (long?)r["sizeleft"] ?? 0,
-                QueueMessage(r)) { EpisodeId = (int?)r["episodeId"] }).ToList();
+                QueueMessage(r)) { PartId = (int?)r[PartKey], DownloadId = Text(r["downloadId"]) }).ToList();
         }
 
         public async Task<WebhookChange> EnsureWebhookAsync(BackendSettings settings, string name, string url)
@@ -740,9 +751,19 @@ namespace Requestarr.Core.Backends
             }
         }
 
+        public async Task<List<EpisodeHistoryEvent>> GetHistoryAsync(BackendSettings settings, int itemId) =>
+            (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, $"history/{ItemResource}", (QueueItemParameter, itemId)) ?? new List<Newtonsoft.Json.Linq.JObject>())
+            .Select(e => HistoryEventOf(e, PartKey))
+            .OrderByDescending(e => e.Id)
+            .ToList();
+
         // A history event as the app sends it; the episode, movie or track it's about is under idKey.
         protected static EpisodeHistoryEvent HistoryEventOf(Newtonsoft.Json.Linq.JObject historyEvent, string idKey) =>
-            new((int)historyEvent["id"], (int?)historyEvent[idKey] ?? 0, Text(historyEvent["eventType"]), Text(historyEvent["downloadId"]), Text(historyEvent["sourceTitle"]), FileIdOf(historyEvent));
+            new((int)historyEvent["id"], (int?)historyEvent[idKey] ?? 0, Text(historyEvent["eventType"]), Text(historyEvent["downloadId"]), Text(historyEvent["sourceTitle"]), FileIdOf(historyEvent))
+            {
+                Date = ((DateTime?)historyEvent["date"])?.ToUniversalTime(),
+                Message = Text(historyEvent["data"]?["message"])
+            };
 
         // An import's file ID, in its data: Sonarr writes the key as FileId, and its API may send it camel-cased.
         protected static int? FileIdOf(Newtonsoft.Json.Linq.JObject historyEvent)
@@ -1064,6 +1085,8 @@ namespace Requestarr.Core.Backends
 
         protected override string QueueItemParameter => "movieId";
 
+        protected override string PartKey => QueueItemParameter;
+
         protected override object SearchCommand(int itemId) => new { name = "MoviesSearch", movieIds = new[] { itemId } };
 
         protected override string ExclusionParameter => "addImportExclusion";
@@ -1108,12 +1131,6 @@ namespace Requestarr.Core.Backends
                 return null;
             }
         }
-
-        public async Task<List<EpisodeHistoryEvent>> GetMovieHistoryAsync(BackendSettings settings, int movieId) =>
-            (await GetAsync<List<Newtonsoft.Json.Linq.JObject>>(settings, "history/movie", ("movieId", movieId)) ?? new List<Newtonsoft.Json.Linq.JObject>())
-            .Select(e => HistoryEventOf(e, "movieId"))
-            .OrderByDescending(e => e.Id)
-            .ToList();
 
         public Task DeleteMovieFileAsync(BackendSettings settings, int movieFileId) => DeleteAsync(settings, $"moviefile/{movieFileId}");
 
