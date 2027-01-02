@@ -7,6 +7,7 @@ using Discord.WebSocket;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
+using Requestarr.Core.Backends;
 using Requestarr.Core.BadEpisodes;
 using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Gateway;
@@ -90,7 +91,7 @@ namespace Requestarr.Core.Test.Discord
             _leftovers = new LiveLeftovers(_gateway);
             await _leftovers.NoteAsync(AdminChannel, FeedChannel, ulong.Parse(Config.AdminFeedChannelId));
             _nextMovie = FirstMovie;
-            Radarr.Catalog.AddRange(Enumerable.Range(FirstMovie, MovieCount).Select(id => new Requestarr.Core.Backends.MediaLookupResult { TmdbId = id, Title = $"Example Movie {id - FirstMovie + 1}", Year = 2020 }));
+            Radarr.Catalog.AddRange(Enumerable.Range(FirstMovie, MovieCount).Select(id => new MediaLookupResult { TmdbId = id, Title = $"Example Movie {id - FirstMovie + 1}", Year = 2020 }));
             Log($"[setup] {_member.Username} added");
         }
 

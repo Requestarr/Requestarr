@@ -9,10 +9,12 @@ using Requestarr.Core.Discord;
 using Requestarr.Core.Discord.Interactions;
 using Requestarr.Core.Discord.Waiting;
 using Requestarr.Core.MediaServers;
+using Requestarr.Core.Removals;
 using Requestarr.Core.Requests;
 using Requestarr.Core.Subtitles;
 using Requestarr.Core.Test.Discord.Harness;
 using Requestarr.Core.Upgrades;
+using Requestarr.Core.Users;
 
 namespace Requestarr.Core.Test.Discord
 {
@@ -174,7 +176,7 @@ namespace Requestarr.Core.Test.Discord
         {
             var search = await Ask(Alice, "movie", "dune");
             var results = Message(Alice, search).Cards.Single();
-            results.Text.Should().Contain(DiscordText.SearchResults(Requestarr.Core.Users.ContentType.Movie, "dune", 2));
+            results.Text.Should().Contain(DiscordText.SearchResults(ContentType.Movie, "dune", 2));
             results.Menu.Options.Should().HaveCount(2, "the menu is inside the box");
 
             var details = (await ChooseOn(Alice, search, results.Menu.CustomId, Dune.ToString())).Responder.MessageId.Value;
@@ -250,7 +252,7 @@ namespace Requestarr.Core.Test.Discord
             var request = await DownloadedMovie();
             var ownMessage = ulong.Parse(Reload(request.Id).MessageId);
 
-            var run = await ClickOn(Alice, ownMessage, $"{Requestarr.Core.Removals.RemovalRoutes.User}:{request.Id}");
+            var run = await ClickOn(Alice, ownMessage, $"{RemovalRoutes.User}:{request.Id}");
             var card = run.Responder.MessageId.Value;
             EdgeOf(Discord.PrivateMessages[card]).Should().Be(OpenCardLook.Color);
 
@@ -259,28 +261,35 @@ namespace Requestarr.Core.Test.Discord
         }
 
         [Test]
-        public async Task a_vote_that_waited_keeps_its_full_time()
+        public async Task a_question_about_a_removal_that_waited_keeps_its_full_time()
         {
-            await AddCarol();
             var request = await DownloadedMovie();
             await Ask(Alice, "movie", "dune");
-            await UserStartVote(Bob, request.Id);
             await AdminStart(request);
-            var window = Mocker.Resolve<Requestarr.Core.Removals.IRemovalSettings>().VoteWindow;
-            var proposal = Mocker.Resolve<Requestarr.Core.Removals.IRemovalProposalRepository>().All().Single();
-
-            if (proposal.Status == Requestarr.Core.Removals.RemovalStatus.AwaitingRequester)
-            {
-                var asked = proposal.AnswerBy.Value;
-                await LeftFor(TimeSpan.FromMinutes(5));
-                await Task.WhenAll(Told);
-                Proposal(proposal.Id).AnswerBy.Should().Be(asked + TimeSpan.FromMinutes(5));
-                return;
-            }
+            var asked = Proposal();
+            asked.Status.Should().Be(RemovalStatus.AwaitingRequester);
 
             await LeftFor(TimeSpan.FromMinutes(5));
             await Task.WhenAll(Told);
-            Proposal(proposal.Id).WindowClosesAt.Should().Be(Now + window);
+
+            Proposal().AnswerBy.Should().Be(asked.AnswerBy.Value + TimeSpan.FromMinutes(5));
+        }
+
+        [Test]
+        public async Task a_vote_that_waited_keeps_its_full_time()
+        {
+            var request = await DownloadedMovie();
+            var search = await Ask(Bob, "movie", "dune");
+            await UserStartVote(Alice, request.Id);
+            Proposal().Status.Should().Be(RemovalStatus.Voting);
+            ChannelFor(Bob).MessageIds[^1].Should().Be(search, "the vote waits");
+
+            await LeftFor(TimeSpan.FromMinutes(5));
+            await Task.WhenAll(Told);
+
+            var closes = Now + Mocker.Resolve<IRemovalSettings>().VoteWindow;
+            Proposal().WindowClosesAt.Should().Be(closes);
+            Latest(Bob).Content.Should().Contain(DiscordText.RemovalPrompt(Proposal(), closes, false), "it says the new time");
         }
     }
 }

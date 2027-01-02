@@ -509,16 +509,21 @@ namespace Requestarr.Core.Removals
         // A question or a vote that waited to be posted keeps its full time from now.
         public void Handle(HeldUpdatePostedEvent message)
         {
-            if (_proposals.WithStatus(RemovalStatus.AwaitingRequester).FirstOrDefault(p => p.RequesterMessageId == message.Message) is { } asked)
+            if (QuestionOf(message) is { } asked)
             {
                 asked.AnswerBy += message.Posted - message.Held;
                 Save(asked);
             }
 
-            if (VoteOf(message) is { VotingStarted: { } started } voting && message.Posted + (started + _settings.VoteWindow - message.Held) is var closes && closes > voting.WindowClosesAt)
+            if (VoteOf(message) is { VotingStarted: { } started } voting)
             {
-                voting.WindowClosesAt = closes;
-                Save(voting);
+                var closes = started + _settings.VoteWindow + (message.Posted - message.Held);
+
+                if (closes > voting.WindowClosesAt)
+                {
+                    voting.WindowClosesAt = closes;
+                    Save(voting);
+                }
             }
         }
 
@@ -527,7 +532,7 @@ namespace Requestarr.Core.Removals
 
         private async Task ShowNewTimeAsync(HeldUpdatePostedEvent message)
         {
-            if (_proposals.WithStatus(RemovalStatus.AwaitingRequester).FirstOrDefault(p => p.RequesterMessageId == message.Message) is { } asked)
+            if (QuestionOf(message) is { } asked)
             {
                 var text = asked.ReminderSent ? DiscordText.RemovalReminder(asked, asked.AnswerBy.Value) : DiscordText.RemovalAskRequester(asked, asked.AnswerBy.Value, ReminderAt(asked));
                 await EditAsync(asked, asked.RequesterChannelId, asked.RequesterMessageId, asked.RequesterUserId.Value, text, AnswerButtons(asked));
@@ -547,7 +552,11 @@ namespace Requestarr.Core.Removals
             }
         }
 
-        // The open vote one of these messages asks about; null for anything else.
+        // The removal this message asks its requester about; null for anything else.
+        private RemovalProposal QuestionOf(HeldUpdatePostedEvent message) =>
+            _proposals.WithStatus(RemovalStatus.AwaitingRequester).FirstOrDefault(p => p.RequesterMessageId == message.Message);
+
+        // The open vote this message asks about; null for anything else.
         private RemovalProposal VoteOf(HeldUpdatePostedEvent message) =>
             _proposals.WithStatus(RemovalStatus.Voting).FirstOrDefault(p => _prompts.ForProposal(p.Id).Any(prompt => prompt.MessageId == message.Message));
 

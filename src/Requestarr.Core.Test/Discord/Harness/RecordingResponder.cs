@@ -66,13 +66,9 @@ namespace Requestarr.Core.Test.Discord.Harness
                 return;
             }
 
-            if (_createsMessage && !MessageId.HasValue && reply.Ephemeral)
+            if (_createsMessage && !MessageId.HasValue)
             {
-                MessageId = _guild.ShowPrivate(reply);
-            }
-            else if (_createsMessage && !MessageId.HasValue)
-            {
-                MessageId = _guild.SendNowAsync(_channelId, reply).Result;
+                MessageId = reply.Ephemeral ? _guild.ShowPrivate(reply) : _guild.SendNowAsync(_channelId, reply).Result;
             }
         }
 

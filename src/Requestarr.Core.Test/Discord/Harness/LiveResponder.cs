@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -79,9 +80,9 @@ namespace Requestarr.Core.Test.Discord.Harness
     // The updates that wait as they are now: a restart in a check makes new ones, and the server connection stays.
     public class CurrentHeldUpdates : IHeldUpdates
     {
-        private readonly System.Func<IHeldUpdates> _now;
+        private readonly Func<IHeldUpdates> _now;
 
-        public CurrentHeldUpdates(System.Func<IHeldUpdates> now)
+        public CurrentHeldUpdates(Func<IHeldUpdates> now)
         {
             _now = now;
         }

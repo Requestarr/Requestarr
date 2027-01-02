@@ -288,8 +288,15 @@ namespace Requestarr.Core.Test.Discord.Harness
             return true;
         }
 
-        public bool IsOnCards(ulong channelId, ulong? messageId) =>
-            messageId is { } id && PrivateMessages.TryGetValue(id, out var shown) ? shown.IsCards : messageId is { } posted && IsPostedOnCards(channelId, posted);
+        public bool IsOnCards(ulong channelId, ulong? messageId)
+        {
+            if (messageId is not { } id)
+            {
+                return false;
+            }
+
+            return PrivateMessages.TryGetValue(id, out var shown) ? shown.IsCards : IsPostedOnCards(channelId, id);
+        }
 
         private bool IsPostedOnCards(ulong channelId, ulong id) =>
             Channels.TryGetValue(channelId, out var channel) && channel.MessageIds.IndexOf(id) is var index and >= 0 && channel.Messages[index].IsCards;

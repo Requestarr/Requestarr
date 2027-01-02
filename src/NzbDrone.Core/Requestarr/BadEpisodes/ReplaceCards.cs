@@ -61,9 +61,9 @@ namespace Requestarr.Core.BadEpisodes
             var reasonOptions = ReplaceHandler.Reasons.Select(r => new InteractionSelectOption(r.Label, r.Value, Default: r.Value == state.Reason)).ToList();
             menus.Add(Menu(ReplaceRoutes.Reason, state, reasonOptions, DiscordText.ReplaceReasonPlaceholder));
 
-            var text = server == null ? DiscordText.ReplaceCardText(view.Title) : $"{DiscordText.ReplaceCardText(view.Title)}\n{RepairText.InsteadOfReplace(server)}";
+            var heading = DiscordText.ReplaceCardText(view.Title);
 
-            return OpenCardLook.Box(text, new InteractionReply
+            return OpenCardLook.Box(server == null ? heading : $"{heading}\n{RepairText.InsteadOfReplace(server)}", new InteractionReply
             {
                 Ephemeral = true,
                 SelectMenu = menus[0],

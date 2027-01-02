@@ -158,7 +158,12 @@ namespace Requestarr.Core.Discord.Waiting
             var ping = Ping.Match(before.Content ?? string.Empty).Value;
             var content = ping.Length == 0 || message.Content?.StartsWith(ping, StringComparison.Ordinal) == true ? message.Content : $"{ping}\n{message.Content}";
 
-            return message with { Content = content, Embeds = message.KeepEmbeds ? before.Embeds : message.Embeds, KeepEmbeds = message.KeepEmbeds && before.KeepEmbeds };
+            return message with
+            {
+                Content = content,
+                Embeds = message.KeepEmbeds ? before.Embeds : message.Embeds,
+                KeepEmbeds = message.KeepEmbeds && before.KeepEmbeds
+            };
         }
 
         public async Task<bool> EditAsync(ulong channel, ulong message, InteractionReply edited)
@@ -230,8 +235,7 @@ namespace Requestarr.Core.Discord.Waiting
             {
                 foreach (var update in _updates.Waiting().Where(u => u.Replaces == id))
                 {
-                    _events.PublishEvent(new HeldUpdatePostedEvent { Message = IdOf(update).ToString(), Held = update.Held, Posted = Now() });
-                    Posted(update, message);
+                    MarkPosted(update, message);
                 }
             }
             finally
@@ -292,10 +296,8 @@ namespace Requestarr.Core.Discord.Waiting
                 return true;
             }
 
-            // Told before it counts as posted, so a time limit has moved by the time anyone looks at it.
-            _events.PublishEvent(new HeldUpdatePostedEvent { Message = IdOf(update).ToString(), Held = update.Held, Posted = Now() });
             var replaced = update.Replaces;
-            Posted(update, posted);
+            MarkPosted(update, posted);
 
             if (ulong.TryParse(replaced, out var old))
             {
@@ -305,8 +307,11 @@ namespace Requestarr.Core.Discord.Waiting
             return true;
         }
 
-        private void Posted(HeldUpdate update, ulong message)
+        private void MarkPosted(HeldUpdate update, ulong message)
         {
+            // Told before it counts as posted, so a time limit has moved by the time anyone looks at it.
+            _events.PublishEvent(new HeldUpdatePostedEvent { Message = IdOf(update).ToString(), Held = update.Held, Posted = Now() });
+
             update.PostedAs = message.ToString();
             update.Message = null;
             update.Replaces = null;

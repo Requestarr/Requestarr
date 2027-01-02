@@ -128,7 +128,16 @@ namespace Requestarr.Core.Discord.Waiting
             if (reply.IsOpen && await _inner.MessageIdAsync() is { } shown)
             {
                 _message = shown;
-                _cards.Show(new OpenCard { ChannelId = _interaction.ChannelId.ToString(), MessageId = shown.ToString(), IsPrivate = reply.Ephemeral || Pressed?.Card.IsPrivate == true, LastPress = _at, Shown = OpenCardLook.Store(reply) }, _inner);
+
+                var card = new OpenCard
+                {
+                    ChannelId = _interaction.ChannelId.ToString(),
+                    MessageId = shown.ToString(),
+                    IsPrivate = reply.Ephemeral || Pressed?.Card.IsPrivate == true,
+                    LastPress = _at,
+                    Shown = OpenCardLook.Store(reply)
+                };
+                _cards.Show(card, _inner);
             }
             else if (_message is { } message)
             {

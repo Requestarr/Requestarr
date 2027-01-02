@@ -307,12 +307,12 @@ namespace Requestarr.Core.Test.Upgrades
             var profiles = QualityTiers.Sort(BackendImplementations.Lidarr, new List<JObject> { Profile(1, 10), Profile(2, 11), Profile(3, 20) });
             var view = new UpgradeView(new BackendInstance { Id = 9, Implementation = BackendImplementations.Lidarr }, 1, "Kid A", null, UpgradeMenus.Menu(profiles, profiles[0], null), null);
 
-            var card = UpgradeCards.Card(view, music: true, null, null);
+            var card = UpgradeCards.Card(view, music: true, null, null).Cards.Single();
 
-            card.Content.Should().Be("**Upgrade Kid A · music**\nYou have: MP3 192 (compressed)");
+            card.Text.Should().Be("**Upgrade Kid A · music**\nYou have: MP3 192 (compressed)");
             card.MoreMenus.Should().BeEmpty();
-            Labels(card.SelectMenu).Should().Equal("FLAC (CD quality, lossless)", "MP3 320 (compressed, better)");
-            Picked(card.SelectMenu).Should().Be("FLAC (CD quality, lossless)");
+            Labels(card.Menu).Should().Equal("FLAC (CD quality, lossless)", "MP3 320 (compressed, better)");
+            Picked(card.Menu).Should().Be("FLAC (CD quality, lossless)");
         }
 
         [TestCase("WEBDL-1080p", "WEB-DL (streaming copy)")]
